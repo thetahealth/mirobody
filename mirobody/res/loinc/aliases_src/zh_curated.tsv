@@ -948,6 +948,50 @@ AA/EPA	Arachidonate Eicosapentaenoate AA EPA Mass Ratio Blood
 # but adding the canonical name keeps cosine on Latex family.
 橡胶树橡胶蛋白	Latex Hevein Hevea brasiliensis
 
+# ── Common clinical chemistry analytes (CN printed names ↔ LOINC) ──
+# These map the Chinese names printed on lab reports to the LOINC
+# display names. Without them, each report's CN name becomes an
+# unmatched series, splitting one analyte across multiple trends.
+# ── Hepatic / enzymes ─────────────────────────────────────────────
+尿酸(UA)测定	Urate [Moles/volume] in Serum or Plasma
+尿酸测定	Urate [Moles/volume] in Serum or Plasma
+丙氨酸氨基转移酶(ALT)测定	Alanine aminotransferase [Enzymatic activity/volume] in Serum or Plasma
+丙氨酸氨基转移酶测定	Alanine aminotransferase [Enzymatic activity/volume] in Serum or Plasma
+天门冬氨酸氨基转移酶(AST)测定	Aspartate aminotransferase [Enzymatic activity/volume] in Serum or Plasma
+天门冬氨酸氨基转移酶测定	Aspartate aminotransferase [Enzymatic activity/volume] in Serum or Plasma
+天门冬氨酸/丙氨酸氨基转移酶	Aspartate aminotransferase/Alanine aminotransferase [Ratio]
+AST/ALT比值	Aspartate aminotransferase/Alanine aminotransferase [Ratio]
+γ-谷氨酰基转移酶(GGT)测定	Gamma glutamyl transferase [Enzymatic activity/volume] in Serum or Plasma
+γ-谷氨酰基转移酶测定	Gamma glutamyl transferase [Enzymatic activity/volume] in Serum or Plasma
+γ-谷氨酰基转移酶*	Gamma glutamyl transferase [Enzymatic activity/volume] in Serum or Plasma
+# ── Lipids ────────────────────────────────────────────────────────
+低密度脂蛋白胆固醇(LDL-C)测定	Cholesterol in LDL [Moles/volume] in Serum or Plasma
+低密度脂蛋白胆固醇测定	Cholesterol in LDL [Moles/volume] in Serum or Plasma
+总胆固醇(TC)测定	Cholesterol [Moles/volume] in Serum or Plasma
+总胆固醇测定	Cholesterol [Moles/volume] in Serum or Plasma
+甘油三酯(TG)测定	Triglyceride [Moles/volume] in Serum or Plasma
+甘油三酯测定	Triglyceride [Moles/volume] in Serum or Plasma
+# ── Renal / metabolites ───────────────────────────────────────────
+尿素(Urea)测定	Urea [Moles/volume] in Serum or Plasma
+尿素测定	Urea [Moles/volume] in Serum or Plasma
+肌酐测定	Creatinine [Mass/volume] in Serum or Plasma
+尿素氮测定	Urea nitrogen [Mass/volume] in Serum or Plasma
+# ── Proteins ──────────────────────────────────────────────────────
+白蛋白测定	Albumin [Mass/volume] in Serum or Plasma
+球蛋白测定	Globulin [Mass/volume] in Serum or Plasma
+白球比	Albumin/Globulin [Mass Ratio]
+白球比例	Albumin/Globulin [Mass Ratio]
+白球蛋白比值	Albumin/Globulin [Mass Ratio]
+# ── Blood count / indices ─────────────────────────────────────────
+红细胞比容	Hematocrit [Volume fraction] in Blood
+红细胞比积	Hematocrit [Volume fraction] in Blood
+红细胞平均体积	Mean corpuscular volume MCV
+平均红细胞Hb量	Mean corpuscular hemoglobin MCH
+平均红细胞Hb浓度	Mean corpuscular hemoglobin concentration MCHC
+# ── Anthropometric ────────────────────────────────────────────────
+体重指数BMI	Body mass index (BMI) [Ratio]
+BMI	Body mass index (BMI) [Ratio]
+
 # NOTE: 麦醇溶蛋白 (gliadin) `毒性肽 IgG` still mis-picks generic `Wheat
 # IgG Ab` over `Gliadin peptide IgG Ab` — a curated `→ Gliadin peptide`
 # alias does NOT cross it (the IgA sibling already resolves to Gliadin
