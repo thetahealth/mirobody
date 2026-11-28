@@ -111,6 +111,7 @@ _BASE: dict[str, tuple[str, float]] = {
     "d": ("T", 86400.0),
     "U": ("A", 1.0),
     "[IU]": ("A", 1.0),   # in LOINC usage U/L ≡ [IU]/L
+    "kat": ("A", 60000000.0),    # katal: SI unit of catalytic activity (1 kat = 1 mol/s = 60,000,000 U)
     "[lb_av]": ("M", 453.59237),
     "[oz_av]": ("M", 28.349523125),
     "[in_i]": ("L", 0.0254),
