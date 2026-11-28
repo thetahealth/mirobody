@@ -14,7 +14,22 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-PG_VERSION=16
+# Detect the PostgreSQL version that provides pgvector in this distro's repos.
+# Must match the version chosen by install_native.sh.
+_detect_pg_version() {
+    local version
+    version=$(apt-cache search --names-only '^postgresql-[0-9]+-pgvector$' 2>/dev/null \
+        | sed -E 's/^postgresql-([0-9]+)-pgvector.*/\1/' \
+        | sort -rn \
+        | head -n1)
+    if [[ -z "${version}" ]]; then
+        echo "No postgresql-*-pgvector package found in apt repositories." >&2
+        exit 1
+    fi
+    echo "${version}"
+}
+
+PG_VERSION=$(_detect_pg_version)
 LOG_DIR="${TMPDIR:-/tmp}"
 
 if [[ ! -x .venv/bin/mirobody ]]; then

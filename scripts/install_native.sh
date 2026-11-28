@@ -24,7 +24,25 @@ if ! command -v apt-get >/dev/null 2>&1 || ! command -v sudo >/dev/null 2>&1; th
     exit 1
 fi
 
-PG_VERSION=16
+# Detect the PostgreSQL version that provides pgvector in this distro's repos.
+# Ubuntu 24.04 ships postgresql-16-pgvector; Ubuntu 26.04 ships postgresql-18-pgvector.
+# Debian 12 ships postgresql-15-pgvector; Debian 13 ships postgresql-17-pgvector.
+# We query apt-cache to find the highest available version.
+_detect_pg_version() {
+    local version
+    version=$(apt-cache search --names-only '^postgresql-[0-9]+-pgvector$' 2>/dev/null \
+        | sed -E 's/^postgresql-([0-9]+)-pgvector.*/\1/' \
+        | sort -rn \
+        | head -n1)
+    if [[ -z "${version}" ]]; then
+        echo "No postgresql-*-pgvector package found in apt repositories." >&2
+        echo "Try: sudo apt-get update && apt-cache search pgvector" >&2
+        exit 1
+    fi
+    echo "${version}"
+}
+
+PG_VERSION=$(_detect_pg_version)
 DB_USER=mirobody
 DB_PASSWORD=mirobody
 DB_NAME=mirobody
