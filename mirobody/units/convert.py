@@ -261,12 +261,19 @@ MOLAR_MASS: dict[str, tuple[float, str, str]] = {
     "2498-4": (55.845, "Fe", "Iron"),
     "2823-3": (39.098, "K", "Potassium"),
     "2951-2": (22.990, "Na", "Sodium"),
+    # Hormones / endocrine
+    "2143-6": (362.46, "C21H30O5", "Cortisol; 1 ug/dL = 27.59 nmol/L"),
+    "1989-3": (400.64, "C27H44O", "25-OH Vitamin D; 1 ng/mL = 2.496 nmol/L"),
+    "1986-9": (3020.5, "C51H92N2O13S2", "C-peptide; 1 ng/mL = 0.331 nmol/L"),
     # The moles code of each analyte above (`OfflineResolver.unit_variants`):
     # `standardize_reading` answers a mmol/L reading with it, and converting
     # that reading to mg/dL returned nothing.
     "14771-0": (180.16, "C6H12O6", "Fasting glucose [Moles/volume]"),
     "14749-6": (180.16, "C6H12O6", "Glucose [Moles/volume], serum/plasma"),
     "15074-8": (180.16, "C6H12O6", "Glucose [Moles/volume], blood"),
+    # Capillary blood glucose (mass and moles) — #382
+    "32016-8": (180.16, "C6H12O6", "Glucose [Mass/volume], capillary blood"),
+    "51596-5": (180.16, "C6H12O6", "Glucose [Moles/volume], capillary blood"),
     "14647-2": (386.65, "C27H46O", "Total cholesterol [Moles/volume]"),
     "22748-8": (386.65, "C27H46O", "LDL-C [Moles/volume]"),
     "39469-2": (386.65, "C27H46O", "LDL-C (calculated) [Moles/volume]"),
@@ -284,6 +291,10 @@ MOLAR_MASS: dict[str, tuple[float, str, str]] = {
     "14879-1": (30.97, "P", "Phosphate [Moles/volume], as the phosphorus atom"),
     "2601-3": (24.305, "Mg", "Magnesium [Moles/volume]"),
     "14798-3": (55.845, "Fe", "Iron [Moles/volume]"),
+    # Hormone mole variants — #382
+    "14800-7": (362.46, "C21H30O5", "Cortisol [Moles/volume]"),
+    "14801-5": (400.64, "C27H44O", "25-OH Vitamin D [Moles/volume]"),
+    "14802-3": (3020.5, "C51H92N2O13S2", "C-peptide [Moles/volume]"),
 }
 
 _MASS_PER_VOLUME = (("M", 1), ("V", -1))
