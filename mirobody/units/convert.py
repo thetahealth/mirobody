@@ -245,17 +245,17 @@ MOLAR_MASS: dict[str, tuple[float, str, str]] = {
     # Renal / metabolites
     "2160-0": (113.12, "C4H7N3O", "Creatinine; 1 mg/dL = 88.4 umol/L"),
     "3084-1": (168.11, "C5H4N4O3", "Urate; 1 mg/dL = 59.48 umol/L"),
-    "3094-0": (28.02, "2xN", "BUN — reported as NITROGEN; 2.14x from urea (3091-6), never shared"),
+    "3094-0": (28.02, "2xN", "BUN; reported as NITROGEN; 2.14x from urea (3091-6), never shared"),
     # 6299-2 is urea NITROGEN in blood, and carried the whole molecule's mass.
-    "6299-2": (28.02, "2xN", "BUN in blood — reported as NITROGEN"),
-    "3091-6": (60.06, "CH4N2O", "Urea — reported as the whole molecule"),
+    "6299-2": (28.02, "2xN", "BUN in blood; reported as NITROGEN"),
+    "3091-6": (60.06, "CH4N2O", "Urea; reported as the whole molecule"),
     # Bilirubin
     "1975-2": (584.66, "C33H36N4O6", "Total bilirubin; 1 mg/dL = 17.10 umol/L"),
     "1968-7": (584.66, "C33H36N4O6", "Direct (conjugated) bilirubin"),
     "1971-1": (584.66, "C33H36N4O6", "Indirect (unconjugated) bilirubin"),
     # Electrolytes / minerals
     "17861-6": (40.08, "Ca", "Calcium; 1 mg/dL = 0.2495 mmol/L"),
-    "2777-1": (30.97, "P", "Inorganic phosphate — as the phosphorus atom, not phosphate"),
+    "2777-1": (30.97, "P", "Inorganic phosphate; as the phosphorus atom, not phosphate"),
     "19123-9": (24.305, "Mg", "Magnesium"),
     "2498-4": (55.845, "Fe", "Iron"),
     "2823-3": (39.098, "K", "Potassium"),
