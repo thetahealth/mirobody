@@ -70,7 +70,7 @@ EB病毒	Epstein Barr virus EBV
 甲状腺过氧化物酶抗体	Thyroid peroxidase antibody TPOAb
 神经元特异性烯醇化酶	Neuron specific enolase NSE
 # `前体` / `前驱体` / `前驅體` / `激素原` are generic precursor / prohormone
-# morphemes — `胃泌素释放肽前体`(ProGRP) needs `Gastrin releasing
+# morphemes; `胃泌素释放肽前体`(ProGRP) needs `Gastrin releasing
 # polypeptide prohormone` (96461-9, distinct from plain GRP 2329-1);
 # `胰岛素原` needs `Proinsulin`; `降钙素原` needs `Procalcitonin`. The
 # generic morpheme entry bridges any `X前体 → X prohormone` pair so
@@ -81,7 +81,7 @@ EB病毒	Epstein Barr virus EBV
 激素原	prohormone precursor proprotein pro
 # Bare `胃泌素释放肽` (no leading `促`) is the standard CN clinical form;
 # LOINC's zhCN translation only carries the `促`-prefixed variant so
-# the bare form fails to auto-alias — bridge explicitly so the
+# the bare form fails to auto-alias; bridge explicitly so the
 # `前体` augment composes onto the right base concept.
 胃泌素释放肽	Gastrin releasing polypeptide GRP
 胃液素釋放肽	Gastrin releasing polypeptide GRP
@@ -89,10 +89,10 @@ EB病毒	Epstein Barr virus EBV
 # name for "von Willebrand factor". Without the bridge, the
 # embedding's lexical similarity to ``Coagulation factor VIII`` (both
 # coag-family) wins over the correct ``von Willebrand factor`` Ag
-# code (41867-3 / 5709-1) — factor names alone are too thin a signal.
+# code (41867-3 / 5709-1); factor names alone are too thin a signal.
 血管性血友病因子	von Willebrand factor vWF VWF
 血管性血友病因子抗原	von Willebrand factor Ag vWF Ag VWF Antigen
-# `单不饱和脂肪酸` / `多不饱和脂肪酸` / `饱和脂肪酸` — the auto-derive
+# `单不饱和脂肪酸` / `多不饱和脂肪酸` / `饱和脂肪酸`; the auto-derive
 # layer collapses all three to ``Fatty acid omega-3 & omega-6`` via
 # the lone ``脂肪酸 → Fatty acid omega-3 & omega-6`` alias, leaving
 # the encoder unable to tell mono / poly / saturated apart. The
@@ -104,7 +104,7 @@ EB病毒	Epstein Barr virus EBV
 多不飽和脂肪酸	Polyunsaturated fatty acids PUFA
 饱和脂肪酸	Saturated fatty acids SFA
 飽和脂肪酸	Saturated fatty acids SFA
-# `每小时` (per hour) is a TIME_ASPCT=1H marker — `每小时尿钙排泄`
+# `每小时` (per hour) is a TIME_ASPCT=1H marker; `每小时尿钙排泄`
 # wants 53124-4 ``Calcium [Moles/time] in 1 hour Urine`` not 6874-2
 # ``in 24 hour Urine``. Without an explicit per-hour token in the
 # augment the source-prefix ``24小时尿液检测`` drags cosine onto
@@ -283,7 +283,7 @@ C肽	C peptide
 钾	Potassium K
 镁	Magnesium Mg
 # ── Element-character analytes (CN term shares a char with an element
-#    but refers to a distinct compound — embedding alone gets pulled
+#    but refers to a distinct compound; embedding alone gets pulled
 #    toward the element's LOINC code by character overlap). ─────────
 高铁血红蛋白	Methemoglobin MetHb
 钙卫蛋白	Calprotectin
@@ -325,19 +325,19 @@ C肽	C peptide
 # leucine anchor word to lift the right row out of the cluster.
 2-氧代异己酸	2-Oxoisocaproate 4-methyl-2-oxopentanoate alpha-ketoisocaproate leucine keto-acid
 # 3-羟基（β）丁酸 carries an infix (β) parenthetical not handled by
-# the longest-match scanner — register both forms so the simplified
+# the longest-match scanner; register both forms so the simplified
 # query bridges regardless of whether the user typed the bracket.
 3-羟基丁酸	Beta hydroxybutyrate 3-hydroxybutyrate BHB
 3-羟基（β）丁酸	Beta hydroxybutyrate 3-hydroxybutyrate BHB
 3-羟基(β)丁酸	Beta hydroxybutyrate 3-hydroxybutyrate BHB
 4-羟基苯丙酮酸	4-Hydroxyphenylpyruvate 4-HPP
-# Succinylacetone (4,6-dioxoheptanoate) — picker drifts to Succinate
+# Succinylacetone (4,6-dioxoheptanoate); picker drifts to Succinate
 # on bare alias because Succinate/Cr is lexically closer to the
 # query `丁二酰丙酮/肌酐比`. Add longer bridge with the IUPAC name.
 丁二酰丙酮	Succinylacetone 4,6-dioxoheptanoate Succinylacetone
 己二酸	Adipate adipic acid
 反丁烯二酸	Fumarate
-# Plain `Prostaglandin D2` — without this the picker latched onto
+# Plain `Prostaglandin D2`; without this the picker latched onto
 # `Prostaglandin F2 alpha` via shared `Prostaglandin` token and
 # CN char overlap.
 前列腺素D2	Prostaglandin D2 PGD2
@@ -348,7 +348,7 @@ C肽	C peptide
 尿胆原	Urobilinogen
 尿胆元	Urobilinogen
 # 透明管型 → hyaline casts (NOT renal-tubular casts). Bare canonical
-# form — adding method qualifiers (``by Microscopy``) flipped cosine
+# form; adding method qualifiers (``by Microscopy``) flipped cosine
 # onto the by-Automated-count variant which is worse method-fit; the
 # bare alias picks ``[#/area] in Urine sediment`` (88966-7) which is
 # clinically equivalent and methodless.
@@ -357,7 +357,7 @@ C肽	C peptide
 # traditional 草酸鈣一水合物 form, so the simplified ``草酸盐一水合物``
 # query wasn't bridging).
 草酸盐一水合物	Calcium oxalate monohydrate crystals
-# Pathologic casts in urine sediment — `镜检病理管型` was picking the
+# Pathologic casts in urine sediment; `镜检病理管型` was picking the
 # generic `Casts` family because the qualifier ``病理`` didn't bridge.
 # Include `in Urine sediment by Light microscopy` to anchor 101248-3
 # (the by-microscopy variant) since `镜检` means by-microscopy.
@@ -365,7 +365,7 @@ C肽	C peptide
 
 # ── Helicobacter pylori tests (urea breath / urease) ──────────
 # `13C-尿素呼气试验` was matching `Hepatitis C virus IgG` and `尿素酶A`
-# was matching `Influenza A virus N2 Ab` — both pure lexical-noise
+# was matching `Influenza A virus N2 Ab`; both pure lexical-noise
 # false-positives. The bridge tokens here align the Chinese H pylori
 # vocabulary with the LOINC ``urea breath test`` / ``urease`` names.
 碳13尿素呼气试验	Helicobacter pylori urea breath test
@@ -399,7 +399,7 @@ C肽	C peptide
 十四碳二烯酰肉碱	Tetradecadienoylcarnitine C14:2
 3-甲基戊二酰肉碱	3-Methylglutarylcarnitine C6:DC
 
-# 3-Hydroxyacylcarnitine series — bare `酰基肉碱` only appends a generic
+# 3-Hydroxyacylcarnitine series; bare `酰基肉碱` only appends a generic
 # `Acylcarnitine`, dropping both the 3-OH (hydroxy) head and the chain
 # length, so `3-羟基十四酰肉碱` / `3-羟基十二烯酰肉碱` went null and
 # `3-羟基十六酰肉碱` drifted onto the C16:1-OH (palmitoleyl, unsaturated)
@@ -435,7 +435,7 @@ C肽	C peptide
 型抗体	Antibody type
 型抗體	Antibody type
 
-# Auto-mined noise — short generic CN keys that LOINC linguistic-
+# Auto-mined noise; short generic CN keys that LOINC linguistic-
 # variant mining accidentally mapped to specific multi-component
 # row names. Each override neutralizes the pollution with a benign
 # generic translation. (Audit ran 2026-05-19: scanned aliases/zh.tsv
@@ -556,7 +556,7 @@ Z评分	Z-score Z score
 检查结果	Examination results Study observation Narrative
 异常结果	Abnormal findings interpretation Narrative
 健康指导	Health counseling Patient education Preventive medicine
-# ``职业`` / ``治疗史`` aliases — LOINC's section-header pool has the
+# ``职业`` / ``治疗史`` aliases; LOINC's section-header pool has the
 # right code (11341-5 ``History of Occupation`` / 67803-7 ``History
 # of Procedure``) but cosine drifts onto ``History of Outpatient
 # visits Narrative`` (11346-4) for both because the ``门诊报告`` source
@@ -583,7 +583,7 @@ Z评分	Z-score Z score
 山毛榉	Beech Fagus IgE Ab
 # ``尿素酶A / 尿素酶B`` (H pylori UreA / UreB subunit antibodies)
 # may or may not have a LOINC code (the 2.81 dump shows only generic
-# Hp IgG / IgA / IgM Ab — but absence in our snapshot isn't evidence
+# Hp IgG / IgA / IgM Ab; but absence in our snapshot isn't evidence
 # of absence in LOINC). Leave un-aliased: the picker falls onto the
 # closest generic Hp Ab code (7902-0 / 103617-7) by cosine, which is
 # at least disease-specific. Don't pretend to route to a "panel"
@@ -774,15 +774,15 @@ D二聚體	D dimer
 # Bug fix: the bundled LOINC zhCN extract maps
 #   二十二碳四烯酸 → Docosapentaenate w6
 # which conflates DTA (C22:4, tetra-) with DPA-w6 (C22:5). Override
-# with the correct mapping below — `loinc-lexicon` lets curated win
+# with the correct mapping below; `loinc-lexicon` lets curated win
 # on key collisions.
 二十二碳四烯酸	Docosatetraenoate C22:4w6 adrenic acid
-# DPA (docosapentaenoate, C22:5 n-3) — LOINC 48371-9. Bundled zh.tsv
+# DPA (docosapentaenoate, C22:5 n-3); LOINC 48371-9. Bundled zh.tsv
 # lacks this entry so cosine drifts to Docosatetraenoate (C22:4w6)
 # via shared 二十二碳 prefix.
 二十二碳五烯酸	Docosapentaenoate C22:5 n-3 DPA
 DPA	Docosapentaenoate
-# DGLA (dihomo-gamma-linolenate, C20:3 n-6) — LOINC 48370-1. Bundled
+# DGLA (dihomo-gamma-linolenate, C20:3 n-6); LOINC 48370-1. Bundled
 # zh.tsv has 二十碳三烯酸 → Eicosatrienoate (C20:3w3 isomer) but no
 # 二高(-)γ-亚麻酸 bridge; cosine drifts to Gamma Linolenate (C18:3w6)
 # on the bare GLA-fragment match.
@@ -791,7 +791,7 @@ DPA	Docosapentaenoate
 二高 -γ- 亚麻酸	Dihomogammalinolenate C20:3 n-6 DGLA
 二高 γ-亚麻酸	Dihomogammalinolenate C20:3 n-6 DGLA
 DGLA	Dihomogammalinolenate
-# Omega-3 (EPA+DHA) index — LOINC 88998-0. Without this the picker
+# Omega-3 (EPA+DHA) index; LOINC 88998-0. Without this the picker
 # drifts to 48382-6 ω6/ω3 ratio because both queries share the
 # "omega" + ratio/index Chinese tokens. Cover the no-space, dash-
 # only, dash-with-spaces, and bare-number variants found in Genova
@@ -809,7 +809,7 @@ DGLA	Dihomogammalinolenate
 Omega-3 指数	Omega-3 EPA+DHA index Eicosapentaenoate Docosahexaenoate Serum Plasma
 Omega - 3 指数	Omega-3 EPA+DHA index Eicosapentaenoate Docosahexaenoate Serum Plasma
 Omega3 指数	Omega-3 EPA+DHA index Eicosapentaenoate Docosahexaenoate Serum Plasma
-# AA/EPA ratio — LOINC 90909-3 ``Arachidonate (C20:4w6)/Eicosapen-
+# AA/EPA ratio; LOINC 90909-3 ``Arachidonate (C20:4w6)/Eicosapen-
 # taenoate (C20:5w3) [Mass Ratio] in Blood``. Bare ``花生四烯酸 /
 # 二十碳五烯酸`` cosine drifts to Arachidonate alone (35168-4)
 # because the ratio orientation overlay can't override the higher
@@ -826,7 +826,7 @@ AA/EPA	Arachidonate Eicosapentaenoate AA EPA Mass Ratio Blood
 # cosine drifts to a wrong-isomer / wrong-chain / wrong-family code.
 #
 # 反油酸 = trans-Vaccenate (C18:1w7-trans, dairy biohydrogenation
-# marker) — DIFFERENT from 反式油酸 (Elaidic, C18:1w9-trans). Both
+# marker); DIFFERENT from 反式油酸 (Elaidic, C18:1w9-trans). Both
 # are trans-monoenes but at different ω-positions; LOINC enumerates
 # Vaccenate (48369-3) but only an ambiguously named ``trans-Octadec-
 # anoate (C18:0)`` 48368-5 for elaidate, so we bridge Vaccenic only.
@@ -842,7 +842,7 @@ AA/EPA	Arachidonate Eicosapentaenoate AA EPA Mass Ratio Blood
 # 二十二碳烯酸 (bare monoene C22:1) = Erucic acid. LOINC has 79701-9
 # Erucate Ser/Plas, 75109-9 RBC, 35160-1 Docosenoate; bundled zhCN
 # only ships the longer 二十二碳N烯酸 polyenes (DTA C22:4, DPA C22:5,
-# DHA C22:6) — bare ``二十二碳烯酸`` falls through to cosine which
+# DHA C22:6); bare ``二十二碳烯酸`` falls through to cosine which
 # picks 35151-0 Lauroleate (C12:1, wrong chain length) or 81765-0
 # Docosatrienoate (C22:3w9) since ``Docos`` is a shared stem. The
 # augment value mirrors the LOINC LONG name to maximize cosine pull
@@ -855,14 +855,14 @@ AA/EPA	Arachidonate Eicosapentaenoate AA EPA Mass Ratio Blood
 # ``十六碳烯酸 → Hexadecenoate`` which is ambiguous between C16:1w7
 # (palmitoleate, 35162-7) and C16:1w9 (hypogeic, 35155-1); the 9-顺式
 # qualifier disambiguates to palmitoleate. Cover full-width and half-
-# width parentheses both — Genova panels use full-width 全角. CN char
+# width parentheses both; Genova panels use full-width 全角. CN char
 # 十六 maps strongly to ``Hexadec-`` in pretrain corpora so the augment
 # value must repeat the C16:1w7 target tokens to flip cosine top-1.
 十六碳烯酸（9-顺式）	棕榈油酸 Palmitoleate C16:1w7 omega-7 Moles volume Serum Plasma
 十六碳烯酸(9-顺式)	棕榈油酸 Palmitoleate C16:1w7 omega-7 Moles volume Serum Plasma
 十六碳烯酸 9-顺式	棕榈油酸 Palmitoleate C16:1w7 omega-7 Moles volume Serum Plasma
 十六碳-9-烯酸	棕榈油酸 Palmitoleate C16:1w7 omega-7 Moles volume Serum Plasma
-# 总Omega-3 脂肪酸 / 总Omega-6 脂肪酸 — bundled `脂肪酸 → Fatty acid
+# 总Omega-3 脂肪酸 / 总Omega-6 脂肪酸; bundled `脂肪酸 → Fatty acid
 # omega-3 & omega-6` is the FA-panel CLASS (multi-component panel),
 # not the ω-3 sum measurement. Cosine + the `多不饱和脂肪酸 → PUFA`
 # adjacency drift to 35177-5 PUFA; the right codes are 35178-3 Omega
@@ -905,17 +905,17 @@ AA/EPA	Arachidonate Eicosapentaenoate AA EPA Mass Ratio Blood
 #
 # Format: <CN colloquial>\t<LOINC canonical EN + Latin/synonym tokens>
 # Latin/synonym tokens are space-joined so augment_zh_aliases appends
-# them all to the query — broader cosine pull onto the right cluster.
+# them all to the query; broader cosine pull onto the right cluster.
 
 # Fish (commonly mistaken across species in cosine space)
 大比目鱼	Halibut Hippoglossus hippoglossus
 比目鱼	Halibut Hippoglossus hippoglossus
 
-# Poultry — 火鸡 (turkey) loses to 鸡 (chicken) substring in cosine
+# Poultry; 火鸡 (turkey) loses to 鸡 (chicken) substring in cosine
 火鸡	Turkey Meleagris gallopavo
 火鸡肉	Turkey meat Meleagris gallopavo
 
-# Legumes — 小扁豆 (lentil) loses to other beans
+# Legumes; 小扁豆 (lentil) loses to other beans
 小扁豆	Lentils Lens esculenta
 
 # Amino-acid 羟- (hydroxy-) prefix lost in cosine collapse to bare form
@@ -923,7 +923,7 @@ AA/EPA	Arachidonate Eicosapentaenoate AA EPA Mass Ratio Blood
 羟脯氨酸	Hydroxyproline
 羟基赖氨酸	Hydroxylysine
 
-# Vanilla — bare 香草 (without 扁桃酸/酰甘氨酸/二乙胺 suffix) means
+# Vanilla; bare 香草 (without 扁桃酸/酰甘氨酸/二乙胺 suffix) means
 # vanilla bean in food / dessert context. Longer prefixes already
 # bridge to Vanillylmandelate / Vanilloylglycine / Etamivan.
 香草	Vanilla Vanilla planifolia
@@ -931,27 +931,27 @@ AA/EPA	Arachidonate Eicosapentaenoate AA EPA Mass Ratio Blood
 # Spices commonly under food-IRS panel
 丁香	Clove Syzygium aromaticum Eugenia caryophyllata
 
-# Melon disambiguation — 哈密瓜 / 白兰瓜 / 西瓜 are distinct cucurbits.
+# Melon disambiguation; 哈密瓜 / 白兰瓜 / 西瓜 are distinct cucurbits.
 # Auto-mined alias collapses to a generic melon cluster, picker drifts
 # to Watermelon for Cantaloupe queries.
 哈密瓜	Cantaloupe Cucumis melo cantalupensis
 白兰瓜	Honeydew melon Cucumis melo inodorus
 
-# Gum disambiguation — 乳香树胶 (Mastic) vs 阿拉伯胶 (Acacia/Gum Arabic) vs
+# Gum disambiguation; 乳香树胶 (Mastic) vs 阿拉伯胶 (Acacia/Gum Arabic) vs
 # 黄蓍胶 (Tragacanth). The combined indicator "乳香树胶 + 阿拉伯胶"
 # drifts to Tragacanth (different gum entirely).
 乳香树胶	Mastic gum Pistacia lentiscus
 
-# Latex hevein — 橡胶树 (rubber tree) cosine pulls to Brazilian Rubber Tree
+# Latex hevein; 橡胶树 (rubber tree) cosine pulls to Brazilian Rubber Tree
 # IgE 7670-3; the food-IRS panel "橡胶树橡胶蛋白" specifically asks for
 # the hevein latex protein. No specific LOINC for Hevein in food panel,
 # but adding the canonical name keeps cosine on Latex family.
 橡胶树橡胶蛋白	Latex Hevein Hevea brasiliensis
 
 # NOTE: 麦醇溶蛋白 (gliadin) `毒性肽 IgG` still mis-picks generic `Wheat
-# IgG Ab` over `Gliadin peptide IgG Ab` — a curated `→ Gliadin peptide`
+# IgG Ab` over `Gliadin peptide IgG Ab`; a curated `→ Gliadin peptide`
 # alias does NOT cross it (the IgA sibling already resolves to Gliadin
 # peptide IgA, but the IgG path stays on Wheat regardless of augment).
 # This is a merger / loinc-top-1 ranking issue inside the axes pipeline,
-# not a recall gap — deferred to a PROPERTY/COMPONENT-anchored selection
+# not a recall gap; deferred to a PROPERTY/COMPONENT-anchored selection
 # fix. See [[project_resolve_demote_layers]].
