@@ -1,5 +1,32 @@
 ## Unreleased
 
+### Added
+
+- **`mirobody init`: the full stack with Docker alone, no git and no source
+  tarball.** The image held only the app, so every documented route fetched
+  `compose.yaml` and `deploy.sh` from the repository first. `compose.yaml`
+  copied on its own started, but with the publicly known config-encryption
+  key and the default database password, and Docker made a directory at
+  `docker/empty-config.yaml`, which the app logged as an unreadable config.
+  The image now carries `compose.yaml` and the five files it mounts
+  (`/app/stack`), and `docker run --rm --user "$(id -u):$(id -g)" -v
+  "${PWD}:/out" thetahealth4mirobody/mirobody mirobody init /out` writes them
+  into a folder with a `.env` of new per-install secrets (`PG_PASSWORD`,
+  `PG_ENCRYPTION_KEY`, `DATABASE_DECRYPTION_KEY`, `CONFIG_ENCRYPTION_KEY`,
+  `JWT_KEY`, `SETUP_TOKEN`, 32 random bytes each, as `deploy.sh` makes them
+  for a new install) and `MIROBODY_ENV_FILE=./.env`, then prints the setup
+  link; `docker compose up -d` starts the stack. An existing `.env` is never
+  changed, because a new key against an existing database leaves it
+  unreadable; init names what such a `.env` lacks instead. The stack files
+  are replaced when they differ, so `docker pull` and the same `init` is the
+  upgrade. The secret list now lives in `deploy.sh` and in
+  `mirobody/stack.py`: `deploy.sh` runs where no image may exist yet (it can
+  build one) and init where only the image does, and a test fails when the
+  two lists differ, as it does when compose.yaml mounts a file the image does
+  not carry. To check: in an empty folder, the `docker run` line above, then
+  `docker compose up -d`; the printed setup link opens the model choice.
+  docs/quickstart.md, "With Docker only", has the route.
+
 ### Fixed
 
 - **The AST/ALT ratio coded nothing as most Chinese reports print it

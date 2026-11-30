@@ -76,6 +76,13 @@ RUN groupadd --system --gid 10001 mirobody \
     && chown -R mirobody:mirobody /app
 USER mirobody
 
+# What `mirobody init` writes into a folder on the host, so that Docker alone
+# runs the stack: compose.yaml and the files it mounts (mirobody/stack.py).
+COPY compose.yaml stack/
+COPY docker/empty-environment docker/empty-config.yaml docker/local-models.ini \
+    docker/local-models-cpu.ini docker/minicpm5-2b.jinja stack/docker/
+ENV MIROBODY_STACK_DIR=/app/stack
+
 EXPOSE 18060
 HEALTHCHECK --interval=10s --timeout=5s --start-period=120s --retries=30 \
     CMD curl -fsS http://127.0.0.1:18060/api/health >/dev/null || exit 1

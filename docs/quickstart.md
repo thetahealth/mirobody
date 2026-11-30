@@ -114,6 +114,34 @@ setup link at `http://localhost:18060` and enter a model API key. Records stay
 on your host; documents and questions sent for model processing go to that
 provider.
 
+<a id="docker-only"></a>
+
+### With Docker only
+
+The image carries the compose file, so Git and OpenSSL are not needed. In an
+empty folder:
+
+```bash
+docker run --rm --user "$(id -u):$(id -g)" -v "${PWD}:/out" thetahealth4mirobody/mirobody mirobody init /out
+```
+
+```bash
+docker compose up -d
+```
+
+`init` writes `compose.yaml`, the files it mounts under `docker/`, and a
+`.env` with new secrets for this install, then prints the setup link. Keep
+`.env`: its keys decrypt the database, so `init` never changes one that is
+already there. `--user` makes the files yours; without it, Docker on Linux
+writes as the image's user (uid 10001), which cannot write to your folder.
+In PowerShell, leave `--user` out.
+
+For the local models, add `COMPOSE_PROFILES=local-cpu` to `.env` before
+`docker compose up -d`, then choose "100% on this machine" on the setup page.
+To upgrade, run `docker pull thetahealth4mirobody/mirobody` and the same
+`init` again: it replaces the stack files and keeps `.env`. Then run
+`docker compose up -d`.
+
 ### Sign in and try an upload
 
 On the Email code tab, sign in as `you@mirobody.ai` with code `111111`.
@@ -195,7 +223,7 @@ worker and server on port 18060.
 
 | Symptom | What to check |
 | --- | --- |
-| No model is available | Open the setup link printed by `./deploy.sh`, then run `mirobody doctor`. |
+| No model is available | Open the setup link printed by `./deploy.sh` or `mirobody init`, then run `mirobody doctor`. |
 | A fresh source checkout cannot resolve LOINC terms | Run `git lfs pull` to download the data bundle. |
 | `dev` cannot find Postgres | Pass `--pg-url` or set `PG_URL` / `DATABASE_URL`. For `serve`, set `PG_HOST`, `PG_PORT`, `PG_USER`, `PG_PASSWORD` and `PG_DBNAME`. |
 | Device sync does not run | Check worker logs and the Postgres connection. |

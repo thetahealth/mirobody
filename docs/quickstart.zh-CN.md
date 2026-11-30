@@ -91,6 +91,24 @@ COMPOSE_PROFILES=local-cpu ./deploy.sh
 
 **如需使用云端模型，** 直接执行 `./deploy.sh`，不启用本地 profile。打开 `http://localhost:18060` 的设置链接，输入模型 API Key。记录保存在本机，需要模型处理的文档和问题发送给所选服务商。
 
+<a id="docker-only"></a>
+
+### 只用 Docker
+
+镜像自带 compose 文件，因此不需要 Git 和 OpenSSL。在一个空文件夹中执行：
+
+```bash
+docker run --rm --user "$(id -u):$(id -g)" -v "${PWD}:/out" thetahealth4mirobody/mirobody mirobody init /out
+```
+
+```bash
+docker compose up -d
+```
+
+`init` 会写入 `compose.yaml`、它挂载的 `docker/` 下的文件，以及一份为本次安装新生成密钥的 `.env`，最后输出设置链接。请保留 `.env`：数据库要靠其中的密钥解密，所以已有的 `.env` 不会被 `init` 改动。`--user` 让这些文件归你所有；不加它时，Linux 上的 Docker 会以镜像内的用户（uid 10001）写入，而这个用户无权写你的文件夹。在 PowerShell 中请去掉 `--user`。
+
+如需本地模型，在 `docker compose up -d` 之前向 `.env` 加入 `COMPOSE_PROFILES=local-cpu`，然后在设置页选择「100% 在本机运行」。升级时先执行 `docker pull thetahealth4mirobody/mirobody`，再运行同一条 `init`：它会替换上述文件并保留 `.env`，之后执行 `docker compose up -d`。
+
 ### 登录并上传示例
 
 在「邮箱验证码」标签使用 `you@mirobody.ai`、验证码 `111111` 登录，无需配置邮件服务。可以先问「我的胆固醇有什么变化？」，再到「数据」页上传 [`demo/upload/`](../demo/) 中的合成文件。这些文件未预先导入，上传后可验证完整的文档处理流程。其中 `you_lab_report_zh_2023-03.pdf`、`you_checkup_photo_zh_2024-04.jpg`、`you_lab_results_en_2025-03.xlsx` 是三家机构、三个年份的合成化验单，同一项检查有三种写法、两种单位。三份都上传后，在「指标」里点开「低密度脂蛋白胆固醇」，可以看到它们连成一条趋势，每个数字都能点回原文件。
@@ -150,7 +168,7 @@ Debian 或 Ubuntu 也可直接运行 `scripts/install_native.sh`，安装 Postgr
 
 | 现象 | 检查方法 |
 | --- | --- |
-| 没有可用模型 | 打开 `./deploy.sh` 输出的设置链接完成配置，再执行 `mirobody doctor`。 |
+| 没有可用模型 | 打开 `./deploy.sh` 或 `mirobody init` 输出的设置链接完成配置，再执行 `mirobody doctor`。 |
 | 新克隆的源码无法查询 LOINC | 执行 `git lfs pull`，下载词表数据。 |
 | `dev` 找不到 Postgres | 使用 `--pg-url`，或设置 `PG_URL` / `DATABASE_URL`。`serve` 使用 `PG_HOST`、`PG_PORT`、`PG_USER`、`PG_PASSWORD` 和 `PG_DBNAME`。 |
 | 设备不同步 | 检查 worker 日志和 Postgres 连接。 |

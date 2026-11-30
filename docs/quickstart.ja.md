@@ -85,6 +85,24 @@ COMPOSE_PROFILES=local-cpu ./deploy.sh
 
 **クラウドのモデルを使うには、** ローカルプロファイルなしで `./deploy.sh` を実行します。`http://localhost:18060` のセットアップリンクを開き、モデル API キーを入力してください。記録は手元のマシンに残り、文書と質問はそのモデルサービスに送られます。
 
+<a id="docker-only"></a>
+
+### Docker だけで動かす
+
+イメージに compose ファイルが含まれているため、Git と OpenSSL は不要です。空のフォルダで：
+
+```bash
+docker run --rm --user "$(id -u):$(id -g)" -v "${PWD}:/out" thetahealth4mirobody/mirobody mirobody init /out
+```
+
+```bash
+docker compose up -d
+```
+
+`init` は `compose.yaml`、それがマウントする `docker/` 以下のファイル、このインストール用に新しく生成したシークレットを持つ `.env` を書き込み、セットアップリンクを表示します。`.env` は保管してください。データベースはその鍵で復号されるため、`init` は既存の `.env` を変更しません。`--user` を付けるとファイルの所有者があなたになります。付けないと、Linux の Docker はイメージ内のユーザー（uid 10001）として書き込もうとし、そのユーザーはあなたのフォルダに書き込めません。PowerShell では `--user` を外してください。
+
+ローカルモデルを使うには、`docker compose up -d` の前に `.env` へ `COMPOSE_PROFILES=local-cpu` を追加し、セットアップページで「100% このマシンで実行」を選びます。アップグレードするときは `docker pull thetahealth4mirobody/mirobody` を実行してから同じ `init` をもう一度実行します。上記のファイルは置き換えられ、`.env` はそのまま残ります。そのあと `docker compose up -d` を実行してください。
+
 ### ログインしてアップロードを試す
 
 「メールコード」タブで `you@mirobody.ai`、コード `111111` でログインします。メールサービスは不要です。「コレステロールはどう変化した？」と聞いてから、「データ」ページで [`demo/upload/`](../demo/) の合成ファイルをアップロードしてください。これらのファイルは種子データに含まれていないため、アップロードすると文書処理を実際に試せます。そのうち `you_lab_report_zh_2023-03.pdf`、`you_checkup_photo_zh_2024-04.jpg`、`you_lab_results_en_2025-03.xlsx` の3つは、同じ検査を3通りの名前と2通りの単位で印刷した3年分の報告書です。3つともアップロードして「指標」でLDLコレステロールを開くと1本の線になり、どの数値からも元のファイルを開けます。
@@ -140,7 +158,7 @@ Debian や Ubuntu では、Docker を使わずに `scripts/install_native.sh` �
 
 | 症状 | 確認すること |
 | --- | --- |
-| モデルが利用できない | `./deploy.sh` が表示するセットアップリンクを開いてから、`mirobody doctor` を実行します。 |
+| モデルが利用できない | `./deploy.sh` または `mirobody init` が表示するセットアップリンクを開いてから、`mirobody doctor` を実行します。 |
 | クローン直後のソースで LOINC の用語が解決できない | `git lfs pull` を実行してデータバンドルをダウンロードします。 |
 | `dev` が Postgres を見つけられない | `--pg-url` を渡すか、`PG_URL` / `DATABASE_URL` を設定します。`serve` の場合は `PG_HOST`、`PG_PORT`、`PG_USER`、`PG_PASSWORD`、`PG_DBNAME` を設定します。 |
 | デバイスの同期が動かない | ワーカーのログと Postgres の接続を確認します。 |

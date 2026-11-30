@@ -76,8 +76,8 @@ others:
   codes keep working. With `PRODUCTION: true` the server enforces this instead of
   trusting the checklist.
 - Generate your own `CONFIG_ENCRYPTION_KEY` and `JWT_KEY`, and keep `.env` out
-  of version control. `deploy.sh` generates both; do not copy a key between
-  environments. Without `PRODUCTION: true`, a server with the placeholder
+  of version control. `deploy.sh` and `mirobody init` generate both; do not
+  copy a key between environments. Without `PRODUCTION: true`, a server with the placeholder
   `JWT_KEY` makes one up for the run, wherever it listens, so sessions end at
   restart. A loopback server used to keep the placeholder, but a reverse proxy
   on the same machine puts it on the internet.
@@ -110,8 +110,8 @@ others:
   (`docs/roadmap.md`).
 - **`SETUP_TOKEN` guards the setup page, which decides where health data is
   sent** (a vendor key, or the address of a model server). `deploy.sh`
-  generates it into `.env`; without it the server makes one per run. While no
-  model is set up, the token alone saves a choice, and the server prints the
+  and `mirobody init` generate it into `.env`; without it the server makes
+  one per run. While no model is set up, the token alone saves a choice, and the server prints the
   link with it at startup. Once a model is set up, a change also needs a
   signed-in session (with its second factor when MFA is on), and the link is
   no longer printed. Keep the token as secret as `.env`, and set the model in
