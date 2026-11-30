@@ -2,6 +2,16 @@
 
 ### Fixed
 
+- **The AST/ALT ratio coded nothing as most Chinese reports print it
+  (#234).** `AST/ALT` and `天门冬氨酸/丙氨酸氨基转移酶` already answered 1916-6.
+  With `比值` or `比` after them, in the `谷草/谷丙` shorthand, with both
+  enzymes spelled out (`天门冬氨酸氨基转移酶/丙氨酸氨基转移酶`), or as
+  `AST:ALT`, `AST/ALT ratio` or `De Ritis ratio`, the reading stayed in a
+  series of its own beside the coded one. These now code to 1916-6, and the
+  reverse order (`谷丙/谷草`, `ALT/AST比值`) to its own code, 16325-3. The
+  7,354-case resolver benchmark codes every other case as before. Readings
+  stored before keep their coding until `mirobody recode`. To check:
+  `mirobody resolve 谷草/谷丙比值` answers 1916-6.
 - **Common Chinese report lines coded nothing, and a printed specimen could be
   ignored.** On MedRepBench's Chinese lab reports 46% of printed readings
   coded nothing. The rules now say which kind of variation each one handles
@@ -18,7 +28,7 @@
   (`癌胚抗原`, `大型血小板比率`, `红细胞分布宽度标准差`, `胆碱脂酶`). Unit
   spellings OCR or a keyboard bent (`mmol/1`, `mlU/ml`, `X10^9/L`, `E+9/L`,
   a bare `S` for seconds, `/LP`) parse as the unit they are, and only when
-  the repair parses. Coded readings went from 53.6% to 59.6% and recognized
+  the repair parses. Coded readings went from 53.8% to 59.8% and recognized
   units from 86.2% to 90.7%; on the 7,354-case set two answers changed, both
   to the expected code (`癌胚抗原`, `血清葡萄糖`). Four lines that coded
   before now need input, because their unit now parses and contradicts the

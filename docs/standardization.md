@@ -183,7 +183,7 @@ of another property picks another code.
 
 Measured on the 3,972 distinct lines of MedRepBench's Chinese lab reports
 (6,099 printed readings): the print, letter, measure-word and specimen rules
-with the vocabulary rows took coded readings from 53.6% to 59.6%, and unit
+with the vocabulary rows took coded readings from 53.8% to 59.8%, and unit
 spelling took recognized units from 86.2% to 90.7%. On the 7,354-case
 resolver benchmark two answers changed, both to the expected code.
 
@@ -383,7 +383,7 @@ Standardization here is not a lookup table but a complete terminology-normalizat
   [`test_engine_coverage.py`](../mirobody/tests/test_engine_coverage.py) scores the offline
   resolver against the panels an ordinary checkup includes, written the way a report
   prints them, in English, 简体中文, 繁體中文, 日本語, Russian, Estonian and Turkish, plus
-  the wearable vocabulary the platform API teaches. **757/757 today; it scored 32/94 the day it
+  the wearable vocabulary the platform API teaches. **766/766 today; it scored 32/94 the day it
   was written.** It grades *clinical* correctness: answering `血红蛋白` with the
   HbA1c code is a failure, and `血脂` is required to resolve to nothing.
 
