@@ -2,6 +2,30 @@
 
 ### Fixed
 
+- **Common Chinese report lines coded nothing, and a printed specimen could be
+  ignored.** On MedRepBench's Chinese lab reports 46% of printed readings
+  coded nothing. The rules now say which kind of variation each one handles
+  (`docs/standardization.md`, "How a printed line varies"): a space inside a
+  Chinese word (`游离甲状 腺素`), a leading `★`, `*` or row number
+  (`24.血小板压积`) and a Latin letter for a Greek one (`a-淀粉酶`) are folded
+  away; `比率` after a cell name and `百分率` answer the fraction even with no
+  unit (`中性粒细胞比率`), and `数目` is a count word; a specimen word before
+  the name (`血清`, `血浆`, `全血`, `尿`, `serum`, `plasma`) keeps the answer
+  in that specimen, so `serum glucose` and `血清葡萄糖` answer 2345-7 rather
+  than glucose in blood (2339-0), and `尿肌酐 8000 umol/L` answers 14683-7.
+  `尿酸`, `尿素` and `尿胆原` are words, not urine plus the rest, and are not
+  split. 43 rows in `resolver_overrides.tsv` cover names the index lacks
+  (`癌胚抗原`, `大型血小板比率`, `红细胞分布宽度标准差`, `胆碱脂酶`). Unit
+  spellings OCR or a keyboard bent (`mmol/1`, `mlU/ml`, `X10^9/L`, `E+9/L`,
+  a bare `S` for seconds, `/LP`) parse as the unit they are, and only when
+  the repair parses. Coded readings went from 53.6% to 59.6% and recognized
+  units from 86.2% to 90.7%; on the 7,354-case set two answers changed, both
+  to the expected code (`癌胚抗原`, `血清葡萄糖`). Four lines that coded
+  before now need input, because their unit now parses and contradicts the
+  name's code (`上皮细胞 /LP` had answered epithelial cells in blood). To
+  check: `resolve("serum glucose").loinc` is 2345-7 and
+  `normalize_unit("mmol/1")` is `mmol/L`; `test_variation_types.py` holds
+  one class per kind.
 - **An enzyme printed in `µkat/L` was never converted to `U/L` (#383).**
   ALT, AST and ALP from a Nordic lab (`ALT 0.50 µkat/L`) coded to the same
   LOINC code as a `U/L` report (1742-6, 1920-8, 6768-6), but kept

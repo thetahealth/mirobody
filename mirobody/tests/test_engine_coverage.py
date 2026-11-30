@@ -736,6 +736,9 @@ CASES: list[tuple[str, str, str]] = [
     ("糖化血红蛋白HbA1c",                r"hemoglobin a1c",               r""),
     ("促甲状腺激素TSH",                  r"thyrotropin",                  r""),
     ("甲胎蛋白AFP",                    r"alpha-1-fetoprotein",          r""),
+    # Both halves now answer the serum tumour marker: `癌胚抗原` has a row of
+    # its own (resolver_overrides.tsv), so the pair agrees, as `甲胎蛋白AFP` does.
+    ("癌胚抗原CEA",                    r"^carcinoembryonic ag",         r""),
     # The common CBC and urinalysis abbreviations (#305), glued to a Chinese
     # stem that agrees: each is the catalogue's own reading, not a guess.
     ("淋巴细胞LYMPH",                  r"lymphocytes/leukocytes",       r""),
@@ -1038,9 +1041,6 @@ MUST_NOT_RESOLVE: list[tuple[str, str]] = [
     # with 乙肝病毒's own Ab-presence code for a reading named `...DNA` would
     # be the same class of wrong as 血红蛋白 -> HbA1c.
     ("乙肝病毒DNA", "乙肝病毒 alone resolves; DNA does not, and the strict split must not borrow its code"),
-    # Kept exactly as main resolves it (unresolved): CLASS=CELLMARK excludes
-    # bare 癌胚抗原, so the stem side of the split never resolves either.
-    ("癌胚抗原CEA", "癌胚抗原 abstains on main (CLASS=CELLMARK); CEA alone answering is not evidence the pair agrees"),
     # Each of these glues a real Chinese CBC/urinalysis name to an
     # abbreviation that means something ELSE entirely, or that splits the
     # same percent/absolute or quantitative/dipstick way `NEUT#`/`NEUT%`
@@ -2208,9 +2208,11 @@ def test_a_class_from_another_discipline_is_not_a_lab_result():
     from mirobody.engine import resolve
 
     # CLASS=CELLMARK, the flow-cytometry cell-surface marker, was answering for
-    # the serum tumour marker. Only the abbreviation reached the right code.
-    assert not resolve("癌胚抗原").resolved
-    assert not resolve("carcinoembryonic antigen").resolved
+    # the serum tumour marker. The cut dropped that CLASS, and both names then
+    # answered nothing; a row in resolver_overrides.tsv now names the serum
+    # marker for each, as the abbreviation always did.
+    assert resolve("癌胚抗原").loinc == "2039-6"
+    assert resolve("carcinoembryonic antigen").loinc == "2039-6"
     assert resolve("CEA").loinc == "2039-6"
 
     # CLASS=DENTAL — a bone volume measured in a tooth space, 34019-0 — used to

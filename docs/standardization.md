@@ -108,10 +108,12 @@ Inside the resolver (`engine/resolver.py`):
   (`总胆固醇 TC`) and kept when it adds a specimen or a qualifier
   (`Protein CSF`, `Glucose OGTT`, `胆固醇 HDL`), so those stay unresolved
   rather than quietly answering the code of the stem alone. Measure words (`计数`,
-  `count`) are dropped last, so they can only turn a miss into a hit.
-- **What a report prints after the name comes off first.**
+  `count`) are dropped last, so they can only turn a miss into a hit; a fraction
+  word (`比率` after a cell name, `百分率`) is respelled `百分比` just before them.
+- **What a report prints around the name comes off first.**
   `尿酸(UA)测定` and `γ-谷氨酰基转移酶*` are the name followed by the assay word
-  or a flag. A trailing `测定`, `检测`, `*`, `↑` or `↓` is stripped before the
+  or a flag; `★凝血酶时间` and `24.血小板压积` lead with a mark or a row number.
+  A leading mark or numbered row, and a trailing `测定`, `检测`, `*`, `↑` or `↓`, are stripped before the
   index is asked, and the rest is answered as the bare name would be, the
   blocks and the rule below included (`lexical.strip_report_marks`). `检测`
   is also the general word for testing, and a heading takes it as often as an
@@ -154,6 +156,36 @@ Inside the resolver (`engine/resolver.py`):
 | `switched` | `尿糖 阴性` | 2349-9 (presence, `Ord`); the name alone gave 2350-7 (`Qn`) |
 | `unit-unrecognized` | `glucose 5.6 mmol/xyz` | the name's code, marked unit not recognized |
 | `axis-conflict` | `albumin 30 mg/24h` | no code: the unit fits albumin only in urine, and a unit may pick the property, never the specimen |
+
+**How a printed line varies, and what each kind may change.** A rule is
+written for one kind of variation, and the kind decides what the rule is
+allowed to do. A variation in how a name is *written* is folded away. A word
+that says *what* was measured (a specimen, a draw, a measure word, a scale)
+is never dropped: it is read, and the code has to agree with it. A unit is
+handled the same way, with one more line: a different spelling of the same
+unit is repaired, a different unit of the same dimension converts, and a unit
+of another property picks another code.
+
+| Kind | Printed | What the rule may do | Where |
+| --- | --- | --- | --- |
+| Print noise | `游离甲状 腺素`, `★凝血酶时间`, `24.血小板压积`, `尿酸(UA)测定*` | fold it away; the name is unchanged | `lexical.join_cjk_spaces`, `strip_report_marks` |
+| Script and letter | `白細胞`, `ＨＤＬ－Ｃ`, `a-淀粉酶` | fold to the index's script (Traditional to Simplified, full width, a Latin a/b/r for α/β/γ before a Chinese character) | `lexical.surface_variants`, `latin_greek_head` |
+| Measure word | `中性粒细胞比率`, `单核细胞百分率`, `淋巴细胞数目` | a fraction word is respelled `百分比`, so it answers the fraction with no unit; a count word is dropped and the unit picks the count code | `lexical.measure_synonyms`, `measure_stems` |
+| Specimen word | `血清促甲状腺激素`, `尿肌酐`, `serum glucose` | answer the analyte, then keep the code only in that specimen, switching to its sibling there; none in that specimen, no answer from this rule | `lexical.split_specimen_prefix`, `OfflineResolver._resolve_specimen_prefix` |
+| Draw | `空腹C肽`, `胰岛素(120min)` | the analyte's sibling for that draw, or a refusal | `lexical.split_timing` |
+| Scale word | `定性`, `定量` | never stripped; the value's kind and the scale gate decide | `code()` |
+| Name and abbreviation | `空腹血糖(GLU)`, `癌胚抗原CEA` | answer only when the two halves agree | `_resolve_seam` |
+| Vocabulary | `癌胚抗原`, `胆碱脂酶`, `大型血小板比率` | one reviewed row per spelling, its target the code's own long name | `resolver_overrides.tsv` |
+| Context only | `比重`, `HR` | answer only under the section heading that says what it is | `panel_terms.tsv` |
+| Unit spelling | `mmol/1`, `mlU/ml`, `X10^9/L`, `S`, `/LP` | repair to the unit the tables know, kept only when the repair parses | `units.normalize_unit`, `units/tokens.py` |
+| Unit of the same dimension | `mg/dL` against `g/L` | convert the value; the code stays | `units.convert` |
+| Unit of another property | `mmol/L` against `mg/dL`, `%` against `10^9/L` | pick the sibling code; the value converts only through a molar mass (#382) | `variant_for_reading` |
+
+Measured on the 3,972 distinct lines of MedRepBench's Chinese lab reports
+(6,099 printed readings): the print, letter, measure-word and specimen rules
+with the vocabulary rows took coded readings from 53.6% to 59.6%, and unit
+spelling took recognized units from 86.2% to 90.7%. On the 7,354-case
+resolver benchmark two answers changed, both to the expected code.
 
 Back in `code()`, two last gates: a number is not filed under an ordinal code,
 and a quantity with no usable unit is not filed under an analyte whose codes
