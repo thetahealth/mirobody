@@ -2385,6 +2385,23 @@ AST检测	Aspartate aminotransferase [Enzymatic activity/volume] in Serum or Pla
 尿素: 肌酐	Urea/Creatinine
 尿素:肌酐	Urea/Creatinine
 尿素：肌酐	Urea/Creatinine
+# The De Ritis ratio. `AST/ALT` and `天门冬氨酸/丙氨酸氨基转移酶` answer 1916-6
+# on their own; with 比值 or 比 after them, in the 谷草/谷丙 shorthand, or
+# with both enzymes spelled out, they answered nothing. The reverse order is
+# its own code (16325-3), so `谷丙/谷草` keeps it.
+AST/ALT比值	Aspartate aminotransferase/Alanine aminotransferase
+AST/ALT比	Aspartate aminotransferase/Alanine aminotransferase
+AST:ALT	Aspartate aminotransferase/Alanine aminotransferase
+AST/ALT ratio	Aspartate aminotransferase/Alanine aminotransferase
+De Ritis ratio	Aspartate aminotransferase/Alanine aminotransferase
+谷草/谷丙	Aspartate aminotransferase/Alanine aminotransferase
+谷草/谷丙比值	Aspartate aminotransferase/Alanine aminotransferase
+谷草/谷丙比	Aspartate aminotransferase/Alanine aminotransferase
+谷草转氨酶/谷丙转氨酶	Aspartate aminotransferase/Alanine aminotransferase
+天门冬氨酸氨基转移酶/丙氨酸氨基转移酶	Aspartate aminotransferase/Alanine aminotransferase
+天门冬氨酸/丙氨酸氨基转移酶比值	Aspartate aminotransferase/Alanine aminotransferase
+谷丙/谷草	Alanine aminotransferase/Aspartate aminotransferase
+ALT/AST比值	Alanine aminotransferase/Aspartate aminotransferase
 # Only an ECG has a P-R interval, as `PR间期` already answers on its own; the
 # heading-scoped row in panel_terms.tsv is gone with this one.
 P-R间期	P-R Interval

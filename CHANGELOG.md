@@ -2,6 +2,16 @@
 
 ### Fixed
 
+- **The AST/ALT ratio coded nothing as most Chinese reports print it
+  (#234).** `AST/ALT` and `天门冬氨酸/丙氨酸氨基转移酶` already answered 1916-6.
+  With `比值` or `比` after them, in the `谷草/谷丙` shorthand, with both
+  enzymes spelled out (`天门冬氨酸氨基转移酶/丙氨酸氨基转移酶`), or as
+  `AST:ALT`, `AST/ALT ratio` or `De Ritis ratio`, the reading stayed in a
+  series of its own beside the coded one. These now code to 1916-6, and the
+  reverse order (`谷丙/谷草`, `ALT/AST比值`) to its own code, 16325-3. The
+  7,354-case resolver benchmark codes every other case as before. Readings
+  stored before keep their coding until `mirobody recode`. To check:
+  `mirobody resolve 谷草/谷丙比值` answers 1916-6.
 - **An enzyme printed in `µkat/L` was never converted to `U/L` (#383).**
   ALT, AST and ALP from a Nordic lab (`ALT 0.50 µkat/L`) coded to the same
   LOINC code as a `U/L` report (1742-6, 1920-8, 6768-6), but kept
