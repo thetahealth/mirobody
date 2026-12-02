@@ -83,6 +83,14 @@ _KNOWN_TIES: dict[str, tuple[str, str]] = {
     # A bare `Body fat` is a scale's percentage (27.8 %) or its mass
     # (21.2 kg); the name alone resolved to nothing.
     "body fat": ("41982-0", "73708-0"),  # Percentage of body fat, Body fat mass
+    "体脂": ("41982-0", "73708-0"),
+    # A Chinese report prints `PBG` for postprandial blood glucose; elsewhere
+    # it is porphobilinogen, a urine test. Row order answered 12916-3,
+    # porphobilinogen SYNTHASE, which is neither, and `餐后血糖(PBG)` refused
+    # because its two halves then disagreed. Both are concentrations, in mass
+    # or in moles, so no unit separates them: a bare `PBG` stays refused with
+    # any unit, and a name printed beside it decides.
+    "pbg": ("16915-1", "2811-8"),  # Glucose post meal, Porphobilinogen in Urine
 }
 
 # A chemical symbol glued to its element's name, read only against the stem
@@ -767,7 +775,13 @@ class OfflineResolver:
                 method="refused",
                 ambiguous=(code, tied),
                 reason_kind="ambiguous",
-                rejected_reason=f"{term!r} names {code} or {tied}, and only a unit can say which",
+                # Not "only a unit can say which": `PBG`'s two readings take
+                # the same units, and a person told that would add one and be
+                # refused again.
+                rejected_reason=(
+                    f"{term!r} names {code} or {tied}; a unit only one of them takes, "
+                    "or the full name, says which"
+                ),
             )
 
         # `尿酸(UA)测定`, `γ-谷氨酰基转移酶*`: the name with what the report
@@ -854,7 +868,7 @@ class OfflineResolver:
 
     def _resolve_specimen_prefix(self, term: str) -> Resolution | None:
         """A name the index missed that starts with a specimen word
-        (`血清促甲状腺激素`, `尿肌酐`, `全血铅`): the rest of the name answered
+        (`血清促甲状腺激素`, `尿肌酐`, `全血乳酸`): the rest of the name answered
         on its own and kept only in a code for that specimen. `None` when
         there is no specimen word or the rest answers nothing, so the seam
         rule still gets the name, and `None` as well when the analyte has no

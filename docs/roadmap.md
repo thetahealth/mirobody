@@ -73,14 +73,15 @@ Measured 2026-09-18 on a 2 MB Chinese hospital check-up PDF through the running
 stack: 102 indicators extracted, and of the 110 catalogue entries afterwards
 **51 carried a LOINC code and 59 did not**. Free-text ultrasound impressions
 belong in the second group and are right to be there. The lab analytes are not:
-`Absolute Neutrophil Count` resolves to nothing, while the Chinese the report
-actually printed, `中性粒细胞绝对值`, resolves to 26499-4. So does `Neutrophils`
-(751-8) and `NEUT#`. The code is lost in the extraction step, which renders the
-analyte name in English, and in a phrasing no alias carries: `Neutrophil Count`
-and `Absolute Neutrophils` miss too. Five of the eight differential counts go
-this way. Either the extractor keeps the source spelling for resolution, or
-these phrasings become aliases; a row in `resolver_overrides.tsv` fixes one at
-a time.
+`Absolute Neutrophil Count` resolved to nothing, while the Chinese the report
+actually printed, `中性粒细胞绝对值`, resolved to 26499-4. So did `Neutrophils`
+(751-8) and `NEUT#`. The code was lost in the extraction step, which renders
+the analyte name in English, and in a phrasing no alias carried: `Neutrophil
+Count` and `Absolute Neutrophils` missed too. Five of the eight differential
+counts went this way. Rechecked 2026-12-02 by name alone: `Absolute <cell>
+Count`, `<cell> Count` and `Absolute <cell>s` answer the count code for
+neutrophils, lymphocytes, monocytes, eosinophils and basophils. The 51-of-110
+figure has not been measured again through the running stack.
 
 Running `mirobody parse` over the shipped demo report — the file the README tells
 a new user to upload — produced **12 readings and 0 resolved codes**. It is 8/12
@@ -116,26 +117,32 @@ rebuilding the bundle, not editing `resolver_overrides.tsv`.
 
 ### Body measurements a scale prints without the measure word
 
-**Status:** open; measured 2026-11-25.
+**Status:** open; measured 2026-11-25, the wrong answers closed 2026-12-02.
 
 LOINC codes a body measurement by what is measured and where (`circumference`
 at `Abdomen.mid` is waist, 8280-0), and a scale app prints the site or the
 substance alone and leaves the measure to the unit (`Waist 82 cm`, `Body fat
-27.8 %`). Of 60 common scale and tape-measure names, 24 resolve with their
-unit. `Waist` and a bare `Body fat` answer because a row or a `_KNOWN_TIES`
-entry spells each out; `Body Fat %`, `Body Fat(%)`, `体脂`, `Waistline` and
-`腰臀比` miss. `Hip`, `臀围` and even `Hip circumference` cannot be fixed by a
-row: the bundle's 15 `circumference` rows have no hip, neck or thigh. The
-direction is the one draws took (`_resolve_timed`): read the site or the
-substance off the name and let the unit choose the measure. Whether the cut
-should keep the body circumferences it drops is a separate decision.
+27.8 %`). Of 60 common scale and tape-measure names, 24 resolved with their
+unit. `Waist`, `Waistline`, `Body Fat %` and `Body Fat(%)` answer because a
+row spells each out, and a bare `Body fat` or `体脂` because a `_KNOWN_TIES`
+entry lets the unit choose the percentage or the mass. `腰臀比` still misses:
+the bundle has no waist-to-hip ratio. `Hip`, `臀围` and even `Hip
+circumference` cannot be fixed by a row: the bundle's 15 `circumference` rows
+have no hip, neck or thigh. The direction is the one draws took
+(`_resolve_timed`): read the site or the substance off the name and let the
+unit choose the measure. Whether the cut should keep the body circumferences
+it drops is a separate decision.
 
-Three names answer a wrong code rather than none, which is worse and the place
-to start: `Skeletal muscle` alone is 13931-1, a striated-muscle antibody (the
-block list has only `Skeletal Muscle Mass`); `胸围` alone is 59074-5, a heart
-over thorax circumference ratio by ultrasound, where an adult's chest is
-8279-2; and `PBG` is 12916-3, porphobilinogen synthase, which is neither the
-postprandial glucose a Chinese report means by it nor porphobilinogen itself.
+Three names answered a wrong code rather than none, and no longer do. `Skeletal
+muscle` alone was 13931-1, a striated-muscle antibody, and now abstains as
+`Skeletal Muscle Mass` does. `胸围` alone was 59074-5, a heart over thorax
+circumference ratio by ultrasound, and is now 8279-2, an adult's chest. `PBG`
+was 12916-3, porphobilinogen synthase, which is neither the postprandial
+glucose a Chinese report means by it nor porphobilinogen itself; it is a
+`_KNOWN_TIES` entry now. Both readings are concentrations, so a bare `PBG`
+stays refused with any unit, and `餐后血糖(PBG)` answers by its other half.
+`Urine PBG` and `尿PBG` answer nothing: the specimen rule has no stem to
+start from when the stem is a tie.
 
 ### A draw named by the clock
 

@@ -130,6 +130,19 @@ CASES: list[tuple[str, str, str]] = [
     # `Body fat` is a tie the unit settles (`_KNOWN_TIES`), so it is a
     # READING_CASES row in the lab benchmark, not a name-only case here.
     ("Waist",                       r"waist circumference",          r""),
+    ("Waistline",                   r"waist circumference",          r""),
+    # The percent sign is how a scale says which body-fat figure it prints;
+    # the bare name is the tie above.
+    ("Body Fat %",                  r"^percentage of body fat",      r"mass"),
+    ("Body Fat(%)",                 r"^percentage of body fat",      r"mass"),
+    ("体脂%",                        r"^percentage of body fat",      r"mass"),
+    ("体脂(%)",                      r"^percentage of body fat",      r"mass"),
+    # `胸围` named 59074-5, a heart over thorax ratio from a fetal
+    # ultrasound, for an adult's chest in cm.
+    ("胸围",                         r"^chest circumference at nipple line$", r"heart|thorax"),
+    ("胸圍",                         r"^chest circumference at nipple line$", r"heart|thorax"),
+    ("胸囲",                         r"^chest circumference at nipple line$", r"heart|thorax"),
+    ("Chest Circumference",         r"^chest circumference at nipple line$", r"heart|thorax"),
 
     # ── fitness (watch, band) ─────────────────────────────────────────────
     ("安静心率",                       r"heart rate.*resting",          r""),
@@ -174,14 +187,15 @@ MUST_NOT_RESOLVE: list[tuple[str, str]] = [
     ("骨骼肌", "named 13931-1, a striated-muscle antibody test, for a mass in kg; bodySkeletalMuscleMass carries no LOINC"),
     ("骨骼肌量", "same shape as 骨骼肌, with a measure word"),
     ("Skeletal Muscle Mass", "the English spelling of 骨骼肌量"),
+    ("Skeletal muscle", "the same antibody code, for the name a scale prints without the measure word"),
     ("基础代谢", "named 24321-2, a basic metabolic PANEL, for a single kcal reading; basalMetabolicRate carries no LOINC"),
     ("基础代谢率", "named 82259-3, a MET-and-RMR PANEL, sharing a row with BMR"),
     ("BMR", "the English abbreviation of 基础代谢率, same panel code"),
     ("压力", "a watch's 0-100 stress score named 61011-3, Umbilical vein blood pressure — no specimen or PROPERTY in common"),
 ]
 
-# Ratchet, at 1.0 like the lab benchmark's: all 63 cases plus the 7
-# MUST_NOT_RESOLVE rows pass (see the module docstring for how the last
+# Ratchet, at 1.0 like the lab benchmark's: every case and every
+# MUST_NOT_RESOLVE row passes (see the module docstring for how the last
 # seven — `去脂体重`'s and `活动消耗`'s families — got there). Never lower
 # this to make a red build green.
 DEVICE_COVERAGE_FLOOR = 1.0
