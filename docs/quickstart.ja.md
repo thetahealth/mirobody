@@ -99,7 +99,7 @@ docker run --rm --user "$(id -u):$(id -g)" -v "${PWD}:/out" thetahealth4mirobody
 docker compose up -d
 ```
 
-`init` は `compose.yaml`、それがマウントする `docker/` 以下のファイル、このインストール用に新しく生成したシークレットを持つ `.env` を書き込み、セットアップリンクを表示します。`.env` は保管してください。データベースはその鍵で復号されるため、`init` は既存の `.env` を変更しません。`--user` を付けるとファイルの所有者があなたになります。付けないと、Linux の Docker はイメージ内のユーザー（uid 10001）として書き込もうとし、そのユーザーはあなたのフォルダに書き込めません。PowerShell では `--user` を外してください。
+`init` は `compose.yaml`、それがマウントする `docker/` 以下のファイル、任意で使う `compose-python.yaml`（[Python 分析](python-analysis.ja.md)）、このインストール用に新しく生成したシークレットを持つ `.env` を書き込み、セットアップリンクを表示します。`.env` は保管してください。データベースはその鍵で復号されるため、`init` は既存の `.env` を変更しません。新しい `.env` には、このインストール専用の Compose プロジェクト名（`COMPOSE_PROJECT_NAME=mirobody-…`）も入ります。コンテナとボリュームはその名前を持つため、別のフォルダーが先のデータベースを引き継ぐことはありません。`--user` を付けるとファイルの所有者があなたになります。付けないと、Linux の Docker はイメージ内のユーザー（uid 10001）として書き込もうとし、そのユーザーはあなたのフォルダに書き込めません。PowerShell では `--user` を外してください。
 
 ローカルモデルを使うには、`docker compose up -d` の前に `.env` へ `COMPOSE_PROFILES=local-cpu` を追加し、セットアップページで「100% このマシンで実行」を選びます。アップグレードするときは `docker pull thetahealth4mirobody/mirobody` を実行してから同じ `init` をもう一度実行します。上記のファイルは置き換えられ、`.env` はそのまま残ります。そのあと `docker compose up -d` を実行してください。
 

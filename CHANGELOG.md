@@ -32,14 +32,19 @@
   copied on its own started, but with the publicly known config-encryption
   key and the default database password, and Docker made a directory at
   `docker/empty-config.yaml`, which the app logged as an unreadable config.
-  The image now carries `compose.yaml` and the five files it mounts
-  (`/app/stack`), and `docker run --rm --user "$(id -u):$(id -g)" -v
-  "${PWD}:/out" thetahealth4mirobody/mirobody mirobody init /out` writes them
-  into a folder with a `.env` of new per-install secrets (`PG_PASSWORD`,
-  `PG_ENCRYPTION_KEY`, `DATABASE_DECRYPTION_KEY`, `CONFIG_ENCRYPTION_KEY`,
-  `JWT_KEY`, `SETUP_TOKEN`, 32 random bytes each, as `deploy.sh` makes them
-  for a new install) and `MIROBODY_ENV_FILE=./.env`, then prints the setup
-  link; `docker compose up -d` starts the stack. An existing `.env` is never
+  The image now carries `compose.yaml`, the five files it mounts and the
+  opt-in `compose-python.yaml` (`/app/stack`), and `docker run --rm --user
+  "$(id -u):$(id -g)" -v "${PWD}:/out" thetahealth4mirobody/mirobody mirobody
+  init /out` writes them into a folder with a `.env` of new per-install
+  secrets (`PG_PASSWORD`, `PG_ENCRYPTION_KEY`, `DATABASE_DECRYPTION_KEY`,
+  `CONFIG_ENCRYPTION_KEY`, `JWT_KEY`, `SETUP_TOKEN`, 32 random bytes each, as
+  `deploy.sh` makes them for a new install), `MIROBODY_ENV_FILE=./.env` and a
+  Compose project name of its own (`COMPOSE_PROJECT_NAME=mirobody-…`), then
+  prints the setup link; `docker compose up -d` starts the stack. The project
+  name is there because Compose names a project after its folder: two folders
+  called `mirobody` would be one project, and `docker compose up` in the
+  second would recreate the first one's containers on its database volume.
+  An existing `.env` is never
   changed, because a new key against an existing database leaves it
   unreadable; init names what such a `.env` lacks instead. The stack files
   are replaced when they differ, so `docker pull` and the same `init` is the
@@ -99,6 +104,29 @@
   `convert_value(0.2, "g/(24.h)", "mg/(24.h)")` gives 200.0,
   `scale("{ratio}")` gives `((), 1.0)` and `normalize_unit("U/U")` gives
   `"U/U"`.
+- **Three body and report names answered another test.** A bare `Skeletal
+  muscle` from a scale was coded 13931-1, a striated-muscle antibody; it now
+  abstains, as `Skeletal Muscle Mass` and `骨骼肌` already did. `胸围` was
+  59074-5, a heart over thorax ratio from a fetal ultrasound, and is now
+  8279-2, chest circumference (`胸圍`, `胸囲` and `Chest Circumference` too).
+  `PBG` was 12916-3, porphobilinogen synthase, which is neither the
+  postprandial blood glucose a Chinese report means nor porphobilinogen, and
+  `餐后血糖(PBG)` was refused because its two halves then disagreed. `PBG` is
+  now a known tie between post-meal glucose and porphobilinogen: both are
+  concentrations, so the bare abbreviation is refused with any unit, and a
+  name printed beside it decides (`餐后血糖(PBG)` 16915-1, `Porphobilinogen
+  (PBG)` 17474-8). The refusal of a tied
+  abbreviation now says a unit or the full name settles it, where it said
+  only a unit can. Two answers are lost on purpose: a bare `PBG` in `U/L`,
+  which answered the synthase, and `Urine PBG`, which answered that blood
+  code for a urine sample; `PBG synthase` still answers 12916-3. Names that
+  answered nothing now answer: `Body Fat %`, `Body Fat(%)`, `体脂%` and
+  `体脂(%)` are the percentage (41982-0), a bare `体脂` is settled by its unit
+  as `Body fat` is, and `Waistline` is waist circumference. No other answer
+  moved across the 23,074 names the alias tables hold. To check: `mirobody
+  resolve "胸围"` prints 8279-2, and `mirobody resolve "PBG"` refuses naming
+  16915-1 and 2811-8. A reading stored under one of the three old codes
+  keeps it until `mirobody recode` runs.
 - **A Markdown or text file previewed blank in dark mode (#394).** The file
   viewer shows a `.md`, `.txt` or `.csv` as plain text in a frame with a
   white background. With the system in dark mode the browser draws plain

@@ -10,6 +10,7 @@
 !config.llm.yaml
 !config.devices.yaml
 !compose.yaml
+!compose-python.yaml
 !docker/
 !docker/constraints.txt
 !mirobody/

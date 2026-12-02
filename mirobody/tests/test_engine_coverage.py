@@ -1292,6 +1292,8 @@ READING_CASES: list[tuple[str, str, str, str, str]] = [
     # Same for a bare `Body fat`: a scale's percentage or its mass.
     ("Body fat",         "27.8", "%",      "41982-0", "percentage of body fat"),
     ("Body fat",         "21.2", "kg",     "73708-0", "body fat mass"),
+    ("体脂",              "27.8", "%",      "41982-0", "the same tie in Chinese: a percentage"),
+    ("体脂",              "21.2", "kg",     "73708-0", "or a mass"),
     # The fasting component survives the switch to moles.
     ("空腹胰岛素",          "58",   "pmol/L", "59179-2", "fasting insulin in moles"),
     # Turkish, through the write path (Discussion #137): capitalised and
@@ -1568,6 +1570,29 @@ def test_a_bare_abbreviation_can_tie_two_analytes_too():
     assert r.method == "refused"
     assert r.ambiguous == ("33959-8", "51637-7")
     assert "33959-8" in r.rejected_reason and "51637-7" in r.rejected_reason
+
+
+def test_a_tie_no_unit_can_settle_is_read_by_the_name_beside_it():
+    """`PBG` is postprandial blood glucose on a Chinese report and
+    porphobilinogen elsewhere. Row order answered 12916-3, porphobilinogen
+    SYNTHASE, which is neither, and `餐后血糖(PBG)` refused because its
+    halves then disagreed. Both are concentrations, in mass or in moles, so
+    a bare `PBG` stays refused whatever the unit; only the name printed
+    beside it decides."""
+    from mirobody.engine import resolve, resolve_reading
+
+    bare = resolve("PBG")
+    assert bare.method == "refused" and bare.ambiguous == ("16915-1", "2811-8")
+    for value, unit in (("7.8", "mmol/L"), ("140", "mg/dL"), ("8.8", "umol/L"), ("2.0", "mg/L"), ("1.2", "U/L")):
+        assert not resolve_reading("PBG", value, unit).resolved, unit
+
+    assert resolve("餐后血糖(PBG)").loinc == "16915-1"
+    assert resolve("餐后血糖PBG").loinc == "16915-1"
+    assert resolve("餐后2小时血糖(PBG)").loinc == "1521-4"
+    assert resolve_reading("餐后血糖(PBG)", "7.8", "mmol/L").loinc == "53094-9"
+    assert resolve("Porphobilinogen (PBG)").loinc == "17474-8"
+    # The enzyme keeps its own name.
+    assert resolve("PBG synthase").loinc == "12916-3"
 
 
 def test_a_report_mark_is_answered_as_the_bare_name_would_be():
