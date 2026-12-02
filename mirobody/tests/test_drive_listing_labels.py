@@ -13,7 +13,7 @@ import pytest
 
 pytest.importorskip("fastapi")
 
-from mirobody.collect.files.services.drive_listing import _convert_mime_to_file_type  # noqa: E402
+from mirobody.collect.files.services.drive_listing import _convert_mime_to_file_type
 
 
 @pytest.mark.parametrize("mime,scene,expected", [
