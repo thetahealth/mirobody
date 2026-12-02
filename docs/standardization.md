@@ -277,8 +277,9 @@ Statistics, buckets, trends and bands all read that one number. What the
 report printed rides beside it as `printed`, for the places that show a
 source (the drawer's source column, a chart tooltip, an export), and never in
 what the model reads. A reading whose unit does not convert (albumin in g/L
-and umol/L, with no molar mass) keeps its own unit, is marked `unit_differs`
-and is counted by no statistic.
+and umol/L, with no molar mass; an enzyme printed in IU/L beside the same
+enzyme in U/L, an international unit being an arbitrary unit in UCUM) keeps
+its own unit, is marked `unit_differs` and is counted by no statistic.
 Answers cite the rows they rest on ([answers.md](answers.md),
 `kernel/citations.py`).
 
@@ -353,7 +354,8 @@ Standardization here is not a lookup table but a complete terminology-normalizat
   with dimensional analysis, a molar-mass bridge keyed by LOINC code, and an
   explicit refusal for `%` vs `10*9/L`. A unit is read as UCUM writes it: an
   annotation (`{ratio}`, the `{creat}` of `mg/g{creat}`) is the unit 1,
-  and `mg/(24.h)` is a mass per 24 hours.
+  `mg/(24.h)` is a mass per 24 hours, and an arbitrary unit such as `[IU]`
+  converts only to itself, never to the enzyme unit `U` or to katal.
   902 catalogue members cover device and laboratory indicators. The
   UCUM specification ships beside the tables (`res/ucum/ucum-essence.xml`,
   2.2, unmodified), and a gate requires every unit they name to be one UCUM

@@ -4,7 +4,7 @@ Three tiers, degrading in order:
 
     T1  same dimension    :func:`scale` parses UCUM prefix × base unit into a
                           (dimension signature, factor). Zero domain knowledge:
-                          cm↔m, kg↔[lb_av], mg/dL↔g/L, U/L↔[IU]/L (1:1),
+                          cm↔m, kg↔[lb_av], mg/dL↔g/L, U/L↔ukat/L,
                           mg/(24.h)↔g/d, 10*9/L↔/uL, kcal↔kJ, mm[Hg]↔kPa
                           all live here.
     T2  mass ↔ substance  Off by a molar mass. :data:`MOLAR_MASS` is keyed by
@@ -19,14 +19,19 @@ is a LOINC PROPERTY classifier, not a dimension table, and it is wrong in both
 directions for this purpose: measured, not supposed:
 
     kg/m2 (BMI)  -> MCnc      mg/dL -> MCnc      same family, NOT convertible
-    U/L          -> CCnc      [IU]/L -> ACnc     different families, 1:1 IDENTICAL
+    pg (MCH)     -> EntMass   ng    -> Mass      different families, convertible
 
 "Same family ⇒ convertible" therefore turns a BMI of 24 into a mass
-concentration, and refuses a conversion that is the identity. A dimension
-signature rejects the first and accepts the second by construction.
+concentration, and refuses a picogram its nanograms. A dimension signature
+rejects the first and accepts the second by construction.
 
-An annotation (`{ratio}`, `{#}`, the `{creat}` of `mg/g{creat}`) is the unit
-1 and adds nothing to a dimension.
+An arbitrary unit (UCUM §24: `[IU]`, `[arb'U]`, `[beth'U]`) is commensurable
+with nothing but itself, so each is a dimension of its own: `m[IU]/L`
+converts to `u[IU]/mL`, and `[IU]/L` converts to neither `U/L` nor `kat/L`.
+An international unit is defined per substance by a reference preparation,
+and no factor takes one to an enzyme's µmol/min. An annotation (`{ratio}`,
+`{#}`, the `{creat}` of `mg/g{creat}`) is the unit 1 and adds nothing to a
+dimension.
 
 `None` from :func:`scale` is **not an error**, it means "atomic unit": equal
 only to a unit spelled exactly the same way. `个/HP` and `meq/L` take that
@@ -96,8 +101,8 @@ _PREFIX: dict[str, float] = {
 
 #: Base unit → (dimension tag, relative factor). The tags are private notation
 #: whose only job is deciding whether two units can convert:
-#:   M mass · V volume · N amount of substance · L length · T time · A activity
-#:   E energy · P pressure
+#:   M mass · V volume · N amount of substance · L length · T time
+#:   A catalytic activity · E energy · P pressure
 #: A count (`10*9`, a bare integer) and an annotation carry no tag: their
 #: factor folds into the scalar and stays OUT of the signature, otherwise
 #: `10*9/L` and `/L` would read as different dimensions.
@@ -116,7 +121,6 @@ _BASE: dict[str, tuple[str, float]] = {
     "d": ("T", 86400.0),
     "U": ("A", 1.0),
     "kat": ("A", 60_000_000.0),  # UCUM defines kat as mol/s and U as umol/min.
-    "[IU]": ("A", 1.0),   # in LOINC usage U/L ≡ [IU]/L
     "[lb_av]": ("M", 453.59237),
     "[oz_av]": ("M", 28.349523125),
     "[in_i]": ("L", 0.0254),
@@ -144,6 +148,14 @@ _BASE: dict[str, tuple[str, float]] = {
     "m[H2O]": ("P", 9806.65),
     "[psi]": ("P", 6894.757293168361),
 }
+
+#: UCUM's arbitrary units (§24), each a dimension of its own, tagged by its
+#: own symbol: a unit defined by a reference preparation or a procedure is
+#: commensurable with itself and nothing else. `[IU]` shared `U`'s tag until
+#: #390, so 5 [IU]/L of FSH converted 1:1 to U/L and, once katal read as `U`
+#: (#384), to 0.083 ukat/L, a catalytic activity FSH does not have.
+_ARBITRARY: tuple[str, ...] = ("[IU]", "[arb'U]", "[beth'U]", "[GPL'U]", "[MPL'U]", "[APL'U]")
+_BASE.update({unit: (unit, 1.0) for unit in _ARBITRARY})
 
 #: A fraction in percent: `L/L` is 100 %. In `_BASE`, `%` would join the
 #: dimensionless class `scale` builds, which holds `mmol/mol` (HbA1c 6.5 %
@@ -374,6 +386,7 @@ def convert_value(value: float, from_unit: str, to_unit: str, *, loinc_code: str
 #: whose value is `raw * factor`.
 _CANONICAL_BASE: dict[str, str] = {
     "M": "g", "V": "L", "N": "mol", "L": "m", "T": "s", "A": "U", "E": "J", "P": "Pa",
+    **{unit: unit for unit in _ARBITRARY},
 }
 
 

@@ -1,5 +1,29 @@
 ## Unreleased
 
+### Upgrade notes
+
+- **An international unit no longer converts to an enzyme unit, and readings
+  stored before are read differently (step 1 of #390).** Three things change
+  for a database that already holds readings in `IU`, and nothing rewrites
+  the stored rows: `mirobody recode` replaces a row only when its code,
+  series or decision changed, not its canonical pair (#382).
+  - An enzyme one lab prints in `IU/L` and another in `U/L` (ALT, AST, ALP,
+    GGT, LDH, CK) was one series in one unit. The two units no longer
+    convert, so the readings in the less frequent one keep their own unit,
+    are marked `unit_differs` and are counted by no statistic.
+  - A reading in `IU` stored before this release carries a canonical pair in
+    `U/L`, and a new one carries `[IU]/L`. A series that holds two spellings
+    of the international unit (TSH in `mIU/L` and `µIU/mL`) converted
+    between them through that pair; rows stored before no longer do, and
+    show `unit_differs`, until they are stored again.
+  - The device catalogue declares 158 metrics in an `[IU]` unit, three of
+    them enzymes (`alkalinePhosphatase`, `gammaGlutamylTransferase`,
+    `lactateDehydrogenase` in `[IU]/L`, where LOINC's own example is `U/L`)
+    and 122 of them allergen IgE in `k[IU]/L`. A reading that arrives for
+    one in `U/L` or `kU/L` is no longer converted to the catalogue's unit:
+    `quality.reconcile_unit` admits it in its own unit as `unverified_unit`,
+    and a typed reading in `U/L` is not held to the metric's range.
+
 ### Added
 
 - **`mirobody init`: the full stack with Docker alone, no git and no source
@@ -29,6 +53,26 @@
 
 ### Fixed
 
+- **`[IU]` converted 1:1 to the enzyme unit `U`, and through it to katal
+  (step 1 of #390).** `units/convert.py` gave `U` and `[IU]` one dimension,
+  so `convert_value(5, "[IU]/L", "U/L")` answered 5.0 and, since katal reads
+  as `U` (#384), `convert_value(5, "[IU]/L", "ukat/L")` answered 0.083: a
+  catalytic activity for an FSH that has none. UCUM §24 makes an arbitrary
+  unit commensurable with nothing but itself, because an international unit
+  is defined per substance by a reference preparation. `[IU]`, `[arb'U]`,
+  `[beth'U]` and the three phospholipid units are now each a dimension of
+  their own: `u[IU]/mL` still converts to `m[IU]/L`, `[arb'U]/mL` now
+  converts to `[arb'U]/L`, and none converts to `U`, to `kat` or to another
+  arbitrary unit. Katal and `U` convert as before. A reading in `[IU]/L`
+  now stores its canonical pair in `[IU]/L`, not `U/L`. An enzyme printed in
+  `IU/L` is still coded (the unit gate admits `IU/L` on a catalytic code);
+  what it no longer does is convert to a `U/L` reading of the same enzyme,
+  which the upgrade notes spell out. `quality.reconcile_unit` now compares
+  every family each unit admits rather than its primary one, so `kU/L`
+  against a metric in `k[IU]/L` is admitted unverified instead of reported
+  as a dimension conflict. To check: `convertible("[IU]/L", "U/L")` and
+  `convertible("[IU]/L", "ukat/L")` are `False`, and
+  `convert_value(1, "ukat/L", "U/L")` is still 60.0.
 - **A unit LOINC writes with an annotation, a parenthesised time or two
   divisions had no dimension (step 1 of #390).** `units.scale` split a unit
   at its first `/` and each side at `.`, so `mg/(24.h)` normalized and then

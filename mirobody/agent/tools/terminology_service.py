@@ -114,8 +114,8 @@ class TerminologyService:
                 family (LOINC PROPERTY, e.g. "SCnc"). `family` classifies the
                 property; it does NOT tell you what converts: `kg/m2` (BMI)
                 and `mg/dL` share the family MCnc and cannot convert, while
-                `U/L` and `[IU]/L` are in different families and are the same
-                unit. Call `convert_unit` for that question.
+                `pg` and `ng` are in different families and do. Call
+                `convert_unit` for that question.
         """
         from mirobody.standardize.terminology import normalize_units
 

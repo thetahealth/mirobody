@@ -73,6 +73,7 @@ canonicalize(5.6, "mmol/L", loinc_code="2345-7")  #   (0.0056,   'mol/L')
 canonicalize(0.45, "L/L")                         # (45.0, '%')  hematocrit, as a percent
 canonicalize(150, "mg/(24.h)")                    # ≈ (1.736e-06, 'g/s')
 canonicalize(1.1, "{INR}")                        # (1.1, '1')   an annotation is the unit 1
+canonicalize(2.5, "u[IU]/mL")                     # ≈ (0.0025, '[IU]/L')
 canonical_unit("meq/L")                           # None — atomic
 ```
 
@@ -98,6 +99,15 @@ Three properties worth knowing before you store it:
   themselves, which is exactly what an unchanged pair means to a caller
   comparing pairs. (`convert_value` still converts `Cel`, `[degF]` and `K`
   into each other; an offset has no factor to fold with.)
+* **An arbitrary unit folds only into itself.** UCUM §24 makes `[IU]`,
+  `[arb'U]`, `[beth'U]` and the phospholipid units commensurable with nothing
+  else, so each is a dimension of its own: `u[IU]/mL` and `m[IU]/L` fold to
+  `[IU]/L` and convert to each other, and neither converts to `U/L` or
+  `ukat/L`. An international unit is defined per substance by a reference
+  preparation; the enzyme unit `U` is µmol/min and converts to katal
+  (1 µkat = 60 U). A report that prints an enzyme in `IU/L` is still coded
+  (the unit gate admits it on a catalytic code), and its reading stays in
+  `[IU]/L` beside a `U/L` reading of the same enzyme rather than converting.
 * **An annotation is the unit 1.** `{ratio}`, `{#}` and `{steps}` are
   dimensionless and fold to `1`; on a unit an annotation adds nothing, so
   `mg/g{creat}` is `mg/g` and `mL/min/{1.73_m2}` is `mL/min`.
