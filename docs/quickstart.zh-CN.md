@@ -105,7 +105,7 @@ docker run --rm --user "$(id -u):$(id -g)" -v "${PWD}:/out" thetahealth4mirobody
 docker compose up -d
 ```
 
-`init` 会写入 `compose.yaml`、它挂载的 `docker/` 下的文件，以及一份为本次安装新生成密钥的 `.env`，最后输出设置链接。请保留 `.env`：数据库要靠其中的密钥解密，所以已有的 `.env` 不会被 `init` 改动。`--user` 让这些文件归你所有；不加它时，Linux 上的 Docker 会以镜像内的用户（uid 10001）写入，而这个用户无权写你的文件夹。在 PowerShell 中请去掉 `--user`。
+`init` 会写入 `compose.yaml`、它挂载的 `docker/` 下的文件、可选的 `compose-python.yaml`（见 [Python 分析](python-analysis.zh-CN.md)），以及一份为本次安装新生成密钥的 `.env`，最后输出设置链接。请保留 `.env`：数据库要靠其中的密钥解密，所以已有的 `.env` 不会被 `init` 改动。新生成的 `.env` 还会给这次安装一个独立的 Compose 项目名（`COMPOSE_PROJECT_NAME=mirobody-…`），容器和数据卷都以它命名，因此另一个文件夹不会接管前一个的数据库。`--user` 让这些文件归你所有；不加它时，Linux 上的 Docker 会以镜像内的用户（uid 10001）写入，而这个用户无权写你的文件夹。在 PowerShell 中请去掉 `--user`。
 
 如需本地模型，在 `docker compose up -d` 之前向 `.env` 加入 `COMPOSE_PROFILES=local-cpu`，然后在设置页选择「100% 在本机运行」。升级时先执行 `docker pull thetahealth4mirobody/mirobody`，再运行同一条 `init`：它会替换上述文件并保留 `.env`，之后执行 `docker compose up -d`。
 

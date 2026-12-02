@@ -20,7 +20,8 @@ Commands:
   is not in the wheel, so this is the only shape in which
   ``pip install 'mirobody[app]'`` alone can start something.
 * ``mirobody init <folder>``             writes the Docker Compose stack the
-  image carries (``compose.yaml`` and the files it mounts) and a ``.env`` of
+  image carries (``compose.yaml``, the files it mounts and the opt-in
+  ``compose-python.yaml``) and a ``.env`` of
   new secrets into a folder, so Docker alone starts the app. Run from the
   image; never changes an existing ``.env``.
 * ``mirobody serve [config.yaml ...]``  the full HTTP server (chat, MCP,

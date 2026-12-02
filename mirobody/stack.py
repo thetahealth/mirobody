@@ -28,10 +28,13 @@ from pathlib import Path
 
 #: compose.yaml and every file it reads beside itself: the env_file and the
 #: bind mounts. A missing env_file stops `docker compose up`; a missing mount
-#: becomes a directory Docker creates in its place. test_stack_init.py checks
-#: this list against compose.yaml, the Dockerfile and .dockerignore.
+#: becomes a directory Docker creates in its place. compose-python.yaml is the
+#: opt-in overlay docs/python-analysis.md starts the stack with; a folder
+#: without it could not follow that page. test_stack_init.py checks this list
+#: against compose.yaml, the Dockerfile and .dockerignore.
 STACK_FILES = (
     "compose.yaml",
+    "compose-python.yaml",
     "docker/empty-environment",
     "docker/empty-config.yaml",
     "docker/local-models.ini",
@@ -56,6 +59,15 @@ SECRETS = (
 #: Without it compose hands the app ./docker/empty-environment, and the secrets
 #: in .env reach compose's own substitution (PG_PASSWORD) but not the app.
 ENV_FILE_SETTING = ("MIROBODY_ENV_FILE", "./.env")
+
+#: Compose names a project after its folder, and init, in a container, sees
+#: every folder as /out. Two folders called `mirobody` would be one project:
+#: `docker compose up` in the second recreates the first one's containers on
+#: the first one's database volume, with keys that cannot read it. Each new
+#: install gets its own name instead, and a second one then stops at the port
+#: that is already taken. Never added to an existing .env: the volumes of a
+#: running install are named after the project it already has.
+PROJECT_SETTING = "COMPOSE_PROJECT_NAME"
 
 DEFAULT_PORT = "18060"
 
@@ -104,6 +116,10 @@ def new_env() -> str:
         "# (a new key cannot read what the old one wrote).",
         "=".join(ENV_FILE_SETTING),
         *(f"{name}={secrets.token_hex(32)}" for name in SECRETS),
+        "",
+        "# This install's containers and volumes carry this name (`docker volume ls`),",
+        "# so another folder never takes them over. Changing it starts an empty install.",
+        f"{PROJECT_SETTING}=mirobody-{secrets.token_hex(3)}",
         "",
         "# A model key can go here too (OPENROUTER_API_KEY=..., DEEPSEEK_API_KEY=...),",
         "# or choose one on the setup page. After any change: docker compose up -d",
