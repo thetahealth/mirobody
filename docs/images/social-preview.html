@@ -1,64 +1,103 @@
 <!doctype html>
 <!-- Source for docs/images/social-preview.png, the repository's social preview
-     card (Settings -> General -> Social preview). Render at 1280x640 with a
-     device scale factor of 2 and screenshot the page.
+     card. Render at 1280x640 with a device scale factor of 2 and screenshot the
+     page, then upload the PNG by hand in Settings -> General -> Social preview:
+     GitHub has no API for it, and on 2026-12-02 the uploaded card was two
+     renders behind this file (it still said "Translate" and the old headline).
 
-     It carries the README's own pitch: the headline, the two ways to run it,
-     and a real frame of the product (frame 124 of docs/images/ask-own-demo.gif,
-     cropped to the main panel and saved as social-preview-frame.png). The four spellings in the
-     Standardize strip all resolve to 718-7 (`mirobody resolve`). 317/317 is the README's gated score;
-     nothing here is gated, so re-read it off the README before re-rendering. -->
+     Everything that has to be read sits between y=90 and y=550. GitHub topic
+     pages show this image as the top of the repository's card, full card width
+     (725-745 px on a desktop) inside a box 275 px tall, centred, so a 2:1 card
+     loses about 12% at the top and at the bottom there (measured on
+     github.com/topics/healthcare, 2026-12-02). The URL at the bottom is for
+     link unfurls, which show the whole card; losing it on a topic page costs
+     nothing, since the repository name is printed right under the image. At
+     phone width the whole card shows at about 343 px wide, which is what the
+     80 px headline is sized for.
+
+     The headline is mirobody.ai's own title, as the README's first screen has
+     it since #193. The chart is the demo account's total cholesterol, one
+     reading per file: demo/seed/you_lab_2025-11.md (4.60),
+     you_annual_checkup_2026-05.pdf (4.45, from demo/generate.py) and
+     demo/upload/you_lipid_panel_2026-08.csv (4.38), in mmol/L. The axis is
+     labelled because it does not start at zero. No LOINC code is printed: the
+     stored code for these readings follows the unit (14647-2 in mmol/L), while
+     `mirobody resolve`, which takes a name alone, prints 2093-3, so a reader
+     who checked the card with the README's command would get a different code. -->
 <html><head><meta charset="utf-8"><title>Mirobody social preview</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{width:1280px;height:640px;overflow:hidden}
 body{font-family:Inter,"Helvetica Neue",Arial,"PingFang SC",sans-serif;color:#e6edf3;
-  background:radial-gradient(900px 520px at 100% 0%,rgba(35,92,171,.35),transparent 60%),
-             radial-gradient(700px 480px at 0% 100%,rgba(105,68,154,.25),transparent 60%),#0d1117}
-.page{position:relative;width:1280px;height:640px;padding:56px 64px}
-.mark{font-size:22px;font-weight:700;letter-spacing:.32em;color:#9db8e8}
-.left{position:absolute;left:64px;top:118px;width:520px}
-h1{font-size:50px;line-height:1.08;letter-spacing:-.02em;font-weight:750;color:#fff}
-h1 em{font-style:normal;color:#7aa7f0}
-.sub{margin-top:22px;font-size:23px;line-height:1.45;color:#aab8c6}
-.chips{margin-top:30px;display:flex;flex-direction:column;gap:12px}
-.chip{display:inline-flex;align-items:center;gap:12px;font-size:20px;color:#dbe4ec;
-  padding:10px 16px;border:1px solid rgba(255,255,255,.14);border-radius:12px;
-  background:rgba(255,255,255,.04);width:max-content}
-.chip code{font-family:"SF Mono",Menlo,Consolas,monospace;font-size:18px;color:#7aa7f0}
-.dot{width:10px;height:10px;border-radius:50%}
-.foot{position:absolute;left:64px;bottom:32px;font-size:18px;color:#8598ab}
-.foot b{color:#dbe4ec;font-weight:600}
-.shot{position:absolute;right:56px;top:64px;width:580px;border-radius:16px;overflow:hidden;
-  border:1px solid rgba(255,255,255,.16);box-shadow:0 30px 80px rgba(0,0,0,.55)}
-.shot .bar{height:30px;background:#1b2330;display:flex;align-items:center;gap:7px;padding-left:14px}
-.shot .bar i{width:11px;height:11px;border-radius:50%;background:#3a4556;display:block}
-.shot img{display:block;width:100%}
-.tr{position:absolute;right:56px;top:468px;width:580px;display:flex;align-items:center;gap:20px;
-  padding:10px 18px;border-radius:14px;border:1px solid rgba(111,207,151,.35);background:rgba(111,207,151,.07)}
-.tr .lab{font-size:16px;font-weight:700;letter-spacing:.08em;color:#6fcf97;text-transform:uppercase}
-.tr .names{font-size:20px;line-height:1.35;color:#dbe4ec;margin-top:4px}
-.tr .arrow{font-size:26px;color:#6fcf97}
-.tr .code{font-family:"SF Mono",Menlo,Consolas,monospace;font-size:24px;font-weight:700;color:#6fcf97;white-space:nowrap}
+  background:radial-gradient(760px 520px at 88% 30%,rgba(0,92,245,.30),transparent 65%),
+             radial-gradient(600px 420px at 0% 100%,rgba(0,92,245,.12),transparent 60%),#0a0f1a}
+.page{position:relative;width:1280px;height:640px}
+.brand{position:absolute;left:72px;top:98px;display:flex;align-items:center;gap:14px}
+.brand img{width:40px;height:40px;display:block}
+.brand span{font-size:32px;font-weight:700;letter-spacing:-.01em;color:#fff}
+h1{position:absolute;left:72px;top:170px;width:600px;font-size:80px;line-height:1.02;
+  letter-spacing:-.035em;font-weight:800;color:#fff}
+h1 em{font-style:normal;color:#5b9bff}
+.sub{position:absolute;left:72px;top:356px;width:560px;font-size:28px;line-height:1.38;color:#b4c2d3}
+.tags{position:absolute;left:72px;top:470px;display:flex;gap:10px}
+.tag{font-size:21px;color:#dbe4ec;padding:8px 14px;border-radius:10px;
+  border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.05)}
+.tag b{color:#6fcf97;font-weight:600}
+.card{position:absolute;left:712px;top:106px;width:500px;height:420px;border-radius:22px;
+  background:#f7f9fc;color:#0d1726;box-shadow:0 30px 80px rgba(0,0,0,.55);padding:26px 30px}
+.card .hd{display:flex;align-items:baseline;justify-content:space-between}
+.card .t{font-size:28px;font-weight:750;letter-spacing:-.01em}
+.card .u{font-size:20px;color:#5d6b7e}
+.card .note{margin-top:6px;font-size:18px;color:#5d6b7e}
+.card svg{display:block;margin-top:8px}
+.srcs{display:flex;justify-content:space-between;margin-top:2px;padding:0 6px}
+.src{width:128px;text-align:center;font-size:17px;line-height:1.25;color:#33475f;
+  font-family:"SF Mono",Menlo,Consolas,monospace;
+  padding:8px 6px;border-radius:10px;background:#e8eef7;border:1px solid #d3dceb}
+.src b{display:block;font-size:18px;color:#0d1726;font-family:"Helvetica Neue",Arial,sans-serif}
+.foot{margin-top:16px;font-size:19px;color:#33475f;display:flex;align-items:center;gap:8px}
+.foot i{width:9px;height:9px;border-radius:50%;background:#005cf5;display:block}
+.url{position:absolute;right:68px;bottom:34px;font-size:18px;color:#8b9bb0}
 </style></head><body><div class="page">
-  <div class="mark">MIROBODY</div>
+  <div class="brand"><img src="mirobody-icon-dark.svg" alt=""><span>Mirobody</span></div>
 
-  <div class="left">
-    <h1>Turn scattered health data into <em>answers you can trace.</em></h1>
-    <div class="sub">Lab reports, wearables and genetic files in one standardized, <span style="white-space:nowrap">self-hosted</span> record.</div>
-    <div class="chips">
-      <div class="chip"><span class="dot" style="background:#7aa7f0"></span><code>./deploy.sh</code> + one model key</div>
-      <div class="chip"><span class="dot" style="background:#6fcf97"></span>or every model local, on llama.cpp</div>
+  <h1>Mirror your body <em>in data.</em></h1>
+  <div class="sub">Lab reports, wearables and genetic files in one health record you host yourself.</div>
+  <div class="tags">
+    <div class="tag"><b>●</b> Runs 100% local</div>
+    <div class="tag">MCP server</div>
+    <div class="tag">Apache-2.0</div>
+  </div>
+
+  <div class="card">
+    <div class="hd"><div class="t">Total cholesterol</div><div class="u">mmol/L</div></div>
+    <div class="note">3 files, one trend</div>
+    <svg width="440" height="190" viewBox="0 0 440 190">
+      <g stroke="#dfe6f0" stroke-width="1.5">
+        <line x1="0" y1="30" x2="440" y2="30"/><line x1="0" y1="95" x2="440" y2="95"/><line x1="0" y1="160" x2="440" y2="160"/>
+      </g>
+      <g font-size="15" fill="#8a97a8" font-family="Helvetica Neue,Arial">
+        <text x="0" y="24">5.0</text><text x="0" y="89">4.5</text><text x="0" y="154">4.0</text>
+      </g>
+      <!-- y = 160 - (value - 4.0) * 130; x is the centre of each file chip below -->
+      <polyline points="70,82 220,101.5 370,110.6" fill="none" stroke="#005cf5" stroke-width="4" stroke-linejoin="round"/>
+      <g fill="#fff" stroke="#005cf5" stroke-width="4">
+        <circle cx="70" cy="82" r="8"/><circle cx="220" cy="101.5" r="8"/><circle cx="370" cy="110.6" r="8"/>
+      </g>
+      <g font-size="24" font-weight="700" fill="#0d1726" text-anchor="middle" font-family="Helvetica Neue,Arial">
+        <text x="70" y="64">4.60</text><text x="220" y="83">4.45</text><text x="370" y="92">4.38</text>
+      </g>
+      <g stroke="#b9c6d8" stroke-width="1.5" stroke-dasharray="4 4">
+        <line x1="70" y1="92" x2="70" y2="190"/><line x1="220" y1="111" x2="220" y2="190"/><line x1="370" y1="120" x2="370" y2="190"/>
+      </g>
+    </svg>
+    <div class="srcs">
+      <div class="src"><b>Nov 2025</b>lab.md</div>
+      <div class="src"><b>May 2026</b>checkup.pdf</div>
+      <div class="src"><b>Aug 2026</b>lipids.csv</div>
     </div>
+    <div class="foot"><i></i>Every number opens the file it came from.</div>
   </div>
 
-  <div class="shot"><div class="bar"><i></i><i></i><i></i></div><img src="social-preview-frame.png" alt=""></div>
-
-  <div class="tr">
-    <div style="flex:1"><div class="lab">② Standardize · offline</div>
-      <div class="names">血红蛋白 · ヘモグロビン<br>Hemoglobin · Гемоглобин</div></div>
-    <div class="arrow">→</div><div class="code">LOINC 718-7</div>
-  </div>
-
-  <div class="foot"><b>317/317</b> checkup-panel coverage &nbsp;·&nbsp; Apache-2.0 &nbsp;·&nbsp; <b>github.com/thetahealth/mirobody</b></div>
+  <div class="url">github.com/thetahealth/mirobody</div>
 </div></body></html>

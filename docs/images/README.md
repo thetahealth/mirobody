@@ -71,5 +71,5 @@ no SVG.
 | File | What it shows | Where it is shown | Languages |
 | --- | --- | --- | --- |
 | [`mirobody-icon.svg`](mirobody-icon.svg)<br>dark: [`mirobody-icon-dark.svg`](mirobody-icon-dark.svg) | The Mirobody mark, for a light and for a dark page. | The top of every README | no text |
-| [`social-preview.png`](social-preview.png) | The card a link to the repository unfolds into (2560 × 1280): the pitch, the two ways to run it, a frame of the Ask page and four spellings of haemoglobin resolving to 718-7. It also prints a benchmark score, which is the README's figure on the day the card was rendered. | The repository's social preview | English |
-| [`social-preview.html`](social-preview.html)<br>[`social-preview-frame.png`](social-preview-frame.png) | The page the card is rendered from, and the frame of `ask-own-demo.gif` it embeds. | Source only | English |
+| [`social-preview.png`](social-preview.png) | The card a link to the repository unfolds into (2560 × 1280): mirobody.ai's title, what goes into the record, and the demo account's total cholesterol, one reading from each of three files. What has to be read sits in the middle 72% of its height, because GitHub topic pages crop the rest. | The repository's social preview, and the top of its card on GitHub topic pages; uploaded by hand in Settings | English |
+| [`social-preview.html`](social-preview.html) | The page the card is rendered from; it embeds `mirobody-icon-dark.svg`. | Source only | English |
