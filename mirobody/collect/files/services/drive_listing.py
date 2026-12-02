@@ -82,7 +82,7 @@ def _convert_mime_to_file_type(mime_type: str, scene: str = "") -> str:
     """
     Convert MIME type to friendly file type name.
 
-    Returns one of: excel, csv, image, pdf, genetic
+    Returns one of: genetic, pdf, image, excel, csv, text, unknown.
     """
     if not mime_type:
         return "unknown"
@@ -115,14 +115,10 @@ def _convert_mime_to_file_type(mime_type: str, scene: str = "") -> str:
     if "csv" in mime_lower:
         return "csv"
 
-    # Markdown / rich text: the upload dropzone advertises "text/Markdown"
-    # as accepted, so a .md upload must not render as "unknown".
-    if "markdown" in mime_lower:
+    # Text: a .md or .txt note. A genotype export is text/plain too, but it is
+    # filed with scene "genetic" and returned above; calling every other
+    # text/plain row "genetic" listed a blood-pressure note as GENETIC.
+    if "markdown" in mime_lower or "text/plain" in mime_lower:
         return "text"
-
-    # Default fallback based on common patterns
-    if "text/plain" in mime_lower:
-        # text/plain could be genetic or csv - check file extension if available
-        return "genetic"  # Default to genetic for text files in this context
 
     return "unknown"
