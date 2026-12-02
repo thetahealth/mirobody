@@ -246,14 +246,6 @@ Do it on its own branch so it can be reverted independently.
 `th_dose_event`: the journal has no way yet to say "one dose, not an ongoing
 medication".
 
-### Empty-list/dict parameter defaults (~19 remaining)
-
-An AST pass confirmed none is mutated in place, so these are latent rather
-than live. A blanket conversion to `None` was attempted and reverted: it
-touched 105 sites across 43 files and broke callers that iterate the
-parameter directly. Worth doing per-signature when a file is being edited for
-another reason, not as a sweep.
-
 ### utils/ audit — what is left
 
 A 55-agent audit of `utils/` produced 42 findings that survived adversarial
@@ -261,12 +253,11 @@ verification (8 were refuted). Rechecked 2026-09-29: the dead code it listed is
 deleted (`PgStore`, the sync client family, `LoggedConnection`,
 `set_id_decoder`, the magic-byte sniffer and the rest), the MIME lookups are one
 (`utils/file_types.guess_mime`), and the Gemini, Ark and Qwen client copies went
-with their providers. Two remain:
+with their providers. Rechecked 2026-12-02: the two hand-written "strip a
+```json fence, then json.loads" copies are gone too
+(`file_abstract_extractor.py` calls `llm_output.parse_json_object`, and
+`file_processors/results.py` calls `strip_code_fence`). One remains:
 
-* "Strip a ```json fence, then json.loads" is still hand-written in
-  `collect/files/services/file_abstract_extractor.py` and
-  `utils/llm/file_processors/results.py`, beside the shared
-  `utils/llm_output.py` helper.
 * **Testability**: `server/auth.py`, `utils/db.py` and
   `utils/distributed_lock.py` reach for `global_config()` at *call* time, so
   each is untestable without constructing process-wide config, and `auth`
