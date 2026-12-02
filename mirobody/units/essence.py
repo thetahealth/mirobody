@@ -9,6 +9,11 @@ machine-readable table, unmodified (its digest is pinned here), and this
 module reads it to say which atoms an expression uses (`atoms_of`), which of
 those UCUM does not define (`undefined_atoms`) and what a unit is worth in
 UCUM's base units (`magnitude`). The gates hold our tables to those answers.
+
+The expression grammar is here too (`symbols`, `without_annotations`), and
+`convert.scale` reads a unit by it, so the engine and the check on it split
+an expression the same way; what each symbol is WORTH still comes from two
+tables, ours and UCUM's, which is what the check compares.
 """
 
 from __future__ import annotations
@@ -71,10 +76,26 @@ def version() -> str:
 # --- expressions -------------------------------------------------------------
 
 
-def _symbols(expr: str) -> list[tuple[str, int]]:
+#: A UCUM annotation, with the solidus that divides by it: UCUM reads an
+#: annotation as the unit 1, so `mL/min/{1.73_m2}` is `mL/min` and
+#: `mg/g{creat}` is `mg/g`.
+_ANNOTATION = re.compile(r"/?\s*\{[^}]*\}")
+
+
+def without_annotations(expr: str) -> str:
+    """`expr` with every annotation removed: `{#}/(24.h)` is `/(24.h)`, and a
+    unit that is nothing but an annotation (`{ratio}`) is the empty string."""
+    return _ANNOTATION.sub("", expr)
+
+
+def symbols(expr: str) -> list[tuple[str, int]]:
     """An expression as `(symbol, exponent)` pairs, a divisor carrying a
-    negative exponent. Annotations (`{beats}`) are dropped: UCUM gives them no
-    meaning. A bare integer is a factor and comes back as a symbol too."""
+    negative exponent, read left to right as UCUM does: `mL/min/kg` divides
+    by both, and a parenthesised term (`mg/(24.h)`) is one divisor.
+    Annotations (`{beats}`) are dropped: UCUM gives them no meaning. A bare
+    integer is a factor and comes back as a symbol too, and a power of ten
+    (`10*9`) as the symbol `10*` with its exponent. Raises ValueError for an
+    expression it cannot read to the end."""
     out: list[tuple[str, int]] = []
     pos = 0
 
@@ -143,7 +164,7 @@ def _split(atom: str) -> tuple[float, str] | None:
 
 def atoms_of(expr: str) -> list[str]:
     """The unit symbols an expression uses, factors left out."""
-    return [s for s, _ in _symbols(expr) if not s.isdigit()]
+    return [s for s, _ in symbols(expr) if not s.isdigit()]
 
 
 def undefined_atoms(expr: str) -> list[str]:
@@ -164,7 +185,7 @@ def magnitude(expr: str) -> tuple[float, tuple[tuple[str, int], ...]] | None:
     (`[IU]`), which have no factor to compare."""
     _, bases, units = _table()
     factor, dims = 1.0, {}
-    for symbol, power in _symbols(expr):
+    for symbol, power in symbols(expr):
         if symbol.isdigit():
             factor *= float(symbol) ** power
             continue
@@ -195,6 +216,8 @@ __all__ = [
     "essence_bytes",
     "essence_digest",
     "magnitude",
+    "symbols",
     "undefined_atoms",
     "version",
+    "without_annotations",
 ]

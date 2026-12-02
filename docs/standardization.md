@@ -349,9 +349,12 @@ Standardization here is not a lookup table but a complete terminology-normalizat
   usage picks different words, and folding `血紅素` yields the HbA1c code. Those
   terms are curated under their Traditional spelling, and a curated row always
   beats a fold.
-- **Units** normalized against 331 UCUM units over 59 PROPERTY families,
+- **Units** normalized against 345 UCUM units over 60 PROPERTY families,
   with dimensional analysis, a molar-mass bridge keyed by LOINC code, and an
-  explicit refusal for `%` vs `10*9/L`. 902 catalogue members cover device and laboratory indicators. The
+  explicit refusal for `%` vs `10*9/L`. A unit is read as UCUM writes it: an
+  annotation (`{ratio}`, the `{creat}` of `mg/g{creat}`) is the unit 1,
+  and `mg/(24.h)` is a mass per 24 hours.
+  902 catalogue members cover device and laboratory indicators. The
   UCUM specification ships beside the tables (`res/ucum/ucum-essence.xml`,
   2.2, unmodified), and a gate requires every unit they name to be one UCUM
   defines and every conversion factor to equal UCUM's.

@@ -29,6 +29,32 @@
 
 ### Fixed
 
+- **A unit LOINC writes with an annotation, a parenthesised time or two
+  divisions had no dimension (step 1 of #390).** `units.scale` split a unit
+  at its first `/` and each side at `.`, so `mg/(24.h)` normalized and then
+  converted to nothing, `mL/min/kg` likewise, and an annotation was not
+  read at all: `normalize_unit("{ratio}")` and `scale("{#}")` were `None`.
+  Of the 871 quantitative series that hold a LOINC top-2000 code, 36 had an
+  example unit this engine could not read (`{Index_val}`, `{ratio}`,
+  `{M.o.M}`, `{INR}`, `U/U`, `mg/mg{creat}`, `[GPL'U]`). A unit is now read
+  by UCUM's grammar, the one the shipped UCUM table is already checked with:
+  left to right, a parenthesised term as one divisor, an annotation as the
+  unit 1. `mg/(24.h)` converts to `g/(24.h)`, `mg/d` and `mg/h`; `{ratio}`
+  and `{#}` are dimensionless; `mg/g{creat}` is `mg/g`. A bare annotation
+  normalizes to itself and has no LOINC property, so the unit gate reads it
+  as no evidence, as it did when it was unrecognized. `U/U` (AST/ALT),
+  `mg/mg`, `g/mmol`, `/(24.h)` and the phospholipid units `[GPL'U]`,
+  `[MPL'U]`, `[APL'U]` join the unit table, which is 345 units over 60
+  properties (the docs said 331 over 59; it was 338). All 36 series now
+  have a readable example, and 58 units already in the table gain a
+  dimension. No factor that existed changed. A reading in one of those 58
+  units now stores a canonical pair in base units (`150 mg/(24.h)` is
+  `(1.736e-06, "g/s")`, a step count is `(8000, "1")`); rows stored before
+  keep the pair they have and read as before, a unit that did not convert
+  then still not converting for them. To check:
+  `convert_value(0.2, "g/(24.h)", "mg/(24.h)")` gives 200.0,
+  `scale("{ratio}")` gives `((), 1.0)` and `normalize_unit("U/U")` gives
+  `"U/U"`.
 - **A Markdown or text file previewed blank in dark mode (#394).** The file
   viewer shows a `.md`, `.txt` or `.csv` as plain text in a frame with a
   white background. With the system in dark mode the browser draws plain

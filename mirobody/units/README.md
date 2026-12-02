@@ -39,7 +39,7 @@ unit_families("%")       # → frozenset({"MFr", "NFr", "AFr", "VFr", ...})  (am
 |---|---|---|
 | **morpheme** (`tokens.MORPHEMES`) | atomic tokens the tokenizer concatenates left-to-right | `Millimol` + `pro` + `Liter` → `mmol/L`; adding a new prefix (`Femtomol → fmol`) auto-composes with all stems |
 | **alias** (`tokens.ALIASES`) | full-string mappings for irreducible compounds | `mmHg → mm[Hg]`, `毫米汞柱 → mm[Hg]`, `10⁹/L → 10*9/L`, `eGFR → mL/min/{1.73_m2}` |
-| **family** (`families.UCUM_FAMILY`) | canonical UCUM → LOINC PROPERTY (`MCnc`, `SCnc`, `NRat`, `Pres`, ...) | 99.0% of the dimensional units in LOINC 2.83's `EXAMPLE_UCUM_UNITS`; bare annotations (`{titer}`) are not units and are out by design |
+| **family** (`families.UCUM_FAMILY`) | canonical UCUM → LOINC PROPERTY (`MCnc`, `SCnc`, `NRat`, `Pres`, ...) | 99.0% of the dimensional units in LOINC 2.83's `EXAMPLE_UCUM_UNITS`; a bare annotation (`{titer}`) is UCUM's unit 1 under a label: it normalizes to itself and has no family, by design |
 
 **Languages covered**: en, zh-CN, zh-TW, ja, ko, ru, de, fr, es. Adding a new language is a single dict literal under `tokens.py` — the tokenizer is language-agnostic (longest-match-first across a global token table).
 
@@ -47,7 +47,8 @@ unit_families("%")       # → frozenset({"MFr", "NFr", "AFr", "VFr", ...})  (am
 
 - Comparators (`<5.6`, `>=180 mmHg`, `≤5.6`, `~5.6`, double-char `<=`/`>=`)
 - Unicode normalization (`°C`, `µg/L`, `10⁹/L`, full-width `ｍｇ／ｄＬ`)
-- UCUM annotation strip (`ug/g{creat}` → `ug/g`; `{copies}/mL` → `/mL`) while preserving canonical annotation forms (`mL/min/{1.73_m2}` round-trips)
+- UCUM annotation strip (`ug/g{creat}` → `ug/g`; `{copies}/mL` → `/mL`; `{#}/(24.h)` → `/(24.h)`) while preserving canonical annotation forms (`mL/min/{1.73_m2}` round-trips)
+- A bare annotation is kept as written (`{ratio}`, `{M.o.M}`, `{INR}`, `{titer}`): valid UCUM for the unit 1, with no LOINC PROPERTY of its own, so `unit_family` is `None` and the unit gate reads it as no evidence
 - Value-anywhere parsing (`每分钟90次` Chinese SVO order, `mg/dL 90` unit-before-value)
 - Commas inside a number, by one rule (`numerals.py`): a decimal comma (`5,6 mmol/L`, `1,25`) and a thousands grouping (`250,000 /uL`, `1,250,000`, the lakh `2,50,000`); three digits after one comma (`1,250`) read as thousands
 - Wearable count "units" via UCUM annotation form (`600步` → `(0, 600, {steps})`, family `Num`)
@@ -70,6 +71,8 @@ canonicalize(5, "10*9/L")                         # (5000000000.0, '/L')
 canonicalize(100, "mg/dL", loinc_code="2345-7")   # ≈ (0.005551, 'mol/L')
 canonicalize(5.6, "mmol/L", loinc_code="2345-7")  #   (0.0056,   'mol/L')
 canonicalize(0.45, "L/L")                         # (45.0, '%')  hematocrit, as a percent
+canonicalize(150, "mg/(24.h)")                    # ≈ (1.736e-06, 'g/s')
+canonicalize(1.1, "{INR}")                        # (1.1, '1')   an annotation is the unit 1
 canonical_unit("meq/L")                           # None — atomic
 ```
 
@@ -95,6 +98,12 @@ Three properties worth knowing before you store it:
   themselves, which is exactly what an unchanged pair means to a caller
   comparing pairs. (`convert_value` still converts `Cel`, `[degF]` and `K`
   into each other; an offset has no factor to fold with.)
+* **An annotation is the unit 1.** `{ratio}`, `{#}` and `{steps}` are
+  dimensionless and fold to `1`; on a unit an annotation adds nothing, so
+  `mg/g{creat}` is `mg/g` and `mL/min/{1.73_m2}` is `mL/min`.
+* **An expression is read left to right, as UCUM writes it.** `mL/min/kg`
+  divides by both, and a parenthesised term is one divisor: `mg/(24.h)` is a
+  mass per 86400 s and converts to `g/(24.h)`, `mg/d` and `mg/h`.
 * **A percent folds to itself, and `L/L` folds into it.** `%` is the
   canonical form of every stored percent, so the SI hematocrit `0.45 L/L`
   becomes `(45.0, '%')` rather than moving both to `1`. A percent converts to

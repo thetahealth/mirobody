@@ -5,7 +5,8 @@ Three tiers, degrading in order:
     T1  same dimension    :func:`scale` parses UCUM prefix × base unit into a
                           (dimension signature, factor). Zero domain knowledge:
                           cm↔m, kg↔[lb_av], mg/dL↔g/L, U/L↔[IU]/L (1:1),
-                          10*9/L↔/uL, kcal↔kJ, mm[Hg]↔kPa all live here.
+                          mg/(24.h)↔g/d, 10*9/L↔/uL, kcal↔kJ, mm[Hg]↔kPa
+                          all live here.
     T2  mass ↔ substance  Off by a molar mass. :data:`MOLAR_MASS` is keyed by
                           LOINC code (see the three conventions in its comment).
                           Not in the table ⇒ no conversion, degrade to T3.
@@ -23,6 +24,9 @@ directions for this purpose: measured, not supposed:
 "Same family ⇒ convertible" therefore turns a BMI of 24 into a mass
 concentration, and refuses a conversion that is the identity. A dimension
 signature rejects the first and accepts the second by construction.
+
+An annotation (`{ratio}`, `{#}`, the `{creat}` of `mg/g{creat}`) is the unit
+1 and adds nothing to a dimension.
 
 `None` from :func:`scale` is **not an error**, it means "atomic unit": equal
 only to a unit spelled exactly the same way. `个/HP` and `meq/L` take that
@@ -65,6 +69,7 @@ from collections import defaultdict
 from collections.abc import Callable, Iterable
 from typing import NamedTuple
 
+from .essence import symbols, without_annotations
 from .families import UCUM_FAMILY
 
 __all__ = [
@@ -93,9 +98,9 @@ _PREFIX: dict[str, float] = {
 #: whose only job is deciding whether two units can convert:
 #:   M mass · V volume · N amount of substance · L length · T time · A activity
 #:   E energy · P pressure
-#: `1` is dimensionless (counts); its factor folds into the scalar and stays OUT
-#: of the signature: otherwise `10*9/L` and `/L` would read as different
-#: dimensions.
+#: A count (`10*9`, a bare integer) and an annotation carry no tag: their
+#: factor folds into the scalar and stays OUT of the signature, otherwise
+#: `10*9/L` and `/L` would read as different dimensions.
 _BASE: dict[str, tuple[str, float]] = {
     "g": ("M", 1.0),
     "L": ("V", 1.0),
@@ -138,10 +143,7 @@ _BASE: dict[str, tuple[str, float]] = {
     "m[Hg]": ("P", 133322.0),
     "m[H2O]": ("P", 9806.65),
     "[psi]": ("P", 6894.757293168361),
-    "1": ("1", 1.0),
 }
-
-_DIMENSIONLESS = "1"
 
 #: A fraction in percent: `L/L` is 100 %. In `_BASE`, `%` would join the
 #: dimensionless class `scale` builds, which holds `mmol/mol` (HbA1c 6.5 %
@@ -169,15 +171,8 @@ DimScale = tuple[tuple[tuple[str, int], ...], float]
 
 def _atom(token: str) -> tuple[str, float] | None:
     """One UCUM atom → (dimension tag, factor); None when unrecognized."""
-    if not token:
-        return None
     if token in _BASE:
         return _BASE[token]
-    if token.startswith("10*"):          # count scales: 10*9, 10*12, 10*3
-        try:
-            return (_DIMENSIONLESS, 10.0 ** int(token[3:]))
-        except ValueError:
-            return None
     # Longest prefix first: `da` before `d`, and `m` (milli) must not eat
     # `min` / `mol`: both already matched in _BASE above.
     for prefix in sorted(_PREFIX, key=len, reverse=True):
@@ -185,10 +180,18 @@ def _atom(token: str) -> tuple[str, float] | None:
             rest = token[len(prefix):]
             if rest in _BASE:
                 dim, factor = _BASE[rest]
-                if dim == _DIMENSIONLESS:
-                    return None          # nonsense combinations like `m1`
                 return (dim, factor * _PREFIX[prefix])
     return None
+
+
+def _known(ucum: str) -> bool:
+    """Whether :func:`scale` may read `ucum`: a unit the family table knows,
+    with or without annotations of its own. `mg/g{creat}` is `mg/g` to that
+    table, and a unit that is all annotation (`{ratio}`) is the unit 1."""
+    if ucum in UCUM_FAMILY:
+        return True
+    bare = without_annotations(ucum)
+    return bare != ucum and bare not in _PERCENT and (not bare or bare in UCUM_FAMILY)
 
 
 def scale(ucum: str | None) -> DimScale | None:
@@ -198,28 +201,33 @@ def scale(ucum: str | None) -> DimScale | None:
     like `mgL` cannot be composed into a plausible-looking factor. That is the
     same guard :func:`~.normalize.normalize_unit` applies. A percent and
     `L/L` are None too: they convert to each other only (:data:`_PERCENT`).
+
+    The expression is read as UCUM writes it (:func:`~.essence.symbols`):
+    left to right, so `mL/min/kg` divides by both; a parenthesised term is one
+    divisor, so `mg/(24.h)` is a mass per 86400 s (it read as nothing while
+    the denominator was split at its `.`); an annotation is the unit 1.
     """
-    if not ucum or ucum not in UCUM_FAMILY or ucum in _PERCENT:
+    if not ucum or ucum in _PERCENT or not _known(ucum):
         return None
-    numerator, _, denominator = ucum.partition("/")
+    try:
+        parts = symbols(ucum)
+    except ValueError:
+        return None
     dims: dict[str, int] = defaultdict(int)
     factor = 1.0
-    for part, sign in ((numerator, 1), (denominator, -1)):
-        if not part:
+    for symbol, exponent in parts:
+        if symbol.isdigit():                 # `24` in `(24.h)`, and the unit `1`
+            factor *= float(symbol) ** exponent
             continue
-        for token in part.split("."):
-            exponent = 1
-            # Trailing power: `m2` → m^2. The digits in `10*9` are a scale, not
-            # a power, so that form is excluded.
-            if len(token) > 1 and token[-1].isdigit() and not token.startswith("10*"):
-                token, exponent = token[:-1], int(token[-1])
-            atom = _atom(token)
-            if atom is None:
-                return None
-            dim, atom_factor = atom
-            if dim != _DIMENSIONLESS:
-                dims[dim] += sign * exponent
-            factor *= atom_factor ** (sign * exponent)
+        if symbol == "10*":                  # count scales: 10*9, 10*12, 10*3
+            factor *= 10.0 ** exponent
+            continue
+        atom = _atom(symbol)
+        if atom is None:
+            return None
+        dim, atom_factor = atom
+        dims[dim] += exponent
+        factor *= atom_factor ** exponent
     signature = tuple(sorted((d, e) for d, e in dims.items() if e))
     return (signature, factor)
 
@@ -381,16 +389,16 @@ class CanonicalQuantity(NamedTuple):
 
 
 def _render(signature: tuple[tuple[str, int], ...]) -> str:
-    """Dimension signature → its UCUM spelling (`g/L`, `mol/L`, `/s`, `g/m2`)."""
+    """Dimension signature → its UCUM spelling (`g/L`, `mol/L`, `/s`, `g/m2`,
+    `L/g/s`). Each divisor gets its own solidus: UCUM reads left to right, so
+    `L/g.s` would be litres per gram TIMES seconds."""
     def part(dim: str, exponent: int) -> str:
         symbol = _CANONICAL_BASE[dim]
         return symbol if exponent == 1 else f"{symbol}{exponent}"
 
     numerator = ".".join(part(d, e) for d, e in signature if e > 0)
-    denominator = ".".join(part(d, -e) for d, e in signature if e < 0)
-    if not denominator:
-        return numerator or "1"
-    return f"{numerator}/{denominator}"
+    divisors = "".join("/" + part(d, -e) for d, e in signature if e < 0)
+    return f"{numerator}{divisors}" or "1"
 
 
 def _canonical(ucum: str | None, loinc_code: str) -> tuple[str, float] | None:
