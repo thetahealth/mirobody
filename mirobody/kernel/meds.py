@@ -204,7 +204,10 @@ def normalize_dose_unit(text: str | None) -> str | None:
     if key in _SPELLING_BRIDGE:
         return _SPELLING_BRIDGE[key]
     unit = units.normalize_unit(raw)
-    if unit is None or units.unit_family(unit) in _REJECTED_FAMILIES:
+    # A unit with no family is a bare annotation `DOSE_FORMS` does not list
+    # (`{titer}`): valid UCUM, and not a dose form, since that table is closed.
+    family = units.unit_family(unit)
+    if family is None or family in _REJECTED_FAMILIES:
         return None
     return unit
 

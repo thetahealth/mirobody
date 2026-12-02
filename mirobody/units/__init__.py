@@ -22,7 +22,7 @@ See :mod:`.families` for the canonical-unit→family table and
 **Family is not convertibility.** :func:`unit_family` answers a LOINC PROPERTY
 question, and using it to decide whether two units can be interconverted is
 wrong in both directions: `kg/m2` (BMI) and `mg/dL` are both `MCnc` yet cannot
-convert, while `U/L` (CCnc) and `[IU]/L` (ACnc) are 1:1 identical. That is what
+convert, while `pg` (EntMass, an MCH) and `ng` (Mass) do. That is what
 :mod:`.convert` is for, it parses dimensions instead of classifying properties.
 """
 

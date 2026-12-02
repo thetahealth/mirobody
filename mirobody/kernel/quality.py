@@ -82,7 +82,7 @@ def reconcile_unit(raw_unit: str, expected_ucum: str, value: float | None, *, lo
     """Bring a fact's unit to the metric's canonical unit.
 
     Convertible units are converted and flagged ``unit_converted``; two units
-    the engine knows in *different* families are an
+    the engine knows that share *no* family are an
     ``ERR_UNIT_DIMENSION_CONFLICT`` (a temperature filed under a mass). A
     unit the engine does not know, or one of the metric's own family with no
     factor to it yet, is admitted as-is with ``unverified_unit``: a correct
@@ -103,8 +103,13 @@ def reconcile_unit(raw_unit: str, expected_ucum: str, value: float | None, *, lo
             else None
         )
         return ReconciledUnit(converted, expected_ucum, FLAG_UNIT_CONVERTED, "")
-    family_in, family_expected = units.unit_family(incoming), units.unit_family(expected_ucum)
-    if family_in and family_expected and family_in != family_expected:
+    # Every family each unit admits, not its primary one alone: a report
+    # prints an allergen IgE as `kU/L` and the catalogue declares `k[IU]/L`,
+    # which share ACnc and have no factor between them since `[IU]` stopped
+    # being `U` (#390). Compared by primary family (CCnc against ACnc), that
+    # reading was a conflict.
+    families_in, families_expected = units.unit_families(incoming), units.unit_families(expected_ucum)
+    if families_in and families_expected and not families_in & families_expected:
         return ReconciledUnit(value, incoming, "", ERR_UNIT_DIMENSION_CONFLICT)
     return ReconciledUnit(value, incoming, FLAG_UNVERIFIED_UNIT, "")
 

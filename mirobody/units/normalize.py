@@ -37,6 +37,7 @@ import unicodedata
 from dataclasses import dataclass
 from functools import lru_cache
 
+from .essence import without_annotations
 from .tokens import ALIASES, MORPHEMES
 from .families import UCUM_FAMILY
 from .numerals import DIGITS, plain
@@ -79,13 +80,14 @@ _FOLD_TABLE = str.maketrans(_SYMBOL_FOLD)
 
 
 # UCUM annotations ``{xxx}`` carry semantic meaning only, they do not
-# change the dimension of the unit. Stripped at lookup-time (not in
-# :func:`_clean`) so that canonicals like ``mL/min/{1.73_m2}`` (eGFR
-#, where the annotation IS the denominator) still match themselves
-# exactly and preserve their ArVRat family. For ``mL/min/{1.73_m2}``
-# the ``/?`` also eats the preceding slash, so the stripped form is
-# ``mL/min`` rather than the truncated ``mL/min/``.
-_ANNOTATION = re.compile(r"/?\s*\{[^}]*\}")
+# change the dimension of the unit. Stripped at lookup-time
+# (:func:`.essence.without_annotations`, not in :func:`_clean`) so that
+# canonicals like ``mL/min/{1.73_m2}`` (eGFR, where the annotation IS the
+# denominator) still match themselves exactly and keep their ArVRat family.
+#
+# A unit that is nothing but an annotation, in the characters UCUM allows
+# inside braces: printable ASCII, no space, no brace (:func:`_resolve_strict`).
+_BARE_ANNOTATION = re.compile(r"\{[!-z|~]+\}")
 
 
 def _clean(s: str) -> str:
@@ -98,10 +100,6 @@ def _clean(s: str) -> str:
     if s.isascii():
         return s.strip().replace(" ", "").replace("\t", "").replace("**", "^")
     return unicodedata.normalize("NFKC", s).strip().translate(_FOLD_TABLE).replace("**", "^")
-
-
-def _strip_annotations(s: str) -> str:
-    return _ANNOTATION.sub("", s)
 
 
 # Leading value pattern with capture groups. ``.sub("", s)`` strips the
@@ -237,6 +235,17 @@ def _resolve_strict(cleaned: str) -> str | None:
     Shared by :func:`normalize_unit` (which wraps it with a value-strip
     fallback) and :func:`parse_value_unit` (which uses it standalone so
     the value/unit split stays clean).
+
+    A bare annotation (``{ratio}``, ``{M.o.M}``, ``{INR}``, ``{titer}``) is
+    valid UCUM for the unit 1 and is how LOINC writes the example unit of
+    4,081 codes that declare nothing else; each answered None, so such a code
+    declared no unit at all.
+    It answers itself, not ``1``: the family table gives ``1`` the ratio
+    properties, and an annotation says nothing about a code's PROPERTY
+    (``{titer}`` is declared by Titr codes, ``{copies}`` by Num), so it
+    reaches the unit gate with no family, as it did when it was None. The
+    annotations the family table names (``{#}``, ``{steps}``, ``{score}``)
+    hit the alias table first and keep their family.
     """
     if not cleaned:
         return None
@@ -244,8 +253,10 @@ def _resolve_strict(cleaned: str) -> str | None:
     hit = alias.get(cleaned)
     if hit is not None:
         return hit
-    stripped = _strip_annotations(cleaned)
+    stripped = without_annotations(cleaned)
     if stripped != cleaned:
+        if _BARE_ANNOTATION.fullmatch(cleaned):
+            return cleaned
         hit = alias.get(stripped)
         if hit is not None:
             return hit

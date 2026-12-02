@@ -122,6 +122,7 @@ UCUM_FAMILY: dict[str, str] = {
     # content (MCnt) when bare (no creatinine annotation). The flip
     # depends on the analyte; see AMBIGUOUS_UNITS.
     "mg/g":         "MRto",
+    "mg/mg":        "MRto",         # urea nitrogen/creatinine: LOINC writes `mg/mg{creat}`
     "ug/g":         "MRto",
     "ng/mg":        "MRto",
     "ug/mg":        "MRto",
@@ -129,6 +130,7 @@ UCUM_FAMILY: dict[str, str] = {
     "nmol/mg":      "MRto",
     "pmol/mg":      "MRto",
     "mg/mmol":      "MRto",
+    "g/mmol":       "MRto",         # protein/creatinine: LOINC writes `g/mmol{creat}`
     "ug/mmol":      "MRto",
     "umol/mmol":    "SRto",
     "umol/mol":     "SRto",
@@ -148,6 +150,9 @@ UCUM_FAMILY: dict[str, str] = {
     "nmol/h/mL":    "CCnc",         # catalytic concentration (not per mass)
     "U/g":          "CCnt",
     "umol/10*6":    "EntSub",       # per million cells (RBCs etc.)
+
+    # ── Catalytic ratio (CRto): one enzyme's activity over another's ──
+    "U/U":          "CRto",         # AST/ALT, CK/CK-MB
 
     # ── Length ratio (LenRto): vision acuity etc. ────────────────────
     "[ft_us]/[ft_us]": "LenRto",
@@ -251,6 +256,12 @@ UCUM_FAMILY: dict[str, str] = {
     # print it on 23 codes, and matching LOINC is what this table is for.
     "k[arb'U]/L":  "ACnc",
     "[arb'U]":     "Arb",   # bare arbitrary unit
+    # The anticardiolipin and antiphospholipid units, one per antibody class
+    # (IgG, IgM, IgA). Each is an arbitrary unit of its own in UCUM, and LOINC
+    # files every code that declares one under ACnc.
+    "[GPL'U]":     "ACnc",
+    "[MPL'U]":     "ACnc",
+    "[APL'U]":     "ACnc",
 
     # ── Catalytic concentration (CCnc): enzyme activity ──────────────
     "U/L":      "CCnc",
@@ -374,6 +385,7 @@ UCUM_FAMILY: dict[str, str] = {
     "/h":       "NRat",
     "/s":       "NRat",
     "/d":       "NRat",
+    "/(24.h)":  "NRat",   # steps or stools in 24 hours: LOINC writes `{#}/(24.h)`
     "/wk":      "NRat",
     "/mo":      "NRat",
     "/a":       "NRat",   # per annum
@@ -556,6 +568,9 @@ AMBIGUOUS_UNITS: dict[str, frozenset[str]] = {
     # eGFR printed without its body-surface normaliser is still ArVRat.
     "mL/min": frozenset({"VRat", "ArVRat"}),
     "cm[H2O]": frozenset({"Pres", "PPres"}),
+    # LOINC declares a bare `/(24.h)` on the 24-hour urine codes counted in
+    # units (follitropin 15068-0, lutropin 15080-5), which it files under ARat.
+    "/(24.h)": frozenset({"NRat", "ARat"}),
     "[ppm]":  frozenset({"VFr", "MFr", "SFr"}),
     "deg":    frozenset({"Angle", "Temp"}),    # Temp uses [degF]/Cel canonically
     "1":      frozenset({"Ratio", "NRto", "SRto", "MRto", "VRto", "CRto", "ARto"}),
@@ -575,6 +590,7 @@ AMBIGUOUS_UNITS: dict[str, frozenset[str]] = {
     # code's own declared unit.
     "kg/m2":   frozenset({"MCnc", "Ratio"}),
     "mg/mmol": frozenset({"MRto", "Ratio"}),
+    "g/mmol":  frozenset({"MRto", "Ratio"}),
     "umol/g":  frozenset({"SCnt", "Ratio"}),
     "mmol/g":  frozenset({"SCnt", "Ratio"}),
     "nmol/mg": frozenset({"MRto", "Ratio", "SCnt"}),
