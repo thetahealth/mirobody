@@ -2,6 +2,17 @@
 
 ### Fixed
 
+- **A Markdown or text file previewed blank in dark mode (#394).** The file
+  viewer shows a `.md`, `.txt` or `.csv` as plain text in a frame with a
+  white background. With the system in dark mode the browser draws plain
+  text white on a transparent canvas, and because the frame took the page's
+  dark scheme that canvas stayed transparent over the white: the file was
+  there, white on white. The frame is now `color-scheme: light`, so in dark
+  mode Chrome and Safari paint the document's own dark canvas behind the
+  white text; light mode is unchanged (black on white), and Firefox, whose
+  plain-text view stays black on white, was never affected. Web client
+  thetahealth/mirobody-web#43. To check: with the system in
+  dark mode, open a `.md` from the Data page; its text is readable.
 - **The AST/ALT ratio coded nothing as most Chinese reports print it
   (#234).** `AST/ALT` and `天门冬氨酸/丙氨酸氨基转移酶` already answered 1916-6.
   With `比值` or `比` after them, in the `谷草/谷丙` shorthand, with both
