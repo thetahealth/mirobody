@@ -32,9 +32,9 @@ from mirobody._bundle import (
 )
 from mirobody._strtab import StringTable
 from mirobody.lexical import (
-    fold_plural, index_fold, is_component_suffix, measure_stems, split_camel, split_trailing_hyphen,
-    split_timing, split_trailing_latin, split_trailing_parenthetical, split_trailing_space_acronym,
-    says_testing, strip_report_marks, surface_variants, Timing,
+    SPECIMEN_SYSTEMS, fold_plural, index_fold, is_component_suffix, measure_stems, measure_synonyms, split_camel,
+    split_specimen_prefix, split_trailing_hyphen, split_timing, split_trailing_latin, split_trailing_parenthetical,
+    split_trailing_space_acronym, says_testing, strip_report_marks, surface_variants, Timing,
 )
 
 if TYPE_CHECKING:  # `_posting` names np.ndarray in its annotation; numpy itself
@@ -544,6 +544,14 @@ class OfflineResolver:
         for surface in surfaces:
             yield from fresh(self._keys_for(self._normalize(surface)))
 
+        # `中性粒细胞比率`: a fraction measure word the index spells `百分比`.
+        # Before the stems below, which would drop the word and, with no unit
+        # printed, leave the count code.
+        for respelled in measure_synonyms(term):
+            yield from fresh(self._keys_for(self._normalize(respelled)))
+            for stem in measure_stems(respelled):
+                yield from fresh(self._keys_for(self._normalize(stem)))
+
         # "monocyte count", "中性粒细胞计数": the analyte plus the word for how
         # it was counted. The index knows the analyte and the unit then picks
         # its count or fraction code (`variant_for_reading`). Appended last,
@@ -787,9 +795,83 @@ class OfflineResolver:
 
         hit = self._lookup(term)
         if hit is not None:
-            return hit
+            return self._in_printed_specimen(term, hit)
+
+        specimen = self._resolve_specimen_prefix(term)
+        if specimen is not None:
+            return specimen
 
         return self._resolve_seam(term)
+
+    def _specimen_sibling(self, code: str, systems: frozenset[str]) -> str:
+        """The code of the same measurement in one of `systems`: same
+        component, property, scale and time, the same method when there is
+        one and otherwise the best-ranked. `""` when the analyte has none."""
+        row = self._row_for_code(code)
+        if row < 0:
+            return ""
+        _code, component, prop, scale, _system, method, _lcn = self._axis_row(row)
+        time = self._axis.field(row, _TIME)
+        best, best_key = "", (False, float("-inf"))
+        for i in self._component_index().get(component.encode("utf-8"), []):
+            r = self._axis_row(i)
+            if r[2] != prop or r[3] != scale or r[4] not in systems or self._axis.field(i, _TIME) != time:
+                continue
+            key = (r[5] == method, float(self._rank[i]))
+            if key > best_key:
+                best, best_key = r[0], key
+        return best
+
+    def _as_specimen(self, term: str, code: str) -> Resolution:
+        row = self._row_for_code(code)
+        _code, _component, prop, scale, system, _method, lcn = self._axis_row(row)
+        return Resolution(
+            term=term, canonical=lcn, loinc=code, resolved=True, method="lexical",
+            evidence=("name", "specimen"), axes=(prop, scale, system),
+        )
+
+    def _in_printed_specimen(self, term: str, hit: Resolution) -> Resolution:
+        """`hit`, or its sibling in the specimen `term` names first.
+
+        `serum glucose` reached the index through its stem `glucose` and
+        answered 2339-0, glucose in BLOOD, the stem's own best row. A printed
+        serum or whole-blood word now picks that specimen's sibling (2345-7).
+        Urine is not corrected here: `尿素氮` (urea nitrogen in blood) starts
+        with the character for urine and is a word of its own, and a name
+        the index answered whole is not split. A row written for the exact
+        spelling stands only when its target names the specimen it landed on,
+        the test `_switch_from_procedure_specimen` applies: `血清葡萄糖 ->
+        Glucose` in `aliases_src/` says nothing about blood and answered
+        2339-0. With no sibling in the specimen, the answer stays as it was."""
+        split = split_specimen_prefix(term)
+        if split is None or split[0] == "urine" or not hit.loinc:
+            return hit
+        systems = SPECIMEN_SYSTEMS[split[0]]
+        if hit.axes[2] in systems or self._states_specimen(self._src.get(self._normalize(term)) or "", hit.axes[2]):
+            return hit
+        sibling = self._specimen_sibling(hit.loinc, systems)
+        return self._as_specimen(term, sibling) if sibling else hit
+
+    def _resolve_specimen_prefix(self, term: str) -> Resolution | None:
+        """A name the index missed that starts with a specimen word
+        (`血清促甲状腺激素`, `尿肌酐`, `全血铅`): the rest of the name answered
+        on its own and kept only in a code for that specimen. `None` when
+        there is no specimen word or the rest answers nothing, so the seam
+        rule still gets the name, and `None` as well when the analyte has no
+        code in the printed specimen: the stem's own code would be another
+        measurement, and the seam rule answers the whole name or nothing."""
+        split = split_specimen_prefix(term)
+        if split is None:
+            return None
+        kind, stem = split
+        base = self.resolve(stem)
+        if not base.loinc or base.method != "lexical":
+            return None
+        systems = SPECIMEN_SYSTEMS[kind]
+        if base.axes[2] in systems:
+            return replace(base, term=term, evidence=tuple(dict.fromkeys((*base.evidence, "specimen"))))
+        sibling = self._specimen_sibling(base.loinc, systems)
+        return self._as_specimen(term, sibling) if sibling else None
 
     def _resolve_timed(self, term: str) -> Resolution | None:
         """A name that says when its sample was drawn (`空腹C肽`,

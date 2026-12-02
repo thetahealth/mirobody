@@ -124,6 +124,32 @@ _VALUE_PREFIX = re.compile(rf"^([<>=~≤≥≈]*[-+]?)({DIGITS})")
 # turns both into an honest ``None``; the family table carries the exponents.
 _POWER_OF_TEN_UNIT = re.compile(r"^10\s*[\^*]?\s*[0-9]+\s*/")
 
+# OCR and keyboard slips in a unit the tables already know, each measured on
+# MedRepBench's Chinese lab reports. Tried only after the strict lookup has
+# missed, and kept only when the repaired string resolves, so a repair turns
+# a miss into a hit and never changes a unit that already parsed:
+# `copies/1` repairs to `copies/L`, which parses as nothing, and stays a miss.
+_SPELLING_REPAIRS: tuple[tuple[re.Pattern[str], str], ...] = (
+    # `mmol/1`, `g/1`, `个/μ1`: a lower-case l read as the digit 1.
+    (re.compile(r"(?<=[A-Za-z/])1$"), "L"),
+    # `mlU/ml`, `μlU/mL`: a lower-case l typed for the capital I of IU.
+    (re.compile(r"^([mu])lU"), r"\1IU"),
+    # `X10^9/L`: a capital X for the multiplication sign.
+    (re.compile(r"^X(?=10)"), "x"),
+    # `E+9/L`: the exponent printed without its base.
+    (re.compile(r"^E\+?(?=\d)"), "10^"),
+)
+
+
+def _repair_spelling(cleaned: str) -> str | None:
+    for pattern, replacement in _SPELLING_REPAIRS:
+        repaired = pattern.sub(replacement, cleaned, count=1)
+        if repaired != cleaned:
+            hit = _resolve_strict(repaired)
+            if hit is not None:
+                return hit
+    return None
+
 
 def _invert_to_token_map(source: dict[str, list[str]]) -> dict[str, str]:
     """Invert ``{canonical: [tokens]}`` to ``{cleaned_token: canonical}``.
@@ -283,7 +309,7 @@ def normalize_unit(text: str | None) -> str | None:
     cleaned = _clean(text)
     if not cleaned:
         return None
-    hit = _resolve_strict(cleaned)
+    hit = _resolve_strict(cleaned) or _repair_spelling(cleaned)
     if hit is not None:
         return hit
     if _POWER_OF_TEN_UNIT.match(cleaned):

@@ -2425,3 +2425,69 @@ P-R间期	P-R Interval
 # model (63518-5), and `骨密度(DXA)` with it, while a bone density result
 # names a site and abstains without one (`骨密度`, test_engine_coverage).
 DXA	!category
+# ── Report spellings by kind of variation (MedRepBench, 2026-11-30) ─────────
+# Measured on the 3,972 distinct lines of MedRepBench's Chinese lab reports.
+# Print noise (a space inside a word, a leading ★ or row number), a Latin
+# letter for a Greek one, a fraction word (比率, 百分率) and a specimen word
+# (血清, 尿) are rules in lexical.py and need no row; what is left here is
+# vocabulary: a name the index does not carry.
+#
+# Synonyms and full names. The first three have rows in aliases_src/ whose
+# targets are descriptions, not index keys (`Carcinoembryonic antigen CEA`),
+# so they answered nothing.
+癌胚抗原	Carcinoembryonic Ag [Mass/volume] in Serum or Plasma
+carcinoembryonic antigen	Carcinoembryonic Ag [Mass/volume] in Serum or Plasma
+神经元特异性烯醇化酶	Enolase.neuron specific [Mass/volume] in Serum or Plasma
+细胞角蛋白19片段	Cytokeratin 19 [Mass/volume] in Serum or Plasma
+Hepatitis B core antibody	Hepatitis B virus core Ab [Presence] in Serum or Plasma by Immunoassay
+卵泡生成素	Follitropin [Units/volume] in Serum or Plasma
+垂体泌乳素	Prolactin [Mass/volume] in Serum or Plasma
+人类免疫缺陷病毒抗体	HIV 1+2 Ab [Presence] in Serum or Plasma by Immunoassay
+促甲状腺受体抗体	Thyrotropin receptor Ab [Units/volume] in Serum
+谷酰转肽酶	Gamma glutamyl transferase [Enzymatic activity/volume] in Serum or Plasma
+白/球比值	Albumin/Globulin [Mass Ratio] in Serum or Plasma
+肌酸激酶同工酶质量	Creatine kinase.MB [Mass/volume] in Serum or Plasma
+凝血酶原标准化比值	INR in Blood by Coagulation assay
+β-人绒毛促性腺激素	Choriogonadotropin.beta subunit [Units/volume] in Serum or Plasma
+β-人绒毛膜促性腺激素	Choriogonadotropin.beta subunit [Units/volume] in Serum or Plasma
+抗核小体抗体	Nucleosome Ab [Presence] in Serum
+抗组蛋白抗体	Histone Ab [Presence] in Serum
+抗核糖体P蛋白抗体	Ribosomal P Ab [Presence] in Serum
+精液量	Volume of Semen
+精子密度	Spermatozoa [#/volume] in Semen
+精子浓度	Spermatozoa [#/volume] in Semen
+尿潜血	Hemoglobin [Presence] in Urine by Test strip
+# The mean QRS axis is what an ECG report means by 心电轴; `QRS电轴` answers it.
+心电轴	QRS axis
+# The analyser's large-platelet ratio (P-LCR), a percentage of platelets.
+# `大型血小板` alone is the presence of large platelets on a smear (32146-3).
+大型血小板比率	Platelets Large/Platelets in Blood by Automated count
+大血小板比率	Platelets Large/Platelets in Blood by Automated count
+P-LCR	Platelets Large/Platelets in Blood by Automated count
+# RDW spelled out. The CV and SD forms are two codes, as `RDW-CV` and `RDW-SD`
+# already answer; the bare width keeps the generic RDW code. With `-SD` after
+# it the name-and-abbreviation rule kept the width and dropped the SD.
+红细胞分布宽度变异系数	Erythrocyte [DistWidth] in Blood
+红细胞分布宽度标准差	Erythrocytes [DistWidth] in Red Blood Cells by Standard deviation
+RBC体积分布SD值	Erythrocytes [DistWidth] in Red Blood Cells by Standard deviation
+红细胞体积分布宽度	Erythrocyte [DistWidth] in Blood
+RBC体积分布宽度	Erythrocyte [DistWidth] in Blood
+红细胞分布宽度-SD	Erythrocytes [DistWidth] in Red Blood Cells by Standard deviation
+红细胞体积分布宽度-SD	Erythrocytes [DistWidth] in Red Blood Cells by Standard deviation
+红细胞分布宽度-CV	Erythrocyte [DistWidth] in Blood
+红细胞体积分布宽度-CV	Erythrocyte [DistWidth] in Blood
+# A misspelling: 脂 (fat) for 酯 (ester) in cholinesterase. Lipase (脂肪酶)
+# is another enzyme and is not touched.
+胆碱脂酶	Cholinesterase [Enzymatic activity/volume] in Serum or Plasma
+# A tumour marker with its abbreviation glued on, where `糖类抗原` alone is no
+# test, so the name-and-abbreviation rule has no stem to agree with.
+糖类抗原CA19-9	Cancer Ag 19-9 [Units/volume] in Serum or Plasma
+糖类抗原CA125	Cancer Ag 125 [Units/volume] in Serum or Plasma
+糖类抗原CA15-3	Cancer Ag 15-3 [Units/volume] in Serum or Plasma
+糖类抗原CA72-4	Cancer Ag 72-4 [Units/volume] in Serum or Plasma
+# A cell type cut short (`中性细胞`, `嗜酸性粒` without 细胞). With these
+# stems, the measure words after them (比率, 绝对值, 百分数) work as they do
+# for the full name.
+中性细胞	Neutrophils/Leukocytes in Blood
+嗜酸性粒	Eosinophils/Leukocytes in Blood
+嗜碱性粒	Basophils/Leukocytes in Blood

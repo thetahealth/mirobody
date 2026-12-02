@@ -38,17 +38,22 @@ import unicodedata
 from typing import NamedTuple
 
 __all__ = [
+    "SPECIMEN_SYSTEMS",
     "TRAILING_PARENTHETICAL",
     "Timing",
     "fold_plural",
     "fold_script_boundary",
     "index_fold",
     "is_component_suffix",
+    "join_cjk_spaces",
     "join_series_suffix",
+    "latin_greek_head",
     "measure_stems",
+    "measure_synonyms",
     "normalize",
     "says_testing",
     "split_camel",
+    "split_specimen_prefix",
     "split_timing",
     "split_trailing_hyphen",
     "split_trailing_latin",
@@ -215,7 +220,7 @@ def fold_plural(token: str) -> str:
 # (#F011). `25-OH维生素D` is untouched: its hyphen sits between two ASCII
 # runs, not at a script boundary.
 _LATIN_RUN = r"[A-Za-z0-9]"
-_CJK_KANA_RUN = r"[㐀-鿿豈-﫿぀-ヿ]"
+_CJK_KANA_RUN = r"[\u3400-\u9fff豈-﫿぀-ヿ]"
 _SCRIPT_BOUNDARY_SEPARATOR = re.compile(
     rf"(?<={_LATIN_RUN})[ \t-]+(?={_CJK_KANA_RUN})"
     rf"|(?<={_CJK_KANA_RUN})[ \t-]+(?={_LATIN_RUN})"
@@ -312,7 +317,7 @@ def split_trailing_space_acronym(term: str) -> tuple[str, str]:
 # A Greek letter counts: `β2-微球蛋白β2-MG` is the stem and `β2-MG`, and
 # without it the hyphen shape split `β2-微球蛋白β2` from `MG`, which answered
 # magnesium.
-_TRAILING_LATIN = re.compile(r"(?<=[㐀-鿿豈-﫿])([A-Za-zΑ-Ωα-ω][A-Za-z0-9Α-Ωα-ω-]*)$")
+_TRAILING_LATIN = re.compile(r"(?<=[\u3400-\u9fff豈-﫿])([A-Za-zΑ-Ωα-ω][A-Za-z0-9Α-Ωα-ω-]*)$")
 
 
 def split_trailing_latin(term: str) -> tuple[str, str]:
@@ -355,14 +360,48 @@ def turkish_i_variants(term: str) -> list[str]:
     return out
 
 
+# A space between two Chinese characters is never part of a name: Chinese
+# writes words without spaces, so one inside `游离甲状 腺素` or `乙肝病毒表面
+# 抗原` is where a table cell wrapped or OCR broke a line. Of 3,972 distinct
+# lines in MedRepBench's Chinese lab reports, 57 missed for this alone.
+_CJK_GAP = re.compile(r"(?<=[\u3400-\u9fff])\s+(?=[\u3400-\u9fff])")
+
+# A Latin letter typed where the Greek one belongs, at the head of a Chinese
+# name: `a-淀粉酶` for α-淀粉酶, `r-谷氨酰基转移酶` for γ-. Lower case only and
+# only before a Chinese character, so a group letter (`A群链球菌`) and an
+# English abbreviation are never read as Greek.
+_LATIN_FOR_GREEK = {"a": "α", "b": "β", "r": "γ", "y": "γ"}
+_LATIN_GREEK_HEAD = re.compile(r"^([abry])\s*[-－]?\s*(?=[\u3400-\u9fff])")
+
+
+def join_cjk_spaces(term: str) -> str:
+    """``term`` with the spaces between Chinese characters removed."""
+    return _CJK_GAP.sub("", term or "")
+
+
+def latin_greek_head(term: str) -> str:
+    """``term`` with a leading Latin a/b/r/y read as α/β/γ; ``""`` when the
+    name does not start that way."""
+    m = _LATIN_GREEK_HEAD.match(term or "")
+    if not m:
+        return ""
+    return f"{_LATIN_FOR_GREEK[m.group(1)]}-{term[m.end():]}"
+
+
 def surface_variants(term: str) -> list[str]:
     """The spellings of ``term`` worth trying, most faithful first.
 
-    Never more than eight, and the first is always the term as written, so a
+    Never more than eleven, and the first is always the term as written, so a
     caller that stops at the first hit keeps today's answer for today's inputs.
     Every entry after the first can only turn a miss into a hit.
 
-    The last is the zh-Hant → zh-Hans fold. The index's Chinese keys come
+    Every entry changes how the name is WRITTEN and never what it says: a
+    space, a script, a case, a joint. A word that carries meaning (a specimen,
+    a time, a measure word) is not dropped here; `measure_stems`,
+    `split_timing` and `split_specimen_prefix` each handle one kind, and the
+    resolver checks what the word said against the code it lands on.
+
+    One of them is the zh-Hant → zh-Hans fold. The index's Chinese keys come
     from LOINC's zh-CN variant and the hand-curated rows in
     ``res/loinc/resolver_overrides.tsv`` are Simplified too, so a Traditional
     spelling found little: measured when the fold was added, of eight common
@@ -373,14 +412,17 @@ def surface_variants(term: str) -> list[str]:
     from .zh_fold import fold_to_hans
 
     out: list[str] = []
+    joined = join_cjk_spaces(term)
     candidates = (
         term,
         normalize(term),
+        joined,
         " ".join(word_tokens(term)),
         join_series_suffix(term),
-        fold_to_hans(term or ""),
+        fold_to_hans(joined),
         split_camel(term),
         fold_script_boundary(term),
+        latin_greek_head(joined),
         *turkish_i_variants(term or ""),
     )
     for candidate in candidates:
@@ -400,8 +442,85 @@ _MEASURE_PREFIX = re.compile(r"^(?:serum|plasma|absolute)\s+", re.I)
 _MEASURE_SUFFIX = re.compile(r"\s+(?:absolute\s+)?(?:counts?|percentages?|percent|number|abs\.?)\s*$", re.I)
 _MEASURE_SUFFIX_CJK = (
     "百分比", "百分数", "百分數", "绝对数", "絕對數", "绝对值", "絕對值",
-    "计数", "計數", "总数", "總數", "个数", "個數", "数", "數",
+    "计数", "計數", "总数", "總數", "个数", "個數", "数目", "數目", "数", "數",
 )
+
+# Measure words that say the reading is a FRACTION, spelled another way than
+# the `百分比` the index knows. `中性粒细胞比率` and `淋巴细胞比率` are how
+# hospital CBC analysers print the differential, and `百分比` already answers
+# the fraction code; stripping the word instead would leave a name with no unit
+# on the count code. `比率`/`比例` only after `细胞`: `凝血酶原时间比率` and
+# `大型血小板比率` are other measurements, not a percentage of a cell type.
+_FRACTION_SPELLINGS = (
+    (re.compile(r"(细胞|細胞)(?:比率|比例)$"), r"\1百分比"),
+    (re.compile(r"百分率$"), "百分比"),
+)
+
+
+def measure_synonyms(term: str) -> list[str]:
+    """``term`` with a fraction measure word respelled as ``百分比``; empty when
+    it has none. Spaces between Chinese characters are joined first, so the
+    word is found where a line wrapped inside it."""
+    text = join_cjk_spaces((term or "").strip())
+    out: list[str] = []
+    for pattern, spelling in _FRACTION_SPELLINGS:
+        respelled = pattern.sub(spelling, text)
+        if respelled != text and respelled not in out:
+            out.append(respelled)
+    return out
+
+
+# A specimen word printed before the analyte: `血清促甲状腺激素`, `尿肌酐`,
+# `serum glucose`. The word is part of what was measured, so it is never just
+# dropped: the resolver answers the analyte, then keeps the answer only in a
+# code for this specimen, switching to the analyte's sibling in it when the
+# analyte's own answer is another specimen. `serum glucose` answered 2339-0,
+# glucose in blood, before that check.
+SPECIMEN_SYSTEMS: dict[str, frozenset[str]] = {
+    "serum": frozenset({"Ser/Plas", "Ser"}),
+    # A coagulation test is drawn into platelet-poor plasma (`PPP`): the
+    # plasma of `血浆凝血酶原时间` is that specimen.
+    "plasma": frozenset({"Ser/Plas", "Plas", "PPP"}),
+    "blood": frozenset({"Bld"}),
+    "urine": frozenset({"Urine"}),
+}
+_SPECIMEN_WORDS: tuple[tuple[str, str], ...] = (
+    ("血清", "serum"), ("血浆", "plasma"), ("血漿", "plasma"),
+    ("全血", "blood"),
+    ("尿液", "urine"), ("尿", "urine"),
+)
+_SPECIMEN_WORDS_LATIN = re.compile(r"^(serum|plasma)\s+", re.I)
+# Words that START with the character for urine and are not urine's anything:
+# urate, urea and urea nitrogen, urobilinogen, uracil, urokinase, uridine,
+# allantoin, uroporphyrin. `尿酸(UA)` split here answered urate in URINE.
+_URINE_WORDS = ("酸", "素", "胆原", "嘧啶", "激酶", "苷", "囊素", "卟啉")
+_CJK_HEAD = re.compile(r"^[\u3400-\u9fff]+")
+
+
+def split_specimen_prefix(term: str) -> tuple[str, str] | None:
+    """``(kind, stem)`` when ``term`` starts with a specimen word, where
+    ``kind`` keys :data:`SPECIMEN_SYSTEMS`; ``None`` otherwise.
+
+    After the one-character `尿`, the stem must start with two Chinese
+    characters and not with a word in `_URINE_WORDS`: `尿酸` is urate and
+    `尿素` urea, not urine's acid."""
+    text = join_cjk_spaces((term or "").strip())
+    m = _SPECIMEN_WORDS_LATIN.match(text)
+    if m:
+        stem = text[m.end():].strip()
+        return (m.group(1).lower(), stem) if len(stem) >= 2 else None
+    for word, kind in _SPECIMEN_WORDS:
+        if not text.startswith(word):
+            continue
+        stem = text[len(word):].strip(" -_:：")
+        if len(stem) < 2:
+            return None
+        if word == "尿":
+            head = _CJK_HEAD.match(stem)
+            if not head or len(head.group(0)) < 2 or stem.startswith(_URINE_WORDS):
+                return None
+        return kind, stem
+    return None
 
 
 def measure_stems(term: str) -> list[str]:
@@ -438,6 +557,12 @@ _FLAG_MARKS = frozenset("*＊↑↓")
 _TESTING_WORDS = ("检测", "檢測")
 _ASSAY_WORDS = ("测定", "測定", *_TESTING_WORDS)
 
+# What a report prints BEFORE a name: a mark for an accredited or abnormal
+# item (`★凝血酶时间`, `*癌胚抗原`, `☆粪便隐血试验`), and a row number with its
+# separator (`24.血小板压积`, `3★甲状腺素`). A number with no separator is
+# left alone: `25羟维生素D` and `17-羟孕酮` start with one.
+_LEADING_MARKS = re.compile(r"^(?:\d{1,2}\s*)?[★☆*＊※#]+\s*|^\d{1,2}\s*[.．、)）]\s*(?=[\u3400-\u9fff])")
+
 
 def says_testing(term: str) -> bool:
     """True when ``term`` ends in ``检测`` (before any flag mark)."""
@@ -449,13 +574,18 @@ def says_testing(term: str) -> bool:
 
 
 def strip_report_marks(term: str) -> str:
-    """``term`` without a trailing ``测定``/``检测`` or flag mark; ``""`` when
-    there is none, or when nothing would be left of the name."""
+    """``term`` without a leading mark or row number, or a trailing
+    ``测定``/``检测`` or flag mark; ``""`` when there is none, or when nothing
+    would be left of the name."""
     # A scan from the end, not a regex: `(?:\s*[*↑↓]+|…)+$` backtracks
     # exponentially on `名称` + forty `*` + one more character (CodeQL
     # py/redos on #252), and the term is whatever a report or an MCP
-    # client sends. Each step consumes one mark, so this is linear.
-    text = (term or "").strip()
+    # client sends. Each step consumes one mark, so this is linear. The
+    # leading pattern is anchored and has no nested repetition.
+    original = (term or "").strip()
+    text = _LEADING_MARKS.sub("", original, count=1).strip()
+    if not text:
+        return ""
     end = len(text)
     while end:
         if text[end - 1].isspace() or text[end - 1] in _FLAG_MARKS:
@@ -465,7 +595,7 @@ def strip_report_marks(term: str) -> str:
         else:
             break
     stem = text[:end].rstrip()
-    return stem if stem and stem != text else ""
+    return stem if stem and stem != original else ""
 
 
 class Timing(NamedTuple):

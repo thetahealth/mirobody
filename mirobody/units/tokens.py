@@ -114,8 +114,11 @@ ALIASES: dict[str, list[str]] = {
     'mm/h': ['mm/hr', 'mm/Hr', 'mm/HR', 'mm/1h', 'mm 1h', 'mm/hour', 'mm/h.'],
 
     '%': ['percent', 'pct', 'PCT', 'spo2', 'SpO2'],
-    '/[HPF]': ['/HPF', '/hpf', 'HPF', '个/HP', '個/HP', '/HP', '个/高倍', 'per HPF'],
-    '/[LPF]': ['/LPF', '/lpf', 'LPF'],
+    '/[HPF]': ['/HPF', '/hpf', 'HPF', '个/HP', '個/HP', '/HP', '个/高倍', 'per HPF', '个/HPF', '個/HPF'],
+    # The low-power field as a Chinese urine or stool report prints it, the
+    # same shapes the high-power field above already had: 22 `/LP` and 9
+    # `个/LPF` in MedRepBench's lab reports parsed as nothing.
+    '/[LPF]': ['/LPF', '/lpf', 'LPF', '/LP', '/lp', '个/LP', '個/LP', '个/LPF', '個/LPF', '个/低倍'],
     '/min': ['/min', 'per min', 'bpm', 'beats/min', 'breaths/min', 'count/min', 'cnt/min'],
     '/h': ['count/hour', 'count/hr', 'cnt/h'],
     '1': ['ratio', 'INR'],
@@ -151,8 +154,13 @@ ALIASES: dict[str, list[str]] = {
     # where blood-gas pressures are always named in mmHg.
     'mm[Hg]': ['mmHg', 'MMHG', 'mm Hg', 'Torr', 'torr', '托'],
     'ng': ['NG'],
-    'pg': ['pg', 'PG'],
-    's': ['sec', 'seconds', 'SEC'],
+    # `Pg` is UCUM's petagram, a mass no lab report prints; on a report it is
+    # the picogram of an MCH.
+    'pg': ['pg', 'PG', 'Pg'],
+    # A bare capital `S` is UCUM's siemens, a conductance no lab report prints
+    # bare (a semen analyser's conductivity is `mS/cm`); on a coagulation
+    # panel it is the seconds of a PT or an APTT. 24 readings in MedRepBench.
+    's': ['sec', 'seconds', 'SEC', 'S'],
     'uL': ['UL', 'ul'],
     'ug': ['MCG', 'mcg', 'ug'],
     'wk': ['WK', 'wk'],
@@ -205,7 +213,7 @@ ALIASES: dict[str, list[str]] = {
     'g/L': ['g/l', 'g/L'],
     'g/d': ['g/24h', 'g/day'],
     'g/dL': ['g/dl', 'g/DL', 'G/DL', 'g%', 'gm/dL', 'gm/dl'],
-    'kU/L': ['kU/L'],
+    'kU/L': ['kU/L', 'KU/L'],
     'k[IU]/L': ['kIU/L'],
     'kat/L': ['katal/L'],
     'mCi': ['MCI', 'mCi'],
