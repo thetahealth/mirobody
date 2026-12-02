@@ -13,6 +13,13 @@
   plain-text view stays black on white, was never affected. Web client
   thetahealth/mirobody-web#43. To check: with the system in
   dark mode, open a `.md` from the Data page; its text is readable.
+- **A `.txt` note was listed as GENETIC on the Files page.** The listing
+  called every `text/plain` upload `genetic`, so a note of blood-pressure
+  readings showed the genotype label although it was filed and processed as
+  a report. A genotype export is told apart by the scene it is filed under,
+  which the listing already checks first; any other `text/plain` row is now
+  `text`, as a `.md` was. Only the label changes: processing never read it.
+  To check: upload a `.txt` note on the Data page; its type reads TEXT.
 - **The AST/ALT ratio coded nothing as most Chinese reports print it
   (#234).** `AST/ALT` and `天门冬氨酸/丙氨酸氨基转移酶` already answered 1916-6.
   With `比值` or `比` after them, in the `谷草/谷丙` shorthand, with both
