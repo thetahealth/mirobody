@@ -19,6 +19,10 @@ Commands:
   no config file and generated dev secrets. `config.yaml`
   is not in the wheel, so this is the only shape in which
   ``pip install 'mirobody[app]'`` alone can start something.
+* ``mirobody init <folder>``             writes the Docker Compose stack the
+  image carries (``compose.yaml`` and the files it mounts) and a ``.env`` of
+  new secrets into a folder, so Docker alone starts the app. Run from the
+  image; never changes an existing ``.env``.
 * ``mirobody serve [config.yaml ...]``  the full HTTP server (chat, MCP,
   API). Requires the ``[app]`` extra; checked up front with a plain message
   instead of a traceback from deep inside an import chain.
@@ -211,6 +215,21 @@ def _cmd_dev(args: argparse.Namespace) -> None:
         yaml_files=[*args.configs, io.StringIO(overlay)],
         fastapi_routers=[],
     ))
+
+
+def _cmd_init(args: argparse.Namespace) -> None:
+    from pathlib import Path
+
+    from mirobody.stack import InitError, format_missing, format_report, init_stack, stack_source
+
+    try:
+        result = init_stack(Path(args.folder), stack_source())
+    except InitError as exc:
+        sys.exit(str(exc))
+    print(format_report(result))
+    warning = format_missing(result)
+    if warning:
+        print(f"\n{warning}", file=sys.stderr)
 
 
 def _cmd_worker(args: argparse.Namespace) -> None:
@@ -707,6 +726,13 @@ def main(argv: list[str] | None = None) -> None:
     p_dev.add_argument("--host", default="127.0.0.1", help="bind address (default: loopback only)")
     p_dev.add_argument("--port", type=int, default=18090, help="HTTP port (default: 18090)")
     p_dev.set_defaults(func=_cmd_dev)
+
+    p_init = sub.add_parser(
+        "init",
+        help="write the Docker Compose stack and a .env of new secrets into a folder (run it from the image)",
+    )
+    p_init.add_argument("folder", help="where to write compose.yaml, docker/ and .env (created if missing)")
+    p_init.set_defaults(func=_cmd_init)
 
     p_worker = sub.add_parser("worker", help="run the background task worker")
     p_worker.add_argument("configs", nargs="*", help="extra config YAML files, layered over config.yaml")
