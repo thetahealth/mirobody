@@ -3,11 +3,17 @@
 A plain-text note (`收缩压 118 mmHg`) was listed as GENETIC: the listing called
 every text/plain row "genetic", though a genotype export is recognised by the
 scene it is filed under and a note is filed as a report.
+
+The listing is reached through `mirobody.collect.files`, whose package import
+loads the app config (`dotenv` and the rest of the ``[app]`` extra), so a
+minimal install skips this module.
 """
 
 import pytest
 
-from mirobody.collect.files.services.drive_listing import _convert_mime_to_file_type
+pytest.importorskip("fastapi")
+
+from mirobody.collect.files.services.drive_listing import _convert_mime_to_file_type  # noqa: E402
 
 
 @pytest.mark.parametrize("mime,scene,expected", [
