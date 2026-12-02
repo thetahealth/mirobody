@@ -50,5 +50,5 @@ SVG，分别为浅色和深色页面绘制。关爱圈示意图另有一套给�
 | 文件 | 画面内容 | 出现在哪里 | 语言 |
 | --- | --- | --- | --- |
 | [`mirobody-icon.svg`](mirobody-icon.svg)<br>深色：[`mirobody-icon-dark.svg`](mirobody-icon-dark.svg) | Mirobody 的标志，浅色页面和深色页面各一个。 | 每一版 README 的顶部 | 不含文字 |
-| [`social-preview.png`](social-preview.png) | 仓库链接被分享时展开的卡片（2560 × 1280）：一句话介绍、两种运行方式、「询问」页的一帧画面，以及血红蛋白的四种写法解析到 718-7。卡片上还印着一个基准得分，那是渲染卡片当天 README 里的数字。 | 仓库的社交预览图 | English |
-| [`social-preview.html`](social-preview.html)<br>[`social-preview-frame.png`](social-preview-frame.png) | 渲染这张卡片的页面，以及它嵌入的那一帧 `ask-own-demo.gif` 画面。 | 仅作为源文件 | English |
+| [`social-preview.png`](social-preview.png) | 仓库链接被分享时展开的卡片（2560 × 1280）：mirobody.ai 的标题、档案里收进哪些数据，以及演示账号的总胆固醇——三个文件各贡献一个读数。需要看清的内容都放在高度居中的 72% 以内，因为 GitHub topic 页会把上下裁掉。 | 仓库的社交预览图，也是 GitHub topic 页上仓库卡片的顶部；在 Settings 里手动上传 | English |
+| [`social-preview.html`](social-preview.html) | 渲染这张卡片的页面；它嵌入了 `mirobody-icon-dark.svg`。 | 仅作为源文件 | English |
