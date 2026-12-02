@@ -2491,3 +2491,20 @@ RBC体积分布宽度	Erythrocyte [DistWidth] in Blood
 中性细胞	Neutrophils/Leukocytes in Blood
 嗜酸性粒	Eosinophils/Leukocytes in Blood
 嗜碱性粒	Basophils/Leukocytes in Blood
+# Body measurements a scale or a tape measure prints (docs/roadmap.md,
+# measured 2026-11-25). Two answered another test, which is worse than a miss:
+# a bare `Skeletal muscle` named 13931-1, the striated-muscle antibody its
+# three spellings above already refuse, and `胸围` named 59074-5, a heart over
+# thorax ratio from a fetal ultrasound, for an adult's chest in cm. The other
+# rows answered nothing: the percent sign is how a scale says which body-fat
+# figure it prints.
+Skeletal muscle	!uncoded
+胸围	Chest Circumference at nipple line
+胸圍	Chest Circumference at nipple line
+胸囲	Chest Circumference at nipple line
+Chest Circumference	Chest Circumference at nipple line
+Body Fat %	Percentage of body fat Measured
+Body Fat(%)	Percentage of body fat Measured
+体脂%	Percentage of body fat Measured
+体脂(%)	Percentage of body fat Measured
+Waistline	Waist Circumference at umbilicus by Tape measure
