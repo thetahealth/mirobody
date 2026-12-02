@@ -129,10 +129,13 @@ docker run --rm --user "$(id -u):$(id -g)" -v "${PWD}:/out" thetahealth4mirobody
 docker compose up -d
 ```
 
-`init` writes `compose.yaml`, the files it mounts under `docker/`, and a
+`init` writes `compose.yaml`, the files it mounts under `docker/`, the
+opt-in `compose-python.yaml` ([Python analysis](python-analysis.md)), and a
 `.env` with new secrets for this install, then prints the setup link. Keep
 `.env`: its keys decrypt the database, so `init` never changes one that is
-already there. `--user` makes the files yours; without it, Docker on Linux
+already there. A new `.env` also gives the install its own Compose project
+name (`COMPOSE_PROJECT_NAME=mirobody-…`), which its containers and volumes
+carry, so a second folder never takes over the first one's database. `--user` makes the files yours; without it, Docker on Linux
 writes as the image's user (uid 10001), which cannot write to your folder.
 In PowerShell, leave `--user` out.
 

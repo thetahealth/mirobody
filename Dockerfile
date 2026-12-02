@@ -77,8 +77,9 @@ RUN groupadd --system --gid 10001 mirobody \
 USER mirobody
 
 # What `mirobody init` writes into a folder on the host, so that Docker alone
-# runs the stack: compose.yaml and the files it mounts (mirobody/stack.py).
-COPY compose.yaml stack/
+# runs the stack: compose.yaml, the files it mounts and the opt-in
+# compose-python.yaml overlay (mirobody/stack.py).
+COPY compose.yaml compose-python.yaml stack/
 COPY docker/empty-environment docker/empty-config.yaml docker/local-models.ini \
     docker/local-models-cpu.ini docker/minicpm5-2b.jinja stack/docker/
 ENV MIROBODY_STACK_DIR=/app/stack

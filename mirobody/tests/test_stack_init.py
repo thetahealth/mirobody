@@ -19,6 +19,7 @@ import pytest
 from mirobody.cli import main
 from mirobody.stack import (
     ENV_FILE_SETTING,
+    PROJECT_SETTING,
     SECRETS,
     STACK_FILES,
     InitError,
@@ -61,6 +62,34 @@ def test_a_new_env_holds_every_secret_new_and_hands_itself_to_the_app(tmp_path: 
     other = tmp_path / "other"
     init_stack(other, ROOT)
     assert read_env(other / ".env")["JWT_KEY"] != env["JWT_KEY"]
+
+
+def test_a_new_install_is_a_compose_project_of_its_own(tmp_path: Path) -> None:
+    # Compose would name both after their folder, and two folders called
+    # `mirobody` would then share containers and the database volume.
+    first, second = tmp_path / "a" / "mirobody", tmp_path / "b" / "mirobody"
+    init_stack(first, ROOT)
+    init_stack(second, ROOT)
+    names = [read_env(folder / ".env")[PROJECT_SETTING] for folder in (first, second)]
+    assert names[0] != names[1]
+    # What Compose accepts as a project name, and deploy.sh's own filter.
+    assert all(re.fullmatch(r"mirobody-[a-z0-9]+", name) for name in names)
+
+
+def test_an_existing_env_is_not_asked_for_a_project_name(tmp_path: Path) -> None:
+    # Its volumes are named after the project it already runs as.
+    (tmp_path / ".env").write_text("MIROBODY_ENV_FILE=./.env\n", encoding="utf-8")
+    result = init_stack(tmp_path, ROOT)
+    assert PROJECT_SETTING not in result.missing
+    assert PROJECT_SETTING not in format_missing(result)
+
+
+def test_the_python_overlay_is_in_the_stack(tmp_path: Path) -> None:
+    # docs/python-analysis.md starts the stack with `-f compose-python.yaml`.
+    init_stack(tmp_path, ROOT)
+    assert (tmp_path / "compose-python.yaml").read_bytes() == (ROOT / "compose-python.yaml").read_bytes()
+    for page in ("docs/python-analysis.md", "docs/python-analysis.zh-CN.md", "docs/python-analysis.ja.md"):
+        assert "-f compose.yaml -f compose-python.yaml" in (ROOT / page).read_text(encoding="utf-8"), page
 
 
 @posix_only
