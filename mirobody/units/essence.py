@@ -76,16 +76,42 @@ def version() -> str:
 # --- expressions -------------------------------------------------------------
 
 
-#: A UCUM annotation, with the solidus that divides by it: UCUM reads an
-#: annotation as the unit 1, so `mL/min/{1.73_m2}` is `mL/min` and
-#: `mg/g{creat}` is `mg/g`.
-_ANNOTATION = re.compile(r"/?\s*\{[^}]*\}")
+def _annotations(expr: str):
+    """`(start, end)` of each annotation in `expr`: an opening brace to the
+    next closing one. Found with `str.find`, one pass over the string. As a
+    regular expression (`\\{[^}]*\\}`) the same search is quadratic on a run of
+    opening braces, and `scale` hands it whatever unit a caller typed."""
+    pos = 0
+    while (start := expr.find("{", pos)) >= 0 and (end := expr.find("}", start + 1)) >= 0:
+        yield start, end + 1
+        pos = end + 1
 
 
 def without_annotations(expr: str) -> str:
-    """`expr` with every annotation removed: `{#}/(24.h)` is `/(24.h)`, and a
-    unit that is nothing but an annotation (`{ratio}`) is the empty string."""
-    return _ANNOTATION.sub("", expr)
+    """`expr` with every annotation removed, and with it the solidus that
+    divides by it and any space between the two: UCUM reads an annotation as
+    the unit 1, so `mL/min/{1.73_m2}` is `mL/min`, `mg/g{creat}` is `mg/g`,
+    `{#}/(24.h)` is `/(24.h)`, and a unit that is nothing but an annotation
+    (`{ratio}`) is the empty string. A brace that is never closed is kept."""
+    out: list[str] = []
+    pos = 0
+    for start, end in _annotations(expr):
+        head = expr[pos:start].rstrip()
+        out.append(head[:-1] if head.endswith("/") else head)
+        pos = end
+    out.append(expr[pos:])
+    return "".join(out)
+
+
+def _unbraced(text: str) -> str:
+    """`text` without its annotations, every other character kept."""
+    out: list[str] = []
+    pos = 0
+    for start, end in _annotations(text):
+        out.append(text[pos:start])
+        pos = end
+    out.append(text[pos:])
+    return "".join(out)
 
 
 def symbols(expr: str) -> list[tuple[str, int]]:
@@ -134,7 +160,7 @@ def symbols(expr: str) -> list[tuple[str, int]]:
             elif depth == 0 and ch in "./()":
                 break
             pos += 1
-        symbol = re.sub(r"\{[^}]*\}", "", expr[begin:pos])
+        symbol = _unbraced(expr[begin:pos])
         if not symbol:
             return
         m = _POWER_OF_TEN.match(symbol) or _EXPONENT.match(symbol)

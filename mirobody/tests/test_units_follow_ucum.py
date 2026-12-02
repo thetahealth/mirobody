@@ -94,6 +94,31 @@ def test_an_annotation_outside_the_dose_form_table_is_not_a_dose_unit():
     assert meds.normalize_dose_unit("mg") == "mg"
 
 
+def test_removing_annotations_keeps_everything_else():
+    from mirobody.units.essence import without_annotations
+
+    for expr, bare in (
+        ("mg/g{creat}", "mg/g"), ("mL/min/{1.73_m2}", "mL/min"), ("{#}/(24.h)", "/(24.h)"), ("{ratio}", ""),
+        ("{a}{b}", ""), ("{a} {b}", ""), ("mg / {x}", "mg "), ("mg//{x}", "mg/"), ("/{x}/{y}", ""),
+        # A brace that is never closed is not an annotation, and neither is a closing one alone.
+        ("mg{creat", "mg{creat"), ("mg}", "mg}"), ("a}b{c}d", "a}bd"), ("{a{b}c}", "c}"), ("", ""), ("mg/dL", "mg/dL"),
+    ):
+        assert without_annotations(expr) == bare, expr
+
+
+def test_a_long_unit_string_is_read_in_one_pass():
+    """`scale` hands the annotation scan whatever unit a caller typed. As a
+    regular expression that scan was quadratic: 40,000 spaces sent to
+    `convert_value` took three seconds, and CodeQL named it on the PR."""
+    import time
+
+    started = time.perf_counter()
+    for text in (" " * 200_000, "{" * 200_000, " {a}" * 50_000, "/ " * 100_000 + "{a}", "mg" + " " * 200_000 + "{x}"):
+        scale(text)
+        assert convert_value(1.0, text, "mg") in (None, 1.0)
+    assert time.perf_counter() - started < 2.0
+
+
 # --- 2. a parenthesised term is one divisor ---------------------------------------------
 
 
