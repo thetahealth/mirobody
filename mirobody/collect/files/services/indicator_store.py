@@ -12,6 +12,7 @@ prompt asks for the two columns separately; this is what holds when a model
 prints the unit twice anyway.
 """
 
+import difflib
 import logging
 import re
 import unicodedata
@@ -22,7 +23,7 @@ from typing import Any
 
 from mirobody.collect import observations
 from mirobody.collect.files.services.report_date import document_date, file_source_ref
-from mirobody.collect.files.services.table_indicators import printed_flag, split_flag, split_pressure
+from mirobody.collect.files.services.table_indicators import printed_flag, same_analyte, split_flag, split_pressure
 from mirobody.collect.sentence import blood_pressure
 from mirobody.kernel.ops import is_driver_exception
 from mirobody.standardize import RANGE_SEPARATOR, name_key, parse_range, parse_value
@@ -356,6 +357,153 @@ def _fold_text(base: str, extra: str) -> str:
     return f"{base}\n{extra}" if base and extra else base or extra
 
 
+#: A printed range a model left at the end of a value: a label, a colon and
+#: the range, in brackets (`（基準：正常）`, `(Reference: normal)`). The label
+#: is required, so a bracketed laterality or method (`(右)`, `(CT)`) stays.
+_PRINTED_RANGE = re.compile(
+    r"\s*[(（]\s*(?:基準(?:値|範囲)?|基准(?:值|范围)?|参考(?:値|值|範囲|范围|区间|區間)?|正常(?:値|值|範囲|范围)?"
+    r"|reference(?:\s+(?:range|interval))?|ref\.?(?:\s+range)?|normal(?:\s+range)?|норма|референсные\s+значения)"
+    r"\s*[:：]\s*([^()（）]+?)\s*[)）]\s*$",
+    re.IGNORECASE,
+)
+
+
+def printed_range_apart(indicator: dict[str, Any]) -> dict[str, Any]:
+    """A row whose value ends with its printed range (`異常なし。（基準：正常）`),
+    the range moved to `reference_range`, where the extraction prompt already
+    asks for it (#404): left in, the stored finding is not the report's text
+    and its range is empty. Only when `reference_range` is empty or says the
+    same; a value that is nothing but the bracket is left as it is."""
+    value = str(indicator.get("value") or "")
+    m = _PRINTED_RANGE.search(value)
+    if m is None or not value[:m.start()].strip():
+        return indicator
+    printed = m.group(1).strip()
+    ref = str(indicator.get("reference_range") or "").strip()
+    if ref and _prose_key(ref) != _prose_key(printed):
+        return indicator
+    return {**indicator, "value": value[:m.start()].rstrip(), "reference_range": ref or printed}
+
+
+#: Where a findings paragraph's sentences part, and where its opening one
+#: may begin: a line start or a heading's colon.
+_SENTENCE_END = "。．.！!？?"
+_SENTENCE_START = _SENTENCE_END + "\n:："
+#: The longest opening sentence `opening_restored` gives back, in key
+#: characters: a sentence naming an exam, not a paragraph.
+_OPENING_MAX = 40
+
+
+def _keyed(text: str) -> tuple[str, list[int]]:
+    """`text` keyed one character at a time as `_prose_key` keys it, and the
+    index in `text` of each key character."""
+    out: list[str] = []
+    at: list[int] = []
+    for i, ch in enumerate(text):
+        for c in unicodedata.normalize("NFKC", ch).casefold():
+            if unicodedata.category(c)[0] not in "PZC":
+                out.append(c)
+                at.append(i)
+    return "".join(out), at
+
+
+def _names_exam(name: str, sentence: str) -> bool:
+    """Whether `sentence` names the exam `name` does: they share a run of at
+    least 60% of the name (`上肢動脈超音波検査` in `両側上肢動脈超音波ドプラ検査`)."""
+    if not name or not sentence:
+        return False
+    run = difflib.SequenceMatcher(None, name, sentence, autojunk=False).find_longest_match(
+        0, len(name), 0, len(sentence)).size
+    return run >= max(2, 0.6 * len(name))
+
+
+def opening_restored(indicator: dict[str, Any], text: str, keyed: tuple[str, list[int]] | None = None) -> dict[str, Any]:
+    """A finding whose value starts one sentence into its printed paragraph,
+    given that sentence back when it names the exam (#404). The model reads
+    `両側上肢動脈超音波ドプラ検査。` as a title, because it repeats the row's
+    name, and drops it; the paragraph is the report's text and the sentence
+    is part of it. Nothing changes when the value already names the exam,
+    is not found in `text`, or does not start where a sentence does."""
+    value = str(indicator.get("value") or "").strip()
+    name, _ = _keyed(str(indicator.get("original_indicator") or ""))
+    first = value.splitlines()[0] if value else ""
+    head, _ = _keyed(first)
+    if not head or not name or _names_exam(name, _keyed(value)[0]):
+        return indicator
+    printed, at = keyed or _keyed(text)
+    pos = printed.find(head)
+    if pos <= 0:
+        return indicator
+    before = text[:at[pos]].rstrip()
+    if not before or before[-1] not in _SENTENCE_END:
+        return indicator
+    cut = max(before.rfind(c, 0, len(before) - 1) for c in _SENTENCE_START)
+    sentence = before[cut + 1:].strip()
+    key, _ = _keyed(sentence)
+    if not key or len(key) > _OPENING_MAX or not _names_exam(name, key):
+        return indicator
+    joint = "" if sentence[-1] in "。．！？" else " "
+    return {**indicator, "value": f"{sentence}{joint}{value}"}
+
+
+def _is_verdict(row: dict[str, Any]) -> bool:
+    """A judgement and nothing else (`正常`, `異常なし`, `Normal`): no number,
+    no longer than a result word, its printed range set aside."""
+    value, _ = value_and_flag(printed_range_apart(row))
+    v = numerals.fold(unicodedata.normalize("NFKC", value)).strip()
+    return bool(_prose_key(v)) and len(_prose_key(v)) <= _SHORT_WORD and not _NUMBER.search(v)
+
+
+def _day(row: dict[str, Any]):
+    at = document_date(row.get("date_time"))
+    return at.date() if at else None
+
+
+def _fold_verdict_rows(indicators: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """A check-up summary's judgement on an exam the findings section already
+    describes, folded into that finding (#403). One report printed
+    `肺機能検査（PFT）：異常を認めません。` among the findings and
+    `肺機能検査（PFT）正常。` on its summary page, and both were stored: 21 to
+    55 extra rows a check-up, a conclusion an agent quoted as a reading.
+
+    A verdict row (`_is_verdict`) folds into the first finding row that names
+    the same exam (`table_indicators.same_analyte`: `肺機能検査（PFT）`,
+    `肺機能検査`, `PFT`), is dated the same or undated, and says more. Its
+    words go to the finding's notes, and its printed range and status fill
+    the finding's when those are empty. A finding under another name
+    (`甲状腺右葉結節` beside `甲状腺`) is never a verdict on it, and a row with
+    a number never folds."""
+    def is_finding(row: dict[str, Any]) -> bool:
+        value, _ = value_and_flag(row)
+        return row_kind(row, value) == observations.KIND_FINDING
+
+    out = list(indicators)
+    dropped: set[int] = set()
+    for i, row in enumerate(indicators):
+        if not _is_verdict(row):
+            continue
+        name = str(row.get("original_indicator") or "")
+        day = _day(row)
+        verdict = printed_range_apart(row)
+        said = len(_prose_key(str(verdict.get("value") or "")))
+        target = next((j for j, other in enumerate(out)
+                       if j != i and j not in dropped and is_finding(other)
+                       and len(_prose_key(str(other.get("value") or ""))) > said
+                       and same_analyte(name, str(other.get("original_indicator") or ""))
+                       and (day is None or _day(other) in (None, day))), None)
+        if target is None:
+            continue
+        finding = out[target]
+        out[target] = {
+            **finding,
+            "notes": _fold_text(str(finding.get("notes") or ""), str(verdict.get("value") or "")),
+            "reference_range": str(finding.get("reference_range") or "") or str(verdict.get("reference_range") or ""),
+            "status": finding.get("status") or row.get("status") or "",
+        }
+        dropped.add(i)
+    return [row for i, row in enumerate(out) if i not in dropped]
+
+
 async def save_indicators_to_db(
     user_id: str,
     indicators: list[dict[str, Any]],
@@ -384,11 +532,12 @@ async def save_indicators_to_db(
     failed write raises: answered with 0, it read as a document with no
     readings in it.
     """
-    indicators = _split_blood_pressure(indicators)
-    indicators = _fold_title_rows(indicators)
+    indicators = [printed_range_apart(i) for i in _split_blood_pressure(indicators)]
+    indicators = _fold_verdict_rows(_fold_title_rows(indicators))
     drafts = []
     bears_out = text_bears_out(text) if text else None
     holds = text_holds(text) if text else None
+    keyed = _keyed(text) if text else None
     unverified_count = transcribed_count = 0
     for ix, indicator in enumerate(indicators):
         original_indicator = indicator.get("original_indicator")
@@ -397,6 +546,9 @@ async def save_indicators_to_db(
         method = str(indicator.get("detection_method") or "")
         value, flag = value_and_flag(indicator)
         kind = row_kind(indicator, value)
+        if keyed is not None and kind == observations.KIND_FINDING:
+            indicator = opening_restored(indicator, text, keyed)
+            value, flag = value_and_flag(indicator)
         modality = ""
         prose = kind == observations.KIND_FINDING or _is_prose(value)
         verbatim = holds(value) if holds is not None and prose else None
