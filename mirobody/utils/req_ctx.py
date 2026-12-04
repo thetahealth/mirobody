@@ -37,6 +37,16 @@ def set_req_ctx(data):
         REQ_CTX.reset(token)
 
 
+@contextmanager
+def scoped_req_ctx(**kwargs):
+    """The current context with `kwargs` over it, for the block only. For a
+    caller that answers for someone the request did not describe: a
+    background job reading one person's records in their language, or the
+    MCP surface reading units in the reference unit (`collect.query.unit_profile`)."""
+    with set_req_ctx({**(REQ_CTX.get() or {}), **kwargs}):
+        yield
+
+
 #: What a caller gets when nothing said otherwise. English, because a message
 #: nobody can read is worse than one in the wrong language.
 DEFAULT_LANGUAGE = "en"

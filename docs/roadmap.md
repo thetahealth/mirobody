@@ -64,6 +64,20 @@ existing so an indicator that only has sex-stratified ranges (GGT, for example)
 still yields something usable for a user whose sex is unknown. That precedence
 chain is worth copying; the data source is the open question.
 
+### A unit preference per person
+
+**Status:** open design question (#390). A coded series is shown in the unit
+its reader's language reads it in (`standardize.unit_spec`): English is US
+practice, Simplified Chinese, Russian and SI-region English are SI, every other
+language is US practice in metric. A person who reads the interface in English
+and whose labs print SI units now sees mg/dL where their reports say mmol/L.
+The request carries a language and nothing else about the reader, so the fix
+is a stored per-person choice of profile, read where `collect.query.unit_profile`
+reads the language. Open: whether the choice belongs to the reader or to the
+person whose record it is (a care circle member reading a parent's record),
+and whether the profile page, which is rendered once for every reader, should
+follow it.
+
 ### Names a report prints that the resolver does not know
 
 **Status:** the shape gaps are closed; four corpus gaps remain, and a real
@@ -174,6 +188,23 @@ which has its own prompt and no table rules, and keeps only `初始体重` from
 these screens on 1.6.3.
 
 ## Structural work
+
+### Store each coded series in its reference unit
+
+**Status:** deferred in 1.6.4 by decision (#390). #390 asked to store every
+reading converted to its series' reference unit, with the version of the
+unit spec that produced it, in place of the base-unit comparison pair
+(`value_canonical`/`unit_canonical`). 1.6.4 left storage as it was and
+decides the unit at read time: every view converts the printed number by
+today's rules (`collect/query.py`, `_VALUE_STD`), so no view reads the stored
+pair. Two consumers still do: the day election
+(`standardize/aggregate/election.py`) compares stored pairs, and the records
+CSV export copies them (`RECORD_EXPORT_COLUMNS`). `mirobody recode` refreshes
+a pair that today's rules compute differently (cause `recode-units`), but
+no row records which unit spec it was written under, so a later spec change
+is visible only by recomputing. Open: whether the election should read `_VALUE_STD`'s number
+instead, which would retire the pair, or the pair should move to the
+reference unit with a spec version as #390 proposed.
 
 ### Four tables with no ingestion path
 
@@ -421,7 +452,11 @@ fix is here.
   the restated heading under wording that does not equal `panel`, after the
   same fold `table_indicators._section` and `standardize.panels.panel_of`
   use, is not caught — rule 8 was narrowed to ask for one row per organ
-  instead, but a small model can still ignore it. Folding by name
+  instead, but a small model can still ignore it. A check-up summary's
+  verdict on an exam the findings describe (`肺機能検査（PFT）正常。` beside its
+  paragraph) folds into that finding (#403, `indicator_store._fold_verdict_rows`);
+  a summary line that restates an exam in more than a result word is still
+  stored as a row of its own. Folding by name
   *resemblance* rather than equality was deliberately not built: `双肾结晶`
   next to `双肾彩超` is a real second finding, the distinction the prompt's
   own `甲状腺`/`甲状腺右叶结节` example already makes. Scanner settings and

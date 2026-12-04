@@ -12,6 +12,7 @@ prompt asks for the two columns separately; this is what holds when a model
 prints the unit twice anyway.
 """
 
+import difflib
 import logging
 import re
 import unicodedata
@@ -22,7 +23,7 @@ from typing import Any
 
 from mirobody.collect import observations
 from mirobody.collect.files.services.report_date import document_date, file_source_ref
-from mirobody.collect.files.services.table_indicators import printed_flag, split_flag, split_pressure
+from mirobody.collect.files.services.table_indicators import printed_flag, same_analyte, split_flag, split_pressure
 from mirobody.collect.sentence import blood_pressure
 from mirobody.kernel.ops import is_driver_exception
 from mirobody.standardize import RANGE_SEPARATOR, name_key, parse_range, parse_value
@@ -63,17 +64,52 @@ _PRESSURE = "_pressure"
 # this two systolic readings in a row were renamed systolic and diastolic.
 _HALF = re.compile(r"收缩|舒张|收縮|舒張|収縮|拡張|systolic|diastolic", re.IGNORECASE)
 _SPACE = re.compile(r"\s+")
-#: A non-numeric value longer than this is prose a model may rephrase; it is
-#: not checked against the text.
+#: A non-numeric value longer than this is prose: checked word for word
+#: (`text_holds`), and a mismatch marks it a transcription, never unverified.
 _SHORT_WORD = 12
+
+
+def _prose_key(text: str) -> str:
+    """`text` as a word-for-word comparison reads it: NFKC, case folded, and
+    without spacing, punctuation or control characters, which a layout or a
+    model moves without changing a word (`。` for `.`, a line wrapped
+    mid-sentence). Every letter and digit stays, so `腫瘤` and `腫瘍` differ."""
+    nfkc = unicodedata.normalize("NFKC", text or "").casefold()
+    return "".join(c for c in nfkc if unicodedata.category(c)[0] not in "PZC")
+
+
+def text_holds(text: str) -> Callable[[str], bool | None]:
+    """A check that the document's text prints a value word for word
+    (`_prose_key`), line by line: a finding folded from two rows
+    (`_fold_title_rows`) holds two printed passages. True when every line is
+    printed, False when one is not, None when either side has no letters.
+    A finding is stored as the model wrote it (#402): a dropped opening
+    sentence or one near-shape character (`開存` for `閉存`) changes what
+    the report says, and the text is the only witness left."""
+    printed = _prose_key(text)
+
+    def check(value: str) -> bool | None:
+        lines = [key for line in (value or "").splitlines() if (key := _prose_key(line))]
+        if not lines or not printed:
+            return None
+        return all(line in printed for line in lines)
+
+    return check
+
+
+def _is_prose(value: str) -> bool:
+    """A value with no number in it, longer than a result word."""
+    v = numerals.fold(unicodedata.normalize("NFKC", value or "")).strip()
+    return len(v) > _SHORT_WORD and not _NUMBER.search(v)
 
 
 def text_bears_out(text: str) -> Callable[[str], bool | None]:
     """A check of one extracted value against the document's text: True when
     the text prints it, False when it does not, None when this cannot say.
     Numbers compare by value (`5.6` is the printed `5.60`); a short word such
-    as `阴性` or `++` by its letters. A model can write a value no line of the
-    page holds, and the text is the only witness left after extraction.
+    as `阴性` or `++` by its letters; prose word for word (`text_holds`). A
+    model can write a value no line of the page holds, and the text is the
+    only witness left after extraction.
 
     Commas are read by `numerals`, the rule the stored number comes from, so
     the verdict is about the number stored: `250,000` was stored as 250 and
@@ -89,6 +125,7 @@ def text_bears_out(text: str) -> Callable[[str], bool | None]:
         # An unreadable exponent in one OCR token must not discard a report.
         printed = None
     letters = _SPACE.sub("", folded).casefold()
+    holds = text_holds(text)
 
     def check(value: str) -> bool | None:
         v = numerals.fold(unicodedata.normalize("NFKC", value or "").replace("−", "-")).strip()
@@ -103,7 +140,7 @@ def text_bears_out(text: str) -> Callable[[str], bool | None]:
             except InvalidOperation:
                 return None
         if len(v) > _SHORT_WORD:
-            return None
+            return holds(v)
         return _SPACE.sub("", v).casefold() in letters
 
     return check
@@ -320,6 +357,219 @@ def _fold_text(base: str, extra: str) -> str:
     return f"{base}\n{extra}" if base and extra else base or extra
 
 
+#: A printed range's opening: a bracket, a label and a colon (`（基準：`,
+#: `(Reference range:`). The label is required, so a bracketed laterality or
+#: method (`(右)`, `(CT)`) stays the finding's.
+_RANGE_OPEN = re.compile(
+    r"([(（])\s*(?:基準(?:値|範囲)?|基准(?:值|范围)?|参考(?:値|值|範囲|范围|区间|區間)?|參考(?:値|值|範圍|範囲|區間)?"
+    r"|正常(?:値|值|範囲|范围)?|reference(?:\s+(?:range|interval))?|ref\.?(?:\s+range)?|normal(?:\s+range)?"
+    r"|норма|референсные\s+значения)\s*[:：]",
+    re.IGNORECASE,
+)
+_CLOSER = {"(": ")", "（": "）"}
+
+
+def _balanced(text: str) -> bool:
+    """Whether every bracket in `text` closes, with its own kind."""
+    open_: list[str] = []
+    for ch in text:
+        if ch in _CLOSER:
+            open_.append(_CLOSER[ch])
+        elif ch in ")）" and (not open_ or open_.pop() != ch):
+            return False
+    return not open_
+
+
+def _trailing_range(value: str) -> tuple[int, str] | None:
+    """Where a labelled printed range closing `value` starts, and the range.
+    The value must end with the opening bracket's own closer, and the range
+    and what precedes it must each balance: `normal (adult)` is one range;
+    `（基準：正常)`, and a label inside a parenthesis the finding left open,
+    are not (cases from #406)."""
+    v = value.rstrip()
+    for m in _RANGE_OPEN.finditer(v):
+        if not v.endswith(_CLOSER[m.group(1)]):
+            continue
+        printed = v[m.end():-1].strip()
+        if printed and _balanced(printed) and _balanced(v[:m.start()]):
+            return m.start(), printed
+    return None
+
+
+def printed_range_apart(indicator: dict[str, Any]) -> dict[str, Any]:
+    """A row whose value ends with its printed range (`異常なし。（基準：正常）`),
+    the range moved to `reference_range`, where the extraction prompt already
+    asks for it (#404): left in, the stored finding is not the report's text
+    and its range is empty. Only when `reference_range` is empty or says the
+    same; a value that is nothing but the bracket is left as it is."""
+    value = str(indicator.get("value") or "")
+    found = _trailing_range(value)
+    if found is None or not value[:found[0]].strip():
+        return indicator
+    start, printed = found
+    ref = str(indicator.get("reference_range") or "").strip()
+    if ref and _prose_key(ref) != _prose_key(printed):
+        return indicator
+    return {**indicator, "value": value[:start].rstrip(), "reference_range": ref or printed}
+
+
+#: Where a findings paragraph's sentences part, and where its opening one
+#: may begin: a line start or a heading's colon.
+_SENTENCE_END = "。．.！!？?"
+_SENTENCE_START = _SENTENCE_END + "\n:："
+#: The longest opening sentence `opening_restored` gives back, in key
+#: characters: a sentence naming an exam, not a paragraph.
+_OPENING_MAX = 40
+
+
+def _keyed(text: str) -> tuple[str, list[int]]:
+    """`text` keyed one character at a time as `_prose_key` keys it, and the
+    index in `text` of each key character."""
+    out: list[str] = []
+    at: list[int] = []
+    for i, ch in enumerate(text):
+        for c in unicodedata.normalize("NFKC", ch).casefold():
+            if unicodedata.category(c)[0] not in "PZC":
+                out.append(c)
+                at.append(i)
+    return "".join(out), at
+
+
+def _names_exam(name: str, sentence: str) -> bool:
+    """Whether `sentence` names the exam `name` does: they share a run of at
+    least 60% of the name (`上肢動脈超音波検査` in `両側上肢動脈超音波ドプラ検査`)."""
+    if not name or not sentence:
+        return False
+    run = difflib.SequenceMatcher(None, name, sentence, autojunk=False).find_longest_match(
+        0, len(name), 0, len(sentence)).size
+    return run >= max(2, 0.6 * len(name))
+
+
+def _printed_once(value: str, keyed: tuple[str, list[int]]) -> tuple[int, int] | None:
+    """Where in the document `value` is printed, as text indices of its first
+    and past its last key character, when it is printed exactly once: a
+    conclusion several exams share (`異常なし。`) says nothing about which one
+    a row is (#406)."""
+    key, _ = _keyed(value)
+    printed, at = keyed
+    pos = printed.find(key) if key else -1
+    if pos < 0 or printed.find(key, pos + 1) >= 0:
+        return None
+    return at[pos], at[pos + len(key) - 1] + 1
+
+
+def opening_restored(indicator: dict[str, Any], text: str, keyed: tuple[str, list[int]] | None = None) -> dict[str, Any]:
+    """A finding whose value starts one sentence into its printed paragraph,
+    given that sentence back, copied from the text, when it names the exam
+    (#404). The model reads `両側上肢動脈超音波ドプラ検査。` as a title,
+    because it repeats the row's name, and drops it; the paragraph is the
+    report's text and the sentence is part of it. Nothing changes when the
+    value already names the exam, is not printed exactly once, or does not
+    start where a sentence on its own line ends: a line before it may be a
+    heading, not the paragraph's first sentence (#406)."""
+    value = str(indicator.get("value") or "").strip()
+    name, _ = _keyed(str(indicator.get("original_indicator") or ""))
+    if not value or not name or _names_exam(name, _keyed(value)[0]):
+        return indicator
+    where = _printed_once(value.splitlines()[0], keyed or _keyed(text))
+    if where is None:
+        return indicator
+    line = text.rfind("\n", 0, where[0]) + 1
+    before = text[line:where[0]].rstrip()
+    if not before or before[-1] not in _SENTENCE_END:
+        return indicator
+    begin = line + max(before.rfind(c, 0, len(before) - 1) for c in _SENTENCE_START) + 1
+    while text[begin].isspace():
+        begin += 1
+    key, _ = _keyed(text[begin:where[0]])
+    if not key or len(key) > _OPENING_MAX or not _names_exam(name, key):
+        return indicator
+    prefix = text[begin:where[0]]
+    # Punctuation the value opens with is printed before its first key
+    # character too, so it is in `prefix` already.
+    lead = value[:_keyed(value)[1][0]]
+    if lead and prefix.endswith(lead):
+        value = value[len(lead):]
+    return {**indicator, "value": prefix + value}
+
+
+def range_from_text(indicator: dict[str, Any], text: str, keyed: tuple[str, list[int]] | None = None) -> dict[str, Any]:
+    """A finding with no range, given the labelled range the document prints
+    right after it on the same line (`異常なし。 （基準：正常）`), when the
+    value is printed exactly once: the model dropped it from both `value`
+    and `reference_range` (#404, a case from #406)."""
+    value = str(indicator.get("value") or "").strip()
+    if str(indicator.get("reference_range") or "").strip() or not value:
+        return indicator
+    where = _printed_once(value, keyed or _keyed(text))
+    if where is None:
+        return indicator
+    end = text.find("\n", where[1])
+    tail = text[where[1]:end if end >= 0 else len(text)].lstrip(" \t\u00a0\u3000" + _SENTENCE_END)
+    found = _trailing_range(tail)
+    if found is None or found[0] != 0:
+        return indicator
+    return {**indicator, "reference_range": found[1]}
+
+
+def _is_verdict(row: dict[str, Any]) -> bool:
+    """A judgement and nothing else (`正常`, `異常なし`, `Normal`): no number,
+    no longer than a result word, its printed range set aside."""
+    value, _ = value_and_flag(printed_range_apart(row))
+    v = numerals.fold(unicodedata.normalize("NFKC", value)).strip()
+    return bool(_prose_key(v)) and len(_prose_key(v)) <= _SHORT_WORD and not _NUMBER.search(v)
+
+
+def _day(row: dict[str, Any]):
+    at = document_date(row.get("date_time"))
+    return at.date() if at else None
+
+
+def _fold_verdict_rows(indicators: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """A check-up summary's judgement on an exam the findings section already
+    describes, folded into that finding (#403). One report printed
+    `肺機能検査（PFT）：異常を認めません。` among the findings and
+    `肺機能検査（PFT）正常。` on its summary page, and both were stored: 21 to
+    55 extra rows a check-up, a conclusion an agent quoted as a reading.
+
+    A verdict row (`_is_verdict`) folds into the first finding row that names
+    the same exam (`table_indicators.same_analyte`: `肺機能検査（PFT）`,
+    `肺機能検査`, `PFT`), is dated the same or undated, and says more. Its
+    words go to the finding's notes, and its printed range and status fill
+    the finding's when those are empty. A finding under another name
+    (`甲状腺右葉結節` beside `甲状腺`) is never a verdict on it, and a row with
+    a number never folds."""
+    def is_finding(row: dict[str, Any]) -> bool:
+        value, _ = value_and_flag(row)
+        return row_kind(row, value) == observations.KIND_FINDING
+
+    out = list(indicators)
+    dropped: set[int] = set()
+    for i, row in enumerate(indicators):
+        if not _is_verdict(row):
+            continue
+        name = str(row.get("original_indicator") or "")
+        day = _day(row)
+        verdict = printed_range_apart(row)
+        said = len(_prose_key(str(verdict.get("value") or "")))
+        target = next((j for j, other in enumerate(out)
+                       if j != i and j not in dropped and is_finding(other)
+                       and len(_prose_key(str(other.get("value") or ""))) > said
+                       and same_analyte(name, str(other.get("original_indicator") or ""))
+                       and (day is None or _day(other) in (None, day))), None)
+        if target is None:
+            continue
+        finding = out[target]
+        out[target] = {
+            **finding,
+            "notes": _fold_text(str(finding.get("notes") or ""), str(verdict.get("value") or "")),
+            "reference_range": str(finding.get("reference_range") or "") or str(verdict.get("reference_range") or ""),
+            "status": finding.get("status") or row.get("status") or "",
+        }
+        dropped.add(i)
+    return [row for i, row in enumerate(out) if i not in dropped]
+
+
 async def save_indicators_to_db(
     user_id: str,
     indicators: list[dict[str, Any]],
@@ -332,9 +582,13 @@ async def save_indicators_to_db(
     """Write a file's extracted indicators as observations; what the write
     did, row by row (`observations.Report`).
 
-    With the document's `text`, a measurement whose value the text does not
-    print is stored as `llm-unverified`: it stays in the record and the
-    catalogue, marked, and the agent is told which ones they are.
+    With the document's `text`, a measurement whose number or result word the
+    text does not print is stored as `llm-unverified`: it stays in the record
+    and the catalogue, marked, and the agent is told which ones they are. A
+    finding, and any other value that is prose, is checked word for word
+    instead (`text_holds`), and the verdict is stored beside the row
+    (`observations.CHECK_VERBATIM`): a reworded paragraph is still the
+    report's finding, read back as the extraction's rendering of it (#405).
 
     `start_time` and `date_source` come from `resolve_report_date`; the
     caller resolves them so the same answer can be recorded on the file
@@ -344,11 +598,13 @@ async def save_indicators_to_db(
     failed write raises: answered with 0, it read as a document with no
     readings in it.
     """
-    indicators = _split_blood_pressure(indicators)
-    indicators = _fold_title_rows(indicators)
+    indicators = [printed_range_apart(i) for i in _split_blood_pressure(indicators)]
+    indicators = _fold_verdict_rows(_fold_title_rows(indicators))
     drafts = []
     bears_out = text_bears_out(text) if text else None
-    unverified_count = 0
+    holds = text_holds(text) if text else None
+    keyed = _keyed(text) if text else None
+    unverified_count = transcribed_count = 0
     for ix, indicator in enumerate(indicators):
         original_indicator = indicator.get("original_indicator")
         if not original_indicator:
@@ -356,8 +612,14 @@ async def save_indicators_to_db(
         method = str(indicator.get("detection_method") or "")
         value, flag = value_and_flag(indicator)
         kind = row_kind(indicator, value)
+        if keyed is not None and kind == observations.KIND_FINDING:
+            indicator = range_from_text(opening_restored(indicator, text, keyed), text, keyed)
+            value, flag = value_and_flag(indicator)
         modality = ""
-        if bears_out is not None and kind == observations.KIND_MEASUREMENT and bears_out(value) is False:
+        prose = kind == observations.KIND_FINDING or _is_prose(value)
+        verbatim = holds(value) if holds is not None and prose else None
+        transcribed_count += verbatim is False
+        if bears_out is not None and not prose and kind == observations.KIND_MEASUREMENT and bears_out(value) is False:
             # Whether the value is trustworthy outranks which vocabulary
             # codes it: an unconfirmed wearable reading is still unverified,
             # not quietly filed as a confirmed device one.
@@ -383,10 +645,11 @@ async def save_indicators_to_db(
             kind=kind,
             row_ix=ix,
             modality=modality,
+            verbatim=verbatim,
         ))
-    if unverified_count:
-        logger.warning("extracted values the text does not print: unverified_count=%d row_count=%d",
-                       unverified_count, len(drafts))
+    if unverified_count or transcribed_count:
+        logger.warning("extracted values the text does not print: unverified_count=%d transcribed_count=%d "
+                       "row_count=%d", unverified_count, transcribed_count, len(drafts))
 
     provenance = observations.Provenance(
         modality=observations.MODALITY_LAB,

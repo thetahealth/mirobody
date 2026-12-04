@@ -48,8 +48,8 @@ running the minimal suite while reporting the full one. If a doc says `[agents]`
 ```bash
 ruff check mirobody examples   # rule set in pyproject.toml; 0 findings on main
 python -m compileall -q mirobody
-pytest -q               # 3332 in a clone with [app]: 3125 pass, 16 strict xfails,
-                        # 188 database cases skip until MIROBODY_TEST_POSTGRES_DSN
+pytest -q               # 3979 in a clone with [app]: 3766 pass, 16 strict xfails,
+                        # 194 database cases skip until MIROBODY_TEST_POSTGRES_DSN
                         # is set, 3 without the local calculation image
                         # (docs/testing.md). The regression suite is gitignored
 lint-imports            # 6 contracts, must say "0 broken"

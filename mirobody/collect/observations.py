@@ -36,6 +36,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import math
 from dataclasses import dataclass, field
 from functools import lru_cache
 from datetime import date, datetime
@@ -66,6 +67,13 @@ MODALITY_MANUAL = "manual"
 MODALITY_DERIVED = "derived"
 MODALITY_UNVERIFIED = "llm-unverified"
 
+#: The check a finding's text gets against its document's at write time
+#: (#402, #405): a `th_check_result` row, `pass` when the document prints the
+#: text word for word, `fail` when it does not. Not a modality: a paragraph a
+#: model reworded is still the report's finding, where `MODALITY_UNVERIFIED`
+#: says the document does not hold the value at all.
+CHECK_VERBATIM = "finding-verbatim"
+
 SOURCE_FILE = "file"
 SOURCE_DEVICE = "device"
 SOURCE_MANUAL = "manual"
@@ -95,6 +103,11 @@ CAUSE_CORRECT = "correct"
 CAUSE_RECODE_RELEASE = "recode-release"
 CAUSE_RECODE_RULES = "recode-rules"
 CAUSE_RECODE_ALIAS = "recode-alias"
+#: The coding stands, but the comparison pair (`value_canonical`,
+#: `unit_canonical`) that today's unit rules give differs from the stored one:
+#: a molar mass, a factor or a reference unit changed. Statistics read the
+#: stored pair, so a row left stale drops out of its series (#382).
+CAUSE_RECODE_UNITS = "recode-units"
 
 #: What a collision on the identity index means. `skip`: a retry, not a
 #: duplicate (a report re-uploaded, a batch re-sent after a timeout).
@@ -184,6 +197,9 @@ class Draft:
     #: This row's own modality when it differs from its batch's: an extracted
     #: value the document's text does not bear out (`MODALITY_UNVERIFIED`).
     modality: str = ""
+    #: A finding read from a document: whether its text prints the value word
+    #: for word (`CHECK_VERBATIM`). None when nothing was checked.
+    verbatim: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -721,6 +737,15 @@ def _inserted_id(returned: dict[str, Any], row: dict[str, Any]) -> int:
     return int(returned["id"])
 
 
+_CHECK_VERBATIM = """
+INSERT INTO th_check_result (user_id, scope, observation_id, rule, verdict)
+VALUES (:uid, 'observation', :id, :rule, :verdict)
+ON CONFLICT (user_id, scope, COALESCE(observation_id, 0), COALESCE(series_id, ''),
+             COALESCE(local_date, DATE '0001-01-01'), rule)
+DO UPDATE SET verdict = EXCLUDED.verdict, checked_at = now()
+"""
+
+
 async def ingest(
     user_id: str,
     drafts: list[Draft],
@@ -793,6 +818,9 @@ async def ingest(
                         report.outcomes.append(outcome)
                         continue
                     await _write_coding(tx, observation_id, row, coding, CAUSE_INGEST if row.get("amends") is None else CAUSE_AMEND)
+                    if draft.verbatim is not None:
+                        await tx.execute(_CHECK_VERBATIM, {"uid": str(user_id), "id": observation_id, "rule": CHECK_VERBATIM,
+                                                           "verdict": "pass" if draft.verbatim else "fail"})
             except Exception as e:
                 # Counts and a type: the row is health data and stays out of the log.
                 logger.warning("observation not written: row_ix=%d error_type=%s", ix, type(e).__name__,
@@ -1128,8 +1156,8 @@ async def erase(
     by source document, by a piece of the printed name (matched literally,
     case-insensitively), or all of them. Each selected row goes with its
     whole amendment chain, the corrected and retracted rows behind it
-    included. Coding, day authority and check rows go with them (`ON DELETE
-    CASCADE`).
+    included. Coding and day authority go with them (`ON DELETE CASCADE`),
+    and so do the rows' checks (`th_check_result` holds no foreign key).
 
     Erasing by name or everything also deletes the device points of those
     names in `series_data`, which the aggregation reads. The same readings
@@ -1155,6 +1183,10 @@ async def erase(
             deleted = await tx.execute("DELETE FROM th_observation WHERE user_id = :user_id RETURNING id", params)
         else:
             deleted = await tx.execute(_ERASE_CHAINS.format(where=where), params)
+        erased = [int(r["id"]) for r in deleted or []]
+        if erased:
+            await tx.execute("DELETE FROM th_check_result WHERE user_id = :user_id AND scope = 'observation' "
+                             "AND observation_id = ANY(:erased)", {**params, "erased": erased})
         if source_ref:
             await tx.execute("DELETE FROM th_extraction WHERE user_id = :user_id AND source_ref = :source_ref", params)
         elif everything:
@@ -1232,7 +1264,7 @@ async def merge_accounts(cur: Any, losing_user_id: str, winning_user_id: str) ->
 _SELECT_FOR_RECODE = """
 SELECT o.id, o.kind, o.name_text, o.name_key, o.local_key, o.value_kind, o.value_text, o.unit_text, o.unit_ucum,
        o.value_num, o.source_kind, o.method_text, o.panel_text, o.series_id, o.decision_id, o.release, o.outcome,
-       o.code_system, o.code
+       o.code_system, o.code, o.value_canonical, o.unit_canonical
   FROM v_observation o
  WHERE o.user_id = :user_id AND o.id > :after {name_filter}
  ORDER BY o.id
@@ -1263,7 +1295,11 @@ ON CONFLICT (scope, name_key, unit_ucum) DO UPDATE
 @dataclass
 class RecodeReport:
     scanned: int = 0
+    #: Rows whose coding was replaced, `pairs_changed` included.
     changed: int = 0
+    #: Of those, rows whose code, series and decision stood and only the
+    #: comparison pair was recomputed.
+    pairs_changed: int = 0
     outcomes: dict[str, int] = field(default_factory=dict)
 
     def count(self, outcome: str) -> None:
@@ -1281,6 +1317,21 @@ def _same_coding(row: dict[str, Any], coding: standardize.Coding) -> bool:
     )
 
 
+def _same_pair(row: dict[str, Any], coding: standardize.Coding) -> bool:
+    """The stored comparison pair is the one today's unit rules give.
+
+    The unit must match exactly; the value within a relative 1e-9, because
+    the pair round-trips through `numeric` and a factor computed in another
+    order may differ in its last bit, while any real change (a molar mass, a
+    factor, a reference unit) moves it by far more."""
+    if (row["unit_canonical"] or None) != (coding.unit_canonical or None):
+        return False
+    stored, now = row["value_canonical"], coding.value_canonical
+    if stored is None or now is None:
+        return stored is None and now is None
+    return math.isclose(float(stored), now, rel_tol=1e-9, abs_tol=0.0)
+
+
 async def recode(
     user_id: str,
     *,
@@ -1289,13 +1340,16 @@ async def recode(
     batch: int = 500,
 ) -> RecodeReport:
     """Replay `standardize.code()` over one person's visible observations and
-    replace the coding of every row whose answer changed.
+    replace the coding of every row whose answer changed, or whose comparison
+    pair today's unit rules compute differently.
 
     This is what `th_coding_history` is for: the observation never changes,
     the vocabulary release, the rules and the confirmed aliases do, and each
     replay appends a history row with its `cause`. `cause` defaults to
     `recode-release` when the row was coded under another release and
-    `recode-rules` otherwise; `name_key` limits the pass to one printed name
+    `recode-rules` otherwise, and `recode-units` when only the comparison pair
+    changed (a molar mass or a factor did; the vocabulary release is not the
+    version of the unit rules, which are code); `name_key` limits the pass to one printed name
     (after an alias was confirmed). Runs in batches, one transaction each,
     so a long history is recoded without holding a lock over all of it.
     """
@@ -1320,9 +1374,14 @@ async def recode(
                 report.scanned += 1
                 after = int(row["id"])
                 coding = coding_for(row, aliases)
-                if _same_coding(row, coding):
+                same = _same_coding(row, coding)
+                if same and _same_pair(row, coding):
                     continue
-                why = cause or (CAUSE_RECODE_RELEASE if str(row["release"]) != current_release else CAUSE_RECODE_RULES)
+                if same:
+                    why = cause or CAUSE_RECODE_UNITS
+                    report.pairs_changed += 1
+                else:
+                    why = cause or (CAUSE_RECODE_RELEASE if str(row["release"]) != current_release else CAUSE_RECODE_RULES)
                 await tx.execute(_INSERT_DECISION, {
                     "decision_id": coding.decision_id, "name_key": row["name_key"], "unit_ucum": row["unit_ucum"],
                     "value_kind": row["value_kind"], "release": coding.release, "rule": coding.rule,
@@ -1340,7 +1399,8 @@ async def recode(
                 await tx.execute(_DROP_AUTHORITY, {"ids": changed_ids})
             if len(rows) < batch:
                 break
-    logger.info("recode: scanned=%d changed=%d outcomes=%s", report.scanned, report.changed, report.outcomes)
+    logger.info("recode: scanned=%d changed=%d pairs_changed=%d outcomes=%s",
+                report.scanned, report.changed, report.pairs_changed, report.outcomes)
     return report
 
 
@@ -1540,6 +1600,8 @@ __all__ = [
     "CAUSE_RECODE_ALIAS",
     "CAUSE_RECODE_RELEASE",
     "CAUSE_RECODE_RULES",
+    "CAUSE_RECODE_UNITS",
+    "CHECK_VERBATIM",
     "Draft",
     "FINGERPRINT_FIELDS",
     "GRAIN_DAY",

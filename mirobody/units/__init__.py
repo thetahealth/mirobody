@@ -33,8 +33,8 @@ from .families import (
     unit_family,
 )
 from .convert import (
-    CanonicalQuantity, MOLAR_MASS, canonical_unit, canonicalize, conversion_factor,
-    convert_value, convertible, needs_molar_mass, partition_units, pick_display_unit, scale,
+    MOLAR_MASS, Analyte, CanonicalQuantity, analyte_of, canonical_unit, canonicalize, conversion_factor,
+    convert_value, convertible, molar_refusal, needs_molar_mass, partition_units, pick_display_unit, scale,
 )
 from .normalize import (
     ParsedQuantity, normalize_unit, parse_value_unit,
@@ -59,4 +59,7 @@ __all__ = [
     "pick_display_unit",
     "scale",
     "MOLAR_MASS",
+    "Analyte",
+    "analyte_of",
+    "molar_refusal",
 ]

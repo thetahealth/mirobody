@@ -69,7 +69,9 @@ def normalize_units(units: list[str]) -> dict[str, Any]:
 
 def convert_unit(value: float, from_unit: str, to_unit: str, loinc_code: str = "") -> dict[str, Any]:
     """One value between two units; `converted` is None when they do not convert."""
-    from mirobody.units import MOLAR_MASS, convert_value, needs_molar_mass, normalize_unit, scale, unit_family
+    from mirobody.units import (
+        MOLAR_MASS, convert_value, molar_refusal, needs_molar_mass, normalize_unit, scale, unit_family,
+    )
 
     src = normalize_unit(from_unit) or from_unit
     dst = normalize_unit(to_unit) or to_unit
@@ -102,10 +104,18 @@ def convert_unit(value: float, from_unit: str, to_unit: str, loinc_code: str = "
                 "needs its LOINC code: call again with loinc_code set to the reading's code "
                 "(the `code` its row carries, e.g. 2093-3 for total cholesterol)."
             )
+        elif needs_molar_mass(src, dst) and (refused := molar_refusal(code)):
+            # Not "no molar mass for this code": the analyte has none to carry,
+            # and a model told only that would ask for one again (#382).
+            reason = (
+                f"{from_unit} and {to_unit} do not convert for LOINC {code}: {refused}. "
+                "Report the readings separately."
+            )
         elif needs_molar_mass(src, dst) and code not in MOLAR_MASS:
             reason = (
                 f"{from_unit} and {to_unit} convert through the analyte's molar mass, and this "
-                f"engine carries none for LOINC {code}. Report the readings separately."
+                f"engine does not carry one yet for the analyte LOINC {code} measures. "
+                "Report the readings separately."
             )
         elif family and family == unit_family(dst) and (scale(src) is None or scale(dst) is None):
             reason = (

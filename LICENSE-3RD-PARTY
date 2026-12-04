@@ -30,6 +30,11 @@ use of each is subject to the license terms of its sources:
   loinc/en_parts.tsv.gz             LOINC 2.83 Part display     res/loinc/zh_CN.NOTICE
                                     names and ConsumerName
   loinc/zh_CN.NOTICE                LOINC notice                res/loinc/zh_CN.NOTICE
+  loinc/common_test_rank.tsv        LOINC 2.83 COMMON_TEST_RANK res/loinc/fhir_loinc_bundle.NOTICE
+                                    of each bundle code
+  molar/analytes.tsv                hand-written (Apache-2.0)   —
+  molar/codes.tsv                   LOINC codes; the analyte    section 1 below
+                                    each measures is ours
   icpc3/icpc3.tsv                   ICPC-3 S and D components,  res/icpc3/icpc3.NOTICE
                                     verbatim (CC BY-ND)
   icpc3/symptoms_zh.tsv             hand-written (Apache-2.0)   —

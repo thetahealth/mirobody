@@ -260,20 +260,34 @@ key folds two axes:
 METHOD is rolled up and mass and molar PROPERTY fold to one dimension, the rule
 LOINC's own groups (LG55-6, LG100-4) follow. 22748-8 and 13457-7 are both
 `loinc:cholesterol.in ldl|Ser/Plas|Pt|Qn|QCnc`. The values agree through a
-canonical pair stored beside the printed one, with the molar mass keyed by
-LOINC code: 2.48 mmol/L is 0.00248 mol/L, 96 mg/dL is 0.002483 mol/L and
-101 mg/dL is 0.002612 mol/L. An uncoded reading has a series too,
+molar mass of the analyte the code measures (`res/molar/analytes.tsv`, found by
+code through `res/molar/codes.tsv`, #382): 2.48 mmol/L is 0.00248 mol/L,
+96 mg/dL is 0.002483 mol/L and 101 mg/dL is 0.002612 mol/L. Each row also
+stores that pair beside the printed value, which the day election reads and
+`mirobody recode` refreshes when the unit rules change. An uncoded reading has a series too,
 `local:<name_key>|<unit>`, which never merges with another name.
 
 ### 7. Read it back (`collect/query.py`)
 
 The catalogue lists series, not printed names, and every view answers a
-series in ONE unit: the one this person's reports print most often for it,
-the newer on a tie, labelled as the reports spell it (`bpm`, not `/min`). A
-reading printed in another unit is converted through its canonical pair, its
-range with it, and named by the code of the unit it is now in: 212 mg/dL with
-`<200` in a series read in mmol/L is 5.48 mmol/L with `<5.17`, coded 14647-2.
-Statistics, buckets, trends and bands all read that one number. What the
+series in ONE unit, decided by the vocabulary and the reader, never by the
+person's own reports (#390, `standardize/unit_spec.py`). A series' reference
+unit is the first example unit of its member LOINC ranks most commonly ordered
+(`res/loinc/common_test_rank.tsv`): glucose mg/dL, hemoglobin g/dL, body
+weight [lb_av]. The reader sees it through the profile of the request's
+language: `us` for English, `si` for Simplified Chinese, Russian and SI-region
+English (glucose mmol/L, hemoglobin g/L, weight kg), `metric` for every other
+language (mg/dL, kg, cm), and `reference` for an MCP client. The label is the
+person's own spelling of that unit when one of their reports printed it
+(`bpm`, not `/min`). A reading printed in another unit is converted from its
+printed number by today's rules, as an exact fraction applied in SQL
+`numeric`, written with the significant figures its report printed (three at
+least), its range with it, and named by the code of the unit it is now in:
+212 mg/dL with `<200` read in mmol/L is 5.48 mmol/L with `<5.17`, coded
+14647-2. Statistics, buckets, trends and bands all read that one number, so
+69.2 kg read in pounds is 153 in a raw row and as the mean of its day. A
+series none of whose readings convert to that unit keeps the person's unit,
+and an uncoded series is read in the unit its readings print most often. What the
 report printed rides beside it as `printed`, for the places that show a
 source (the drawer's source column, a chart tooltip, an export), and never in
 what the model reads. A reading whose unit does not convert (albumin in g/L
@@ -351,7 +365,8 @@ Standardization here is not a lookup table but a complete terminology-normalizat
   terms are curated under their Traditional spelling, and a curated row always
   beats a fold.
 - **Units** normalized against 345 UCUM units over 60 PROPERTY families,
-  with dimensional analysis, a molar-mass bridge keyed by LOINC code, and an
+  with dimensional analysis, a molar-mass bridge keyed by analyte (166 of
+  them, reached from 4,156 LOINC codes), and an
   explicit refusal for `%` vs `10*9/L`. A unit is read as UCUM writes it: an
   annotation (`{ratio}`, the `{creat}` of `mg/g{creat}`) is the unit 1,
   `mg/(24.h)` is a mass per 24 hours, and an arbitrary unit such as `[IU]`

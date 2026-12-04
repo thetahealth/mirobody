@@ -7,6 +7,8 @@
     outcome.py               what a coding attempt produced, and why
     code.py                  name + unit + value kind -> a Coding, never a guess
     names.py                 a LOINC code's names in the reader's language
+    unit_spec.py             the unit a coded series is read in, and the
+                             unit a reader of a language sees it in
     icpc3.py                 a complaint or a diagnosis in a person's words
                              -> an ICPC-3 code, on the same terms
     devices.py               thirteen vendors' device fields -> LOINC, with
@@ -80,6 +82,19 @@ from .series import Axes, local_series_id, property_dim, series_id, symptom_seri
 from .code import NOTE_SERIES, code, code_note, decision_id, device_reading_units, loinc_units, release, series_of
 from .icpc3 import ICPC3_SYSTEM, resolve_condition, resolve_symptom
 from .names import Names, label_for, names_for
+from .unit_spec import (
+    PROFILE_METRIC,
+    PROFILE_REFERENCE,
+    PROFILE_SI,
+    PROFILE_US,
+    PROFILES,
+    UnitChoice,
+    display_unit,
+    reference_unit,
+    series_members,
+    unit_label,
+    unit_profile,
+)
 from mirobody.kernel.metrics import build_indicator_name
 
 #: The pure seam, imported above. `code` is the function, not the module;
@@ -104,6 +119,7 @@ _SEAM = [
     "NOTE_SERIES",
     "decision_id",
     "device_reading_units",
+    "display_unit",
     "local_day",
     "label_for",
     "local_series_id",
@@ -113,15 +129,25 @@ _SEAM = [
     "parse_range",
     "RANGE_SEPARATOR",
     "parse_value",
+    "PROFILE_METRIC",
+    "PROFILE_REFERENCE",
+    "PROFILE_SI",
+    "PROFILE_US",
+    "PROFILES",
     "property_dim",
+    "reference_unit",
     "release",
     "resolve_condition",
     "resolve_symptom",
     "resolve_tz",
     "series_id",
+    "series_members",
     "series_of",
     "symptom_series_id",
     "unit_key",
+    "unit_label",
+    "unit_profile",
+    "UnitChoice",
     "window_for",
     "zone_for",
 ]

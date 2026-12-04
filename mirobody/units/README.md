@@ -91,9 +91,15 @@ Three properties worth knowing before you store it:
   glucose readings already is. That is the whole point (a Chinese report's
   5.6 mmol/L and a US report's 100 mg/dL are one series only across the molar
   bridge), but it means a bare canonical number is ambiguous and a pair is not.
-* **The bridge is keyed by LOINC code, never by name.** Same code in, same basis
-  out, every time. A code `MOLAR_MASS` does not carry is not bridged and folds
-  to `g/L` — declining, not guessing.
+* **The bridge is keyed by analyte, found by LOINC code, never by name.**
+  `res/molar/analytes.tsv` holds each analyte's molar mass (166 of them, a
+  fraction such as LDL cholesterol folding to its molecule), and
+  `res/molar/codes.tsv`, generated from the vocabulary bundle by
+  `scripts/molar_codes.py`, says which code measures which; `MOLAR_MASS` is
+  that index. Same code in, same basis out, every time. A code the index does
+  not carry is not bridged and folds to `g/L` — declining, not guessing — and
+  an analyte the table refuses (an isoform mixture, a drug class) says why
+  (`molar_refusal`).
 * **An unfoldable unit comes back untouched.** `meq/L`, `个/HP` and the
   temperature scales are already their own canonical form: equal only to
   themselves, which is exactly what an unchanged pair means to a caller
@@ -127,4 +133,5 @@ UCUM code folded to base units — then folds the query the same way at search
 time, so `1000 mm` matches a search for `1 m` without the stored resource ever
 being edited. What it cannot do is the molar bridge: UCUM alone will not cross
 `mg/dL` ↔ `mmol/L`, because they are different dimensions. That crossing needs
-the analyte, which is why the bridge here is keyed by code.
+the analyte, which is why the bridge here is keyed by analyte and reached by
+code.

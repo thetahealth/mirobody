@@ -1404,7 +1404,7 @@ def same_reading(a: dict, b: dict, *, misread: bool = False) -> bool:
     `EO#`, both 0.6) stay two readings."""
     if value_key(str(a.get("value", ""))) != value_key(str(b.get("value", ""))):
         return False
-    return _same_analyte(str(a.get("original_indicator", "")).strip(), str(b.get("original_indicator", "")).strip(),
+    return same_analyte(str(a.get("original_indicator", "")).strip(), str(b.get("original_indicator", "")).strip(),
                          misread=misread)
 
 
@@ -1418,7 +1418,10 @@ def _base_and_bracket(name: str) -> tuple[str, str]:
     return (_key(m.group(1)), _key(m.group(2))) if m else (_key(name), "")
 
 
-def _same_analyte(x: str, y: str, *, misread: bool) -> bool:
+def same_analyte(x: str, y: str, *, misread: bool = False) -> bool:
+    """Whether two printed names name one analyte (`same_reading` less the
+    value): one name, one less its bracketed abbreviation or that
+    abbreviation alone, or one series in the vocabulary."""
     kx, ky = _key(x), _key(y)
     if not kx or not ky:
         return False
@@ -1458,4 +1461,4 @@ def _series_of_name(name: str) -> str:
     return coding.series_id if coding.coded else ""
 
 
-__all__ = ["EXTRACTOR", "left_for_model", "same_reading", "status_of", "table_indicators", "value_key", "without_rows"]
+__all__ = ["EXTRACTOR", "left_for_model", "same_analyte", "same_reading", "status_of", "table_indicators", "value_key", "without_rows"]

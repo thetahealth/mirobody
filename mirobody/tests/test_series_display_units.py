@@ -30,6 +30,7 @@ from mirobody.collect.query import (
     SeriesUnit,
     _bucket_row,
     _catalog_row,
+    _convert,
     _latest_row,
     _like,
     _ranges_differ,
@@ -123,21 +124,21 @@ class _MemoryHealthQuery:
 
     @staticmethod
     def _value_std(r: dict[str, Any], su: SeriesUnit | None) -> float | None:
-        """Mirrors `_VALUE_STD`'s SQL CASE exactly, branch for branch,
-        `stored_factor` fallback included (#297: an uncoded reading's own
-        `unit_canonical` is never stored, old row or new, so this is the
-        only branch that ever converts one)."""
+        """Mirrors `_VALUE_STD`'s SQL CASE exactly, branch for branch: the
+        printed number, through its unit's line (`SeriesUnit.ratios`) when it
+        is not printed in the series' unit and written with the figures it
+        printed, never the stored canonical pair."""
         val = r.get("value_num")
         if val is None:
             return None
         ucum = r.get("unit_ucum") or ""
         if su is None or ucum in ("", su.ucum):
             return float(val)
-        if su.factor is not None and r.get("unit_canonical") == su.base and r.get("value_canonical") is not None:
-            return float(r["value_canonical"]) / su.factor
-        if su.stored_factor is not None and r.get("unit_canonical") is None and ucum == su.from_storage:
-            return float(val) * su.stored_factor / su.factor
-        return None
+        line = su.ratios.get(ucum)
+        if line is None:
+            return None
+        stored = bool(su.from_storage) and ucum == su.from_storage
+        return float(_like(_convert(line, float(val)), r.get("value_text") or "", stored=stored))
 
     def _select(self, sel: query.Selection, window: query.Window | None) -> list[dict[str, Any]]:
         targets = {t.lower() for t in (*sel.indicators, *sel.keywords) if t}
@@ -660,11 +661,13 @@ def test_legacy_device_rows_and_mixed_demo_hours_unify_under_hours_label():
         ("sleepAnalysis_Asleep(Total)", "device", "apple", "25200000", "ms", "h", 7.0),
         ("dailyInBedDuration", "device", "garmin", "27000000", "ms", "h", 7.5),
         ("napDuration", "device", "apple", "1800000", "ms", "min", 30.0),
-        # Human-chosen units that differ from LOINC's example (`min` on 93832-4,
-        # `kJ` on 41981-2, `m` on 103208-5): keep what the person/report printed!
-        ("dailyTotalSleepTime", "device", "fitbit", "420", "min", "min", 420.0),
-        ("activeCalories", "device", "whoop", "1500", "kJ", "kJ", 1500.0),
-        ("dailyDistance", "device", "garmin", "5200", "m", "m", 5200.0),
+        # A unit one person's device printed that differs from the series'
+        # reference unit (`min` on 93832-4, `kJ` on 41981-2, `m` on 103208-5)
+        # no longer decides the series' unit: every person's coded series reads
+        # in the unit the vocabulary fixes (#390), here for an English reader.
+        ("dailyTotalSleepTime", "device", "fitbit", "420", "min", "h", 7.0),
+        ("activeCalories", "device", "whoop", "1500", "kJ", "kcal", 1500 / 4.184),
+        ("dailyDistance", "device", "garmin", "5200", "m", "ft", 5200 / 0.3048),
         # Uncoded / device-namespace durations not in the reading-unit table:
         # keep `ms`. An epoch is not a duration at all, and a genuinely
         # clinical millisecond is not a storage convenience (#296's own
@@ -674,14 +677,13 @@ def test_legacy_device_rows_and_mixed_demo_hours_unify_under_hours_label():
         ("activeDuration", "device", "garmin", "900000", "ms", "ms", 900000.0),
         ("sleepEndTime", "device", "apple", "1760000000000", "ms", "ms", 1760000000000.0),
         ("hrvRMSSD", "device", "apple", "42", "ms", "ms", 42.0),
-        # A unit a report printed is the person's, not a storage convenience,
-        # even where LOINC's example differs: an ECG prints QT and PR in `ms`
-        # (8634-8 and 8625-6 declare `s`), a lab may print bleeding time in `s`
-        # (11067-6 declares `min`). Before the device-only gate these answered
-        # 0.400 s and 2.50 min.
+        # An ECG interval reads in `ms` for every human reader although LOINC
+        # declares `s` (8634-8, 8625-6), because every ECG report prints ms
+        # (`standardize.display_unit`). A bleeding time printed in `s` reads in
+        # the `min` 11067-6 declares, as every other person's does (#390).
         ("QT间期", "file", None, "400", "ms", "ms", 400.0),
         ("PR间期", "file", None, "160", "ms", "ms", 160.0),
-        ("出血时间", "file", None, "150", "s", "s", 150.0),
+        ("出血时间", "file", None, "150", "s", "min", 2.5),
     ],
 )
 def test_storage_units_convert_only_when_loinc_declares_a_human_unit(

@@ -71,7 +71,9 @@ from mirobody.kernel import query
     ("Result: ++", "+ +", True),
     ("", "4.5", None),
     ("ALT 32 U/L", "", None),
-    ("Descriptive findings", "A long finding a model can rephrase", None),
+    # Prose is compared word for word (#402): it was None, "cannot say".
+    ("Descriptive findings", "A long finding a model can rephrase", False),
+    ("A long finding a model can rephrase, printed", "A long finding a model can rephrase", True),
 ])
 def test_document_evidence_preserves_numeric_meaning(text, value, expected):
     assert indicator_store.text_bears_out(text)(value) is expected

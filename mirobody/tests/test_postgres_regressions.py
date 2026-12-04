@@ -13,7 +13,7 @@ import os
 import re
 import statistics
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import AsyncMock
 from uuid import uuid4
@@ -273,6 +273,7 @@ async def test_confirmed_unit_preserves_original_and_both_readings_enter_statist
     from mirobody.collect import observations
     from mirobody.collect.query import PostgresHealthQuery
     from mirobody.kernel import query
+    from mirobody.utils.req_ctx import set_req_ctx
 
     router = importlib.import_module("mirobody.server.routers.indicator_router")
     report = await _write_glucose()
@@ -287,9 +288,12 @@ async def test_confirmed_unit_preserves_original_and_both_readings_enter_statist
     assert all(r["outcome"] == "coded" and r["value_canonical"] is not None for r in rows)
     assert float(rows[0]["value_canonical"]) == pytest.approx(0.00476)
     assert rows[0]["note"] == "synthetic printed timing context"
-    stats = await PostgresHealthQuery().stats("1", query.Selection(indicators=("14771-0",)), query.Window(0, 0, "UTC"))
+    # Read as a Chinese reader reads glucose, in mmol/L (#390).
+    with set_req_ctx({"language": "zh-CN"}):
+        stats = await PostgresHealthQuery().stats("1", query.Selection(indicators=("14771-0",)),
+                                                  query.Window(0, 0, "UTC"))
     assert stats[0]["count"] == stats[0]["numeric_count"] == 2
-    assert stats[0]["avg"] == pytest.approx(5.38)
+    assert (stats[0]["avg"], stats[0]["unit"]) == (pytest.approx(5.38), "mmol/L")
     later = await observations.ingest("1", [observations.Draft(name_text="FPG", value_text="5.1",
         observed_start=datetime(2026, 1, 3, tzinfo=UTC))],
         observations.Provenance(modality="lab-report", source_kind="file", source_ref="th_files:synthetic-later"), user_tz="UTC")
@@ -312,28 +316,34 @@ async def test_a_mixed_unit_mean_keeps_its_precision_and_a_single_basis(database
                                                                    source_ref="th_files:synthetic-units"), user_tz="UTC")
     store, window = PostgresHealthQuery(), query.Window(0, 0, "UTC")
     creatinine, albumin = query.Selection(indicators=("2160-0",)), query.Selection(indicators=("1751-7",))
-    # One reading in each unit, so the series reads in the newer, mg/dL: 80 umol/L
-    # is 0.905 mg/dL. In mol/L, rounded to four places, the mean once read 0.0001.
+    # An English reader reads creatinine in its reference unit, mg/dL (#390):
+    # 80 umol/L is 0.905 mg/dL, three figures as printed, and every statistic
+    # is over the numbers shown. In mol/L, rounded to four places, the mean
+    # once read 0.0001.
     [stats] = await store.stats("1", creatinine, window)
     [month] = await store.buckets("1", creatinine, window, resolution="month", limit=10)
     factor = units.canonicalize(1.0, "mg/dL", loinc_code="2160-0").value
-    in_mg_dl = [float(r["value_canonical"]) / factor for r in await database(
-        "SELECT value_canonical FROM v_observation WHERE series_id=:series",
+    exact = [float(r["value_canonical"]) / factor for r in await database(
+        "SELECT value_canonical FROM v_observation WHERE series_id=:series ORDER BY observed_start",
         {"series": stats["series"]}, log_sql=False)]
+    assert f"{exact[0]:.3f}" == "0.905" and exact[0] != 0.905
+    shown = [0.905, 0.9]
     for row in (stats, month):
         assert row["unit"] == "mg/dL"
-        assert row["avg"] == pytest.approx(statistics.mean(in_mg_dl), rel=1e-9)
-    assert stats["median"] == pytest.approx(statistics.median(in_mg_dl), rel=1e-9)
-    assert stats["stddev"] == pytest.approx(statistics.stdev(in_mg_dl), rel=1e-6)
-    assert (stats["first"], stats["last"], stats["change"]) == ("0.905", "0.9", pytest.approx(-0.005, abs=1e-3))
-    # No molar mass joins g/L to umol/L: the series reads in the newer umol/L,
-    # and 40 g/L is left out of every number rather than averaged in.
+        assert row["avg"] == pytest.approx(statistics.mean(shown), rel=1e-9)
+    assert stats["median"] == pytest.approx(statistics.median(shown), rel=1e-9)
+    assert stats["stddev"] == pytest.approx(statistics.stdev(shown), rel=1e-6)
+    assert (stats["first"], stats["last"], stats["change"]) == ("0.905", "0.9", pytest.approx(-0.005, abs=1e-9))
+    # No molar mass joins albumin's g/dL to umol/L (a protein, `units.molar_refusal`):
+    # the series reads in its reference unit, g/dL, where 40 g/L is 4.0, and
+    # 600 umol/L is left out of every number rather than averaged in.
     [stats] = await store.stats("1", albumin, window)
     [month] = await store.buckets("1", albumin, window, resolution="month", limit=10)
     assert (stats["count"], stats["unconverted"], stats["mixed_units"]) == (2, 1, True)
-    assert stats["median"] == 600.0 and stats["stddev"] is None
+    assert stats["median"] == pytest.approx(4.0) and stats["stddev"] is None
     for row in (stats, month):
-        assert (row["min"], row["max"], row["avg"], row["unit"]) == (600.0, 600.0, 600.0, "umol/L")
+        assert (row["min"], row["max"], row["avg"], row["unit"]) == (
+            pytest.approx(4.0), pytest.approx(4.0), pytest.approx(4.0), "g/dL")
 
 
 
@@ -341,14 +351,16 @@ async def test_a_series_printed_in_two_units_is_answered_in_one(database):
     """Issue #271: total cholesterol and LDL from a US lab in mg/dL and a
     Chinese lab in mmol/L. Each pair is one series, and the web chart drew a
     fall from 212 to 4.9 while the stats row answered in mol/L, which a small
-    model called incomparable. Every view now answers in one unit, mmol/L here
-    (one reading each, the newer wins), with the range converted too; what the
-    report printed rides in `printed` for the web's source view and never
-    reaches the model."""
+    model called incomparable. Every view now answers in one unit, the one the
+    reader's language reads cholesterol in (#390): mmol/L for a Chinese reader,
+    mg/dL for an English one, with the range converted too; what the report
+    printed rides in `printed` for the web's source view and never reaches the
+    model."""
     from mirobody.agent.tools._render import render_compact, render_rest
     from mirobody.agent.tools.health_indicators_service import HealthIndicatorsService
     from mirobody.collect import observations
     from mirobody.collect.query import PostgresHealthQuery
+    from mirobody.utils.req_ctx import set_req_ctx
 
     labs = {
         "th_files:synthetic-us-lab": (datetime(2025, 3, 10, tzinfo=UTC), (
@@ -362,8 +374,13 @@ async def test_a_series_printed_in_two_units_is_answered_in_one(database):
                                   observations.Provenance("lab-report", "file", ref), user_tz="UTC")
     service = HealthIndicatorsService(PostgresHealthQuery(reported=False))
 
-    async def ask(**args):
-        return await service.envelope({"user_id": "1"}, **args)
+    async def ask(language="zh-CN", **args):
+        with set_req_ctx({"language": language}):
+            return await service.envelope({"user_id": "1"}, **args)
+
+    english = await ask("en", indicators=["2093-3"])
+    assert [(r["value"], r["unit"], r["ref"], r["code"]) for r in english.data] == [
+        ("189", "mg/dL", "116-200", "2093-3"), ("212", "mg/dL", "<200", "2093-3")]
 
     raw = await ask(indicators=["2093-3"])
     newest, older = raw.data
@@ -377,12 +394,13 @@ async def test_a_series_printed_in_two_units_is_answered_in_one(database):
 
     [stats] = (await ask(indicators=["2093-3"], view="stats")).data
     assert (stats["unit"], stats["first"], stats["last"]) == ("mmol/L", "5.48", "4.90")
-    assert (stats["min"], stats["max"]) == (pytest.approx(4.9), pytest.approx(5.483, abs=1e-3))
-    assert stats["change"] == pytest.approx(-0.583, abs=1e-3) and stats["unconverted"] == 0
+    # 212 mg/dL is 5.48 mmol/L on the page and in every statistic.
+    assert (stats["min"], stats["max"]) == (4.9, 5.48)
+    assert stats["change"] == pytest.approx(-0.58, abs=1e-9) and stats["unconverted"] == 0
     [latest] = (await ask(indicators=["2093-3"], view="latest")).data
     assert (latest["value"], latest["unit"]) == ("4.90", "mmol/L")
     months = (await ask(indicators=["2093-3"], view="month")).data
-    assert [(m["unit"], round(m["avg"], 3)) for m in months] == [("mmol/L", 5.483), ("mmol/L", 4.9)]
+    assert [(m["unit"], m["avg"]) for m in months] == [("mmol/L", 5.48), ("mmol/L", 4.9)]
     catalog = {r["code"]: r for r in (await ask()).data}
     assert (catalog["14647-2"]["latest_value"], catalog["14647-2"]["unit"]) == ("4.90", "mmol/L")
     [ldl, _] = (await ask(indicators=["LDL Cholesterol"])).data[::-1]
@@ -585,6 +603,7 @@ async def test_a_reading_of_exactly_one_enters_the_statistics(database):
     from mirobody.collect.query import PostgresHealthQuery
     from mirobody.engine import resolve_reading
     from mirobody.kernel import query
+    from mirobody.utils.req_ctx import set_req_ctx
 
     drafts = [observations.Draft(name_text="Glucose", value_text=value, unit_text="mmol/L",
                                  observed_start=datetime(2026, 1, day, tzinfo=UTC))
@@ -593,8 +612,10 @@ async def test_a_reading_of_exactly_one_enters_the_statistics(database):
                                                                    source_ref="th_files:synthetic-unity"), user_tz="UTC")
     selection = query.Selection(indicators=(resolve_reading("Glucose", "2", "mmol/L").loinc,))
     # `1` read as the UCUM unity unit: the count kept it and the mean, 2.5, did not.
-    [stats] = await PostgresHealthQuery().stats("1", selection, query.Window(0, 0, "UTC"))
+    with set_req_ctx({"language": "zh-CN"}):
+        [stats] = await PostgresHealthQuery().stats("1", selection, query.Window(0, 0, "UTC"))
     assert (stats["count"], stats["avg"], stats["min"]) == (3, pytest.approx(2.0), pytest.approx(1.0))
+    assert stats["unit"] == "mmol/L"
 
 
 async def test_confirmation_does_not_replace_an_existing_recognized_unit(database):
@@ -691,6 +712,254 @@ async def test_reuploading_the_same_report_does_not_duplicate_its_readings(datab
     rows = await database("SELECT name_text FROM v_observation WHERE source_ref=:source",
                           {"source": "th_files:synthetic-reupload"}, log_sql=False)
     assert sorted(r["name_text"] for r in rows) == ["HDL", "LDL", "Total Cholesterol"]
+
+
+async def test_recode_refreshes_a_comparison_pair_written_under_older_unit_rules(database):
+    """#382 cause 4: a row's `value_canonical`/`unit_canonical` is computed
+    when it is written, and `recode` compared only the code, series and
+    decision, so a pair from before a molar mass or a factor changed stayed
+    stale for good. Statistics converted a row only when its stored pair was
+    in the series' base, so the stale row dropped out of every figure; since
+    #390 they convert the printed number and count it either way, and the
+    pair, which the day election still reads, is refreshed by `recode`. The
+    stale row here is the one a mg/dL glucose got before glucose's molar mass
+    bridged it: `(0.95, "g/L")`."""
+    from mirobody.collect import observations
+    from mirobody.collect.query import PostgresHealthQuery
+    from mirobody.kernel import query
+
+    prov = observations.Provenance(modality="lab-report", source_kind="file", source_ref="th_files:synthetic-pair")
+    report = await observations.ingest("1", [
+        observations.Draft(name_text="Glucose", value_text="95", unit_text="mg/dL",
+                           observed_start=datetime(2026, 1, 1, tzinfo=UTC)),
+        observations.Draft(name_text="Glucose", value_text="5.5", unit_text="mmol/L",
+                           observed_start=datetime(2026, 1, 2, tzinfo=UTC)),
+    ], prov, user_tz="UTC")
+    assert report.inserted == 2
+    await database("UPDATE th_coding_current SET value_canonical = 0.95, unit_canonical = 'g/L' "
+                   "WHERE observation_id = :id", {"id": report.ids[0]}, log_sql=False)
+    selection, window = query.Selection(indicators=("2339-0",)), query.Window(0, 0, "UTC")
+    [stale] = await PostgresHealthQuery().stats("1", selection, window)
+    assert stale["count"] == 2 and stale["unconverted"] == 0
+
+    replay = await observations.recode("1")
+    assert (replay.scanned, replay.changed, replay.pairs_changed) == (2, 1, 1)
+    history = await database("SELECT cause, unit_canonical FROM th_coding_history WHERE observation_id = :id "
+                             "ORDER BY coded_at DESC LIMIT 1", {"id": report.ids[0]}, log_sql=False)
+    assert history[0]["cause"] == observations.CAUSE_RECODE_UNITS
+    assert history[0]["unit_canonical"] == "mol/L"
+    [fresh] = await PostgresHealthQuery().stats("1", selection, window)
+    assert fresh["count"] == 2 and fresh["unconverted"] == 0
+    assert (fresh["unit"], fresh["avg"]) == ("mg/dL", pytest.approx(stale["avg"]))
+    assert fresh["avg"] == pytest.approx((95 + 5.5 * 18.016) / 2, rel=1e-4)
+    assert (await observations.recode("1")).changed == 0
+
+
+async def test_capillary_glucose_in_three_units_is_one_statistic_after_recode(database):
+    """#382's reproduction. Capillary glucose (32016-8 by mass, 14743-9 by
+    moles) had no molar mass, so 95 mg/dL and 0.99 g/L were stored as g/L
+    pairs and only the mmol/L reading entered a statistic. The analyte table
+    now bridges every glucose code, and statistics convert each reading's
+    printed number (#390), so a row written before counts at once; `recode`
+    still refreshes its stored pair, which the day election reads."""
+    from mirobody.collect import observations
+    from mirobody.collect.query import PostgresHealthQuery
+    from mirobody.kernel import query
+
+    prov = observations.Provenance(modality="lab-report", source_kind="file", source_ref="th_files:synthetic-bldc")
+    written = await observations.ingest("1", [
+        observations.Draft(name_text="毛细血管血糖", value_text=value, unit_text=unit,
+                           observed_start=datetime(2026, 1, day, tzinfo=UTC))
+        for day, value, unit in ((1, "95", "mg/dL"), (2, "0.99", "g/L"), (3, "5.5", "mmol/L"))
+    ], prov, user_tz="UTC")
+    assert written.inserted == 3
+    # The pairs main wrote before the analyte table: grams per litre.
+    for row_id, grams in zip(written.ids[:2], (0.95, 0.99), strict=True):
+        await database("UPDATE th_coding_current SET value_canonical = :v, unit_canonical = 'g/L' "
+                       "WHERE observation_id = :id", {"v": grams, "id": row_id}, log_sql=False)
+    selection, window = query.Selection(indicators=("32016-8",)), query.Window(0, 0, "UTC")
+    [before] = await PostgresHealthQuery().stats("1", selection, window)
+    assert before["count"] == 3 and before["unconverted"] == 0
+
+    replay = await observations.recode("1")
+    assert (replay.changed, replay.pairs_changed) == (2, 2)
+    await observations.ingest("1", [observations.Draft(name_text="毛细血管血糖", value_text="100", unit_text="mg/dL",
+                                                       observed_start=datetime(2026, 1, 4, tzinfo=UTC))],
+                              prov, user_tz="UTC")
+    [after] = await PostgresHealthQuery().stats("1", selection, window)
+    assert after["count"] == 4 and after["unconverted"] == 0
+    in_mmol = [95 / 18.016, 0.99 * 1000 / 180.16, 5.5, 100 / 18.016]
+    assert after["unit"] == "mg/dL"
+    assert after["avg"] == pytest.approx(statistics.fmean(in_mmol) * 18.016, rel=1e-4)
+    assert (await observations.recode("1")).changed == 0
+
+
+async def test_one_reading_is_one_number_in_every_view_whatever_its_stored_pair_says(database):
+    """#390: statistics used to read a row's stored comparison pair and the raw
+    rows its printed number, so a pair written under older rules made one
+    reading two numbers. A BUN of 14 mg/dL whose pair was computed with urea's
+    molar mass (60.06, not urea nitrogen's 28.02) read 2.33 mmol/L in a
+    statistic and 5.00 in the row beside it. Every view now converts the
+    printed number by today's rules, before any `recode`."""
+    from mirobody.collect import observations
+    from mirobody.collect.query import PostgresHealthQuery
+    from mirobody.kernel import query
+    from mirobody.utils.req_ctx import set_req_ctx
+
+    written = await observations.ingest("1", [
+        observations.Draft(name_text="Urea nitrogen", value_text="14", unit_text="mg/dL",
+                           observed_start=datetime(2026, 2, 1, tzinfo=UTC))],
+        observations.Provenance("lab-report", "file", "th_files:synthetic-bun"), user_tz="UTC")
+    assert written.inserted == 1
+    [row] = await database("SELECT code FROM v_observation", log_sql=False)
+    assert row["code"] == "3094-0"
+    await database("UPDATE th_coding_current SET value_canonical = :v, unit_canonical = 'mol/L' "
+                   "WHERE observation_id = :id", {"v": 14 * 10 / 60.06 / 1000, "id": written.ids[0]}, log_sql=False)
+
+    reader, selection, window = PostgresHealthQuery(), query.Selection(indicators=("3094-0",)), query.Window(0, 0, "UTC")
+    in_mmol = 14 * 10 / 28.02
+    with set_req_ctx({"language": "zh-CN"}):
+        [stats] = await reader.stats("1", selection, window)
+        [latest] = await reader.latest("1", selection, window)
+        [month] = await reader.buckets("1", selection, window, resolution="month", limit=12)
+        raw = await reader.readings("1", selection, window, limit=10)
+    assert (stats["unit"], latest["unit"], month["unit"]) == ("mmol/L",) * 3
+    assert f"{in_mmol:.2f}" == "5.00" and stats["unconverted"] == 0
+    assert (latest["value"], [r["value"] for r in raw]) == ("5.00", ["5.00"])
+    assert (stats["avg"], stats["min"], stats["max"], stats["first"], stats["last"], month["avg"]) == (
+        5.0, 5.0, 5.0, "5.00", "5.00", 5.0)
+
+
+async def test_a_converted_reading_counts_as_the_number_it_is_shown_as(database):
+    """The 1.6.4 release e2e: 69.2 kg read in lb was 153 in a raw row and in
+    `latest`, written with the figures its report printed, and 152.56 as the
+    mean of its day, the only reading in it. Every statistic now reads the
+    number a reading is shown as, so a day of one reading is that reading,
+    and a mean is the mean of the numbers on the page."""
+    from mirobody.collect import observations
+    from mirobody.collect.query import PostgresHealthQuery
+    from mirobody.kernel import query
+    from mirobody.utils.req_ctx import set_req_ctx
+
+    for value, hour in (("69.2", 8), ("70.0", 20), ("71.4", 32)):
+        await observations.ingest("1", [
+            observations.Draft(name_text="Body weight", value_text=value, unit_text="kg",
+                               observed_start=datetime(2026, 9, 14, tzinfo=UTC) + timedelta(hours=hour))],
+            observations.Provenance("lab-report", "file", f"th_files:synthetic-scale-{value}"), user_tz="UTC")
+
+    def day(iso):
+        start = datetime.fromisoformat(iso).replace(tzinfo=UTC)
+        return query.Window(int(start.timestamp() * 1000), int((start + timedelta(days=1)).timestamp() * 1000),
+                            "UTC", iso, iso)
+
+    reader, selection = PostgresHealthQuery(), query.Selection(indicators=("29463-7",))
+    with set_req_ctx({"language": "en"}):
+        [latest] = await reader.latest("1", selection, day("2026-09-15"))
+        [bucket] = await reader.buckets("1", selection, day("2026-09-15"), resolution="day", limit=5)
+        [hour] = await reader.buckets("1", selection, day("2026-09-15"), resolution="hour", limit=5)
+        [alone] = await reader.stats("1", selection, day("2026-09-15"))
+        [two] = await reader.stats("1", selection, day("2026-09-14"))
+        raw = await reader.readings("1", selection, query.Window(0, 0, "UTC"), limit=10)
+    assert (latest["unit"], latest["value"], [r["value"] for r in raw]) == ("lb", "157", ["157", "154", "153"])
+    assert (bucket["avg"], bucket["min"], bucket["max"], hour["avg"]) == (157.0,) * 4
+    assert (alone["avg"], alone["min"], alone["max"], alone["first"], alone["last"]) == (
+        157.0, 157.0, 157.0, "157", "157")
+    assert (two["avg"], two["min"], two["max"], two["first"], two["last"]) == (153.5, 153.0, 154.0, "153", "154")
+
+
+async def test_sql_writes_a_converted_reading_as_the_raw_row_does(database):
+    """`_VALUE_STD` and `_like` are one rule in two languages: the figures a
+    reading printed, a decoder's storage zeros not counted, and a half away
+    from zero. 1.25 in is 3.175 cm, a tie that a float formats as 3.17 or
+    3.18 depending on its last binary digit."""
+    from mirobody.collect.query import (
+        _SERIES_UNIT_JOIN, _VALUE_STD, SeriesUnit, _convert, _like, _line, _unit_params,
+    )
+
+    cases = {
+        "cm": ("[in_i]", ["1.25", "70", "0.5", "12.345"]),
+        "[lb_av]": ("kg", ["69.2", "70.0", "0.25", "100", "3"]),
+        "mmol/L": ("mg/dL", ["98", "100", "212", "5", "0.9"]),
+        "Cel": ("[degF]", ["98.6", "32", "-40", "0", "100.4"]),
+        "h": ("ms", ["25200000", "25200000.0", "24533700", "36000000", "5400000"]),
+    }
+    found = {}
+    rows = []
+    for target, (unit, values) in cases.items():
+        sid = f"series:{target}"
+        line = _line(unit, target, "2345-7" if unit == "mg/dL" else "")
+        found[sid] = SeriesUnit(target, target, {unit: line, target: (1, 1, 0.0)},
+                                from_storage="ms" if unit == "ms" else "")
+        rows += [(sid, unit, v, line, unit == "ms") for v in values]
+    params = {**_unit_params(found), "o_sid": [r[0] for r in rows], "o_unit": [r[1] for r in rows],
+              "o_text": [r[2] for r in rows], "o_num": [r[2] for r in rows]}
+    got = await database(
+        f"""SELECT o.series_id, o.value_text, {_VALUE_STD}
+              FROM unnest(CAST(:o_sid AS text[]), CAST(:o_unit AS text[]), CAST(:o_text AS text[]),
+                          CAST(:o_num AS numeric[])) AS o(series_id, unit_ucum, value_text, value_num)
+                   {_SERIES_UNIT_JOIN}""",
+        params, log_sql=False)
+    in_sql = {(r["series_id"], r["value_text"]): r["value_std"] for r in got}
+    in_python = {(sid, text): float(_like(_convert(line, float(text)), text, stored=stored))
+                 for sid, _, text, line, stored in rows}
+    assert in_sql == in_python
+    assert (in_sql[("series:cm", "1.25")], in_sql[("series:h", "25200000")], in_sql[("series:Cel", "98.6")]) == (
+        3.18, 7.0, 37.0)
+
+
+async def test_a_findings_verbatim_check_is_stored_beside_it_and_read_back(database, monkeypatch):
+    """#402/#405 end to end: the store checks each finding against the
+    document's text, the writer keeps the verdict in `th_check_result`, and
+    every read of the row carries it, a measurement's row never. An erase
+    takes the check with the row, which no foreign key does."""
+    from mirobody.agent.tools._render import render_compact
+    from mirobody.agent.tools.health_indicators_service import HealthIndicatorsService
+    from mirobody.collect import observations
+    from mirobody.collect.files.services import indicator_store
+    from mirobody.collect.query import PostgresHealthQuery, export_row
+    from mirobody.utils.req_ctx import set_req_ctx
+
+    monkeypatch.setattr(observations, "user_tz", AsyncMock(return_value="UTC"))
+    printed = "Both kidneys are normal in size and echotexture. No calculus, mass or hydronephrosis is seen."
+    text = f"ULTRASOUND REPORT\nKidneys: {printed}\nLiver: Mild diffuse fatty infiltration.\nGlucose 95 mg/dL"
+    rows = [
+        {"original_indicator": "Kidneys", "value": printed, "detection_method": "Imaging"},
+        {"original_indicator": "Liver", "value": "Moderate diffuse fatty infiltration.", "detection_method": "Imaging"},
+        {"original_indicator": "Glucose", "value": "95", "unit": "mg/dL", "detection_method": "laboratory"},
+    ]
+    report = await indicator_store.save_indicators_to_db("1", rows, datetime(2026, 11, 1, tzinfo=UTC), "extracted",
+                                                         "synthetic-us.pdf", text=text)
+    assert report.inserted == 3
+    checks = await database("SELECT observation_id, verdict FROM th_check_result WHERE rule = :rule ORDER BY 1",
+                            {"rule": observations.CHECK_VERBATIM}, log_sql=False)
+    assert [c["verdict"] for c in checks] == ["pass", "fail"]
+
+    reader = PostgresHealthQuery()
+    page = await reader.records("1", kind="all")
+    by_name = {r["name"]: r for r in page["rows"]}
+    assert (by_name["Kidneys"]["verbatim"], by_name["Liver"]["verbatim"]) == (True, False)
+    assert "verbatim" not in by_name["Glucose"]
+    assert export_row(by_name["Liver"])["verbatim"] is False
+
+    service = HealthIndicatorsService(PostgresHealthQuery(reported=False))
+    with set_req_ctx({"language": "en"}):
+        raw = await service.envelope({"user_id": "1"}, indicators=["Liver", "Kidneys", "Glucose"])
+        latest = await service.envelope({"user_id": "1"}, indicators=["Liver"], view="latest")
+    shown = {r["indicator"].split()[0]: r.get("verbatim") for r in raw.data}
+    assert shown == {"Liver": False, "Kidneys": True, "Glucose": None}
+    assert [r["verbatim"] for r in latest.data] == [False]
+    assert any("transcribed=yes" in n and "Liver" in n and "Kidneys" not in n for n in raw.assumptions)
+    assert "transcribed" in render_compact(raw)
+
+    # The same file again: every row is a replay, and nothing is checked twice.
+    again = await indicator_store.save_indicators_to_db("1", rows, datetime(2026, 11, 1, tzinfo=UTC), "extracted",
+                                                        "synthetic-us.pdf", text=text)
+    assert (again.inserted, again.skipped) == (0, 3)
+    assert len(await database("SELECT 1 FROM th_check_result", log_sql=False)) == 2
+
+    erased = await observations.erase("1", source_ref="th_files:synthetic-us.pdf")
+    assert erased == 3
+    assert await database("SELECT 1 FROM th_check_result", log_sql=False) == []
 
 
 async def test_an_ecg_pages_abbreviations_are_coded_and_stay_coded_on_recode(database, monkeypatch):
@@ -1487,6 +1756,7 @@ async def test_every_view_names_a_series_as_the_catalogue_does(database, view):
     stats, trend and every bucket view while the catalogue named them: four
     sleep-stage percentages in `view=stats` were four rows of `%`. Whichever
     statement a view runs, every row names its series as the catalogue does."""
+    from mirobody import standardize
     from mirobody.agent.tools._render import render_compact
     from mirobody.agent.tools.health_indicators_service import HealthIndicatorsService
     from mirobody.collect import observations
@@ -1514,8 +1784,12 @@ async def test_every_view_names_a_series_as_the_catalogue_does(database, view):
     service = HealthIndicatorsService(PostgresHealthQuery(), outside_note=False)
     catalogue = {r["series"]: r["indicator"] for r in (await service.envelope({"user_id": "1"})).data}
     assert set(catalogue) == {r["series_id"] for r in stored} and all(catalogue.values())
-    # A coded series keeps the catalogue's name, not the one its report printed.
-    assert catalogue[coded["series_id"]] == coded["display"] != "Cholesterol, Total"
+    # A coded series keeps the catalogue's name, not the one its report printed:
+    # the name of the code a value in the reader's unit has (#390), here an
+    # English reader's mg/dL, 2093-3, although the report printed mmol/L.
+    named = standardize.display_unit(coded["code"], standardize.PROFILE_US)
+    assert (named.code, named.unit) == ("2093-3", "mg/dL")
+    assert catalogue[coded["series_id"]] == named.display != "Cholesterol, Total"
 
     envelope = await service.envelope({"user_id": "1"}, indicators=list(series), view=view)
     assert {(r["series"], r["indicator"]) for r in envelope.data} == set(catalogue.items())
@@ -1559,7 +1833,12 @@ async def test_the_model_reads_each_series_once_and_nothing_the_report_printed(d
                                                       vendor="synthetic-research"), user_tz="UTC")
     service = HealthIndicatorsService(PostgresHealthQuery(reported=False), outside_note=False)
     every = ["2093-3", "13457-7", "dailyRemSleepPercentage"]
-    printed = ("Cholesterol, Total", "LDL Cholesterol", "mg/dL", "212", "138", "<200", "<100")
+    # The lab whose unit the reader does not read cholesterol in is converted
+    # away (#390): the US lab's mg/dL for a Chinese reader, the Chinese lab's
+    # mmol/L for an English one.
+    converted_away = {"zh-CN": ("mg/dL", "212", "138", "<200", "<100"),
+                      "en": ("mmol/L", "4.90", "3.10", "3.0-5.18", "<3.37")}[language]
+    printed = ("Cholesterol, Total", "LDL Cholesterol", *converted_away)
     with set_req_ctx({"language": language}):
         listed = (await service.envelope({"user_id": "1"})).data
         shown = query.shown_names(listed)
@@ -1703,18 +1982,19 @@ async def test_a_value_band_counts_readings_and_days_on_the_rows_own_basis(datab
     [plain] = await store.stats("1", query.Selection(indicators=("ALT",)), window)
     assert plain["count_in_range"] is None and plain["days_in_range"] is None
 
-    # One reading in each unit: the tie goes to the newer, mg/dL; 80 umol/L is 0.904 mg/dL.
+    # An English reader reads creatinine in mg/dL (#390); 80 umol/L is 0.904 mg/dL.
     creatinine = query.Selection(indicators=("2160-0",))
     [both] = await store.stats("1", creatinine, window, value_min=0.89)
     assert both["unit"] == "mg/dL" and both["count_in_range"] == 2
     [neither] = await store.stats("1", creatinine, window, value_min=0.95)
     assert neither["count_in_range"] == 0
 
-    # No molar mass joins g/L to umol/L: the series reads in the newer umol/L,
-    # and 40 g/L is neither counted in the band nor in any statistic.
+    # No molar mass joins albumin's g/dL to umol/L: the series reads in its
+    # reference unit, g/dL (#390), and 600 umol/L is neither counted in the
+    # band nor in any statistic.
     [albumin] = await store.stats("1", query.Selection(indicators=("1751-7",)), window, value_min=1)
-    assert albumin["mixed_units"] and albumin["unit"] == "umol/L"
-    assert (albumin["count_in_range"], albumin["unconverted"], albumin["min"]) == (1, 1, 600.0)
+    assert albumin["mixed_units"] and albumin["unit"] == "g/dL"
+    assert (albumin["count_in_range"], albumin["unconverted"], albumin["min"]) == (1, 1, pytest.approx(4.0))
 
 
 async def test_a_value_band_is_not_counted_over_steps_stored_as_increments(database):
@@ -1928,10 +2208,17 @@ async def test_a_chinese_request_names_coded_readings_in_chinese(database):
     assert by_code["4548-4"]["label"] == "糖化血红蛋白（HbA1c）"
     assert by_code["22748-8"]["indicator"] == "Cholesterol in LDL [Moles/volume] in Serum or Plasma"
     assert by_code["22748-8"]["facets"] == {"specimen": "血清/血浆", "property": "物质的量浓度"}
-    assert [r["indicator"] for r in chinese] == [r["indicator"] for r in english]
+    # An English reader reads LDL in mg/dL, so the series is named by the mass
+    # code (#390), one no reading of this person carries; asking by that name
+    # or that code still finds it.
     english_by_code = {r["code"]: r for r in english if r.get("code")}
-    assert english_by_code["22748-8"]["label"] == "LDL cholesterol, Blood"
-    assert english_by_code["22748-8"]["facets"]["specimen"] == "Serum or Plasma"
+    assert english_by_code["13457-7"]["label"] == "LDL cholesterol, Blood"
+    assert english_by_code["13457-7"]["facets"]["specimen"] == "Serum or Plasma"
+    assert english_by_code["13457-7"]["unit"] == "mg/dL"
+    ldl_series = english_by_code["13457-7"]["series"]
+    for selector in (english_by_code["13457-7"]["indicator"], "13457-7", "LDL cholesterol, Blood"):
+        again = render_rest(await _service.envelope({"user_id": "1"}, indicators=[selector], view="latest"))["rows"]
+        assert [r["series"] for r in again] == [ldl_series], selector
     # An uncoded reading already reads as it was printed; it gets no label.
     assert not any("label" in r or "facets" in r for r in chinese if not r.get("code"))
 
