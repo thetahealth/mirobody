@@ -150,6 +150,11 @@ others:
   `compose.yaml`). `MIROBODY_BIND=0.0.0.0` offers it to the network: set it
   only behind TLS, after `PRODUCTION: true` and with the demo accounts
   removed, because their code is public.
+- A `llama-server` you run on the host (the Mac and native Windows routes in
+  `docs/local-models.md`) answers any program on the machine and any web page
+  open in its browser, which can load or unload its models. Start it with
+  `--api-key` and put the same value in `.env` as `LOCAL_API_KEY`; every
+  local model entry sends it. The Compose model services publish no port.
 
 Self-hosting means the data stays on your infrastructure, and so does the
 responsibility for it. Mirobody is Apache-2.0 licensed and provided without

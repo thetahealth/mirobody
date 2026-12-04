@@ -26,7 +26,8 @@
 # preset docker/local-models.ini; docs/local-models.md) and choose "100% on this
 # machine" on the setup page, or set LOCAL_BASE_URL and LOCAL_OCR_BASE_URL; the
 # `local*` entries then serve every surface. With a key set as well, the key's
-# models come first.
+# models come first. A `llama-server` on the host answers any web page you open
+# unless it is started with `--api-key`; put that value in .env as LOCAL_API_KEY.
 #
 # `mirobody doctor` (and the boot log) prints what the current config selects.
 # Model ids verified against each vendor's catalogue on 2026-10-06.
@@ -46,6 +47,10 @@
 #                   NB `ANTHROPIC_BASE_URL` is also what Anthropic's own SDK and Claude Code
 #                   read, so a developer machine running either already has it pointed
 #                   somewhere — `mirobody doctor` prints the endpoint each surface resolved.
+#   server_key      NAME of the .env variable holding the key YOUR OWN server was started with
+#                   (`llama-server --api-key`), for an entry with no `api_key`. Sent when set;
+#                   unset, the entry stays on, since a server started without a key takes any.
+#                   Not a vendor key: it does not redirect through `<PREFIX>_BASE_URL`.
 #   supports_image  true = reads images. REQUIRED for anything UTILS_VISION_MODEL names:
 #                   report photos and scanned pages are images.
 #   supports_pdf    true = the MODEL reads a PDF natively. Whether one actually
@@ -182,6 +187,7 @@ MODELS:
     #   LOCAL_BASE_URL=http://host.docker.internal:8080/v1     (the app in Docker)
     llm_type: openai
     base_url: LOCAL_BASE_URL
+    server_key: LOCAL_API_KEY     # sent when set: the value llama-server was started with (--api-key)
     model: minicpm5-2b
     model_env: LOCAL_MODEL
     temperature: 0                # MiniCPM5-2B Q4_K_M graded 194-212 of 248 at 0 and 182-200 at
@@ -281,6 +287,7 @@ MODELS:
     # date, and whatever a document's tables did not hold.
     llm_type: openai
     base_url: LOCAL_BASE_URL
+    server_key: LOCAL_API_KEY
     model: minicpm5-2b
     model_env: LOCAL_MODEL
     temperature: 0
@@ -307,6 +314,7 @@ MODELS:
     # enough.
     llm_type: openai
     base_url: LOCAL_OCR_BASE_URL
+    server_key: LOCAL_API_KEY     # one key for both addresses: the shipped preset serves both models
     model: glm-ocr
     model_env: LOCAL_OCR_MODEL
     supports_image: true

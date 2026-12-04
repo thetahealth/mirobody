@@ -20,6 +20,7 @@ import logging
 import os
 import secrets
 import time
+import urllib.error
 import urllib.request
 from typing import Any, Literal
 
@@ -189,6 +190,29 @@ def _local_entries() -> dict[str, dict]:
     return {entry: table[entry] for _, entry in _LOCAL_ROLES if entry in table}
 
 
+def _server_key(entry: str) -> tuple[str, str]:
+    """The variable a local entry's `server_key` names, and its value: the
+    key that entry's server was started with (`llama-server --api-key`).
+    Read like every key, from the environment and the config files; the page
+    has no field for it and saves none."""
+    from mirobody.utils.config.llm import read_api_key
+
+    name = str((_local_entries().get(entry) or {}).get("server_key") or "").strip()
+    return name, read_api_key(name) if name else ""
+
+
+def _key_refused(addresses: list[str]) -> Any:
+    """The answer when every server that replied asked for a key and was not
+    sent the one it was started with. Said instead of "no model server
+    answered": it did answer, and starting it again, which that sentence
+    asks for, changes nothing."""
+    name = _server_key("local")[0]
+    fix = (f"put that key in .env as {name}, then run docker compose up -d" if name else
+           "name the variable that holds it in the local entries' server_key (config.llm.yaml)")
+    return err(400, f"The model server at {', '.join(addresses)} asks for the key it was started with "
+                    f"(llama-server --api-key): {fix}.")
+
+
 def _model_change(found: tuple[str, dict] | None, chosen: str, fixed: frozenset[str]) -> dict[str, str] | Any:
     """`{variable: value}` for a model a person typed for an entry: {} when
     they typed nothing or the entry has no `model_env`, "" for the configured
@@ -205,16 +229,22 @@ def _model_change(found: tuple[str, dict] | None, chosen: str, fixed: frozenset[
     return {env: "" if chosen == _configured_model(found[0]) else chosen}
 
 
-def _served(base_url: str) -> dict[str, str]:
+def _served(base_url: str, api_key: str, refused: list[str] | None = None) -> dict[str, str]:
     """Model id -> status as the server reports it: llama.cpp's router says
-    unloaded, loading or loaded; any other server just lists what it serves."""
+    unloaded, loading or loaded; any other server just lists what it serves.
+    A server that answers 401 is added to `refused`, when one is given."""
     root = base_url.rstrip("/").removesuffix("/v1")
+    headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
     for url, router_listing in ((root + "/models", True), (base_url.rstrip("/") + "/models", False)):
         try:
-            with urllib.request.urlopen(url, timeout=5) as response:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=5) as response:
                 import json
 
                 rows = json.load(response).get("data") or []
+        except urllib.error.HTTPError as e:
+            if e.code == 401 and refused is not None and base_url not in refused:
+                refused.append(base_url)
+            continue
         except Exception:
             continue
         return {str(m.get("id")): (str((m.get("status") or {}).get("value") or "ready") if router_listing else "ready")
@@ -222,14 +252,14 @@ def _served(base_url: str) -> dict[str, str]:
     return {}
 
 
-def _load(base_url: str, model: str) -> None:
+def _load(base_url: str, model: str, api_key: str) -> None:
     """Ask llama.cpp's router to fetch and load a model now rather than on the
     first question. Another server has no such call, which is fine."""
     import json
 
     root = base_url.rstrip("/").removesuffix("/v1")
-    request = urllib.request.Request(root + "/models/load", json.dumps({"model": model}).encode(),
-                                     {"Content-Type": "application/json"})
+    headers = {"Content-Type": "application/json"} | ({"Authorization": f"Bearer {api_key}"} if api_key else {})
+    request = urllib.request.Request(root + "/models/load", json.dumps({"model": model}).encode(), headers)
     try:
         urllib.request.urlopen(request, timeout=10).close()
     except Exception as e:
@@ -263,9 +293,9 @@ async def setup_state(request: Request, x_setup_token: str = Header(default=""))
     models = _local_models()
     status = {}
     if base_url:
-        status = await asyncio.to_thread(_served, base_url)
+        status = await asyncio.to_thread(_served, base_url, _server_key("local")[1])
         if ocr_base_url != base_url:
-            status = {**status, **await asyncio.to_thread(_served, ocr_base_url)}
+            status = {**status, **await asyncio.to_thread(_served, ocr_base_url, _server_key("local-ocr")[1])}
     return ok({
         "needed": chat_default() is None,
         "trusted": trusted,
@@ -310,14 +340,27 @@ async def setup_local(request: Request, base_url: str = "", x_setup_token: str =
         if _refused(_client(request)):
             return err(429, "Too many wrong setup tokens. Wait ten minutes.")
         return err(403, "The setup token is wrong.")
+    from mirobody.utils.config.llm import chat_default
+
     given = base_url.strip()
     if given and not given.startswith(("http://", "https://")):
         return err(400, "Give the address of the model server, e.g. http://host.docker.internal:8080/v1.")
+    # An address the caller names is sent the key only by someone who could
+    # also save it there: once a model is set up, that takes a signed-in
+    # session as well as the token (`setup_save`). Otherwise a token copied
+    # out of an old log would collect the key at a server of its choosing.
+    key, refused = _server_key("local")[1], []
+    withheld = bool(key and given) and chat_default() is not None and not getattr(request.state, "user_id", 0)
     for candidate in [given] if given else _candidates():
-        served = await asyncio.to_thread(_served, candidate)
+        served = await asyncio.to_thread(_served, candidate, "" if withheld else key, refused)
         if served:
             return ok({"base_url": candidate, "served": [{"id": m, "status": s} for m, s in sorted(served.items())],
                        "models": _local_models()})
+    if refused and withheld:
+        return err(401, "That server asks for a key. Sign in to check it: once a model is set up, "
+                        "the setup token alone does not send the key to an address it names.")
+    if refused:
+        return _key_refused(refused)
     return err(400, f"No model server answered at {given or ', '.join(_candidates())}. Start it and try again.")
 
 
@@ -416,13 +459,14 @@ async def _save(choice: SetupChoice) -> Any:
             changes.update(change)
         models = _local_models(_would_leave(changes, frozenset()))
         wanted = sorted({m for m in models.values() if m})
-        base_url, ocr_base_url, answers = "", "", []
+        base_url, ocr_base_url, answers, refused = "", "", [], []
         pinned_ocr = endpoint_value("LOCAL_OCR_BASE_URL").strip() if "LOCAL_OCR_BASE_URL" in fixed else ""
+        key, ocr_key = _server_key("local")[1], _server_key("local-ocr")[1]
         for candidate in [given] if given else _candidates():
             ocr = pinned_ocr or (choice.ocr_base_url.strip() if given else "") or candidate
-            served = await asyncio.to_thread(_served, candidate)
+            served = await asyncio.to_thread(_served, candidate, key, refused)
             if ocr != candidate:
-                served = {**served, **await asyncio.to_thread(_served, ocr)}
+                served = {**served, **await asyncio.to_thread(_served, ocr, ocr_key, refused)}
             if served and not set(wanted) - set(served):
                 base_url, ocr_base_url = candidate, ocr
                 break
@@ -431,12 +475,15 @@ async def _save(choice: SetupChoice) -> Any:
         if not base_url:
             if answers:
                 return err(400, f"No server serves {', '.join(wanted)}: {'; '.join(answers)}.")
+            if refused:
+                return _key_refused(refused)
             tried = given or ", ".join(_candidates())
             return err(400, f"No model server answered at {tried}. Start it and try again.")
         chosen = dict.fromkeys(KEYS_URL, "") | {"LOCAL_BASE_URL": base_url, "LOCAL_OCR_BASE_URL": ocr_base_url} | changes
         await settings.save({name: value for name, value in chosen.items() if name not in fixed})
         for model in {models["agent"], models["ocr"]} - {""}:
-            await asyncio.to_thread(_load, ocr_base_url if model == models["ocr"] else base_url, model)
+            address, api_key = (ocr_base_url, ocr_key) if model == models["ocr"] else (base_url, key)
+            await asyncio.to_thread(_load, address, model, api_key)
 
     registry.reload_llm_clients()
     return ok({"needed": chat_default() is None, "chat_model": _chat_model()})

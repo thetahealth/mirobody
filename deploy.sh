@@ -211,10 +211,12 @@ esac
 # (`OPENROUTER_API_KEY=... ./deploy.sh`, `LOCAL_BASE_URL=... LOCAL_MODEL=...
 # ./deploy.sh`) goes into .env, the one file the containers read, so a first
 # run needs no second step. The names are the ones config.llm.yaml reads
-# (`api_key`, `base_url`, `model_env`), and a value already in .env is left as
-# it is. A key exported in a shell profile is adopted too, which is why each
-# adoption says where data goes and the local profiles adopt no key: one from
-# ~/.bashrc sent every question to its vendor after local had been chosen.
+# (`api_key`, `base_url`, `server_key`, `model_env`), and a value already in
+# .env is left as it is. A key exported in a shell profile is adopted too,
+# which is why each adoption says where data goes and the local profiles adopt
+# no vendor key: one from ~/.bashrc sent every question to its vendor after
+# local had been chosen. A `server_key` is not a vendor's: it goes only to the
+# model server the local entries already use.
 while read -r kind name; do
     if has_setting "$name"; then
         if [[ "$kind" == api_key && "$local_models" == true && -n "$(setting "$name")" ]]; then
@@ -234,12 +236,15 @@ while read -r kind name; do
         base_url)
             printf 'Using %s from your shell: questions and documents go to the server it names.\n' "$name"
             ;;
+        server_key)
+            printf 'Using %s from your shell: it is the key your own model server was started with.\n' "$name"
+            ;;
         model_env)
             printf 'Using %s from your shell: it picks a model, not where data goes.\n' "$name"
             ;;
     esac
     add_setting "$name" "${!name}"
-done < <(sed -nE 's/^[[:space:]]*(api_key|base_url|model_env):[[:space:]]*([A-Z][A-Z0-9_]*)[[:space:]]*(#.*)?$/\1 \2/p' config.llm.yaml | sort -u)
+done < <(sed -nE 's/^[[:space:]]*(api_key|base_url|server_key|model_env):[[:space:]]*([A-Z][A-Z0-9_]*)[[:space:]]*(#.*)?$/\1 \2/p' config.llm.yaml | sort -u)
 
 # The app reaches either llama.cpp service as compose's `llama`, so the local
 # models need no choice on the setup page.

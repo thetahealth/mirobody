@@ -111,6 +111,22 @@ LOCAL_OCR_BASE_URL=http://host.docker.internal:8080/v1
 
 修改 `.env` 后执行 `docker compose up -d`；仅重启不会重新加载配置。
 
+<a id="a-key-for-the-model-server"></a>
+
+## 为主机上的模型服务设置 Key
+
+直接在主机上启动的 `llama-server`（Mac 或 Windows 原生方式）会响应本机上的任何程序，以及浏览器中打开的任何网页，这类网页可以加载或卸载其中的模型。请在启动它的命令后加上 `--api-key <key>`（Windows 同样适用），并在 `.env` 中填写相同的值：
+
+```bash
+llama-server --models-preset docker/local-models.ini --port 8080 --models-max 2 --api-key <key>
+```
+
+```bash
+LOCAL_API_KEY=<key>
+```
+
+`<key>` 可以是任意足够长的随机字符串，`openssl rand -hex 32` 即可生成。然后执行 `docker compose up -d`。所有本地模型条目都会发送它（`config.llm.yaml` 中的 `server_key: LOCAL_API_KEY`），设置页和 `mirobody doctor --probe` 也会发送。缺少它时，带 Key 启动的服务会返回 401，设置页会提示填写 `LOCAL_API_KEY`。Compose 中的模型服务不发布主机端口，无需设置 Key。
+
 <a id="check-it"></a>
 
 <a id="检查一下"></a>
@@ -145,7 +161,7 @@ docker compose exec mirobody mirobody doctor --probe
 
 模型缓存在当前 Compose 项目的 `mirobody_models` 卷中。更换源码目录或 `COMPOSE_PROJECT_NAME` 可能创建新的缓存并重新下载。镜像固定使用 llama.cpp b11429；如需其他构建或镜像站，可在 `.env` 中设置 `LLAMA_CPU_IMAGE` 或 `LLAMA_IMAGE`，再执行 `docker compose up -d`。
 
-**Linux 主机网络：** `host.docker.internal` 指向 Docker 网桥，主机上的模型服务需要监听该地址，例如 `--host 172.17.0.1`，实际地址可用 `ip -4 addr show docker0` 查询。监听 `0.0.0.0` 会将无需认证的模型服务开放到网络。Mac 的 Docker Desktop 和 Colima 可以连接主机默认的 `127.0.0.1` 监听地址。Compose 中的模型服务通过内部网络通信，无需发布主机端口。应用本身也默认只绑定 `127.0.0.1`；改为 `MIROBODY_BIND=0.0.0.0` 前，请先阅读 [SECURITY.md](../SECURITY.md)（英文），尤其注意示例账号的公开验证码 `111111`。
+**Linux 主机网络：** `host.docker.internal` 指向 Docker 网桥，主机上的模型服务需要监听该地址，例如 `--host 172.17.0.1`，实际地址可用 `ip -4 addr show docker0` 查询。监听 `0.0.0.0` 会将模型服务开放到网络；除非带 [Key](#a-key-for-the-model-server) 启动，否则无需认证即可访问。Mac 的 Docker Desktop 和 Colima 可以连接主机默认的 `127.0.0.1` 监听地址。Compose 中的模型服务通过内部网络通信，无需发布主机端口。应用本身也默认只绑定 `127.0.0.1`；改为 `MIROBODY_BIND=0.0.0.0` 前，请先阅读 [SECURITY.md](../SECURITY.md)（英文），尤其注意示例账号的公开验证码 `111111`。
 
 <a id="other-models"></a>
 <a id="other-servers"></a>
