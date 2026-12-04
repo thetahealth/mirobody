@@ -2,20 +2,33 @@
 
 ### Upgrade notes
 
-- **An international unit no longer converts to an enzyme unit, and readings
-  stored before are read differently (step 1 of #390).** Three things change
-  for a database that already holds readings in `IU`, and nothing rewrites
-  the stored rows: `mirobody recode` replaces a row only when its code,
-  series or decision changed, not its canonical pair (#382).
+- **Run `mirobody recode` once after upgrading (#382).** A stored
+  reading's comparison pair (`value_canonical`/`unit_canonical`) is
+  computed when it is written, and several unit rules below changed: the
+  molar-mass bridge, `[IU]`, katal, and units with an annotation or a
+  parenthesised time. `recode` now rewrites a pair that today's rules
+  compute differently, under the cause `recode-units`. Statistics no longer
+  read the pair (#390, below), but the day election still does. The Docker
+  image does not run it on start: `docker compose exec mirobody mirobody
+  recode`, or `mirobody recode` in a source install. A second run changes
+  nothing.
+- **A coded indicator is shown in the reader's units, not in the unit a
+  person's reports printed most often (#390).** English reads US units
+  (glucose and creatinine in mg/dL, hemoglobin in g/dL, weight in lb);
+  Simplified Chinese, Russian and the English of SI regions (en-GB, en-AU
+  and others) read SI units (glucose in mmol/L, creatinine in umol/L,
+  hemoglobin in g/L, weight in kg); Japanese, Traditional Chinese and every
+  other language read US practice in metric (mg/dL, but kg and cm). An MCP
+  client always gets the series' reference unit. A person whose interface
+  is English and whose reports all print mmol/L now sees mg/dL, and there
+  is no per-person setting yet (docs/roadmap.md).
+- **An international unit no longer converts to an enzyme unit (step 1 of
+  #390).**
   - An enzyme one lab prints in `IU/L` and another in `U/L` (ALT, AST, ALP,
     GGT, LDH, CK) was one series in one unit. The two units no longer
-    convert, so the readings in the less frequent one keep their own unit,
-    are marked `unit_differs` and are counted by no statistic.
-  - A reading in `IU` stored before this release carries a canonical pair in
-    `U/L`, and a new one carries `[IU]/L`. A series that holds two spellings
-    of the international unit (TSH in `mIU/L` and `µIU/mL`) converted
-    between them through that pair; rows stored before no longer do, and
-    show `unit_differs`, until they are stored again.
+    convert, so the readings printed in `IU/L` are marked `unit_differs` and
+    counted by no statistic of a series read in `U/L`, LOINC's unit for all
+    six; a person whose readings are all in `IU/L` still reads them in it.
   - The device catalogue declares 158 metrics in an `[IU]` unit, three of
     them enzymes (`alkalinePhosphatase`, `gammaGlutamylTransferase`,
     `lactateDehydrogenase` in `[IU]/L`, where LOINC's own example is `U/L`)
@@ -56,7 +69,105 @@
   `docker compose up -d`; the printed setup link opens the model choice.
   docs/quickstart.md, "With Docker only", has the route.
 
+### Changed
+
+- **A coded series is read in one unit decided by the vocabulary and the
+  reader's language, not by the person's own reports (#390).** The unit
+  was the one a person's reports printed most often
+  (`units.pick_display_unit`): two glucose readings in mg/dL and two in
+  mmol/L tied, the newest won, and one more reading turned a whole history,
+  its chart and the model's next answer into the other unit. Two people saw
+  one indicator in two units, and statistics read each row's stored pair
+  while the raw rows converted its printed number, so a pair written under
+  older rules made one reading two numbers (a BUN's 14 mg/dL as 2.33 and
+  5.00 mmol/L). Now `standardize.unit_spec` gives each series a reference
+  unit: the first example unit of its member LOINC ranks most commonly
+  ordered (`res/loinc/common_test_rank.tsv`, generated from the LOINC
+  release, because the bundle keeps the rank only in four tiers). It also
+  gives the unit each reader sees, by profile: `us` for English, `si` for
+  Simplified Chinese, Russian and SI-region English, `metric` for the
+  rest, and `reference` for MCP. The `si` profile shows g/dL as g/L, cell
+  counts per litre, and a mass concentration in moles where SI reports
+  that analyte by substance; ECG intervals show in ms for every human
+  reader. A value is named by the code that holds its unit (5.6 mmol/L of
+  glucose is 14749-6, not 2345-7). Every view converts each reading's
+  printed number by today's rules, as an exact fraction applied in SQL
+  `numeric`: 25,200,000 ms is 7 h, not 6.999999999999999, which a ">= 7
+  h" band used to leave out. A series none of whose readings convert to
+  that unit (albumin by moles, with no molar mass) keeps the person's
+  unit; an uncoded series keeps the frequency rule. To check: in Chinese
+  the web shows a glucose series in mmol/L and in English in mg/dL,
+  `standardize.display_unit("718-7", "si").unit` is `g/L`, and an MCP
+  `query_health_indicators` call answers in `mg/dL` whatever language the
+  client sends.
+
 ### Fixed
+
+- **Capillary glucose, cortisol, vitamin D, testosterone and C-peptide did
+  not convert between mass and moles (#382).** `units.MOLAR_MASS` listed
+  42 LOINC codes, so 20 of LOINC's 2,564 mass/moles code pairs converted,
+  and a capillary glucose printed in mg/dL, g/L and mmol/L was three series
+  of numbers of which a statistic counted one. The bridge is keyed by
+  analyte now: `res/molar/analytes.tsv` holds 166 analytes (molar mass,
+  formula, whether SI reports it by substance or by mass, and why a refused
+  one is refused), and `res/molar/codes.tsv`, generated from the bundle by
+  `scripts/molar_codes.py`, says which codes measure each; 4,156 codes
+  convert. Every formula mass is checked against IUPAC 2021 atomic weights
+  and every quoted clinical factor against the mass. A 24-hour urine rate
+  converts too; a content (`ug/g`) still does not. The 42 masses that
+  existed did not move. To check: `convert_value(95, "mg/dL", "mmol/L",
+  loinc_code="32016-8")` gives 5.27, and `convert_unit(30, "mg/dL",
+  "nmol/L", "10835-7")` refuses, naming the apo(a) isoform.
+- **`mirobody recode` left a stored comparison pair stale for good
+  (#382).** It compared a row's code, series, release and decision, none of
+  which moves when a molar mass or a factor does. It now compares the
+  stored pair too, rewrites one that today's rules compute differently,
+  and records the cause `recode-units` in `th_coding_history`. To check:
+  after an upgrade, `mirobody recode` reports the rows it changed, and a
+  second run reports none.
+- **A finding was stored as the extraction model wrote it, and read back
+  as the report's words (#402, #405).** A descriptive value (imaging, ECG,
+  pulmonary function) was never compared with the document:
+  `text_bears_out` answered "cannot say" for any value over 12 characters
+  and ran for measurements only. A rewritten word, or one near-shape
+  character (`開存` for `閉存`), landed silently, and the agent quoted the
+  transcription as printed. A finding, and any other value that is prose,
+  is now compared with the document's text word for word, line by line,
+  ignoring spacing, punctuation and case (`indicator_store.text_holds`).
+  The verdict is stored beside the row as a `th_check_result` row (rule
+  `finding-verbatim`). It is not `llm-unverified`: a reworded paragraph is
+  still the report's finding. Raw rows, `latest`, records and the CSV export
+  carry `verbatim` for a checked row only. The agent's table marks a
+  reworded finding `transcribed=yes`, with a note to summarise it rather
+  than quote it, and the profile marks it "(transcribed)". A finding stored
+  before has no verdict and reads as before. To check: upload a report
+  whose findings the model rewords; `query_health_indicators` answers that
+  row with `"verbatim": false` and one copied exactly with `true`, and the
+  records CSV export has the same column.
+- **A finding lost its opening sentence or gained its printed range
+  (#404).** The model read a paragraph's first sentence
+  (`両側上肢動脈超音波ドプラ検査。`) as a title, because it repeats the row's
+  name, and dropped it; and `（基準：正常）` printed after the finding was
+  glued onto the value instead of going to the range. Both rules were in
+  the prompt only. The store now moves a labelled range in brackets at the
+  end of a value (`（基準：…）`, `(Reference: …)`, `（参考范围：…）`) to
+  `reference_range` when that is empty or says the same. It gives a finding
+  back the sentence right before it in the document when that sentence
+  names the exam. A bracket with no label (`（右）`, `(CT)`) stays. To
+  check: the issue's text-layer PDF stores the whole paragraph with
+  `ref_text` `正常`, and its verbatim check passes.
+- **A check-up summary's verdict on an exam was stored as a second
+  indicator (#403).** A report printing `肺機能検査（PFT）：異常を認めません。`
+  among its findings and `肺機能検査（PFT）正常。` on its summary page stored
+  both: 21 to 55 extra rows a check-up on the reporter's sample, a
+  conclusion an agent could quote as a reading, and a series no test owns.
+  A verdict (no number, no longer than a result word) now folds into the
+  finding row that names the same exam (`肺機能検査（PFT）`, `肺機能検査` or
+  `PFT`), on the same day or undated. Its words go to the finding's notes,
+  and its range and status fill the finding's when empty. A finding under
+  another name (`甲状腺右葉結節` beside `甲状腺`) stays its own row, as do a
+  row with a number and a pair of lab rows. To check: the two-section
+  report stores one row for the exam, valued with the findings paragraph.
 
 - **`[IU]` converted 1:1 to the enzyme unit `U`, and through it to katal
   (step 1 of #390).** `units/convert.py` gave `U` and `[IU]` one dimension,
@@ -98,9 +209,9 @@
   have a readable example, and 58 units already in the table gain a
   dimension. No factor that existed changed. A reading in one of those 58
   units now stores a canonical pair in base units (`150 mg/(24.h)` is
-  `(1.736e-06, "g/s")`, a step count is `(8000, "1")`); rows stored before
-  keep the pair they have and read as before, a unit that did not convert
-  then still not converting for them. To check:
+  `(1.736e-06, "g/s")`, a step count is `(8000, "1")`); a row stored
+  before converts on read (#390), and `mirobody recode` refreshes its pair
+  (#382). To check:
   `convert_value(0.2, "g/(24.h)", "mg/(24.h)")` gives 200.0,
   `scale("{ratio}")` gives `((), 1.0)` and `normalize_unit("U/U")` gives
   `"U/U"`.
@@ -188,9 +299,9 @@
   so `convert_value` returned `None`. Katal now converts on the enzyme-unit
   scale (UCUM: kat = mol/s, U = umol/min, so 1 ukat = 60 U), for `kat`,
   `mkat`, `ukat`, `nkat` and `pkat`, bare and per litre. A newly coded
-  `1 µkat/L` ALT stores `(60.0, "U/L")`, as `60 U/L` does. Readings stored
-  before keep their pair: `mirobody recode` rewrites a row only when its
-  code, series or decision changed, not its canonical pair. To check:
+  `1 µkat/L` ALT stores `(60.0, "U/L")`, as `60 U/L` does. A reading
+  stored before converts on read (#390), and `mirobody recode` refreshes its
+  stored pair (#382). To check:
   `convert_value(60, "U/L", "ukat/L")` gives 1.0 and
   `convert_value(1, "ukat/L", "nkat/L")` gives 1000.0.
 - **A health app's screenshot stored nothing with the local models.** With

@@ -369,7 +369,10 @@ rebuild the dicts that existed two calls earlier is not a serialisation
 strategy.
 
 Both read rows in which each series is described once: one identity (every
-row of a series carries the same name, code and unit, in every view), and
+row of a series carries the same name, code and unit, in every view; the unit
+is the one the request's language reads that series in, and an MCP client
+gets the series' reference unit, [standardization.md](standardization.md)
+section 7), and
 every number written by one rule (`query.presentable`: a computed value to
 six significant figures, a reading as printed or converted). What a report
 printed (its name for the test, its value, unit and range) rides in
@@ -378,6 +381,14 @@ The model reads one name per series (`query.shown_names`): the label a
 person reads (`LDL cholesterol, Blood`, 深睡比例), or LOINC's long name where
 there is no label or two series in one answer share it. That name is also
 a selector: asking again by it reaches the same series.
+
+A finding read from a document carries `verbatim` once its text was compared
+with the document's word for word (#405): `true` when the report prints it,
+`false` when the text is the extraction's rendering of it. The model's table
+marks a `false` row `transcribed=yes`, and `assumptions` tells it to give such
+a finding's meaning as a summary rather than quote it as the report's words.
+`llm-unverified` stays for a number or result word the document does not
+print; a reworded paragraph is still the report's finding.
 
 ---
 

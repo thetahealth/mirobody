@@ -64,6 +64,20 @@ existing so an indicator that only has sex-stratified ranges (GGT, for example)
 still yields something usable for a user whose sex is unknown. That precedence
 chain is worth copying; the data source is the open question.
 
+### A unit preference per person
+
+**Status:** open design question (#390). A coded series is shown in the unit
+its reader's language reads it in (`standardize.unit_spec`): English is US
+practice, Simplified Chinese, Russian and SI-region English are SI, every other
+language is US practice in metric. A person who reads the interface in English
+and whose labs print SI units now sees mg/dL where their reports say mmol/L.
+The request carries a language and nothing else about the reader, so the fix
+is a stored per-person choice of profile, read where `collect.query.unit_profile`
+reads the language. Open: whether the choice belongs to the reader or to the
+person whose record it is (a care circle member reading a parent's record),
+and whether the profile page, which is rendered once for every reader, should
+follow it.
+
 ### Names a report prints that the resolver does not know
 
 **Status:** the shape gaps are closed; four corpus gaps remain, and a real
@@ -421,7 +435,11 @@ fix is here.
   the restated heading under wording that does not equal `panel`, after the
   same fold `table_indicators._section` and `standardize.panels.panel_of`
   use, is not caught — rule 8 was narrowed to ask for one row per organ
-  instead, but a small model can still ignore it. Folding by name
+  instead, but a small model can still ignore it. A check-up summary's
+  verdict on an exam the findings describe (`肺機能検査（PFT）正常。` beside its
+  paragraph) folds into that finding (#403, `indicator_store._fold_verdict_rows`);
+  a summary line that restates an exam in more than a result word is still
+  stored as a row of its own. Folding by name
   *resemblance* rather than equality was deliberately not built: `双肾结晶`
   next to `双肾彩超` is a real second finding, the distinction the prompt's
   own `甲状腺`/`甲状腺右叶结节` example already makes. Scanner settings and
