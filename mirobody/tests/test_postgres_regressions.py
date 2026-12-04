@@ -13,7 +13,7 @@ import os
 import re
 import statistics
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import AsyncMock
 from uuid import uuid4
@@ -317,20 +317,23 @@ async def test_a_mixed_unit_mean_keeps_its_precision_and_a_single_basis(database
     store, window = PostgresHealthQuery(), query.Window(0, 0, "UTC")
     creatinine, albumin = query.Selection(indicators=("2160-0",)), query.Selection(indicators=("1751-7",))
     # An English reader reads creatinine in its reference unit, mg/dL (#390):
-    # 80 umol/L is 0.905 mg/dL. In mol/L, rounded to four places, the mean once
-    # read 0.0001.
+    # 80 umol/L is 0.905 mg/dL, three figures as printed, and every statistic
+    # is over the numbers shown. In mol/L, rounded to four places, the mean
+    # once read 0.0001.
     [stats] = await store.stats("1", creatinine, window)
     [month] = await store.buckets("1", creatinine, window, resolution="month", limit=10)
     factor = units.canonicalize(1.0, "mg/dL", loinc_code="2160-0").value
-    in_mg_dl = [float(r["value_canonical"]) / factor for r in await database(
-        "SELECT value_canonical FROM v_observation WHERE series_id=:series",
+    exact = [float(r["value_canonical"]) / factor for r in await database(
+        "SELECT value_canonical FROM v_observation WHERE series_id=:series ORDER BY observed_start",
         {"series": stats["series"]}, log_sql=False)]
+    assert f"{exact[0]:.3f}" == "0.905" and exact[0] != 0.905
+    shown = [0.905, 0.9]
     for row in (stats, month):
         assert row["unit"] == "mg/dL"
-        assert row["avg"] == pytest.approx(statistics.mean(in_mg_dl), rel=1e-9)
-    assert stats["median"] == pytest.approx(statistics.median(in_mg_dl), rel=1e-9)
-    assert stats["stddev"] == pytest.approx(statistics.stdev(in_mg_dl), rel=1e-6)
-    assert (stats["first"], stats["last"], stats["change"]) == ("0.905", "0.9", pytest.approx(-0.005, abs=1e-3))
+        assert row["avg"] == pytest.approx(statistics.mean(shown), rel=1e-9)
+    assert stats["median"] == pytest.approx(statistics.median(shown), rel=1e-9)
+    assert stats["stddev"] == pytest.approx(statistics.stdev(shown), rel=1e-6)
+    assert (stats["first"], stats["last"], stats["change"]) == ("0.905", "0.9", pytest.approx(-0.005, abs=1e-9))
     # No molar mass joins albumin's g/dL to umol/L (a protein, `units.molar_refusal`):
     # the series reads in its reference unit, g/dL, where 40 g/L is 4.0, and
     # 600 umol/L is left out of every number rather than averaged in.
@@ -391,12 +394,13 @@ async def test_a_series_printed_in_two_units_is_answered_in_one(database):
 
     [stats] = (await ask(indicators=["2093-3"], view="stats")).data
     assert (stats["unit"], stats["first"], stats["last"]) == ("mmol/L", "5.48", "4.90")
-    assert (stats["min"], stats["max"]) == (pytest.approx(4.9), pytest.approx(5.483, abs=1e-3))
-    assert stats["change"] == pytest.approx(-0.583, abs=1e-3) and stats["unconverted"] == 0
+    # 212 mg/dL is 5.48 mmol/L on the page and in every statistic.
+    assert (stats["min"], stats["max"]) == (4.9, 5.48)
+    assert stats["change"] == pytest.approx(-0.58, abs=1e-9) and stats["unconverted"] == 0
     [latest] = (await ask(indicators=["2093-3"], view="latest")).data
     assert (latest["value"], latest["unit"]) == ("4.90", "mmol/L")
     months = (await ask(indicators=["2093-3"], view="month")).data
-    assert [(m["unit"], round(m["avg"], 3)) for m in months] == [("mmol/L", 5.483), ("mmol/L", 4.9)]
+    assert [(m["unit"], m["avg"]) for m in months] == [("mmol/L", 5.48), ("mmol/L", 4.9)]
     catalog = {r["code"]: r for r in (await ask()).data}
     assert (catalog["14647-2"]["latest_value"], catalog["14647-2"]["unit"]) == ("4.90", "mmol/L")
     [ldl, _] = (await ask(indicators=["LDL Cholesterol"])).data[::-1]
@@ -820,10 +824,87 @@ async def test_one_reading_is_one_number_in_every_view_whatever_its_stored_pair_
         [month] = await reader.buckets("1", selection, window, resolution="month", limit=12)
         raw = await reader.readings("1", selection, window, limit=10)
     assert (stats["unit"], latest["unit"], month["unit"]) == ("mmol/L",) * 3
-    assert stats["avg"] == pytest.approx(in_mmol, rel=1e-4) and stats["unconverted"] == 0
-    assert month["avg"] == pytest.approx(in_mmol, rel=1e-4)
-    assert float(latest["value"]) == pytest.approx(in_mmol, abs=0.01)
-    assert [float(r["value"]) for r in raw] == [pytest.approx(in_mmol, abs=0.01)]
+    assert f"{in_mmol:.2f}" == "5.00" and stats["unconverted"] == 0
+    assert (latest["value"], [r["value"] for r in raw]) == ("5.00", ["5.00"])
+    assert (stats["avg"], stats["min"], stats["max"], stats["first"], stats["last"], month["avg"]) == (
+        5.0, 5.0, 5.0, "5.00", "5.00", 5.0)
+
+
+async def test_a_converted_reading_counts_as_the_number_it_is_shown_as(database):
+    """The 1.6.4 release e2e: 69.2 kg read in lb was 153 in a raw row and in
+    `latest`, written with the figures its report printed, and 152.56 as the
+    mean of its day, the only reading in it. Every statistic now reads the
+    number a reading is shown as, so a day of one reading is that reading,
+    and a mean is the mean of the numbers on the page."""
+    from mirobody.collect import observations
+    from mirobody.collect.query import PostgresHealthQuery
+    from mirobody.kernel import query
+    from mirobody.utils.req_ctx import set_req_ctx
+
+    for value, hour in (("69.2", 8), ("70.0", 20), ("71.4", 32)):
+        await observations.ingest("1", [
+            observations.Draft(name_text="Body weight", value_text=value, unit_text="kg",
+                               observed_start=datetime(2026, 9, 14, tzinfo=UTC) + timedelta(hours=hour))],
+            observations.Provenance("lab-report", "file", f"th_files:synthetic-scale-{value}"), user_tz="UTC")
+
+    def day(iso):
+        start = datetime.fromisoformat(iso).replace(tzinfo=UTC)
+        return query.Window(int(start.timestamp() * 1000), int((start + timedelta(days=1)).timestamp() * 1000),
+                            "UTC", iso, iso)
+
+    reader, selection = PostgresHealthQuery(), query.Selection(indicators=("29463-7",))
+    with set_req_ctx({"language": "en"}):
+        [latest] = await reader.latest("1", selection, day("2026-09-15"))
+        [bucket] = await reader.buckets("1", selection, day("2026-09-15"), resolution="day", limit=5)
+        [hour] = await reader.buckets("1", selection, day("2026-09-15"), resolution="hour", limit=5)
+        [alone] = await reader.stats("1", selection, day("2026-09-15"))
+        [two] = await reader.stats("1", selection, day("2026-09-14"))
+        raw = await reader.readings("1", selection, query.Window(0, 0, "UTC"), limit=10)
+    assert (latest["unit"], latest["value"], [r["value"] for r in raw]) == ("lb", "157", ["157", "154", "153"])
+    assert (bucket["avg"], bucket["min"], bucket["max"], hour["avg"]) == (157.0,) * 4
+    assert (alone["avg"], alone["min"], alone["max"], alone["first"], alone["last"]) == (
+        157.0, 157.0, 157.0, "157", "157")
+    assert (two["avg"], two["min"], two["max"], two["first"], two["last"]) == (153.5, 153.0, 154.0, "153", "154")
+
+
+async def test_sql_writes_a_converted_reading_as_the_raw_row_does(database):
+    """`_VALUE_STD` and `_like` are one rule in two languages: the figures a
+    reading printed, a decoder's storage zeros not counted, and a half away
+    from zero. 1.25 in is 3.175 cm, a tie that a float formats as 3.17 or
+    3.18 depending on its last binary digit."""
+    from mirobody.collect.query import (
+        _SERIES_UNIT_JOIN, _VALUE_STD, SeriesUnit, _convert, _like, _line, _unit_params,
+    )
+
+    cases = {
+        "cm": ("[in_i]", ["1.25", "70", "0.5", "12.345"]),
+        "[lb_av]": ("kg", ["69.2", "70.0", "0.25", "100", "3"]),
+        "mmol/L": ("mg/dL", ["98", "100", "212", "5", "0.9"]),
+        "Cel": ("[degF]", ["98.6", "32", "-40", "0", "100.4"]),
+        "h": ("ms", ["25200000", "25200000.0", "24533700", "36000000", "5400000"]),
+    }
+    found = {}
+    rows = []
+    for target, (unit, values) in cases.items():
+        sid = f"series:{target}"
+        line = _line(unit, target, "2345-7" if unit == "mg/dL" else "")
+        found[sid] = SeriesUnit(target, target, {unit: line, target: (1, 1, 0.0)},
+                                from_storage="ms" if unit == "ms" else "")
+        rows += [(sid, unit, v, line, unit == "ms") for v in values]
+    params = {**_unit_params(found), "o_sid": [r[0] for r in rows], "o_unit": [r[1] for r in rows],
+              "o_text": [r[2] for r in rows], "o_num": [r[2] for r in rows]}
+    got = await database(
+        f"""SELECT o.series_id, o.value_text, {_VALUE_STD}
+              FROM unnest(CAST(:o_sid AS text[]), CAST(:o_unit AS text[]), CAST(:o_text AS text[]),
+                          CAST(:o_num AS numeric[])) AS o(series_id, unit_ucum, value_text, value_num)
+                   {_SERIES_UNIT_JOIN}""",
+        params, log_sql=False)
+    in_sql = {(r["series_id"], r["value_text"]): r["value_std"] for r in got}
+    in_python = {(sid, text): float(_like(_convert(line, float(text)), text, stored=stored))
+                 for sid, _, text, line, stored in rows}
+    assert in_sql == in_python
+    assert (in_sql[("series:cm", "1.25")], in_sql[("series:h", "25200000")], in_sql[("series:Cel", "98.6")]) == (
+        3.18, 7.0, 37.0)
 
 
 async def test_a_findings_verbatim_check_is_stored_beside_it_and_read_back(database, monkeypatch):

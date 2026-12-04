@@ -93,9 +93,14 @@
   glucose is 14749-6, not 2345-7). Every view converts each reading's
   printed number by today's rules, as an exact fraction applied in SQL
   `numeric`: 25,200,000 ms is 7 h, not 6.999999999999999, which a ">= 7
-  h" band used to leave out. A series none of whose readings convert to
-  that unit (albumin by moles, with no molar mass) keeps the person's
-  unit; an uncoded series keeps the frequency rule. To check: in Chinese
+  h" band used to leave out. A converted reading is written with the
+  significant figures its report printed, three at least, and every
+  statistic counts it as that number: 69.2 kg read in pounds is 153 in a
+  raw row, in `latest` and as the mean of a day it is alone in, where the
+  release test first saw 153 beside 152.56. A series none of whose
+  readings convert to that unit (albumin by moles, with no molar mass)
+  keeps the person's unit; an uncoded series keeps the frequency rule. To
+  check: in Chinese
   the web shows a glucose series in mmol/L and in English in mg/dL,
   `standardize.display_unit("718-7", "si").unit` is `g/L`, and an MCP
   `query_health_indicators` call answers in `mg/dL` whatever language the

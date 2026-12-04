@@ -30,6 +30,7 @@ from mirobody.collect.query import (
     SeriesUnit,
     _bucket_row,
     _catalog_row,
+    _convert,
     _latest_row,
     _like,
     _ranges_differ,
@@ -125,7 +126,8 @@ class _MemoryHealthQuery:
     def _value_std(r: dict[str, Any], su: SeriesUnit | None) -> float | None:
         """Mirrors `_VALUE_STD`'s SQL CASE exactly, branch for branch: the
         printed number, through its unit's line (`SeriesUnit.ratios`) when it
-        is not printed in the series' unit, never the stored canonical pair."""
+        is not printed in the series' unit and written with the figures it
+        printed, never the stored canonical pair."""
         val = r.get("value_num")
         if val is None:
             return None
@@ -133,7 +135,10 @@ class _MemoryHealthQuery:
         if su is None or ucum in ("", su.ucum):
             return float(val)
         line = su.ratios.get(ucum)
-        return float(val) * line[0] / line[1] + line[2] if line is not None else None
+        if line is None:
+            return None
+        stored = bool(su.from_storage) and ucum == su.from_storage
+        return float(_like(_convert(line, float(val)), r.get("value_text") or "", stored=stored))
 
     def _select(self, sel: query.Selection, window: query.Window | None) -> list[dict[str, Any]]:
         targets = {t.lower() for t in (*sel.indicators, *sel.keywords) if t}

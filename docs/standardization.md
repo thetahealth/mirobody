@@ -281,9 +281,11 @@ language (mg/dL, kg, cm), and `reference` for an MCP client. The label is the
 person's own spelling of that unit when one of their reports printed it
 (`bpm`, not `/min`). A reading printed in another unit is converted from its
 printed number by today's rules, as an exact fraction applied in SQL
-`numeric`, its range with it, and named by the code of the unit it is now in:
+`numeric`, written with the significant figures its report printed (three at
+least), its range with it, and named by the code of the unit it is now in:
 212 mg/dL with `<200` read in mmol/L is 5.48 mmol/L with `<5.17`, coded
-14647-2. Statistics, buckets, trends and bands all read that one number. A
+14647-2. Statistics, buckets, trends and bands all read that one number, so
+69.2 kg read in pounds is 153 in a raw row and as the mean of its day. A
 series none of whose readings convert to that unit keeps the person's unit,
 and an uncoded series is read in the unit its readings print most often. What the
 report printed rides beside it as `printed`, for the places that show a

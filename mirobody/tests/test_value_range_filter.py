@@ -148,4 +148,4 @@ def test_the_median_runs_over_one_unit():
 
     for macro in (collect_query._STAT_MEDIAN, collect_query._STAT_STDDEV):
         assert "value_std" in str(macro)
-    assert "AS value_std" in collect_query._VALUE_STD and "sr.num" in collect_query._VALUE_STD
+    assert "AS value_std" in collect_query._VALUE_STD and "sr.num / sr.den" in collect_query._VALUE_STD

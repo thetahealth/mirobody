@@ -39,9 +39,11 @@ not carried), rather than leave all of them out of every statistic.
 
 A reading printed in another unit is converted from its printed number with
 today's unit rules (`SeriesUnit.ratios`, `units.convert_value` with the
-reading's own code), the same arithmetic in SQL (`_VALUE_STD`) as for a raw
-row (`_in_series_unit`), so a reading is one number in every view; its range
-is converted with it. The stored canonical pair is not read here. The unit
+reading's own code) and written with the figures it printed (`_figures`:
+69.2 kg is 153 lb), the same arithmetic and rounding in SQL (`_VALUE_STD`) as
+for a raw row (`_in_series_unit`), so a reading is one number in every view
+and a statistic is over the numbers a page shows; its range is converted
+with it. The stored canonical pair is not read here. The unit
 is labelled with the person's newest printed spelling of it when they have
 readings in it (`bpm`, not `/min`), else `standardize.unit_label`. A raw row
 keeps what the report printed in `printed`, for the places that show a
@@ -78,6 +80,7 @@ import logging
 import math
 import re
 from datetime import date, datetime, timedelta
+from decimal import ROUND_HALF_UP, Context, Decimal
 from fractions import Fraction
 from typing import Any, NamedTuple
 
@@ -135,6 +138,19 @@ _LOCAL_TIME = (
     f" ELSE rtrim(rtrim(to_char({_LOCAL_TS}, 'YYYY-MM-DD HH24:MI:SS.US'), '0'), '.') END"
 )
 
+#: The first number a reading printed, and the significant figures `_like`
+#: writes it with once converted (`_figures`, the same rule): three at least;
+#: for a decoder's storage number (`sr.stored`) its zeros are scale, not
+#: precision, and it shows at most `query.SHOWN_DIGITS`.
+_PRINTED_NUMBER = r"substring(o.value_text from '\d+(?:\.\d+)?')"
+_STORED_NUMBER = rf"regexp_replace({_PRINTED_NUMBER}, '\.0$', '')"
+_PRINTED_FIGURES = (
+    f"CASE WHEN sr.stored THEN LEAST({query.SHOWN_DIGITS}, GREATEST(3, length("
+    f"CASE WHEN strpos({_STORED_NUMBER}, '.') > 0 THEN ltrim(replace({_STORED_NUMBER}, '.', ''), '0')"
+    f" ELSE btrim({_STORED_NUMBER}, '0') END)))"
+    f" ELSE GREATEST(3, length(ltrim(replace({_PRINTED_NUMBER}, '.', ''), '0'))) END"
+)
+
 #: Each series' unit (`SeriesUnit`), joined to its readings: the series' unit
 #: by series, and, by (series, printed unit), the line that takes a number in
 #: that unit to it (`SeriesUnit.ratios`), from `_unit_params`. One statement
@@ -143,22 +159,29 @@ _SERIES_UNIT_JOIN = (
     " LEFT JOIN unnest(CAST(:su_ids AS text[]), CAST(:su_ucum AS text[]))"
     " AS su(series_id, ucum) ON su.series_id = o.series_id"
     " LEFT JOIN unnest(CAST(:sr_ids AS text[]), CAST(:sr_unit AS text[]), CAST(:sr_num AS numeric[]),"
-    " CAST(:sr_den AS numeric[]), CAST(:sr_plus AS double precision[]))"
-    " AS sr(series_id, unit, num, den, plus) ON sr.series_id = o.series_id AND sr.unit = o.unit_ucum"
+    " CAST(:sr_den AS numeric[]), CAST(:sr_plus AS numeric[]), CAST(:sr_stored AS boolean[]))"
+    " AS sr(series_id, unit, num, den, plus, stored) ON sr.series_id = o.series_id AND sr.unit = o.unit_ucum"
 )
 
 #: A reading's number in its series' unit, which every statistic reads: as
 #: printed in that unit (or with none), else its printed number through its
-#: unit's line, else NULL, which no statistic counts. The same arithmetic
-#: `_in_series_unit` shows a raw row with, so a stale stored pair cannot make
-#: one reading two numbers (#390). Full precision: four decimals once rounded
-#: a 1e-5 g/L daily mean to zero. The line is an exact fraction applied in
-#: `numeric` (`_line`): 25,200,000 ms is 7 h, not 6.999999999999999, which a
-#: ">= 7 h" band left out.
+#: unit's line, written with the figures it printed, else NULL, which no
+#: statistic counts. The same number `_in_series_unit` shows a raw row with,
+#: so one reading is one number in every view (#390): 69.2 kg read in lb was
+#: 153 in a raw row and 152.56 as that day's mean, the only reading in it.
+#: The line is an exact fraction applied in `numeric` (`_line`): 25,200,000
+#: ms is 7 h, not 6.999999999999999, which a ">= 7 h" band left out; and
+#: `round(numeric)` rounds a half away from zero, as `_rounded` does.
+#: Written out in its CASE branches, so it and the figures' regular
+#: expressions run only for a converted reading.
+_CONVERTED = "(o.value_num * sr.num / sr.den + sr.plus)"
 _VALUE_STD = (
     "CASE WHEN o.value_num IS NULL THEN NULL"
     " WHEN su.ucum IS NULL OR COALESCE(o.unit_ucum, '') IN ('', su.ucum) THEN o.value_num::double precision"
-    " WHEN sr.num IS NOT NULL THEN (o.value_num * sr.num / sr.den)::double precision + sr.plus"
+    " WHEN sr.num IS NULL THEN NULL"
+    f" WHEN {_CONVERTED} = 0 THEN 0::double precision"
+    f" ELSE round({_CONVERTED}, CAST(LEAST(12, GREATEST(0,"
+    f" {_PRINTED_FIGURES} - 1 - floor(log(abs({_CONVERTED}))))) AS int))::double precision"
     " END AS value_std"
 )
 
@@ -1552,11 +1575,13 @@ def _unit_params(found: dict[str, SeriesUnit]) -> dict[str, list]:
     and one per (series, unit that converts to it)."""
     ids = list(found)
     lines = [(sid, unit, line) for sid in ids for unit, line in found[sid].ratios.items() if unit != found[sid].ucum]
-    # As text: a fraction's terms can pass bigint, and `numeric` takes any.
+    # As text: a fraction's terms can pass bigint, and `numeric` takes any;
+    # `plus` as its repr, the decimal `_convert` adds.
     return {"su_ids": ids, "su_ucum": [found[i].ucum for i in ids],
             "sr_ids": [sid for sid, _, _ in lines], "sr_unit": [unit for _, unit, _ in lines],
             "sr_num": [str(line[0]) for _, _, line in lines], "sr_den": [str(line[1]) for _, _, line in lines],
-            "sr_plus": [line[2] for _, _, line in lines]}
+            "sr_plus": [repr(line[2]) for _, _, line in lines],
+            "sr_stored": [unit == found[sid].from_storage for sid, unit, _ in lines]}
 
 
 def _in_series_unit(r: dict, su: SeriesUnit | None) -> dict:
@@ -1583,7 +1608,7 @@ def _in_series_unit(r: dict, su: SeriesUnit | None) -> dict:
         return {"value": printed["value"], "unit": printed["unit"], "ref": printed["ref"], "printed": printed,
                 "unit_differs": True}
     stored = bool(su.from_storage) and ucum == su.from_storage
-    return {"value": _text(r.get("comparator")) + _like(_apply(line, value), printed["value"], stored=stored),
+    return {"value": _text(r.get("comparator")) + _like(_convert(line, value), printed["value"], stored=stored),
             "unit": su.label, "ref": _range_in(r, line), "printed": printed, "converted": True}
 
 
@@ -1603,8 +1628,8 @@ def _range_in(r: dict, line: tuple[int, int, float]) -> str:
     report used. A range that is words ("阴性") stays as printed."""
     text = r.get("ref_text") or ""
     low, high = _number(r.get("ref_low")), _number(r.get("ref_high"))
-    lo = _like(_apply(line, low), text) if low is not None else ""
-    hi = _like(_apply(line, high), text) if high is not None else ""
+    lo = _like(_convert(line, low), text) if low is not None else ""
+    hi = _like(_convert(line, high), text) if high is not None else ""
     if lo and hi:
         return f"{lo}-{hi}"
     if hi:
@@ -1649,11 +1674,12 @@ def _ranges_differ(variants: Any, su: SeriesUnit | None) -> bool:
 _FIRST_NUMBER = re.compile(r"\d+(?:\.\d+)?")
 
 
-def _like(value: float, printed: str, *, stored: bool = False) -> str:
-    """`value` written with as many significant figures as the first number in
-    `printed`, three at least, and never fewer whole digits than it has:
-    212 mg/dL is 5.48 mmol/L, 4.90 mmol/L is 189 mg/dL, and a printed
-    "100.0" keeps its decimal.
+def _figures(printed: str, *, stored: bool = False) -> int:
+    """The significant figures a number converted from `printed` is written
+    with: as many as the first number in it has, three at least, and never
+    fewer whole digits than it has: 212 mg/dL is 5.48 mmol/L, 4.90 mmol/L is
+    189 mg/dL, and a printed "100.0" keeps its decimal. `_PRINTED_FIGURES` is
+    the same rule in SQL.
 
     `stored`: `printed` is a device's storage number, not a person's print,
     so its zeros are scale, not precision: 25200000 ms (or "25200000.0", a
@@ -1666,13 +1692,40 @@ def _like(value: float, printed: str, *, stored: bool = False) -> str:
         if raw.endswith(".0"):
             raw = raw[:-2]
         sig = raw.replace(".", "").lstrip("0") if "." in raw else raw.strip("0")
-        digits = min(query.SHOWN_DIGITS, max(3, len(sig)))
-    else:
-        digits = max(3, len(raw.replace(".", "").lstrip("0")))
+        return min(query.SHOWN_DIGITS, max(3, len(sig)))
+    return max(3, len(raw.replace(".", "").lstrip("0")))
+
+
+#: Room for a fraction's terms and a 12-decimal result.
+_EXACT = Context(prec=60)
+
+
+def _decimal(value: float | Decimal) -> Decimal:
+    """`value` as the decimal it was written as: 69.2, not the binary
+    69.2000000000000028..."""
+    return value if isinstance(value, Decimal) else Decimal(repr(float(value)))
+
+
+def _convert(line: tuple[int, int, float], value: float | Decimal) -> Decimal:
+    """`value` through `line` in decimal arithmetic, as `_VALUE_STD` applies
+    it in `numeric`."""
+    return _EXACT.add(_EXACT.divide(_EXACT.multiply(_decimal(value), Decimal(line[0])), Decimal(line[1])),
+                      _decimal(line[2]))
+
+
+def _rounded(value: Decimal, figures: int) -> Decimal:
+    """`value` to `figures` significant figures, never more than twelve
+    decimals, a half away from zero: what SQL's `round(numeric)` does, so a
+    raw row and every statistic over it write one number."""
+    decimals = min(12, max(0, figures - 1 - value.adjusted()))
+    return value.quantize(Decimal(1).scaleb(-decimals), rounding=ROUND_HALF_UP, context=_EXACT)
+
+
+def _like(value: float | Decimal, printed: str, *, stored: bool = False) -> str:
+    """`value` written with the figures `printed` carries (`_figures`)."""
     if value == 0 or not math.isfinite(value):
         return f"{value:g}"
-    decimals = max(0, digits - 1 - math.floor(math.log10(abs(value))))
-    return f"{value:.{min(decimals, 12)}f}"
+    return format(_rounded(_decimal(value), _figures(printed, stored=stored)), "f")
 
 
 def _record_row(r: dict, su: SeriesUnit | None = None) -> dict:
