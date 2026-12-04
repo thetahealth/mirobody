@@ -17,6 +17,7 @@ from mirobody.collect.observations import (
     MODALITY_UNVERIFIED,
 )
 from mirobody.collect.query import PostgresHealthQuery
+from mirobody.utils.req_ctx import scoped_req_ctx
 from mirobody.kernel.ops import is_driver_exception
 from mirobody.utils import execute_query
 from mirobody.utils.llm import async_get_text_completion
@@ -967,7 +968,7 @@ class UserProfileService:
 
         # 4. Get device data and everything on record, not only what is new
         device_data = await DeviceDataService.get_device_data(user_id)
-        records = await cls._get_records(user_id)
+        records = await cls._get_records(user_id, basic_info.get('language') or "en")
 
         # 5. Generate user profile (Markdown format)
         profile_markdown = await UserProfileGenerator.generate_user_profile(
@@ -1053,14 +1054,19 @@ class UserProfileService:
         }
     
     @staticmethod
-    async def _get_records(user_id: str) -> list[dict]:
+    async def _get_records(user_id: str, language: str = "en") -> list[dict]:
         """Every visible entry a report, the person or an API wrote, newest
         first, through the read authority the tools and the Data page use. A
-        device's stream is the device section."""
-        page = await PostgresHealthQuery(reported=True).records(
-            user_id, kind="all", modalities=[MODALITY_LAB, MODALITY_SELF, MODALITY_MANUAL, MODALITY_UNVERIFIED],
-            limit=None,
-        )
+        device's stream is the device section.
+
+        In the units of `language`, the person's own: a refresh runs in a
+        worker with no request to take a language from, and the read side
+        chooses a series' unit by it (#390)."""
+        with scoped_req_ctx(language=language):
+            page = await PostgresHealthQuery(reported=True).records(
+                user_id, kind="all", modalities=[MODALITY_LAB, MODALITY_SELF, MODALITY_MANUAL, MODALITY_UNVERIFIED],
+                limit=None,
+            )
         # A diagnosis is history however old; a reading, a finding or a
         # symptom is kept for the window.
         since = (date.today() - timedelta(days=HISTORY_DAYS)).isoformat()

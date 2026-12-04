@@ -8,7 +8,9 @@ from starlette.responses import Response
 from starlette.routing import Route
 
 
+from mirobody import standardize
 from mirobody.utils.http import META_PROTOCOL_VERSION, request_origin
+from mirobody.utils.req_ctx import scoped_req_ctx
 
 from mirobody.utils import get_jwt_token, json_response, json_response_with_code, jsonrpc_result, jsonrpc_error
 
@@ -496,12 +498,17 @@ class McpService:
 
             #---------------------------------------------
 
-            result = await call_tool(
-                tools       = self._callable,
-                tool_name   = params["name"],
-                arguments   = arguments or {},
-                user_id     = user_id,
-            )
+            # An MCP client is software: every reading in the reference unit
+            # its series is decided in (`standardize.reference_unit`), the same
+            # for every client and every person, whatever language its
+            # headers carry (#390). Each row names its unit.
+            with scoped_req_ctx(unit_profile=standardize.PROFILE_REFERENCE):
+                result = await call_tool(
+                    tools       = self._callable,
+                    tool_name   = params["name"],
+                    arguments   = arguments or {},
+                    user_id     = user_id,
+                )
 
             # A tool answer used to be able to hijack this reply: any result
             # carrying `redirect_to_upload` was replaced by an "open /drive and

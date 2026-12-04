@@ -24,42 +24,38 @@ a name as printed on a report, so a model can copy any of them back.
 ## Units
 
 A series may hold readings printed in two units (5.6 mmol/L and 100 mg/dL
-are one series), and every view answers it in ONE: the unit this person's
-reports print most often for it, the newest on a tie
-(`units.pick_display_unit`, over the whole record, so every view and window
-agree), labelled with that unit's newest printed spelling (`bpm`, not
-`/min`). A reading printed in another unit is placed by its canonical pair,
-divided by the series unit's own factor (`units.canonicalize`, the function
-that wrote the pair, so the conversion is exact); its range is converted with
-it. A raw row keeps what the report printed in `printed`, for the places that
-show a source; the model's columns never carry it. A reading whose unit does
-not convert (albumin in g/L and umol/L, with no molar mass) keeps its own
-unit, is marked `unit_differs`, and is left out of every statistic.
+are one series), and every view answers it in ONE, decided per reader, not
+per person (#390). A coded series is read in its display unit
+(`standardize.display_unit`): its reference unit, which the vocabulary fixes
+(the first example unit of its most commonly ordered member code), as the
+reader's language reads it (`unit_profile`: glucose in mg/dL for `en`, in
+mmol/L for `zh-CN`; an MCP client gets the reference unit). Before 1.6.4 it
+was the unit this person's reports printed most often, the newest on a tie,
+so one more reading could turn a whole history into the other unit and two
+people saw one indicator in two units. An uncoded series is still read that
+way (`units.pick_display_unit`), and so is a coded one whose display unit
+none of this person's readings convert to (an analyte whose molar mass is
+not carried), rather than leave all of them out of every statistic.
 
-When that chosen unit is a device decoder's storage convenience (`ms`, `s`,
-`J`, written only by device rows) and the series' LOINC code declares a human
-unit of the same dimension (`93832-4` declares `h`, `93831-6` declares `min`),
-the series answers in the code's unit instead, keeping the person's printed
-spelling (`hours`) when they also have readings in it. A code that declares
-the storage unit itself (`112429-6` HRV in `ms`, `14979-9` aPTT in `s`) keeps
-it (#296). A unit a report printed is never a storage convenience: an ECG
-prints QT in `ms` while LOINC's 8634-8 declares `s`, and the person's report
-wins there, as it does for mg/dL (#271).
+A reading printed in another unit is converted from its printed number with
+today's unit rules (`SeriesUnit.ratios`, `units.convert_value` with the
+reading's own code), the same arithmetic in SQL (`_VALUE_STD`) as for a raw
+row (`_in_series_unit`), so a reading is one number in every view; its range
+is converted with it. The stored canonical pair is not read here. The unit
+is labelled with the person's newest printed spelling of it when they have
+readings in it (`bpm`, not `/min`), else `standardize.unit_label`. A raw row
+keeps what the report printed in `printed`, for the places that show a
+source; the model's columns never carry it. A reading whose unit does not
+convert (albumin in g/L and umol/L, with no molar mass) keeps its own unit,
+is marked `unit_differs`, and is left out of every statistic.
 
-A series with no CONFIDENT code at all is filed under its catalogue NAME
-(`kernel/metrics.py`'s `Metric.canonical`, `mirobody-device:<name>`), so it
-carries no LOINC to look `loinc_units` up by. `standardize.device_reading_units`
-is the same lookup keyed by that name instead, for the few such durations a
-person actually reads as a clock figure (`sleepAnalysis_Awake`,
-`dailyAwakeTime`, `sleepAnalysis_Asleep(Core)`/`(Total)`, `dailyInBedDuration`,
-`napDuration`, #297); every other uncoded series, an epoch included
-(`sleepEndTime`), keeps its storage unit. Such a reading's own
-`value_canonical`/`unit_canonical` are never stored (the writer is
-untouched: `standardize.code`'s device-namespace branch computes neither,
-the same as before this fix), so the swap converts entirely at READ time,
-off `SeriesUnit.from_storage`/`stored_factor` and the row's own `unit_ucum`
-and `value_num` (`_VALUE_STD`, `_ratio`); a reading stored before this
-release and one stored after read alike, with no `recode` needed.
+A series read by frequency whose chosen unit is a device decoder's storage
+convenience (`ms`, `s`, `J`, written only by device rows) answers in the
+first unit of the same dimension its LOINC code declares (`93832-4` declares
+`h`), or, with no LOINC at all (`kernel/metrics.py`'s `Metric.canonical`
+filed it under its catalogue NAME, `mirobody-device:<name>`), in the one
+`standardize.device_reading_units` names for it (#297); every other uncoded
+series, an epoch included (`sleepEndTime`), keeps its storage unit.
 
 Before this, the web chart plotted 212 mg/dL and 4.90 mmol/L of one
 cholesterol as a fall from 212 to 4.9, and a stats row answered in mol/L,
@@ -82,6 +78,7 @@ import logging
 import math
 import re
 from datetime import date, datetime, timedelta
+from fractions import Fraction
 from typing import Any, NamedTuple
 
 from mirobody import standardize, units
@@ -101,7 +98,7 @@ from mirobody.collect.observations import (
     user_tz,
 )
 from mirobody.utils import execute_query
-from mirobody.utils.req_ctx import request_language
+from mirobody.utils.req_ctx import get_req_ctx, request_language
 
 logger = logging.getLogger(__name__)
 
@@ -137,33 +134,30 @@ _LOCAL_TIME = (
     f" ELSE rtrim(rtrim(to_char({_LOCAL_TS}, 'YYYY-MM-DD HH24:MI:SS.US'), '0'), '.') END"
 )
 
-#: Each series' unit (`SeriesUnit`), joined to its readings: six parallel
-#: arrays from `_unit_params`, so one statement reads every series in its own
-#: unit. `stored`/`stored_factor` are `from_storage` and its own factor to
-#: `base`: an uncoded series' swap (`standardize.device_reading_units`, #297)
-#: has no `unit_canonical` column to convert through (the writer stores none,
-#: old row or new), so `_VALUE_STD` converts a reading in `stored` straight
-#: off its `value_num` instead.
+#: Each series' unit (`SeriesUnit`), joined to its readings: the series' unit
+#: by series, and, by (series, printed unit), the line that takes a number in
+#: that unit to it (`SeriesUnit.ratios`), from `_unit_params`. One statement
+#: reads every series in its own unit.
 _SERIES_UNIT_JOIN = (
-    " LEFT JOIN unnest(CAST(:su_ids AS text[]), CAST(:su_ucum AS text[]), CAST(:su_base AS text[]),"
-    " CAST(:su_factor AS double precision[]), CAST(:su_stored AS text[]),"
-    " CAST(:su_stored_factor AS double precision[]))"
-    " AS su(series_id, ucum, base, factor, stored, stored_factor) ON su.series_id = o.series_id"
+    " LEFT JOIN unnest(CAST(:su_ids AS text[]), CAST(:su_ucum AS text[]))"
+    " AS su(series_id, ucum) ON su.series_id = o.series_id"
+    " LEFT JOIN unnest(CAST(:sr_ids AS text[]), CAST(:sr_unit AS text[]), CAST(:sr_num AS numeric[]),"
+    " CAST(:sr_den AS numeric[]), CAST(:sr_plus AS double precision[]))"
+    " AS sr(series_id, unit, num, den, plus) ON sr.series_id = o.series_id AND sr.unit = o.unit_ucum"
 )
 
 #: A reading's number in its series' unit, which every statistic reads: as
-#: printed in that unit (or none), else its canonical value over the unit's
-#: factor, else, for a row with no canonical pair in the series' storage unit,
-#: its raw value through that unit's factor (#297), else NULL. Over canonical
-#: values stats answered in mol/L, which a small model called incomparable
-#: (#271). Full precision: four decimals once rounded a 1e-5 g/L daily mean to
-#: zero before the trend code saw it.
+#: printed in that unit (or with none), else its printed number through its
+#: unit's line, else NULL, which no statistic counts. The same arithmetic
+#: `_in_series_unit` shows a raw row with, so a stale stored pair cannot make
+#: one reading two numbers (#390). Full precision: four decimals once rounded
+#: a 1e-5 g/L daily mean to zero. The line is an exact fraction applied in
+#: `numeric` (`_line`): 25,200,000 ms is 7 h, not 6.999999999999999, which a
+#: ">= 7 h" band left out.
 _VALUE_STD = (
     "CASE WHEN o.value_num IS NULL THEN NULL"
     " WHEN su.ucum IS NULL OR COALESCE(o.unit_ucum, '') IN ('', su.ucum) THEN o.value_num::double precision"
-    " WHEN su.factor IS NOT NULL AND o.unit_canonical = su.base THEN o.value_canonical::double precision / su.factor"
-    " WHEN su.stored_factor IS NOT NULL AND o.unit_canonical IS NULL AND o.unit_ucum = su.stored"
-    " THEN o.value_num::double precision * su.stored_factor / su.factor"
+    " WHEN sr.num IS NOT NULL THEN (o.value_num * sr.num / sr.den)::double precision + sr.plus"
     " END AS value_std"
 )
 
@@ -313,6 +307,13 @@ def _with_generated_codes(names: list[str]) -> list[str]:
         if system == metrics.SYSTEM_LOINC:
             out.append(code)
     return out
+
+
+def unit_profile() -> str:
+    """The display profile this request reads units in
+    (`standardize.unit_profile`): the context's `unit_profile` when a surface
+    set one (MCP sets the reference unit), else the request language's."""
+    return get_req_ctx("unit_profile") or standardize.unit_profile(request_language())
 
 
 class PostgresHealthQuery:
@@ -499,16 +500,17 @@ class PostgresHealthQuery:
         return await user_tz(subject_id)
 
     async def series_units(self, subject_id: str, series_ids: list[str]) -> dict[str, SeriesUnit]:
-        """The one unit each series is read in (module docstring, "Units"),
-        from every numeric reading the person has in it: never the window's,
-        so a series reads in one unit in every view and every window. A series
-        with no unit at all is absent."""
+        """The one unit each series is read in for this request's reader
+        (module docstring, "Units"), with every unit the person's numeric
+        readings in it are printed in: never the window's, so a series reads
+        in one unit in every view and every window. A series with no unit at
+        all is absent."""
         wanted = sorted({s for s in series_ids if s})
         if not wanted:
             return {}
         rows = await execute_query(
             """
-            SELECT series_id, unit_ucum, MAX(unit_canonical) AS base, COUNT(*) AS n,
+            SELECT series_id, unit_ucum, COUNT(*) AS n,
                    MAX(observed_start) AS latest,
                    (ARRAY_AGG(unit_text ORDER BY observed_start DESC, id DESC))[1] AS label,
                    (ARRAY_AGG(code_system ORDER BY observed_start DESC, id DESC))[1] AS code_system,
@@ -529,7 +531,8 @@ class PostgresHealthQuery:
         groups: dict[str, list[dict]] = {}
         for r in rows:
             groups.setdefault(r["series_id"], []).append(r)
-        return {sid: _series_unit(found) for sid, found in groups.items()}
+        profile = unit_profile()
+        return {sid: _series_unit(found, profile) for sid, found in groups.items()}
 
     async def on_read(self, subject_id: str) -> None:
         """The read-time refresh seam: a no-op here, because this deployment
@@ -798,10 +801,15 @@ class PostgresHealthQuery:
         its source's own LOINC code instead (`observations.catalog_alias`,
         #333) is still how an older conversation or a tool built before the
         switch may ask for it; `_with_generated_codes` adds that code to the
-        selectors so asking by the generated name still finds the row."""
+        selectors so asking by the generated name still finds the row.
+
+        A LOINC code selects its whole series (`standardize.series_of`): a
+        series is named by the code of the reader's unit (`_series_unit`,
+        #390), 2093-3 for an English reader of cholesterol, which need not be
+        a code any of this person's own readings carries."""
         params: dict[str, Any] = {
             "uid": str(subject_id),
-            "names": _with_generated_codes(names),
+            "names": _with_generated_codes(names) + [sid for n in names if (sid := standardize.series_of(n))],
             "lower": [n.lower() for n in names],
             "keys": [standardize.name_key(n) for n in names],
         }
@@ -828,7 +836,9 @@ class PostgresHealthQuery:
     async def _labels(self, subject_id: str, window: query.Window | None) -> list[tuple[str, str]]:
         """`(label, series_id)` for every name a series answers to: the printed
         ones, the catalogue's display, and the label a reader is shown, in the
-        request's language and in English (`standardize.label_for`)."""
+        request's language and in English (`standardize.label_for`), for the
+        codes its readings carry and for the code that names the reader's
+        unit (`standardize.display_unit`)."""
         params: dict[str, Any] = {"uid": str(subject_id)}
         where = self._kinds(params) + _window_clause(params, window)
         rows = await execute_query(
@@ -839,11 +849,16 @@ class PostgresHealthQuery:
             log_sql=False,
         ) or []
         languages = dict.fromkeys((request_language(), "en"))
+        profile = unit_profile()
         out: list[tuple[str, str]] = []
         for r in rows:
             sid = str(r["series_id"])
-            names = [r["name_text"], r["display"],
-                     *(standardize.label_for(r["code_system"] or "", r["code"] or "", lang) for lang in languages)]
+            codes = [(r["code_system"] or "", r["code"] or "")]
+            shown = standardize.display_unit(r["code"], profile) if r["code_system"] == standardize.LOINC_SYSTEM else None
+            if shown is not None:
+                codes.append((standardize.LOINC_SYSTEM, shown.code))
+            names = [r["name_text"], r["display"], shown.display if shown else "",
+                     *(standardize.label_for(system, code, lang) for system, code in codes for lang in languages)]
             out += [(str(n), sid) for n in dict.fromkeys(names) if n]
         return out
 
@@ -1376,102 +1391,143 @@ def _flag_of(r: dict) -> str:
 
 class SeriesUnit(NamedTuple):
     """The one unit a series is read in (module docstring, "Units"). `ucum`
-    chooses and compares; `label` is what a reader sees, the newest printed
-    spelling of that unit, because UCUM spells a heart rate `/min`, a pressure
-    `mm[Hg]` and a count `{#}`. A reading in another unit is its canonical
-    value over `factor`, when its canonical unit is `base`.
+    chooses and compares; `label` is what a reader sees: the person's newest
+    printed spelling of that unit when they have readings in it, because UCUM
+    spells a heart rate `/min`, a pressure `mm[Hg]` and a count `{#}`, else
+    `standardize.unit_label` (`10*9/L` as 10^9/L).
 
-    `code_system`, `code` and `display` are the identity of the newest reading
-    in that unit. A value in mmol/L is a [Moles/volume] measurement: a
-    converted reading, and a statistic over the series, is named by it, not by
-    the [Mass/volume] code its report was coded with, the mismatch that once
-    had a model give 1558-6 beside 5.4 mmol/L (`agent/tools/_render.py`).
+    `ratios` holds, for each unit the person's numeric readings in this
+    series are printed in and that converts, the line `(num, den, plus)`
+    that takes a number in it to `ucum`: `value * num / den + plus` (`_line`),
+    a `plus` because a temperature is affine (98.6 [degF] is 37 Cel). From
+    `units.convert_value` with the reading's own code, for its molar mass. A
+    unit missing from it does not convert, and no statistic counts its
+    readings.
 
-    `from_storage` is the device storage unit (`ms`, `s`, `J`) the series was
-    read OUT of, when `_series_unit` swapped it for its code's unit, or for
-    its own name's reading unit when it carries no code at all
-    (`standardize.device_reading_units`, #297); empty otherwise. Only a
-    reading in that unit was written by a decoder, whose value carries no
-    printed precision (`_like`'s `stored`). `stored_factor` is that unit's
-    own factor to `base`, used instead of `factor` for a reading whose
-    `unit_canonical` was never stored at all: an uncoded series' rows carry
-    none, old or new (the writer computes nothing for them, #297), so
-    `factor`'s usual column-based conversion (`_VALUE_STD`, `_ratio`) never
-    applies to them and this is the only path that converts such a row."""
+    `code_system`, `code` and `display` name a value in `ucum`. A value in
+    mmol/L is a [Moles/volume] measurement: a converted reading, and a
+    statistic over the series, is named by the moles code, not by the
+    [Mass/volume] code its report was coded with, the mismatch that once had a
+    model give 1558-6 beside 5.4 mmol/L (`agent/tools/_render.py`).
+
+    `from_storage` is a device storage unit (`ms`, `s`, `J`) some of the
+    series' readings are converted out of; empty otherwise. Only a reading in
+    that unit was written by a decoder, whose value carries no printed
+    precision (`_like`'s `stored`)."""
 
     ucum: str
     label: str
-    base: str
-    factor: float | None
+    ratios: dict[str, tuple[int, int, float]]
     code_system: str = ""
     code: str = ""
     display: str = ""
     from_storage: str = ""
-    stored_factor: float | None = None
 
 
 #: Units a device decoder writes as a storage convenience rather than the unit
 #: a person reads (`kernel/metrics.py` stores sleep durations in `ms`). Only a
 #: unit group written entirely by device rows (`device_only`) counts: the same
-#: `ms` on an ECG report is what the report printed. Kept when the series' LOINC
-#: code declares the unit itself (`112429-6` in `ms`, `14979-9` in `s`, `88667-1`
-#: in `J`), or when the series is uncoded and its catalogue name is not in
-#: `standardize.device_reading_units` (#297); otherwise replaced by the code's,
-#: or that table's, first declared unit of the same canonical base.
+#: `ms` on an ECG report is what the report printed. For a series read by
+#: frequency (`_unit_by_frequency`), such a unit is replaced by the series'
+#: code's first declared unit of the same dimension, or by
+#: `standardize.device_reading_units`' for an uncoded series (#297).
 _STORAGE_UNITS = frozenset({"ms", "s", "J"})
 
 
-def _series_unit(groups: list[dict]) -> SeriesUnit:
-    """One series' `SeriesUnit` from its (unit, count, newest) groups. The
-    factor comes from `units.canonicalize`, the function that wrote every
-    stored canonical pair, with the code a reading in that unit was coded
-    with, so a value converted through it is exact."""
+def _exact(factor: float) -> Fraction:
+    """The simplest fraction within 2**-50 of `factor`. A conversion factor is
+    a ratio of short decimals (1 ms is 1/3,600,000 h; 1 mg/dL of glucose is
+    125/2252 mmol/L at 180.16 g/mol), and the float `units` computes it as is
+    not: 0.001/3600 times 25,200,000 is 6.999999999999999."""
+    exact = Fraction(factor)
+    for limit in (10**6, 10**9, 10**12, 10**15, 10**18):
+        found = exact.limit_denominator(limit)
+        if found and abs(found - exact) <= abs(exact) * Fraction(1, 2**50):
+            return found
+    return exact
+
+
+def _line(from_unit: str, to_unit: str, code: str = "") -> tuple[int, int, float] | None:
+    """`(num, den, plus)` taking a number in `from_unit` to `to_unit`
+    (`value * num / den + plus`), with `code`'s molar mass where the two cross
+    mass and substance; None when they do not convert. Two points of
+    `units.convert_value`, so a temperature converts too; `plus` is 0.0
+    otherwise."""
+    if from_unit == to_unit:
+        return (1, 1, 0.0)
+    zero = units.convert_value(0.0, from_unit, to_unit, loinc_code=code)
+    one = units.convert_value(1.0, from_unit, to_unit, loinc_code=code)
+    if zero is None or one is None:
+        return None
+    slope = _exact(one - zero)
+    return (slope.numerator, slope.denominator, zero)
+
+
+def _apply(line: tuple[int, int, float], value: float) -> float:
+    return value * line[0] / line[1] + line[2]
+
+
+def _unit_by_frequency(groups: list[dict], loinc: str) -> tuple[str, str, dict]:
+    """`(ucum, label, coded group)` of a series read in its person's own unit:
+    the one their reports print most often, the newest on a tie
+    (`units.pick_display_unit`). For an uncoded series, and for a coded one
+    whose reference unit none of this person's readings convert to.
+
+    A device storage unit (`_STORAGE_UNITS`, `device_only`) gives way to the
+    first unit of the same dimension the series' code declares
+    (`standardize.loinc_units`: 93832-4 declares `h`), or, with no LOINC at
+    all, that its catalogue name declares (`standardize.device_reading_units`,
+    #297; `Metric.canonical` filed it under the name). A code that declares
+    the storage unit itself (`112429-6` HRV in `ms`) keeps it."""
     ucum = units.pick_display_unit((g["unit_ucum"], int(g["n"]), g["latest"]) for g in groups)
     chosen = next(g for g in groups if g["unit_ucum"] == ucum)
-    base = chosen.get("base") or ""
     label = chosen.get("label") or ucum
-    loinc = chosen.get("loinc") or next((g["loinc"] for g in groups if g.get("loinc")), "") or ""
-    stored_as = ""
-    stored_factor: float | None = None
     if ucum in _STORAGE_UNITS and chosen.get("device_only"):
         declared: tuple[str, ...] = ()
-        if loinc and base:
+        if loinc:
             declared = standardize.loinc_units(loinc)
-        elif not loinc and chosen.get("code_system") == metrics.SYSTEM_DEVICE:
-            # No LOINC at all: `Metric.canonical` filed this series under its
-            # catalogue name rather than a code (an unverified or absent
-            # mapping), so the reading-unit table is keyed by that name
-            # instead (#297).
+        elif chosen.get("code_system") == metrics.SYSTEM_DEVICE:
             declared = standardize.device_reading_units(chosen.get("code") or "")
-            if declared and not base:
-                # An uncoded reading's `unit_canonical` is never stored (the
-                # writer computes nothing for a device-namespace alias, old
-                # row or new: #297 is read-side only), so there is no column
-                # to fold `base` from. Fold the series' own raw storage unit
-                # instead; a `ms`/`s`/`J` series always has one.
-                raw = units.canonicalize(1.0, ucum)
-                base = raw.unit if raw.value else ""
         if declared and ucum not in declared:
-            for target in declared:
-                cand = units.canonicalize(1.0, target, loinc_code=loinc)
-                if cand.unit == base and cand.value:
-                    existing = next((g for g in groups if g["unit_ucum"] == target), None)
-                    stored_as = ucum
-                    stored_factor = units.canonicalize(1.0, ucum, loinc_code=loinc).value
-                    ucum = target
-                    if existing is not None:
-                        chosen = existing
-                        base = chosen.get("base") or base
-                        label = existing.get("label") or target
-                    else:
-                        label = target
-                    break
+            target = next((t for t in declared if _line(ucum, t, loinc) is not None), "")
+            if target:
+                existing = next((g for g in groups if g["unit_ucum"] == target), None)
+                ucum, label = target, (existing or {}).get("label") or standardize.unit_label(target)
+                chosen = existing or chosen
     coded = chosen if chosen.get("code") else next((g for g in groups if g.get("loinc")), chosen)
-    folded = units.canonicalize(1.0, ucum, loinc_code=coded.get("loinc") or loinc)
-    factor = folded.value if base and folded.unit == base and folded.value else None
-    return SeriesUnit(ucum, label, base, factor,
-                      coded.get("code_system") or "", coded.get("code") or "", coded.get("display") or "",
-                      stored_as, stored_factor)
+    return ucum, label, coded
+
+
+def _series_unit(groups: list[dict], profile: str = standardize.PROFILE_US) -> SeriesUnit:
+    """One series' `SeriesUnit` from its (unit, count, newest) groups, for a
+    reader of `profile` (`standardize.unit_profile`).
+
+    A coded series is read in its display unit (`standardize.display_unit`):
+    decided by the vocabulary and the reader's language, the same for every
+    person, never by which unit their reports printed most (#390). When none
+    of this person's readings convert to it (an analyte whose molar mass is
+    not carried yet, `units.molar_refusal`), the series falls back to their
+    own unit rather than leave every reading out of every statistic."""
+    loinc = next((g["loinc"] for g in groups if g.get("loinc")), "") or ""
+    spec = standardize.display_unit(loinc, profile) if loinc else None
+    if spec is not None and any(_line(g["unit_ucum"], spec.unit, g.get("loinc") or loinc) for g in groups):
+        printed = next((g for g in groups if g["unit_ucum"] == spec.unit), None)
+        ucum = spec.unit
+        label = (printed or {}).get("label") or standardize.unit_label(ucum)
+        identity = (standardize.LOINC_SYSTEM, spec.code, spec.display)
+    else:
+        ucum, label, coded = _unit_by_frequency(groups, loinc)
+        identity = (coded.get("code_system") or "", coded.get("code") or "", coded.get("display") or "")
+    ratios = {
+        g["unit_ucum"]: line for g in groups
+        if (line := _line(g["unit_ucum"], ucum, g.get("loinc") or loinc)) is not None
+    }
+    from_storage = next((
+        g["unit_ucum"] for g in groups
+        if g["unit_ucum"] in _STORAGE_UNITS and g.get("device_only") and g["unit_ucum"] != ucum
+        and g["unit_ucum"] in ratios
+    ), "")
+    return SeriesUnit(ucum, label, ratios, *identity, from_storage)
 
 
 def _as_series(r: dict, su: SeriesUnit | None) -> dict:
@@ -1482,12 +1538,15 @@ def _as_series(r: dict, su: SeriesUnit | None) -> dict:
 
 
 def _unit_params(found: dict[str, SeriesUnit]) -> dict[str, list]:
-    """`found` as the six arrays `_SERIES_UNIT_JOIN` unnests."""
+    """`found` as the arrays `_SERIES_UNIT_JOIN` unnests: one entry per series,
+    and one per (series, unit that converts to it)."""
     ids = list(found)
-    return {"su_ids": ids, "su_ucum": [found[i].ucum for i in ids], "su_base": [found[i].base for i in ids],
-            "su_factor": [found[i].factor for i in ids],
-            "su_stored": [found[i].from_storage for i in ids],
-            "su_stored_factor": [found[i].stored_factor for i in ids]}
+    lines = [(sid, unit, line) for sid in ids for unit, line in found[sid].ratios.items() if unit != found[sid].ucum]
+    # As text: a fraction's terms can pass bigint, and `numeric` takes any.
+    return {"su_ids": ids, "su_ucum": [found[i].ucum for i in ids],
+            "sr_ids": [sid for sid, _, _ in lines], "sr_unit": [unit for _, unit, _ in lines],
+            "sr_num": [str(line[0]) for _, _, line in lines], "sr_den": [str(line[1]) for _, _, line in lines],
+            "sr_plus": [line[2] for _, _, line in lines]}
 
 
 def _in_series_unit(r: dict, su: SeriesUnit | None) -> dict:
@@ -1508,42 +1567,34 @@ def _in_series_unit(r: dict, su: SeriesUnit | None) -> dict:
     if su is None or ucum == su.ucum or not (ucum or printed["unit"]):
         return {"value": printed["value"], "unit": su.label if su else printed["unit"], "ref": printed["ref"],
                 "printed": printed}
-    ratio = _ratio(r, ucum, su)
+    line = _ratio(ucum, r.get("code") or "", r.get("code_system") or "", su)
     value = _number(r.get("value_num"))
-    if ratio is None or value is None:
+    if line is None or value is None:
         return {"value": printed["value"], "unit": printed["unit"], "ref": printed["ref"], "printed": printed,
                 "unit_differs": True}
     stored = bool(su.from_storage) and ucum == su.from_storage
-    return {"value": _text(r.get("comparator")) + _like(value * ratio, printed["value"], stored=stored),
-            "unit": su.label, "ref": _range_in(r, ratio), "printed": printed, "converted": True}
+    return {"value": _text(r.get("comparator")) + _like(_apply(line, value), printed["value"], stored=stored),
+            "unit": su.label, "ref": _range_in(r, line), "printed": printed, "converted": True}
 
 
-def _ratio(r: dict, ucum: str, su: SeriesUnit) -> float | None:
-    """What one of `ucum` is in the series' unit: through the canonical unit
-    both fold to, with the reading's own code for its molar mass. None when
-    they do not fold to one.
-
-    An uncoded reading's `unit_canonical` is never stored (`#297`'s swap is
-    read-side only), so it cannot confirm anything this way; `stored_factor`
-    answers instead, for the one unit `_series_unit` already knows the whole
-    series was written in before the swap (`su.from_storage`), the same case
-    `_VALUE_STD`'s own fallback branch converts in SQL."""
-    if su.factor and r.get("unit_canonical") == su.base:
-        code = r.get("code") if r.get("code_system") == standardize.LOINC_SYSTEM else ""
-        folded = units.canonicalize(1.0, ucum, loinc_code=code or "")
-        return folded.value / su.factor if folded.unit == su.base else None
-    if su.stored_factor is not None and r.get("unit_canonical") is None and ucum == su.from_storage:
-        return su.stored_factor / su.factor if su.factor else None
-    return None
+def _ratio(unit: str, code: str, code_system: str, su: SeriesUnit) -> tuple[int, int, float] | None:
+    """The line taking a number in `unit` to the series' unit: the one every
+    statistic used (`su.ratios`), or, for a unit no numeric reading of the
+    series is printed in (a reference range's), the same arithmetic with the
+    bound's own code. None when the unit does not convert."""
+    found = su.ratios.get(unit)
+    if found is None and unit:
+        found = _line(unit, su.ucum, code if code_system == standardize.LOINC_SYSTEM else "")
+    return found
 
 
-def _range_in(r: dict, ratio: float) -> str:
-    """The printed range, its bounds times `ratio`, with the bound sign the
+def _range_in(r: dict, line: tuple[int, int, float]) -> str:
+    """The printed range, its bounds through `line`, with the bound sign the
     report used. A range that is words ("阴性") stays as printed."""
     text = r.get("ref_text") or ""
     low, high = _number(r.get("ref_low")), _number(r.get("ref_high"))
-    lo = _like(low * ratio, text) if low is not None else ""
-    hi = _like(high * ratio, text) if high is not None else ""
+    lo = _like(_apply(line, low), text) if low is not None else ""
+    hi = _like(_apply(line, high), text) if high is not None else ""
     if lo and hi:
         return f"{lo}-{hi}"
     if hi:
@@ -1551,18 +1602,6 @@ def _range_in(r: dict, ratio: float) -> str:
     if lo:
         return ("≥" if re.search(r"≥|>=|＞=", text) else ">") + lo
     return text
-
-
-def _variant_ratio(unit_ucum: str, code: str, code_system: str, su: SeriesUnit) -> float | None:
-    """What one of `unit_ucum` is in the series' unit, for a bound no stored
-    reading's own `unit_canonical` answers for (a printed reference range,
-    not a value): through the canonical unit both fold to (`units.canonicalize`),
-    the same pair `_ratio` uses once a reading's OWN canonical column has
-    already confirmed it folds to the series' base. None when they do not."""
-    if not su.factor:
-        return None
-    folded = units.canonicalize(1.0, unit_ucum, loinc_code=code if code_system == standardize.LOINC_SYSTEM else "")
-    return folded.value / su.factor if folded.unit == su.base else None
 
 
 def _ranges_differ(variants: Any, su: SeriesUnit | None) -> bool:
@@ -1587,12 +1626,12 @@ def _ranges_differ(variants: Any, su: SeriesUnit | None) -> bool:
         if low is None and high is None:
             continue
         if su is not None and unit and unit != su.ucum:
-            ratio = _variant_ratio(unit, code, system, su)
-            if ratio is None:
+            line = _ratio(unit, code, system, su)
+            if line is None:
                 seen.add(("unconverted", unit, low, high))
                 continue
-            low = low * ratio if low is not None else None
-            high = high * ratio if high is not None else None
+            low = _apply(line, low) if low is not None else None
+            high = _apply(line, high) if high is not None else None
         seen.add((round(low, 6) if low is not None else None, round(high, 6) if high is not None else None))
     return len(seen) > 1
 

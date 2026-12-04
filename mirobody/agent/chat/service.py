@@ -23,6 +23,7 @@ from mirobody.user import JwtTokenValidator
 from mirobody.user.auth.bearer import bearer_subject
 from mirobody.user.user import get_user_info
 from mirobody.user.care_circle import beneficiary_users
+from mirobody.utils.req_ctx import update_req_ctx
 from mirobody.utils.sse import sse_headers
 from mirobody.utils import json_response_with_code, json_response, global_config, Request, Response, StreamingResponse, Route
 
@@ -383,6 +384,11 @@ class ChatService:
                     params["timezone"] = user_info.timezone if user_info.timezone else get_default_timezone()
                 if "language" not in params:
                     params["language"] = user_info.language if user_info.language else "en"
+
+        # The tools read units by the request's language (`collect.query.unit_profile`):
+        # a body's `language`, or the profile's when no header stated one, is
+        # the language this answer is written in, so its readings follow it.
+        update_req_ctx(language=params["language"])
 
         #-------------------------------------------------
 
