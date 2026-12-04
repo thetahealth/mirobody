@@ -63,17 +63,52 @@ _PRESSURE = "_pressure"
 # this two systolic readings in a row were renamed systolic and diastolic.
 _HALF = re.compile(r"收缩|舒张|收縮|舒張|収縮|拡張|systolic|diastolic", re.IGNORECASE)
 _SPACE = re.compile(r"\s+")
-#: A non-numeric value longer than this is prose a model may rephrase; it is
-#: not checked against the text.
+#: A non-numeric value longer than this is prose: checked word for word
+#: (`text_holds`), and a mismatch marks it a transcription, never unverified.
 _SHORT_WORD = 12
+
+
+def _prose_key(text: str) -> str:
+    """`text` as a word-for-word comparison reads it: NFKC, case folded, and
+    without spacing, punctuation or control characters, which a layout or a
+    model moves without changing a word (`。` for `.`, a line wrapped
+    mid-sentence). Every letter and digit stays, so `腫瘤` and `腫瘍` differ."""
+    nfkc = unicodedata.normalize("NFKC", text or "").casefold()
+    return "".join(c for c in nfkc if unicodedata.category(c)[0] not in "PZC")
+
+
+def text_holds(text: str) -> Callable[[str], bool | None]:
+    """A check that the document's text prints a value word for word
+    (`_prose_key`), line by line: a finding folded from two rows
+    (`_fold_title_rows`) holds two printed passages. True when every line is
+    printed, False when one is not, None when either side has no letters.
+    A finding is stored as the model wrote it (#402): a dropped opening
+    sentence or one near-shape character (`開存` for `閉存`) changes what
+    the report says, and the text is the only witness left."""
+    printed = _prose_key(text)
+
+    def check(value: str) -> bool | None:
+        lines = [key for line in (value or "").splitlines() if (key := _prose_key(line))]
+        if not lines or not printed:
+            return None
+        return all(line in printed for line in lines)
+
+    return check
+
+
+def _is_prose(value: str) -> bool:
+    """A value with no number in it, longer than a result word."""
+    v = numerals.fold(unicodedata.normalize("NFKC", value or "")).strip()
+    return len(v) > _SHORT_WORD and not _NUMBER.search(v)
 
 
 def text_bears_out(text: str) -> Callable[[str], bool | None]:
     """A check of one extracted value against the document's text: True when
     the text prints it, False when it does not, None when this cannot say.
     Numbers compare by value (`5.6` is the printed `5.60`); a short word such
-    as `阴性` or `++` by its letters. A model can write a value no line of the
-    page holds, and the text is the only witness left after extraction.
+    as `阴性` or `++` by its letters; prose word for word (`text_holds`). A
+    model can write a value no line of the page holds, and the text is the
+    only witness left after extraction.
 
     Commas are read by `numerals`, the rule the stored number comes from, so
     the verdict is about the number stored: `250,000` was stored as 250 and
@@ -89,6 +124,7 @@ def text_bears_out(text: str) -> Callable[[str], bool | None]:
         # An unreadable exponent in one OCR token must not discard a report.
         printed = None
     letters = _SPACE.sub("", folded).casefold()
+    holds = text_holds(text)
 
     def check(value: str) -> bool | None:
         v = numerals.fold(unicodedata.normalize("NFKC", value or "").replace("−", "-")).strip()
@@ -103,7 +139,7 @@ def text_bears_out(text: str) -> Callable[[str], bool | None]:
             except InvalidOperation:
                 return None
         if len(v) > _SHORT_WORD:
-            return None
+            return holds(v)
         return _SPACE.sub("", v).casefold() in letters
 
     return check
@@ -332,9 +368,13 @@ async def save_indicators_to_db(
     """Write a file's extracted indicators as observations; what the write
     did, row by row (`observations.Report`).
 
-    With the document's `text`, a measurement whose value the text does not
-    print is stored as `llm-unverified`: it stays in the record and the
-    catalogue, marked, and the agent is told which ones they are.
+    With the document's `text`, a measurement whose number or result word the
+    text does not print is stored as `llm-unverified`: it stays in the record
+    and the catalogue, marked, and the agent is told which ones they are. A
+    finding, and any other value that is prose, is checked word for word
+    instead (`text_holds`), and the verdict is stored beside the row
+    (`observations.CHECK_VERBATIM`): a reworded paragraph is still the
+    report's finding, read back as the extraction's rendering of it (#405).
 
     `start_time` and `date_source` come from `resolve_report_date`; the
     caller resolves them so the same answer can be recorded on the file
@@ -348,7 +388,8 @@ async def save_indicators_to_db(
     indicators = _fold_title_rows(indicators)
     drafts = []
     bears_out = text_bears_out(text) if text else None
-    unverified_count = 0
+    holds = text_holds(text) if text else None
+    unverified_count = transcribed_count = 0
     for ix, indicator in enumerate(indicators):
         original_indicator = indicator.get("original_indicator")
         if not original_indicator:
@@ -357,7 +398,10 @@ async def save_indicators_to_db(
         value, flag = value_and_flag(indicator)
         kind = row_kind(indicator, value)
         modality = ""
-        if bears_out is not None and kind == observations.KIND_MEASUREMENT and bears_out(value) is False:
+        prose = kind == observations.KIND_FINDING or _is_prose(value)
+        verbatim = holds(value) if holds is not None and prose else None
+        transcribed_count += verbatim is False
+        if bears_out is not None and not prose and kind == observations.KIND_MEASUREMENT and bears_out(value) is False:
             # Whether the value is trustworthy outranks which vocabulary
             # codes it: an unconfirmed wearable reading is still unverified,
             # not quietly filed as a confirmed device one.
@@ -383,10 +427,11 @@ async def save_indicators_to_db(
             kind=kind,
             row_ix=ix,
             modality=modality,
+            verbatim=verbatim,
         ))
-    if unverified_count:
-        logger.warning("extracted values the text does not print: unverified_count=%d row_count=%d",
-                       unverified_count, len(drafts))
+    if unverified_count or transcribed_count:
+        logger.warning("extracted values the text does not print: unverified_count=%d transcribed_count=%d "
+                       "row_count=%d", unverified_count, transcribed_count, len(drafts))
 
     provenance = observations.Provenance(
         modality=observations.MODALITY_LAB,

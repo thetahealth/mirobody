@@ -64,7 +64,7 @@ RID_NOTE = "cite the rows a number comes from: <statement>…<cite>[r3][r9]</cit
 #: reading against its OWN range and needs no marker.
 _COLUMNS: dict[str, tuple[str, ...]] = {
     "catalog": ("indicator", "system", "code", "count", "first_date", "last_date", "reason"),
-    "readings": ("indicator", "time", "value", "unit", "ref", "flag", "system", "code", "file"),
+    "readings": ("indicator", "time", "value", "unit", "ref", "flag", "transcribed", "system", "code", "file"),
     # `min_at`/`max_at` (local HH:MM) ride only on `view="hour"` rows; `compact`
     # drops a column every row leaves empty, so a minute/day/week/month answer
     # never shows it.
@@ -75,7 +75,7 @@ _COLUMNS: dict[str, tuple[str, ...]] = {
     "stats": ("indicator", "count", "count_in_range", "days", "days_in_range", "min", "max", "avg", "median",
               "stddev", "sum", "first", "first_date", "last", "last_date", "change", "unit", "ranges_differ",
               "system", "code"),
-    "latest": ("indicator", "date", "time", "value", "unit", "ref", "flag", "system", "code", "file"),
+    "latest": ("indicator", "date", "time", "value", "unit", "ref", "flag", "transcribed", "system", "code", "file"),
 }
 
 #: The same, for what the person REPORTED: `name` is their words and is the
@@ -159,7 +159,10 @@ def _readings_table(rows: Sequence[Mapping[str, Any]]) -> str:
     reported = [r for r in rows if r.get("provenance") == tools.PROVENANCE_REPORTED]
     parts: list[str] = []
     names = query.shown_names(measured)
-    measured = [{**r, "indicator": query.shown_name(r, names)} for r in measured]
+    # `transcribed` is empty on every row the document prints word for word,
+    # so `compact` drops the column from an answer with none (#405).
+    measured = [{**r, "indicator": query.shown_name(r, names), "transcribed": "yes" if r.get("verbatim") is False else ""}
+                for r in measured]
     for group, columns, heading in ((measured, _COLUMNS, ""), (reported, _REPORTED_COLUMNS, _REPORTED_HEADING)):
         if not group:
             continue

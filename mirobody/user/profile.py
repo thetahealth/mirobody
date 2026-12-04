@@ -664,6 +664,9 @@ def _reading(row: dict, *, flag: bool = True) -> str:
         text += f" ({row['flag']})"
     if row.get("modality") == MODALITY_UNVERIFIED:
         text += " (unverified)"
+    elif row.get("verbatim") is False:
+        # The extraction's rendering of a finding, not the report's words (#405).
+        text += " (transcribed)"
     return text
 
 

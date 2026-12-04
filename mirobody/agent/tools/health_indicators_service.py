@@ -81,6 +81,15 @@ _SELF_DIAGNOSED_NOTE = "a condition entry is what the person reports being diagn
 #: does not print (`collect.observations.MODALITY_UNVERIFIED`).
 _UNVERIFIED = "llm-unverified"
 
+#: Said of a finding whose text the document does not print word for word
+#: (`collect.observations.CHECK_VERBATIM`, #405). Its text is still the
+#: report's finding as the extraction rendered it, so it is not called
+#: unverified; it is only not to be quoted as the report's own words.
+_TRANSCRIBED_NOTE = (
+    "rows marked transcribed=yes are the extraction's rendering of the report's text, not its printed words: "
+    "give their meaning as a summary of the report and do not quote them as what the report says: "
+)
+
 
 #: Said on a day, week or month view: each of those reads one value per day
 #: (`collect/query.py::_DAY_AUTHORITY_CTE`), while `stats` counts every
@@ -438,6 +447,9 @@ def _envelope_for(
         assumptions.append("some source readings for these indicators are not verified against the document's text; "
                            "check the file before relying on them: "
                            + ", ".join(unverified))
+    transcribed = sorted({query.shown_name(r, names) for r in rows if r.get("verbatim") is False} - {""})
+    if transcribed:
+        assumptions.append(_TRANSCRIBED_NOTE + ", ".join(transcribed))
     reported = [r for r in rows if r.get("provenance") == tools.PROVENANCE_REPORTED]
     if reported:
         assumptions.append(_WORDS_NOTE)

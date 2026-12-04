@@ -826,6 +826,61 @@ async def test_one_reading_is_one_number_in_every_view_whatever_its_stored_pair_
     assert [float(r["value"]) for r in raw] == [pytest.approx(in_mmol, abs=0.01)]
 
 
+async def test_a_findings_verbatim_check_is_stored_beside_it_and_read_back(database, monkeypatch):
+    """#402/#405 end to end: the store checks each finding against the
+    document's text, the writer keeps the verdict in `th_check_result`, and
+    every read of the row carries it, a measurement's row never. An erase
+    takes the check with the row, which no foreign key does."""
+    from mirobody.agent.tools._render import render_compact
+    from mirobody.agent.tools.health_indicators_service import HealthIndicatorsService
+    from mirobody.collect import observations
+    from mirobody.collect.files.services import indicator_store
+    from mirobody.collect.query import PostgresHealthQuery, export_row
+    from mirobody.utils.req_ctx import set_req_ctx
+
+    monkeypatch.setattr(observations, "user_tz", AsyncMock(return_value="UTC"))
+    printed = "Both kidneys are normal in size and echotexture. No calculus, mass or hydronephrosis is seen."
+    text = f"ULTRASOUND REPORT\nKidneys: {printed}\nLiver: Mild diffuse fatty infiltration.\nGlucose 95 mg/dL"
+    rows = [
+        {"original_indicator": "Kidneys", "value": printed, "detection_method": "Imaging"},
+        {"original_indicator": "Liver", "value": "Moderate diffuse fatty infiltration.", "detection_method": "Imaging"},
+        {"original_indicator": "Glucose", "value": "95", "unit": "mg/dL", "detection_method": "laboratory"},
+    ]
+    report = await indicator_store.save_indicators_to_db("1", rows, datetime(2026, 11, 1, tzinfo=UTC), "extracted",
+                                                         "synthetic-us.pdf", text=text)
+    assert report.inserted == 3
+    checks = await database("SELECT observation_id, verdict FROM th_check_result WHERE rule = :rule ORDER BY 1",
+                            {"rule": observations.CHECK_VERBATIM}, log_sql=False)
+    assert [c["verdict"] for c in checks] == ["pass", "fail"]
+
+    reader = PostgresHealthQuery()
+    page = await reader.records("1", kind="all")
+    by_name = {r["name"]: r for r in page["rows"]}
+    assert (by_name["Kidneys"]["verbatim"], by_name["Liver"]["verbatim"]) == (True, False)
+    assert "verbatim" not in by_name["Glucose"]
+    assert export_row(by_name["Liver"])["verbatim"] is False
+
+    service = HealthIndicatorsService(PostgresHealthQuery(reported=False))
+    with set_req_ctx({"language": "en"}):
+        raw = await service.envelope({"user_id": "1"}, indicators=["Liver", "Kidneys", "Glucose"])
+        latest = await service.envelope({"user_id": "1"}, indicators=["Liver"], view="latest")
+    shown = {r["indicator"].split()[0]: r.get("verbatim") for r in raw.data}
+    assert shown == {"Liver": False, "Kidneys": True, "Glucose": None}
+    assert [r["verbatim"] for r in latest.data] == [False]
+    assert any("transcribed=yes" in n and "Liver" in n and "Kidneys" not in n for n in raw.assumptions)
+    assert "transcribed" in render_compact(raw)
+
+    # The same file again: every row is a replay, and nothing is checked twice.
+    again = await indicator_store.save_indicators_to_db("1", rows, datetime(2026, 11, 1, tzinfo=UTC), "extracted",
+                                                        "synthetic-us.pdf", text=text)
+    assert (again.inserted, again.skipped) == (0, 3)
+    assert len(await database("SELECT 1 FROM th_check_result", log_sql=False)) == 2
+
+    erased = await observations.erase("1", source_ref="th_files:synthetic-us.pdf")
+    assert erased == 3
+    assert await database("SELECT 1 FROM th_check_result", log_sql=False) == []
+
+
 async def test_an_ecg_pages_abbreviations_are_coded_and_stay_coded_on_recode(database, monkeypatch):
     """#281 item 3, from the page's text to the stored coding: the table
     rules carry the `心电图` heading into `panel_text`, the writer codes `HR`

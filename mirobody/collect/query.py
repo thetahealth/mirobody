@@ -86,6 +86,7 @@ from mirobody.kernel import metrics, query
 from mirobody.kernel.ops import is_driver_exception
 from mirobody.kernel.tools import PROVENANCE_REPORTED
 from mirobody.collect.observations import (
+    CHECK_VERBATIM,
     GRAIN_DAY,
     GRAIN_WINDOW,
     KIND_CONDITION,
@@ -203,6 +204,11 @@ _FILE_JOIN = """LEFT JOIN th_files f
                          ON o.source_kind = 'file'
                         AND f.file_key = split_part(substr(o.source_ref, 10), '_#_', 1)"""
 _FILE_NAME = "decrypt_content(f.file_name) AS file_name"
+#: A finding's word-for-word check against its document (`CHECK_VERBATIM`):
+#: `pass`, `fail`, or NULL when nothing was checked (a measurement, a row
+#: with no document text, a finding written before 1.6.4).
+_VERBATIM_JOIN = f"LEFT JOIN th_check_result cv ON cv.observation_id = o.id AND cv.rule = '{CHECK_VERBATIM}'"
+_VERBATIM = "cv.verdict AS verbatim"
 
 def _periods_cte(anchor: str) -> str:
     """`chain`, `cut` and `visible_periods`: when each anchored visible entry
@@ -266,6 +272,7 @@ RECORD_EXPORT_COLUMNS = (
     "row_id", "kind", "indicator", "name", "code", "system", "series", "time", "date",
     "value", "unit", "ref", "flag", "printed_value", "printed_unit", "printed_ref", "value_canonical",
     "unit_canonical", "modality", "source_kind", "file", "file_key", "created_at", "provenance", "text",
+    "verbatim",
 )
 
 
@@ -390,7 +397,7 @@ class PostgresHealthQuery:
                    o.local_date, o.modality, o.code_system, o.code, o.elected, o.outcome,
                    o.source_kind, p.period_start,
                    {_REPORTED_COLUMNS},
-                   {_FILE_KEY} AS file_key, {_FILE_NAME}{comment}"""
+                   {_FILE_KEY} AS file_key, {_FILE_NAME}, {_VERBATIM}{comment}"""
         where = " AND ".join(conditions)
         if created_since is None:
             # Browsing: the page first, then the chains of its rows only.
@@ -406,7 +413,7 @@ class PostgresHealthQuery:
               FROM page
               JOIN v_observation o ON o.id = page.id
               JOIN visible_periods p ON p.visible_id = o.id
-            {_FILE_JOIN}
+            {_FILE_JOIN} {_VERBATIM_JOIN}
              ORDER BY o.observed_start DESC, o.id DESC
             """
         else:
@@ -416,7 +423,7 @@ class PostgresHealthQuery:
             SELECT {columns}, COUNT(*) OVER () AS total
               FROM v_observation o
               JOIN visible_periods p ON p.visible_id = o.id
-            {_FILE_JOIN}
+            {_FILE_JOIN} {_VERBATIM_JOIN}
              WHERE {where} AND p.period_start > :since
              ORDER BY o.observed_start DESC, o.id DESC
              {page}
@@ -614,11 +621,11 @@ class PostgresHealthQuery:
                        {_LOCAL_TIME} AS local_time,
                        o.tz, o.local_date, o.modality, o.code_system, o.code, o.elected, o.outcome,
                        {_REPORTED_COLUMNS},
-                       {_FILE_KEY} AS file_key, {_FILE_NAME},
+                       {_FILE_KEY} AS file_key, {_FILE_NAME}, {_VERBATIM},
                        COUNT(*) OVER (PARTITION BY o.series_id) AS total,
                        ROW_NUMBER() OVER (PARTITION BY o.series_id ORDER BY o.observed_start DESC, o.id DESC) AS rn
                   FROM v_observation o
-                {_FILE_JOIN}
+                {_FILE_JOIN} {_VERBATIM_JOIN}
                  WHERE o.user_id = :uid AND o.series_id = ANY(:names) {where}
             ) s
             WHERE rn <= :limit
@@ -767,10 +774,10 @@ class PostgresHealthQuery:
                    o.ref_high, o.flag_text, o.value_num, o.comparator, o.unit_ucum,
                    o.value_canonical, o.unit_canonical, o.code_system, o.code, o.local_date, o.elected, o.modality,
                    o.outcome, {_REPORTED_COLUMNS},
-                   {_FILE_KEY} AS file_key, {_FILE_NAME},
+                   {_FILE_KEY} AS file_key, {_FILE_NAME}, {_VERBATIM},
                    {_LOCAL_TIME} AS local_time
               FROM v_observation o
-            {_FILE_JOIN}
+            {_FILE_JOIN} {_VERBATIM_JOIN}
              WHERE o.user_id = :uid AND o.series_id = ANY(:names) {where}
              ORDER BY o.series_id, o.local_date DESC, o.elected DESC, o.observed_start DESC, o.id DESC
             """,
@@ -1218,6 +1225,9 @@ def _reading_row(r: dict, su: SeriesUnit | None = None) -> dict:
         "total": int(r.get("total") or 0),
         "day_known": True,
         "provenance": "elected:day_authority" if r.get("elected") else "measured",
+        # Only a checked finding has it: False is the extraction's rendering
+        # of the report, not its printed words (#405).
+        **({"verbatim": r["verbatim"] == "pass"} if r.get("verbatim") else {}),
         **_reported(r),
     }
 

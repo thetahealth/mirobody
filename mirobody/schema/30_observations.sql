@@ -205,7 +205,7 @@ CREATE TABLE IF NOT EXISTS th_check_result (
     observation_id  bigint,
     series_id       text,
     local_date      date,
-    rule            text NOT NULL,
+    rule            text NOT NULL,               -- election reason codes | finding-verbatim
     verdict         text NOT NULL,               -- pass | fail | skipped
     detail          jsonb,
     checked_at      timestamptz NOT NULL DEFAULT now()
@@ -213,6 +213,10 @@ CREATE TABLE IF NOT EXISTS th_check_result (
 CREATE UNIQUE INDEX IF NOT EXISTS uq_th_check_result
     ON th_check_result (user_id, scope, COALESCE(observation_id, 0), COALESCE(series_id, ''),
                         COALESCE(local_date, DATE '0001-01-01'), rule);
+-- A finding's verbatim check is read beside its row (collect/query.py,
+-- `_VERBATIM_JOIN`); the key above leads with the person and the scope.
+CREATE INDEX IF NOT EXISTS idx_th_check_result_observation
+    ON th_check_result (observation_id, rule) WHERE observation_id IS NOT NULL;
 
 -- The one read surface. A row amended by a later row, or entered in error,
 -- is not here; readers never filter on status themselves.

@@ -67,6 +67,13 @@ MODALITY_MANUAL = "manual"
 MODALITY_DERIVED = "derived"
 MODALITY_UNVERIFIED = "llm-unverified"
 
+#: The check a finding's text gets against its document's at write time
+#: (#402, #405): a `th_check_result` row, `pass` when the document prints the
+#: text word for word, `fail` when it does not. Not a modality: a paragraph a
+#: model reworded is still the report's finding, where `MODALITY_UNVERIFIED`
+#: says the document does not hold the value at all.
+CHECK_VERBATIM = "finding-verbatim"
+
 SOURCE_FILE = "file"
 SOURCE_DEVICE = "device"
 SOURCE_MANUAL = "manual"
@@ -190,6 +197,9 @@ class Draft:
     #: This row's own modality when it differs from its batch's: an extracted
     #: value the document's text does not bear out (`MODALITY_UNVERIFIED`).
     modality: str = ""
+    #: A finding read from a document: whether its text prints the value word
+    #: for word (`CHECK_VERBATIM`). None when nothing was checked.
+    verbatim: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -727,6 +737,15 @@ def _inserted_id(returned: dict[str, Any], row: dict[str, Any]) -> int:
     return int(returned["id"])
 
 
+_CHECK_VERBATIM = """
+INSERT INTO th_check_result (user_id, scope, observation_id, rule, verdict)
+VALUES (:uid, 'observation', :id, :rule, :verdict)
+ON CONFLICT (user_id, scope, COALESCE(observation_id, 0), COALESCE(series_id, ''),
+             COALESCE(local_date, DATE '0001-01-01'), rule)
+DO UPDATE SET verdict = EXCLUDED.verdict, checked_at = now()
+"""
+
+
 async def ingest(
     user_id: str,
     drafts: list[Draft],
@@ -799,6 +818,9 @@ async def ingest(
                         report.outcomes.append(outcome)
                         continue
                     await _write_coding(tx, observation_id, row, coding, CAUSE_INGEST if row.get("amends") is None else CAUSE_AMEND)
+                    if draft.verbatim is not None:
+                        await tx.execute(_CHECK_VERBATIM, {"uid": str(user_id), "id": observation_id, "rule": CHECK_VERBATIM,
+                                                           "verdict": "pass" if draft.verbatim else "fail"})
             except Exception as e:
                 # Counts and a type: the row is health data and stays out of the log.
                 logger.warning("observation not written: row_ix=%d error_type=%s", ix, type(e).__name__,
@@ -1134,8 +1156,8 @@ async def erase(
     by source document, by a piece of the printed name (matched literally,
     case-insensitively), or all of them. Each selected row goes with its
     whole amendment chain, the corrected and retracted rows behind it
-    included. Coding, day authority and check rows go with them (`ON DELETE
-    CASCADE`).
+    included. Coding and day authority go with them (`ON DELETE CASCADE`),
+    and so do the rows' checks (`th_check_result` holds no foreign key).
 
     Erasing by name or everything also deletes the device points of those
     names in `series_data`, which the aggregation reads. The same readings
@@ -1161,6 +1183,10 @@ async def erase(
             deleted = await tx.execute("DELETE FROM th_observation WHERE user_id = :user_id RETURNING id", params)
         else:
             deleted = await tx.execute(_ERASE_CHAINS.format(where=where), params)
+        erased = [int(r["id"]) for r in deleted or []]
+        if erased:
+            await tx.execute("DELETE FROM th_check_result WHERE user_id = :user_id AND scope = 'observation' "
+                             "AND observation_id = ANY(:erased)", {**params, "erased": erased})
         if source_ref:
             await tx.execute("DELETE FROM th_extraction WHERE user_id = :user_id AND source_ref = :source_ref", params)
         elif everything:
@@ -1575,6 +1601,7 @@ __all__ = [
     "CAUSE_RECODE_RELEASE",
     "CAUSE_RECODE_RULES",
     "CAUSE_RECODE_UNITS",
+    "CHECK_VERBATIM",
     "Draft",
     "FINGERPRINT_FIELDS",
     "GRAIN_DAY",
