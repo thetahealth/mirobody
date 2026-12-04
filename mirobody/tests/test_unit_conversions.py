@@ -150,9 +150,13 @@ def test_a_molar_conversion_without_a_code_asks_for_the_code():
     # The moles code of the same analyte bridges as well: the mmol/L reading's row carries it.
     assert abs(_convert("mmol/L", "mg/dL", 4.9, "14647-2")["converted"] - 189.46) < 0.01
 
-    unknown = _convert("mg/dL", "mmol/L", 1.0, "718-7")
-    assert unknown["converted"] is None and "718-7" in unknown["reason"], unknown
+    # 33863-2 is cystatin C, a protein the molar table does not carry.
+    unknown = _convert("mg/dL", "mmol/L", 1.0, "33863-2")
+    assert unknown["converted"] is None and "33863-2" in unknown["reason"], unknown
     assert "loinc_code" not in unknown["reason"], unknown
+    # Hemoglobin converts through the monomer convention (#382) since its
+    # analyte joined the table; it used to stand in for an unknown one here.
+    assert abs(_convert("g/dL", "mmol/L", 14.0, "718-7")["converted"] - 8.688) < 0.001
     # Units that no molar mass bridges keep the plain refusal.
     assert "loinc_code" not in _convert("%", "mmol/mol", 6.5, "")["reason"]
 

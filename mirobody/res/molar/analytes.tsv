@@ -1,0 +1,197 @@
+# The molar mass of each analyte that LOINC reports by both mass and substance,
+# and whether a reading may cross between the two. Read by `units.convert`
+# through `res/molar/codes.tsv`, which says which LOINC codes measure which
+# analyte (#382). One row per analyte, not per code: glucose has 193 mass/moles
+# code pairs in the cut, and one molar mass serves them all.
+#
+# head      LOINC's analyte (`_bundle.AXIS_ANALYTE`: the COMPONENT, folded, any
+#           `^challenge` suffix dropped), spelled as the bundle spells it.
+# status    convert     g/mol from the formula, IUPAC 2021 standard atomic weights
+#                       (abridged); `test_molar_analytes.py` recomputes it
+#           convention  no single formula; the mass named is the one clinical
+#                       conversion tables use, and the note says whose
+#           refuse      no constant mass-to-moles relation; the note is the reason
+#                       a refusal gives
+#           =<head>     the same molecule as <head> (a qualifier, a fraction of
+#                       it): that row's mass, basis and reporting practice apply
+# g_per_mol empty unless convert or convention
+# formula   the basis the mass is expressed as, flattened (no parentheses)
+# si        how SI practice reports the analyte: `substance` (mmol/L, nmol/L) or
+#           `mass` (g/L, mg/L). Read by the display layer (#390): a zh-CN reader
+#           sees a `substance` analyte in the moles code's unit
+# note      provenance or the refusal reason, one line
+#
+# Masses that predate this table keep their value, so no stored reading moves
+# because the table moved: glucose 180.16, cholesterol 386.65, creatinine
+# 113.12, urate 168.11, urea 60.06, urea nitrogen 28.02, bilirubin 584.66,
+# calcium 40.08, phosphate 30.97, triglyceride 885.40.
+head	status	g_per_mol	formula	si	note
+# --- the analytes MOLAR_MASS carried by code before this table ---
+glucose	convert	180.16	C6H12O6	substance	1 mmol/L = 18.016 mg/dL
+cholesterol	convert	386.65	C27H46O	substance	1 mmol/L = 38.67 mg/dL
+cholesterol.in ldl	=cholesterol				the cholesterol carried by LDL
+cholesterol.in hdl	=cholesterol				the cholesterol carried by HDL
+cholesterol.in vldl	=cholesterol				the cholesterol carried by VLDL
+cholesterol.non hdl	=cholesterol				total minus HDL cholesterol
+triglyceride	convention	885.40	triolein	substance	a mixture; 885.40 (triolein) is the convention behind 1 mmol/L = 88.57 mg/dL
+creatinine	convert	113.12	C4H7N3O	substance	1 mg/dL = 88.4 umol/L
+urate	convert	168.11	C5H4N4O3	substance	1 mg/dL = 59.48 umol/L
+urea	convert	60.06	CH4N2O	substance	reported as the whole molecule
+urea nitrogen	convert	28.02	N2	substance	reported as its two nitrogen atoms, never as urea: 1 mg/dL BUN = 0.357 mmol/L
+bilirubin	convert	584.66	C33H36N4O6	substance	1 mg/dL = 17.10 umol/L
+bilirubin.glucuronidated+bilirubin.albumin bound	=bilirubin				direct bilirubin
+bilirubin.non-glucuronidated	=bilirubin				indirect bilirubin
+calcium	convert	40.08	Ca	substance	1 mg/dL = 0.2495 mmol/L
+calcium.ionized	=calcium				the free fraction of the same element
+phosphate	convert	30.97	P	substance	as the phosphorus atom, as reports print it: 1 mg/dL = 0.3229 mmol/L
+magnesium	convert	24.305	Mg	substance	1 mg/dL = 0.4114 mmol/L
+iron	convert	55.845	Fe	substance	1 ug/dL = 0.1791 umol/L
+iron binding capacity	=iron				expressed as the iron it binds
+iron binding capacity.unsaturated	=iron				expressed as the iron it binds
+potassium	convert	39.098	K	substance	1 mmol/L = 39.1 mg/L
+sodium	convert	22.990	Na	substance	1 mmol/L = 22.99 mg/L
+# --- elements and small molecules ---
+chloride	convert	35.45	Cl	substance	1 mmol/L = 35.45 mg/L
+lithium	convert	6.94	Li	substance	1 mg/L = 0.1441 mmol/L
+copper	convert	63.546	Cu	substance	1 ug/dL = 0.1574 umol/L
+zinc	convert	65.38	Zn	substance	1 ug/dL = 0.1530 umol/L
+lead	convert	207.2	Pb	substance	1 ug/dL = 0.04826 umol/L
+mercury	convert	200.59	Hg	substance	1 ug/L = 4.985 nmol/L
+arsenic	convert	74.922	As	substance	1 ug/L = 13.35 nmol/L
+cadmium	convert	112.41	Cd	substance	1 ug/L = 8.896 nmol/L
+chromium	convert	51.996	Cr	substance	1 ug/L = 19.23 nmol/L
+cobalt	convert	58.933	Co	substance	1 ug/L = 16.97 nmol/L
+selenium	convert	78.971	Se	substance	1 ug/L = 12.66 nmol/L
+aluminum	convert	26.982	Al	substance	1 ug/L = 37.06 nmol/L
+iodine	convert	126.90	I	substance	1 ug/dL = 78.80 nmol/L
+lactate	convert	90.08	C3H6O3	substance	as lactic acid, the mass clinical tables use: 1 mmol/L = 9.01 mg/dL
+ammonia	convert	17.031	H3N	substance	as NH3, not NH4+ or its nitrogen: 1 ug/dL = 0.5872 umol/L
+pyruvate	convert	88.06	C3H4O3	substance	as pyruvic acid
+ascorbate	convert	176.12	C6H8O6	substance	as ascorbic acid: 1 mg/dL = 56.78 umol/L
+homocysteine	convert	135.18	C4H9NO2S	substance	1 mg/L = 7.397 umol/L
+beta hydroxybutyrate	convert	104.10	C4H8O3	substance	as the acid: 1 mg/dL = 96.06 umol/L
+acetoacetate	convert	102.09	C4H6O3	substance	as acetoacetic acid
+acetone	convert	58.08	C3H6O	substance	1 mg/dL = 0.1722 mmol/L
+ethanol	convert	46.07	C2H6O	substance	1 mg/dL = 0.2171 mmol/L
+methanol	convert	32.04	CH4O	substance
+isopropanol	convert	60.10	C3H8O	substance
+oxalate	convert	90.03	C2H2O4	substance	as oxalic acid: 1 mg = 11.11 umol
+tyrosine	convert	181.19	C9H11NO3	substance
+phenylalanine	convert	165.19	C9H11NO2	substance	1 mg/dL = 60.54 umol/L
+vanillylmandelate	convert	198.17	C9H10O5	substance	1 mg = 5.046 umol
+dopamine	convert	153.18	C8H11NO2	substance	1 pg/mL = 6.528 pmol/L
+serotonin	convert	176.22	C10H12N2O	substance	1 ng/mL = 5.675 nmol/L
+cotinine	convert	176.22	C10H12N2O	substance
+nicotine	convert	162.24	C10H14N2	substance
+urobilinogen	convert	592.74	C33H44N4O6	substance
+caffeine	convert	194.19	C8H10N4O2	substance
+protoporphyrin.zinc	convert	626.02	C34H32N4O4Zn	substance
+# --- hormones and vitamins ---
+cortisol	convert	362.47	C21H30O5	substance	1 ug/dL = 27.59 nmol/L
+cortisol.free	=cortisol
+aldosterone	convert	360.45	C21H28O5	substance	1 ng/dL = 27.74 pmol/L
+progesterone	convert	314.47	C21H30O2	substance	1 ng/mL = 3.180 nmol/L
+17-hydroxyprogesterone	convert	330.47	C21H30O3	substance	1 ng/mL = 3.026 nmol/L
+17-hydroxypregnenolone	convert	332.48	C21H32O3	substance
+pregnenolone	convert	316.49	C21H32O2	substance
+androstenedione	convert	286.41	C19H26O2	substance	1 ng/mL = 3.492 nmol/L
+androstanolone	convert	290.45	C19H30O2	substance	dihydrotestosterone: 1 ng/dL = 0.03443 nmol/L
+testosterone	convert	288.43	C19H28O2	substance	1 ng/dL = 0.03467 nmol/L
+estradiol	convert	272.39	C18H24O2	substance	1 pg/mL = 3.671 pmol/L
+estriol	convert	288.39	C18H24O3	substance	1 ng/mL = 3.467 nmol/L
+estriol.unconjugated	=estriol
+estrone	convert	270.37	C18H22O2	substance	1 pg/mL = 3.699 pmol/L
+dehydroepiandrosterone sulfate	convert	368.49	C19H28O5S	substance	1 ug/dL = 0.02714 umol/L
+triiodothyronine	convert	650.98	C15H12I3NO4	substance	1 ng/dL = 0.01536 nmol/L
+triiodothyronine.free	=triiodothyronine				1 pg/mL = 1.536 pmol/L
+triiodothyronine.reverse	convert	650.98	C15H12I3NO4	substance	an isomer of T3, same formula
+thyroxine	convert	776.87	C15H11I4NO4	substance	1 ug/dL = 12.87 nmol/L
+thyroxine.free	=thyroxine				1 ng/dL = 12.87 pmol/L
+calcidiol	convert	400.65	C27H44O2	substance	25-hydroxyvitamin D3: 1 ng/mL = 2.496 nmol/L
+ercalcidiol	convert	412.66	C28H44O2	substance	25-hydroxyvitamin D2
+calcidiol+ercalcidiol	convention	400.65	C27H44O2	substance	a sum of D3 and D2 forms, converted through 25-hydroxyvitamin D3 as assays and reports do: 1 ng/mL = 2.496 nmol/L
+calcitriol	convert	416.65	C27H44O3	substance	1,25-dihydroxyvitamin D3: 1 pg/mL = 2.400 pmol/L
+cholecalciferol	convert	384.65	C27H44O	substance	vitamin D3
+calciferol	convert	396.66	C28H44O	substance	vitamin D2 (LOINC's Calciferol is D2)
+cobalamins	convention	1355.38	C63H88CoN14O14P	substance	vitamin B12 as cyanocobalamin, the calibrator form: 1 pg/mL = 0.7378 pmol/L
+folate	convention	441.40	C19H19N7O6	substance	as folic acid, the calibrator form: 1 ng/mL = 2.266 nmol/L
+retinol	convert	286.46	C20H30O	substance	vitamin A: 1 ug/dL = 0.03491 umol/L
+thiamine	refuse			substance	reported as thiamine, its diphosphate or a salt, whose masses differ by up to 60%, and the code does not say which
+riboflavin	convert	376.37	C17H20N4O6	substance	1 ug/dL = 26.57 nmol/L
+niacin	convert	123.11	C6H5NO2	substance	as nicotinic acid
+pyridoxine	convert	169.18	C8H11NO3	substance	pyridoxine itself; pyridoxal 5'-phosphate is its own LOINC analyte
+phytonadione	convert	450.71	C31H46O2	substance	vitamin K1: 1 ng/mL = 2.219 nmol/L
+ubiquinone 10	convert	863.36	C59H90O4	substance
+carotene	convention	536.88	C40H56	substance	a mixture, converted as beta-carotene: 1 ug/dL = 0.01863 umol/L
+prostaglandin f2 alpha	convert	354.49	C20H34O5	substance
+# --- drugs (therapeutic drug monitoring): reported by mass in most labs ---
+acetaminophen	convert	151.17	C8H9NO2	mass	1 ug/mL = 6.616 umol/L
+salicylates	convention	138.12	C7H6O3	mass	measured and reported as salicylic acid: 1 mg/dL = 0.0724 mmol/L
+theophylline	convert	180.17	C7H8N4O2	mass	1 ug/mL = 5.550 umol/L
+vancomycin	convert	1449.27	C66H75Cl2N9O24	mass	1 ug/mL = 0.690 umol/L
+gentamicin	convention	477.60	C21H43N5O7	mass	a mixture of congeners, converted as gentamicin C1, the convention behind 1 ug/mL = 2.09 umol/L
+tobramycin	convert	467.52	C18H37N5O9	mass	1 ug/mL = 2.139 umol/L
+amikacin	convert	585.61	C22H43N5O13	mass	1 ug/mL = 1.708 umol/L
+carbamazepine	convert	236.27	C15H12N2O	mass	1 ug/mL = 4.233 umol/L
+oxcarbazepine	convert	252.27	C15H12N2O2	mass
+10-hydroxycarbazepine	convert	254.29	C15H14N2O2	mass
+phenytoin	convert	252.27	C15H12N2O2	mass	1 ug/mL = 3.964 umol/L
+phenytoin.free	=phenytoin
+phenobarbital	convert	232.24	C12H12N2O3	mass	1 ug/mL = 4.306 umol/L
+valproate	convert	144.21	C8H16O2	mass	as valproic acid: 1 ug/mL = 6.934 umol/L
+digoxin	convert	780.95	C41H64O14	mass	1 ng/mL = 1.281 nmol/L
+methotrexate	convert	454.45	C20H22N8O5	substance	reported in umol/L
+lamotrigine	convert	256.09	C9H7Cl2N5	mass
+levetiracetam	convert	170.21	C8H14N2O2	mass
+topiramate	convert	339.36	C12H21NO8S	mass
+lidocaine	convert	234.34	C14H22N2O	mass	1 ug/mL = 4.267 umol/L
+procainamide	convert	235.33	C13H21N3O	mass	1 ug/mL = 4.249 umol/L
+n-acetylprocainamide	convert	277.37	C15H23N3O2	mass
+clozapine	convert	326.83	C18H19ClN4	mass
+nortriptyline	convert	263.38	C19H21N	mass	1 ng/mL = 3.797 nmol/L
+ethosuximide	convert	141.17	C7H11NO2	mass
+mycophenolate	convert	320.34	C17H20O6	mass	as mycophenolic acid
+oxazepam	convert	286.72	C15H11ClN2O2	mass
+propoxyphene	convert	339.48	C22H29NO2	mass
+# --- peptides: a defined sequence has a defined mass ---
+c peptide	convert	3020.31	C129H211N35O48	mass	1 ng/mL = 0.331 nmol/L
+corticotropin	convert	4541.13	C207H308N56O58S	mass	ACTH 1-39: 1 pg/mL = 0.2202 pmol/L
+parathyrin.intact	convert	9424.75	C408H674N126O126S2	mass	PTH 1-84: 1 pg/mL = 0.1061 pmol/L
+natriuretic peptide.b	convert	3464.07	C143H244N50O42S4	mass	BNP-32: 1 pg/mL = 0.2887 pmol/L
+natriuretic peptide.b prohormone n-terminal	convention	8457.4		mass	NT-proBNP 1-76, the assay manufacturers' factor: 1 pg/mL = 0.1182 pmol/L
+calcitonin	convert	3417.89	C151H226N40O45S3	mass	1 pg/mL = 0.2926 pmol/L
+insulin-like growth factor-i	convert	7648.72	C331H512N94O101S7	mass	IGF-1: 1 ng/mL = 0.1307 nmol/L
+vasoactive intestinal peptide	convert	3325.85	C147H238N44O42S	mass
+hemoglobin	convention	16114.5		mass	as the monomer, one heme each, the convention behind mmol/L reports: 1 g/dL = 0.6206 mmol/L
+# --- refused: no constant mass-to-moles relation ---
+barbiturates	refuse			mass	a drug class, not a molecule: it has no molar mass
+benzodiazepines	refuse			mass	a drug class, not a molecule: it has no molar mass
+opiates	refuse			mass	a drug class, not a molecule: it has no molar mass
+cannabinoids	refuse			mass	a drug class, not a molecule: it has no molar mass
+ketones	refuse			substance	a sum of acetone, acetoacetate and beta-hydroxybutyrate: it has no single molar mass
+reducing substances	refuse			mass	any sugar that reduces copper, not one molecule: it has no molar mass
+estrogen	refuse			substance	a sum of several estrogens: it has no single molar mass
+lipoprotein (little a)	refuse			mass	Lp(a)'s mass per mole changes with the apo(a) isoform (EAS 2022 consensus)
+fructosamine	refuse			substance	glycated serum proteins, reported against a calibrator, not one molecule
+gastrin	refuse			mass	assays count several gastrin forms of different length together, so no one mass applies
+proinsulin	refuse			mass	reported in pmol/L against a calibrator; no mass factor is carried for it
+osteocalcin	refuse			mass	assays measure intact and fragment forms together, so no one mass applies
+albumin	refuse			mass	reported by mass; a protein's nominal molar mass is not carried for it
+ferritin	refuse			mass	a 24-subunit shell of varying composition and iron load: it has no single molar mass
+myoglobin	refuse			mass	reported by mass; a protein's nominal molar mass is not carried for it
+transferrin	refuse			mass	a glycoprotein whose mass varies with its glycoforms; no single molar mass applies
+haptoglobin	refuse			mass	its molar mass depends on the haptoglobin phenotype (1-1, 2-1, 2-2)
+ceruloplasmin	refuse			mass	a glycoprotein; a protein's nominal molar mass is not carried for it
+igg	refuse			mass	a polyclonal immunoglobulin class, not one molecule
+iga	refuse			mass	a polyclonal immunoglobulin class, not one molecule
+igm	refuse			mass	a polyclonal immunoglobulin class, not one molecule
+ige	refuse			mass	a polyclonal immunoglobulin class, not one molecule
+c reactive protein	refuse			mass	reported by mass; a protein's nominal molar mass is not carried for it
+thyroglobulin	refuse			mass	a large glycoprotein; a protein's nominal molar mass is not carried for it
+sex hormone binding globulin	refuse			substance	a glycoprotein reported in nmol/L against a calibrator; no mass factor is carried for it
+thyroxine binding globulin	refuse			mass	a glycoprotein; a protein's nominal molar mass is not carried for it
+apolipoprotein b	refuse			mass	reported by mass; a protein's nominal molar mass is not carried for it
+alpha-1-fetoprotein	refuse			mass	a tumour marker reported against a calibrator, not by molar mass
+carcinoembryonic ag	refuse			mass	a tumour marker reported against a calibrator, not by molar mass
+prostate specific ag	refuse			mass	a tumour marker reported against a calibrator, not by molar mass
+prostate specific ag.free	refuse			mass	a tumour marker reported against a calibrator, not by molar mass

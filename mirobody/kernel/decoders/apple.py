@@ -138,9 +138,6 @@ METRICS: frozenset[str] = (
 #: mile, which has no metre factor there, while Apple means the international
 #: mile.
 _MI_TO_M = 1609.344
-#: `mmol/L` → `mg/dL` needs the molar mass, which the library reaches through
-#: a LOINC code. 2339-0 is glucose in blood.
-_GLUCOSE_LOINC = "2339-0"
 
 
 def _to_catalogue(metric: str, value: float, unit: str) -> float | None:
@@ -169,8 +166,9 @@ def _to_catalogue(metric: str, value: float, unit: str) -> float | None:
         return None
     if got == want:
         return value
-    loinc = _GLUCOSE_LOINC if metric == "bloodGlucoses" else ""
-    return units.convert_value(value, got, want, loinc_code=loinc)
+    # `mmol/L` → `mg/dL` needs the analyte's molar mass, which the library
+    # reaches through the metric's own LOINC code (glucose's 2339-0).
+    return units.convert_value(value, got, want, loinc_code=metrics.METRICS[metric].loinc)
 
 
 def record_time_ms(value: str | int | float | None) -> int:

@@ -731,6 +731,44 @@ async def test_recode_refreshes_a_comparison_pair_written_under_older_unit_rules
     assert (await observations.recode("1")).changed == 0
 
 
+async def test_capillary_glucose_in_three_units_is_one_statistic_after_recode(database):
+    """#382's reproduction. Capillary glucose (32016-8 by mass, 14743-9 by
+    moles) had no molar mass, so 95 mg/dL and 0.99 g/L were stored as g/L
+    pairs and only the mmol/L reading entered a statistic. The analyte table
+    now bridges every glucose code; rows written before keep their g/L pair
+    until `recode` refreshes it, after which all four readings count."""
+    from mirobody.collect import observations
+    from mirobody.collect.query import PostgresHealthQuery
+    from mirobody.kernel import query
+
+    prov = observations.Provenance(modality="lab-report", source_kind="file", source_ref="th_files:synthetic-bldc")
+    written = await observations.ingest("1", [
+        observations.Draft(name_text="毛细血管血糖", value_text=value, unit_text=unit,
+                           observed_start=datetime(2026, 1, day, tzinfo=UTC))
+        for day, value, unit in ((1, "95", "mg/dL"), (2, "0.99", "g/L"), (3, "5.5", "mmol/L"))
+    ], prov, user_tz="UTC")
+    assert written.inserted == 3
+    # The pairs main wrote before the analyte table: grams per litre.
+    for row_id, grams in zip(written.ids[:2], (0.95, 0.99), strict=True):
+        await database("UPDATE th_coding_current SET value_canonical = :v, unit_canonical = 'g/L' "
+                       "WHERE observation_id = :id", {"v": grams, "id": row_id}, log_sql=False)
+    selection, window = query.Selection(indicators=("32016-8",)), query.Window(0, 0, "UTC")
+    [before] = await PostgresHealthQuery().stats("1", selection, window)
+    assert before["count"] == 3 and before["unconverted"] == 2
+
+    replay = await observations.recode("1")
+    assert (replay.changed, replay.units) == (2, 2)
+    await observations.ingest("1", [observations.Draft(name_text="毛细血管血糖", value_text="100", unit_text="mg/dL",
+                                                       observed_start=datetime(2026, 1, 4, tzinfo=UTC))],
+                              prov, user_tz="UTC")
+    [after] = await PostgresHealthQuery().stats("1", selection, window)
+    assert after["count"] == 4 and after["unconverted"] == 0
+    in_mmol = [95 / 18.016, 0.99 * 1000 / 180.16, 5.5, 100 / 18.016]
+    expected = statistics.fmean(in_mmol) if after["unit"] == "mmol/L" else statistics.fmean(in_mmol) * 18.016
+    assert after["avg"] == pytest.approx(expected, rel=1e-3)
+    assert (await observations.recode("1")).changed == 0
+
+
 async def test_an_ecg_pages_abbreviations_are_coded_and_stay_coded_on_recode(database, monkeypatch):
     """#281 item 3, from the page's text to the stored coding: the table
     rules carry the `心电图` heading into `panel_text`, the writer codes `HR`

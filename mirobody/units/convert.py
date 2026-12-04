@@ -71,7 +71,9 @@ layer: `standardize.aggregate.service` reaches aiohttp and a database.
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator, Mapping
+from functools import lru_cache
+from importlib import resources
 from typing import NamedTuple
 
 from .essence import symbols, without_annotations
@@ -89,6 +91,9 @@ __all__ = [
     "partition_units",
     "pick_display_unit",
     "MOLAR_MASS",
+    "Analyte",
+    "analyte_of",
+    "molar_refusal",
 ]
 
 #: SI prefix → power of ten. `da` must be tried before `d`; `_atom` sorts by
@@ -244,70 +249,118 @@ def scale(ucum: str | None) -> DimScale | None:
     return (signature, factor)
 
 
-#: Mass concentration (M/V) to substance concentration (N/V), bridged by molar
-#: mass: LOINC code -> (g_per_mol, basis, note). Keyed by code, never by
-#: indicator name. Three conventions that get got wrong otherwise: triglyceride
-#: uses a conventional average molar mass (triolein ~885.4), so 88.57 is
-#: industry convention and not computed; BUN is reported as NITROGEN and urea
-#: as the whole molecule, ~2.14 apart, so they get a row each and never share;
-#: conversion happens only WITHIN one code (mass or moles), across analytes
-#: being concept mapping, which this table does not do.
-MOLAR_MASS: dict[str, tuple[float, str, str]] = {
-    # Glucose metabolism
-    "1558-6": (180.16, "C6H12O6", "Fasting glucose; 1 mmol/L = 18.016 mg/dL"),
-    "2345-7": (180.16, "C6H12O6", "Glucose, serum/plasma"),
-    "2339-0": (180.16, "C6H12O6", "Glucose, blood"),
-    # Lipids. The cholesterol family shares 386.65; triglyceride is convention.
-    "2093-3": (386.65, "C27H46O", "Total cholesterol; 1 mmol/L = 38.67 mg/dL"),
-    "2089-1": (386.65, "C27H46O", "LDL-C"),
-    "13457-7": (386.65, "C27H46O", "LDL-C (calculated)"),
-    "2085-9": (386.65, "C27H46O", "HDL-C"),
-    "2571-8": (885.40, "conventional average", "Triglyceride; factor 88.57 is convention, not composition"),
-    # Renal / metabolites
-    "2160-0": (113.12, "C4H7N3O", "Creatinine; 1 mg/dL = 88.4 umol/L"),
-    "3084-1": (168.11, "C5H4N4O3", "Urate; 1 mg/dL = 59.48 umol/L"),
-    "3094-0": (28.02, "2xN", "BUN — reported as NITROGEN; 2.14x from urea (3091-6), never shared"),
-    # 6299-2 is urea NITROGEN in blood, and carried the whole molecule's mass.
-    "6299-2": (28.02, "2xN", "BUN in blood — reported as NITROGEN"),
-    "3091-6": (60.06, "CH4N2O", "Urea — reported as the whole molecule"),
-    # Bilirubin
-    "1975-2": (584.66, "C33H36N4O6", "Total bilirubin; 1 mg/dL = 17.10 umol/L"),
-    "1968-7": (584.66, "C33H36N4O6", "Direct (conjugated) bilirubin"),
-    "1971-1": (584.66, "C33H36N4O6", "Indirect (unconjugated) bilirubin"),
-    # Electrolytes / minerals
-    "17861-6": (40.08, "Ca", "Calcium; 1 mg/dL = 0.2495 mmol/L"),
-    "2777-1": (30.97, "P", "Inorganic phosphate — as the phosphorus atom, not phosphate"),
-    "19123-9": (24.305, "Mg", "Magnesium"),
-    "2498-4": (55.845, "Fe", "Iron"),
-    "2823-3": (39.098, "K", "Potassium"),
-    "2951-2": (22.990, "Na", "Sodium"),
-    # The moles code of each analyte above (`OfflineResolver.unit_variants`):
-    # `standardize_reading` answers a mmol/L reading with it, and converting
-    # that reading to mg/dL returned nothing.
-    "14771-0": (180.16, "C6H12O6", "Fasting glucose [Moles/volume]"),
-    "14749-6": (180.16, "C6H12O6", "Glucose [Moles/volume], serum/plasma"),
-    "15074-8": (180.16, "C6H12O6", "Glucose [Moles/volume], blood"),
-    "14647-2": (386.65, "C27H46O", "Total cholesterol [Moles/volume]"),
-    "22748-8": (386.65, "C27H46O", "LDL-C [Moles/volume]"),
-    "39469-2": (386.65, "C27H46O", "LDL-C (calculated) [Moles/volume]"),
-    "14646-4": (386.65, "C27H46O", "HDL-C [Moles/volume]"),
-    "14927-8": (885.40, "conventional average", "Triglyceride [Moles/volume]"),
-    "14682-9": (113.12, "C4H7N3O", "Creatinine [Moles/volume]"),
-    "14933-6": (168.11, "C5H4N4O3", "Urate [Moles/volume]"),
-    "14937-7": (28.02, "2xN", "BUN [Moles/volume]"),
-    "59570-2": (28.02, "2xN", "BUN in blood [Moles/volume]"),
-    "22664-7": (60.06, "CH4N2O", "Urea [Moles/volume]"),
-    "14631-6": (584.66, "C33H36N4O6", "Total bilirubin [Moles/volume]"),
-    "14629-0": (584.66, "C33H36N4O6", "Direct bilirubin [Moles/volume]"),
-    "14630-8": (584.66, "C33H36N4O6", "Indirect bilirubin [Moles/volume]"),
-    "2000-8": (40.08, "Ca", "Calcium [Moles/volume]"),
-    "14879-1": (30.97, "P", "Phosphate [Moles/volume], as the phosphorus atom"),
-    "2601-3": (24.305, "Mg", "Magnesium [Moles/volume]"),
-    "14798-3": (55.845, "Fe", "Iron [Moles/volume]"),
-}
+class Analyte(NamedTuple):
+    """One row of `res/molar/analytes.tsv`, with a `=<head>` row resolved to
+    the molecule it names."""
 
-_MASS_PER_VOLUME = (("M", 1), ("V", -1))
-_SUBSTANCE_PER_VOLUME = (("N", 1), ("V", -1))
+    head: str
+    status: str            # convert | convention | refuse
+    grams_per_mol: float | None
+    formula: str
+    si: str                # substance | mass
+    note: str
+
+
+_RES = resources.files("mirobody").joinpath("res", "molar")
+
+
+def _table(name: str) -> list[list[str]]:
+    lines = _RES.joinpath(name).read_text(encoding="utf-8").splitlines()
+    rows = [line.split("\t") for line in lines if line.strip() and not line.startswith("#")]
+    return rows[1:]                                          # the header row
+
+
+@lru_cache(maxsize=1)
+def analyte_rows() -> dict[str, Analyte]:
+    """Analyte head -> its row. A row whose status is `=<head>` takes that
+    head's mass, basis, status and reporting practice, and keeps its own note
+    when it has one."""
+    raw = {cells[0]: (cells + [""] * 6)[:6] for cells in _table("analytes.tsv")}
+    out: dict[str, Analyte] = {}
+    for head, (_, status, grams, formula, si, note) in raw.items():
+        if status.startswith("="):
+            _, status, grams, formula, si, own = raw[status[1:]]
+            note = note or own
+        out[head] = Analyte(head, status, float(grams) if grams else None, formula, si, note)
+    return out
+
+
+@lru_cache(maxsize=1)
+def _code_heads() -> dict[str, str]:
+    return {code: head for code, head, *_ in _table("codes.tsv")}
+
+
+def analyte_of(loinc_code: str) -> Analyte | None:
+    """The analyte a LOINC code measures, when the molar table knows it; None
+    for a code it does not index (a count, a ratio, an analyte not yet
+    tabled)."""
+    head = _code_heads().get(loinc_code or "")
+    return None if head is None else analyte_rows()[head]
+
+
+class _MolarMasses(Mapping[str, tuple[float, str, str]]):
+    """LOINC code -> (g_per_mol, basis, note), for every code whose analyte
+    converts. Built from `res/molar/` on first use.
+
+    Keyed by code because callers hold a code, but the chemistry belongs to
+    the analyte: one row in the analyte table serves every specimen, method
+    and challenge code of it (#382; the table this replaced listed 42 codes,
+    and 20 of LOINC's 2,564 mass/moles code pairs converted). Three things
+    the table encodes that are got wrong otherwise: triglyceride converts
+    through a conventional mass (triolein, 885.40), not a computed one; urea
+    nitrogen is reported as its two nitrogen atoms and urea as the whole
+    molecule, 2.14 apart, so they are two analytes and never share; and a
+    conversion crosses mass and substance of ONE analyte only, never
+    analytes, which is concept mapping."""
+
+    @staticmethod
+    @lru_cache(maxsize=1)
+    def _built() -> dict[str, tuple[float, str, str]]:
+        rows = analyte_rows()
+        return {
+            code: (row.grams_per_mol, row.formula, row.note)
+            for code, head in _code_heads().items()
+            if (row := rows[head]).grams_per_mol is not None and row.status in ("convert", "convention")
+        }
+
+    def __getitem__(self, code: str) -> tuple[float, str, str]:
+        return self._built()[code]
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._built())
+
+    def __len__(self) -> int:
+        return len(self._built())
+
+
+MOLAR_MASS: Mapping[str, tuple[float, str, str]] = _MolarMasses()
+
+
+def molar_refusal(loinc_code: str) -> str | None:
+    """Why a code's analyte never crosses mass and substance (a drug class, a
+    polyclonal immunoglobulin, Lp(a)), or None when it is not refused."""
+    row = analyte_of(loinc_code)
+    return row.note if row is not None and row.status == "refuse" else None
+
+
+Signature = tuple[tuple[str, int], ...]
+
+
+def _as_substance(signature: Signature) -> Signature | None:
+    """The signature with its mass (`M`, exponent 1) replaced by an amount of
+    substance (`N`): `mg/dL` -> `mol/L`, `mg/(24.h)` -> `mol/s`. None when the
+    signature carries no single mass to replace, or already has a substance.
+
+    A mass that appears only once is the analyte's own, so one molar mass
+    converts it: a concentration and a 24-hour urine rate both qualify. A
+    content (`ug/g`) does not: its masses cancel to dimensionless before the
+    analyte's can be told from the specimen's."""
+    dims = dict(signature)
+    if dims.get("M") != 1 or "N" in dims:
+        return None
+    del dims["M"]
+    dims["N"] = 1
+    return tuple(sorted(dims.items()))
 
 
 def conversion_factor(from_unit: str, to_unit: str, *, loinc_code: str = "") -> float | None:
@@ -335,10 +388,10 @@ def conversion_factor(from_unit: str, to_unit: str, *, loinc_code: str = "") -> 
     if molar is None:                                        # no bridge: T3
         return None
     grams_per_mol = molar[0]
-    # Base dimensions are g/L and mol/L: g/L → mol/L divides by g/mol.
-    if src_sig == _MASS_PER_VOLUME and dst_sig == _SUBSTANCE_PER_VOLUME:
+    # Base units are grams and moles: grams → moles divides by g/mol.
+    if _as_substance(src_sig) == dst_sig:
         return (src_factor / grams_per_mol) / dst_factor
-    if src_sig == _SUBSTANCE_PER_VOLUME and dst_sig == _MASS_PER_VOLUME:
+    if _as_substance(dst_sig) == src_sig:
         return (src_factor * grams_per_mol) / dst_factor
     return None
 
@@ -355,7 +408,7 @@ def needs_molar_mass(from_unit: str, to_unit: str) -> bool:
     src, dst = scale(from_unit), scale(to_unit)
     if src is None or dst is None:
         return False
-    return {src[0], dst[0]} == {_MASS_PER_VOLUME, _SUBSTANCE_PER_VOLUME}
+    return _as_substance(src[0]) == dst[0] or _as_substance(dst[0]) == src[0]
 
 
 def convertible(from_unit: str, to_unit: str, *, loinc_code: str = "") -> bool:
@@ -422,10 +475,11 @@ def _canonical(ucum: str | None, loinc_code: str) -> tuple[str, float] | None:
     if parsed is None:
         return None
     signature, factor = parsed
-    if signature == _MASS_PER_VOLUME:
+    substance = _as_substance(signature)
+    if substance is not None:
         molar = MOLAR_MASS.get(loinc_code or "")
         if molar is not None:
-            return (_render(_SUBSTANCE_PER_VOLUME), factor / molar[0])
+            return (_render(substance), factor / molar[0])
     return (_render(signature), factor)
 
 

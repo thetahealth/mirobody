@@ -17,10 +17,11 @@ from mirobody.units import conversion_factor, convert_value, normalize_unit
 
 from .indicators_info import StandardIndicator
 
-#: The LOINC code whose molar mass (`units.MOLAR_MASS`) bridges mass and
-#: substance concentration for an indicator. Triglycerides need their own: the
-#: cholesterol molar mass turned TG 150 mg/dL into 3.88 mmol/L, read as
-#: severely elevated, where the right answer is 1.69.
+#: A LOINC code of each indicator's analyte, for `units.MOLAR_MASS` to find its
+#: molar mass by. Not read off the catalogue: its cholesterol and triglyceride
+#: metrics carry no code. Triglycerides need their own: the cholesterol molar
+#: mass turned TG 150 mg/dL into 3.88 mmol/L, read as severely elevated, where
+#: the right answer is 1.69.
 _MOLAR_MASS_CODE: dict[StandardIndicator, str] = {
     StandardIndicator.BLOOD_GLUCOSE: "2339-0",
     StandardIndicator.CHOLESTEROL_TOTAL: "2093-3",
