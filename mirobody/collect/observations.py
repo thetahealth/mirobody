@@ -1295,11 +1295,11 @@ ON CONFLICT (scope, name_key, unit_ucum) DO UPDATE
 @dataclass
 class RecodeReport:
     scanned: int = 0
-    #: Rows whose coding was replaced, `units` included.
+    #: Rows whose coding was replaced, `pairs_changed` included.
     changed: int = 0
     #: Of those, rows whose code, series and decision stood and only the
     #: comparison pair was recomputed.
-    units: int = 0
+    pairs_changed: int = 0
     outcomes: dict[str, int] = field(default_factory=dict)
 
     def count(self, outcome: str) -> None:
@@ -1379,7 +1379,7 @@ async def recode(
                     continue
                 if same:
                     why = cause or CAUSE_RECODE_UNITS
-                    report.units += 1
+                    report.pairs_changed += 1
                 else:
                     why = cause or (CAUSE_RECODE_RELEASE if str(row["release"]) != current_release else CAUSE_RECODE_RULES)
                 await tx.execute(_INSERT_DECISION, {
@@ -1399,8 +1399,8 @@ async def recode(
                 await tx.execute(_DROP_AUTHORITY, {"ids": changed_ids})
             if len(rows) < batch:
                 break
-    logger.info("recode: scanned=%d changed=%d units=%d outcomes=%s",
-                report.scanned, report.changed, report.units, report.outcomes)
+    logger.info("recode: scanned=%d changed=%d pairs_changed=%d outcomes=%s",
+                report.scanned, report.changed, report.pairs_changed, report.outcomes)
     return report
 
 

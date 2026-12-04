@@ -743,7 +743,7 @@ async def test_recode_refreshes_a_comparison_pair_written_under_older_unit_rules
     assert stale["count"] == 2 and stale["unconverted"] == 0
 
     replay = await observations.recode("1")
-    assert (replay.scanned, replay.changed, replay.units) == (2, 1, 1)
+    assert (replay.scanned, replay.changed, replay.pairs_changed) == (2, 1, 1)
     history = await database("SELECT cause, unit_canonical FROM th_coding_history WHERE observation_id = :id "
                              "ORDER BY coded_at DESC LIMIT 1", {"id": report.ids[0]}, log_sql=False)
     assert history[0]["cause"] == observations.CAUSE_RECODE_UNITS
@@ -782,7 +782,7 @@ async def test_capillary_glucose_in_three_units_is_one_statistic_after_recode(da
     assert before["count"] == 3 and before["unconverted"] == 0
 
     replay = await observations.recode("1")
-    assert (replay.changed, replay.units) == (2, 2)
+    assert (replay.changed, replay.pairs_changed) == (2, 2)
     await observations.ingest("1", [observations.Draft(name_text="毛细血管血糖", value_text="100", unit_text="mg/dL",
                                                        observed_start=datetime(2026, 1, 4, tzinfo=UTC))],
                               prov, user_tz="UTC")

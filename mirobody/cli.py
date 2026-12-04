@@ -393,14 +393,14 @@ def _cmd_recode(args: argparse.Namespace) -> None:
         else:
             rows = await execute_query("SELECT DISTINCT user_id FROM th_observation ORDER BY 1", {}, log_sql=False) or []
             users = [str(r["user_id"]) for r in rows]
-        scanned = changed = units = 0
+        scanned = changed = pairs_changed = 0
         for uid in users:
             report = await recode(uid)
             scanned += report.scanned
             changed += report.changed
-            units += report.units
+            pairs_changed += report.pairs_changed
         print(f"{len(users)} person(s): scanned {scanned} observations, recoded {changed} "
-              f"({units} only for their converted value)")
+              f"({pairs_changed} only for their converted value)")
 
     asyncio.run(run())
 

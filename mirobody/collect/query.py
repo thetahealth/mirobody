@@ -164,16 +164,13 @@ _SERIES_UNIT_JOIN = (
 )
 
 #: A reading's number in its series' unit, which every statistic reads: as
-#: printed in that unit (or with none), else its printed number through its
-#: unit's line, written with the figures it printed, else NULL, which no
-#: statistic counts. The same number `_in_series_unit` shows a raw row with,
-#: so one reading is one number in every view (#390): 69.2 kg read in lb was
-#: 153 in a raw row and 152.56 as that day's mean, the only reading in it.
-#: The line is an exact fraction applied in `numeric` (`_line`): 25,200,000
-#: ms is 7 h, not 6.999999999999999, which a ">= 7 h" band left out; and
-#: `round(numeric)` rounds a half away from zero, as `_rounded` does.
-#: Written out in its CASE branches, so it and the figures' regular
-#: expressions run only for a converted reading.
+#: printed in that unit, else its printed number through its unit's line,
+#: written with the figures it printed (the number `_in_series_unit` shows),
+#: else NULL, which no statistic counts. 69.2 kg read in lb was 153 in a raw
+#: row and 152.56 as the mean of its day, its only reading (#390). The line is
+#: an exact fraction in `numeric` (25,200,000 ms is 7 h, not 6.999999999999999),
+#: and `round(numeric)` rounds a half away from zero, as `_rounded` does. Each
+#: CASE branch spells it out, so it runs only for a converted reading.
 _CONVERTED = "(o.value_num * sr.num / sr.den + sr.plus)"
 _VALUE_STD = (
     "CASE WHEN o.value_num IS NULL THEN NULL"
