@@ -1212,6 +1212,17 @@ class OfflineResolver:
             self._by_component = index
         return self._by_component
 
+    def component_codes(self, loinc: str) -> tuple[str, ...]:
+        """Every code in the bundle that shares `loinc`'s COMPONENT, itself
+        included, in bundle order; empty for a code the bundle lacks. The
+        candidates a series' members are drawn from (`standardize.unit_spec`):
+        a series key starts with the component, so no member is elsewhere."""
+        row = self._row_for_code(loinc) if loinc else -1
+        if row < 0:
+            return ()
+        component = self._axis.field_raw(row, _COMPONENT)
+        return tuple(self._axis_row(i)[0] for i in self._component_index().get(component, []))
+
     def unit_variants(self, loinc: str) -> tuple[str, ...]:
         """The codes of the same measurement in the other of mass and moles:
         same component, scale, specimen, method and time, property `M*` against
