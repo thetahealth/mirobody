@@ -1198,6 +1198,7 @@ code	head
 15119-1	cobalt
 15120-9	ethanol
 15149-8	ammonia
+15152-2	bilirubin.glucuronidated
 15155-5	calcium
 15158-9	chloride
 15181-1	iga
@@ -1825,6 +1826,7 @@ code	head
 27281-5	propoxyphene
 27321-9	opiates
 27348-2	dopamine
+27353-2	estimated average glucose
 27363-1	dopamine
 27373-0	calcium
 27380-5	dopamine
@@ -1917,6 +1919,7 @@ code	head
 29572-5	phenylalanine
 29573-3	phenylalanine
 29655-8	oxazepam
+29760-6	bilirubin.glucuronidated
 29764-8	iron
 29765-5	cholesterol
 29766-3	triglyceride
@@ -2069,6 +2072,7 @@ code	head
 33366-6	chloride
 33405-2	glucose
 33415-1	igg
+33458-1	bilirubin.glucuronidated
 33509-1	hemoglobin
 33560-4	benzodiazepines
 33561-2	cannabinoids
@@ -2095,6 +2099,8 @@ code	head
 33852-5	progesterone
 33853-3	progesterone
 33854-1	progesterone
+33898-8	bilirubin.glucuronidated+bilirubin.non-glucuronidated
+33899-6	bilirubin.glucuronidated+bilirubin.non-glucuronidated
 33918-4	acetoacetate
 33958-0	cholecalciferol
 34056-2	glucose
@@ -2200,6 +2206,7 @@ code	head
 39092-2	vancomycin
 39456-9	acetaminophen
 39461-9	bilirubin
+39462-7	bilirubin.glucuronidated
 39463-5	bilirubin.non-glucuronidated
 39467-6	chloride
 39468-4	cholesterol
@@ -3150,6 +3157,7 @@ code	head
 53073-3	ceruloplasmin
 53081-6	ammonia
 53082-4	cholesterol
+53083-2	bilirubin.glucuronidated
 53084-0	glucose
 53087-3	calcium.ionized
 53088-1	calcium.ionized
@@ -3203,6 +3211,7 @@ code	head
 53530-2	albumin
 53531-0	albumin
 53532-8	albumin
+53553-4	estimated average glucose
 53612-8	urate
 53627-6	chloride
 53765-4	estrogen
@@ -4200,6 +4209,7 @@ code	head
 77940-5	albumin
 77961-1	clozapine
 78047-8	cortisol
+78441-3	bilirubin.glucuronidated
 78442-1	bilirubin.non-glucuronidated
 78518-8	cholesterol
 78532-9	creatinine

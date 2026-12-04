@@ -28,6 +28,7 @@
 head	status	g_per_mol	formula	si	note
 # --- the analytes MOLAR_MASS carried by code before this table ---
 glucose	convert	180.16	C6H12O6	substance	1 mmol/L = 18.016 mg/dL
+estimated average glucose	=glucose				the mean glucose an HbA1c corresponds to (ADAG), a glucose concentration
 cholesterol	convert	386.65	C27H46O	substance	1 mmol/L = 38.67 mg/dL
 cholesterol.in ldl	=cholesterol				the cholesterol carried by LDL
 cholesterol.in hdl	=cholesterol				the cholesterol carried by HDL
@@ -41,6 +42,8 @@ urea nitrogen	convert	28.02	N2	substance	reported as its two nitrogen atoms, nev
 bilirubin	convert	584.66	C33H36N4O6	substance	1 mg/dL = 17.10 umol/L
 bilirubin.glucuronidated+bilirubin.albumin bound	=bilirubin				direct bilirubin
 bilirubin.non-glucuronidated	=bilirubin				indirect bilirubin
+bilirubin.glucuronidated	=bilirubin				conjugated bilirubin
+bilirubin.glucuronidated+bilirubin.non-glucuronidated	=bilirubin				conjugated plus unconjugated: total bilirubin
 calcium	convert	40.08	Ca	substance	1 mg/dL = 0.2495 mmol/L
 calcium.ionized	=calcium				the free fraction of the same element
 phosphate	convert	30.97	P	substance	as the phosphorus atom, as reports print it: 1 mg/dL = 0.3229 mmol/L

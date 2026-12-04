@@ -259,6 +259,7 @@ class Analyte(NamedTuple):
     formula: str
     si: str                # substance | mass
     note: str
+    molecule: str = ""     # the head a `=<head>` row folds to; its own head otherwise
 
 
 _RES = resources.files("mirobody").joinpath("res", "molar")
@@ -278,10 +279,12 @@ def analyte_rows() -> dict[str, Analyte]:
     raw = {cells[0]: (cells + [""] * 6)[:6] for cells in _table("analytes.tsv")}
     out: dict[str, Analyte] = {}
     for head, (_, status, grams, formula, si, note) in raw.items():
+        molecule = head
         if status.startswith("="):
-            _, status, grams, formula, si, own = raw[status[1:]]
+            molecule = status[1:]
+            _, status, grams, formula, si, own = raw[molecule]
             note = note or own
-        out[head] = Analyte(head, status, float(grams) if grams else None, formula, si, note)
+        out[head] = Analyte(head, status, float(grams) if grams else None, formula, si, note, molecule)
     return out
 
 
