@@ -189,6 +189,23 @@ these screens on 1.6.3.
 
 ## Structural work
 
+### Store each coded series in its reference unit
+
+**Status:** deferred in 1.6.4 by decision (#390). #390 asked to store every
+reading converted to its series' reference unit, with the version of the
+unit spec that produced it, in place of the base-unit comparison pair
+(`value_canonical`/`unit_canonical`). 1.6.4 left storage as it was and
+decides the unit at read time: every view converts the printed number by
+today's rules (`collect/query.py`, `_VALUE_STD`), so no view reads the stored
+pair. Two consumers still do: the day election
+(`standardize/aggregate/election.py`) compares stored pairs, and the records
+CSV export copies them (`RECORD_EXPORT_COLUMNS`). `mirobody recode` refreshes
+a pair that today's rules compute differently (cause `recode-units`), but
+no row records which unit spec it was written under, so a later spec change
+is visible only by recomputing. Open: whether the election should read `_VALUE_STD`'s number
+instead, which would retire the pair, or the pair should move to the
+reference unit with a spec version as #390 proposed.
+
 ### Four tables with no ingestion path
 
 `health_data_epic`, `health_data_oracle`, `health_data_libre` and

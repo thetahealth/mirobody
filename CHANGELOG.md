@@ -1,7 +1,15 @@
 ## Unreleased
 
+## 1.6.4
+
 ### Upgrade notes
 
+- **One new index, added on start; run one command afterwards.** Upgrade a
+  Docker install with `git pull` and `./deploy.sh`, with the same
+  `COMPOSE_PROFILES` it was started with; it pulls
+  `thetahealth4mirobody/mirobody:1.6.4`. The schema replay at start adds one
+  index (`idx_th_check_result_observation`) and changes no table. Then run
+  the `recode` the next note describes, once.
 - **Run `mirobody recode` once after upgrading (#382).** A stored
   reading's comparison pair (`value_canonical`/`unit_canonical`) is
   computed when it is written, and several unit rules below changed: the
@@ -36,6 +44,13 @@
     one in `U/L` or `kU/L` is no longer converted to the catalogue's unit:
     `quality.reconcile_unit` admits it in its own unit as `unverified_unit`,
     and a typed reading in `U/L` is not held to the metric's range.
+- **A finding changes only when its file is read again (#402–#405).** The
+  word-for-word check, a printed range moved out of a value, an opening
+  sentence given back and a summary's verdict folded into its exam all
+  happen when a file is read. A file read before keeps what was stored,
+  with no verdict, until you choose 重新处理 on its row in 数据 › 文件
+  (`POST /api/v1/data/reprocess-file`), which erases that file's readings
+  and reads it again from the stored file.
 
 ### Added
 
