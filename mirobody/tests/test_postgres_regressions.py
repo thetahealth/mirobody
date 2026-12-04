@@ -693,6 +693,44 @@ async def test_reuploading_the_same_report_does_not_duplicate_its_readings(datab
     assert sorted(r["name_text"] for r in rows) == ["HDL", "LDL", "Total Cholesterol"]
 
 
+async def test_recode_refreshes_a_comparison_pair_written_under_older_unit_rules(database):
+    """#382 cause 4: a row's `value_canonical`/`unit_canonical` is computed
+    when it is written, and `recode` compared only the code, series and
+    decision, so a pair from before a molar mass or a factor changed stayed
+    stale for good. Statistics convert a row only when its stored pair is in
+    the series' base, so the stale row dropped out of every figure. The
+    stale row here is the one a mg/dL glucose got before glucose's molar mass
+    bridged it: `(0.95, "g/L")`."""
+    from mirobody.collect import observations
+    from mirobody.collect.query import PostgresHealthQuery
+    from mirobody.kernel import query
+
+    prov = observations.Provenance(modality="lab-report", source_kind="file", source_ref="th_files:synthetic-pair")
+    report = await observations.ingest("1", [
+        observations.Draft(name_text="Glucose", value_text="95", unit_text="mg/dL",
+                           observed_start=datetime(2026, 1, 1, tzinfo=UTC)),
+        observations.Draft(name_text="Glucose", value_text="5.5", unit_text="mmol/L",
+                           observed_start=datetime(2026, 1, 2, tzinfo=UTC)),
+    ], prov, user_tz="UTC")
+    assert report.inserted == 2
+    await database("UPDATE th_coding_current SET value_canonical = 0.95, unit_canonical = 'g/L' "
+                   "WHERE observation_id = :id", {"id": report.ids[0]}, log_sql=False)
+    selection, window = query.Selection(indicators=("2339-0",)), query.Window(0, 0, "UTC")
+    [stale] = await PostgresHealthQuery().stats("1", selection, window)
+    assert stale["count"] == 2 and stale["unconverted"] == 1
+
+    replay = await observations.recode("1")
+    assert (replay.scanned, replay.changed, replay.units) == (2, 1, 1)
+    history = await database("SELECT cause, unit_canonical FROM th_coding_history WHERE observation_id = :id "
+                             "ORDER BY coded_at DESC LIMIT 1", {"id": report.ids[0]}, log_sql=False)
+    assert history[0]["cause"] == observations.CAUSE_RECODE_UNITS
+    assert history[0]["unit_canonical"] == "mol/L"
+    [fresh] = await PostgresHealthQuery().stats("1", selection, window)
+    assert fresh["count"] == 2 and fresh["unconverted"] == 0
+    assert fresh["unit"] in ("mg/dL", "mmol/L")
+    assert (await observations.recode("1")).changed == 0
+
+
 async def test_an_ecg_pages_abbreviations_are_coded_and_stay_coded_on_recode(database, monkeypatch):
     """#281 item 3, from the page's text to the stored coding: the table
     rules carry the `心电图` heading into `panel_text`, the writer codes `HR`

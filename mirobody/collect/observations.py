@@ -36,6 +36,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import math
 from dataclasses import dataclass, field
 from functools import lru_cache
 from datetime import date, datetime
@@ -95,6 +96,11 @@ CAUSE_CORRECT = "correct"
 CAUSE_RECODE_RELEASE = "recode-release"
 CAUSE_RECODE_RULES = "recode-rules"
 CAUSE_RECODE_ALIAS = "recode-alias"
+#: The coding stands, but the comparison pair (`value_canonical`,
+#: `unit_canonical`) that today's unit rules give differs from the stored one:
+#: a molar mass, a factor or a reference unit changed. Statistics read the
+#: stored pair, so a row left stale drops out of its series (#382).
+CAUSE_RECODE_UNITS = "recode-units"
 
 #: What a collision on the identity index means. `skip`: a retry, not a
 #: duplicate (a report re-uploaded, a batch re-sent after a timeout).
@@ -1232,7 +1238,7 @@ async def merge_accounts(cur: Any, losing_user_id: str, winning_user_id: str) ->
 _SELECT_FOR_RECODE = """
 SELECT o.id, o.kind, o.name_text, o.name_key, o.local_key, o.value_kind, o.value_text, o.unit_text, o.unit_ucum,
        o.value_num, o.source_kind, o.method_text, o.panel_text, o.series_id, o.decision_id, o.release, o.outcome,
-       o.code_system, o.code
+       o.code_system, o.code, o.value_canonical, o.unit_canonical
   FROM v_observation o
  WHERE o.user_id = :user_id AND o.id > :after {name_filter}
  ORDER BY o.id
@@ -1263,7 +1269,11 @@ ON CONFLICT (scope, name_key, unit_ucum) DO UPDATE
 @dataclass
 class RecodeReport:
     scanned: int = 0
+    #: Rows whose coding was replaced, `units` included.
     changed: int = 0
+    #: Of those, rows whose code, series and decision stood and only the
+    #: comparison pair was recomputed.
+    units: int = 0
     outcomes: dict[str, int] = field(default_factory=dict)
 
     def count(self, outcome: str) -> None:
@@ -1281,6 +1291,21 @@ def _same_coding(row: dict[str, Any], coding: standardize.Coding) -> bool:
     )
 
 
+def _same_pair(row: dict[str, Any], coding: standardize.Coding) -> bool:
+    """The stored comparison pair is the one today's unit rules give.
+
+    The unit must match exactly; the value within a relative 1e-9, because
+    the pair round-trips through `numeric` and a factor computed in another
+    order may differ in its last bit, while any real change (a molar mass, a
+    factor, a reference unit) moves it by far more."""
+    if (row["unit_canonical"] or None) != (coding.unit_canonical or None):
+        return False
+    stored, now = row["value_canonical"], coding.value_canonical
+    if stored is None or now is None:
+        return stored is None and now is None
+    return math.isclose(float(stored), now, rel_tol=1e-9, abs_tol=0.0)
+
+
 async def recode(
     user_id: str,
     *,
@@ -1289,13 +1314,16 @@ async def recode(
     batch: int = 500,
 ) -> RecodeReport:
     """Replay `standardize.code()` over one person's visible observations and
-    replace the coding of every row whose answer changed.
+    replace the coding of every row whose answer changed, or whose comparison
+    pair today's unit rules compute differently.
 
     This is what `th_coding_history` is for: the observation never changes,
     the vocabulary release, the rules and the confirmed aliases do, and each
     replay appends a history row with its `cause`. `cause` defaults to
     `recode-release` when the row was coded under another release and
-    `recode-rules` otherwise; `name_key` limits the pass to one printed name
+    `recode-rules` otherwise, and `recode-units` when only the comparison pair
+    changed (a molar mass or a factor did; the vocabulary release is not the
+    version of the unit rules, which are code); `name_key` limits the pass to one printed name
     (after an alias was confirmed). Runs in batches, one transaction each,
     so a long history is recoded without holding a lock over all of it.
     """
@@ -1320,9 +1348,14 @@ async def recode(
                 report.scanned += 1
                 after = int(row["id"])
                 coding = coding_for(row, aliases)
-                if _same_coding(row, coding):
+                same = _same_coding(row, coding)
+                if same and _same_pair(row, coding):
                     continue
-                why = cause or (CAUSE_RECODE_RELEASE if str(row["release"]) != current_release else CAUSE_RECODE_RULES)
+                if same:
+                    why = cause or CAUSE_RECODE_UNITS
+                    report.units += 1
+                else:
+                    why = cause or (CAUSE_RECODE_RELEASE if str(row["release"]) != current_release else CAUSE_RECODE_RULES)
                 await tx.execute(_INSERT_DECISION, {
                     "decision_id": coding.decision_id, "name_key": row["name_key"], "unit_ucum": row["unit_ucum"],
                     "value_kind": row["value_kind"], "release": coding.release, "rule": coding.rule,
@@ -1340,7 +1373,8 @@ async def recode(
                 await tx.execute(_DROP_AUTHORITY, {"ids": changed_ids})
             if len(rows) < batch:
                 break
-    logger.info("recode: scanned=%d changed=%d outcomes=%s", report.scanned, report.changed, report.outcomes)
+    logger.info("recode: scanned=%d changed=%d units=%d outcomes=%s",
+                report.scanned, report.changed, report.units, report.outcomes)
     return report
 
 
@@ -1540,6 +1574,7 @@ __all__ = [
     "CAUSE_RECODE_ALIAS",
     "CAUSE_RECODE_RELEASE",
     "CAUSE_RECODE_RULES",
+    "CAUSE_RECODE_UNITS",
     "Draft",
     "FINGERPRINT_FIELDS",
     "GRAIN_DAY",
