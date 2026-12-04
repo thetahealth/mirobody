@@ -155,16 +155,23 @@
   name, and dropped it; and `（基準：正常）` printed after the finding was
   glued onto the value instead of going to the range. Both rules were in
   the prompt only. The store now moves a labelled range in brackets at the
-  end of a value (`（基準：…）`, `(Reference: …)`, `（参考范围：…）`) to
-  `reference_range` when that is empty or says the same. It gives a finding
-  back the sentence right before it in the document when that sentence
-  names the exam. A bracket with no label (`（右）`, `(CT)`) stays. To
-  check: the issue's text-layer PDF stores the whole paragraph with
-  `ref_text` `正常`, and its verbatim check passes.
+  end of a value (`（基準：…）`, `(Reference range: …)`, `（参考范围：…）`,
+  `（參考範圍：…）`) to `reference_range` when that is empty or says the
+  same; the bracket must close with its own kind and balance
+  (`normal (adult)` is one range, `（基準：正常)` is left alone). A finding
+  printed exactly once in the document gets back, copied from the text, the
+  sentence right before it on the same line when that sentence names the
+  exam, and a labelled range printed right after it on that line when the
+  model dropped the range from both fields. A bracket with no label
+  (`（右）`, `(CT)`), a conclusion two exams share and a sentence on a line
+  of its own stay as extracted. The bracket, printed-once and same-line
+  rules, the range from the text and their test cases come from #406, by
+  pinjun99. To check: the issue's text-layer PDF stores the whole paragraph
+  with `ref_text` `正常`, and its verbatim check passes.
 - **A check-up summary's verdict on an exam was stored as a second
   indicator (#403).** A report printing `肺機能検査（PFT）：異常を認めません。`
   among its findings and `肺機能検査（PFT）正常。` on its summary page stored
-  both: 21 to 55 extra rows a check-up on the reporter's sample, a
+  both: 21 to 55 extra rows per check-up on the reporter's sample, a
   conclusion an agent could quote as a reading, and a series no test owns.
   A verdict (no number, no longer than a result word) now folds into the
   finding row that names the same exam (`肺機能検査（PFT）`, `肺機能検査` or

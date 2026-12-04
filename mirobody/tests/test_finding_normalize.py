@@ -115,6 +115,46 @@ async def test_the_issues_reproduction_is_stored_as_printed(monkeypatch):
     assert (row["value_text"], row["ref_text"], row["verbatim"]) == (PARAGRAPH, "正常", True)
 
 
+# --- #404: cases from #406 ----------------------------------------------------
+
+
+@pytest.mark.parametrize(("text", "value", "ref", "expected"), [
+    pytest.param("上肢動脈超音波。異常なし。（基準：正常）", "異常なし。", "正常",
+                 ("上肢動脈超音波。異常なし。", "正常"), id="missing-opener"),
+    pytest.param("上肢動脈超音波。異常なし。（基準：正常）", "上肢動脈超音波。異常なし。（基準：正常）", "",
+                 ("上肢動脈超音波。異常なし。", "正常"), id="attached-range"),
+    pytest.param("上肢動脈超音波。異常なし。（基準：正常）", "異常なし。（基準：正常）", "",
+                 ("上肢動脈超音波。異常なし。", "正常"), id="both"),
+    pytest.param("上肢動脈超音波。  異常なし。（基準：正常）", "上肢動脈超音波。  異常なし。", "正常",
+                 ("上肢動脈超音波。  異常なし。", "正常"), id="intact"),
+    # The opener and the range are copied from the text, its spacing too.
+    pytest.param("上肢動脈超音波。\u3000異常なし。 （基準：正常）\n所見終了", "異常なし。", "",
+                 ("上肢動脈超音波。\u3000異常なし。", "正常"), id="source-only-range"),
+    pytest.param("", "異常なし。 (Reference range: normal (adult))", "normal (adult)",
+                 ("異常なし。", "normal (adult)"), id="nested-range"),
+    pytest.param("", "未見異常。（參考範圍：正常）", "", ("未見異常。", "正常"), id="traditional-label"),
+    # A range that disagrees stays where the model put it; the opening
+    # sentence is a separate question and still comes back.
+    pytest.param("上肢動脈超音波。異常なし。（基準：正常）", "異常なし。（基準：正常）", "別の範囲",
+                 ("上肢動脈超音波。異常なし。（基準：正常）", "別の範囲"), id="conflicting-range"),
+    pytest.param("上肢動脈超音波。異常なし（左側）。", "異常なし（左側）。", "",
+                 ("上肢動脈超音波。異常なし（左側）。", ""), id="clinical-parenthesis"),
+    pytest.param("", "異常なし。（基準：正常)", "", ("異常なし。（基準：正常)", ""), id="mismatched-bracket"),
+    pytest.param("", "所見（詳細 （基準：正常）", "", ("所見（詳細 （基準：正常）", ""), id="label-inside-open-bracket"),
+    pytest.param("", "異常なし。（基準：）", "", ("異常なし。（基準：）", ""), id="empty-range"),
+    # A conclusion two exams share says nothing about which one this row is.
+    pytest.param("上肢動脈超音波。異常なし。（基準：正常）\n下肢動脈超音波。異常なし。", "異常なし。", "",
+                 ("異常なし。", ""), id="printed-twice"),
+    # A line of its own may be a heading, not the paragraph's first sentence.
+    pytest.param("上肢動脈超音波。\n異常なし。", "異常なし。", "", ("異常なし。", ""), id="separate-line"),
+    pytest.param("心電図検査。異常なし。", "異常なし。", "", ("異常なし。", ""), id="opener-names-another-exam"),
+    pytest.param("上肢動脈超音波。異常を認めない。", "異常なし。", "", ("異常なし。", ""), id="not-printed"),
+])
+async def test_a_finding_is_repaired_only_on_the_documents_evidence(monkeypatch, text, value, ref, expected):
+    [row] = await _stored(monkeypatch, [_row("上肢動脈超音波", value, ref=ref)], text=text)
+    assert (row["value_text"], row["ref_text"]) == expected
+
+
 # --- #403: a summary's verdict on an exam ------------------------------------
 
 

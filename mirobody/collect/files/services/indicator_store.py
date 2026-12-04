@@ -357,15 +357,43 @@ def _fold_text(base: str, extra: str) -> str:
     return f"{base}\n{extra}" if base and extra else base or extra
 
 
-#: A printed range a model left at the end of a value: a label, a colon and
-#: the range, in brackets (`（基準：正常）`, `(Reference: normal)`). The label
-#: is required, so a bracketed laterality or method (`(右)`, `(CT)`) stays.
-_PRINTED_RANGE = re.compile(
-    r"\s*[(（]\s*(?:基準(?:値|範囲)?|基准(?:值|范围)?|参考(?:値|值|範囲|范围|区间|區間)?|正常(?:値|值|範囲|范围)?"
-    r"|reference(?:\s+(?:range|interval))?|ref\.?(?:\s+range)?|normal(?:\s+range)?|норма|референсные\s+значения)"
-    r"\s*[:：]\s*([^()（）]+?)\s*[)）]\s*$",
+#: A printed range's opening: a bracket, a label and a colon (`（基準：`,
+#: `(Reference range:`). The label is required, so a bracketed laterality or
+#: method (`(右)`, `(CT)`) stays the finding's.
+_RANGE_OPEN = re.compile(
+    r"([(（])\s*(?:基準(?:値|範囲)?|基准(?:值|范围)?|参考(?:値|值|範囲|范围|区间|區間)?|參考(?:値|值|範圍|範囲|區間)?"
+    r"|正常(?:値|值|範囲|范围)?|reference(?:\s+(?:range|interval))?|ref\.?(?:\s+range)?|normal(?:\s+range)?"
+    r"|норма|референсные\s+значения)\s*[:：]",
     re.IGNORECASE,
 )
+_CLOSER = {"(": ")", "（": "）"}
+
+
+def _balanced(text: str) -> bool:
+    """Whether every bracket in `text` closes, with its own kind."""
+    open_: list[str] = []
+    for ch in text:
+        if ch in _CLOSER:
+            open_.append(_CLOSER[ch])
+        elif ch in ")）" and (not open_ or open_.pop() != ch):
+            return False
+    return not open_
+
+
+def _trailing_range(value: str) -> tuple[int, str] | None:
+    """Where a labelled printed range closing `value` starts, and the range.
+    The value must end with the opening bracket's own closer, and the range
+    and what precedes it must each balance: `normal (adult)` is one range;
+    `（基準：正常)`, and a label inside a parenthesis the finding left open,
+    are not (cases from #406)."""
+    v = value.rstrip()
+    for m in _RANGE_OPEN.finditer(v):
+        if not v.endswith(_CLOSER[m.group(1)]):
+            continue
+        printed = v[m.end():-1].strip()
+        if printed and _balanced(printed) and _balanced(v[:m.start()]):
+            return m.start(), printed
+    return None
 
 
 def printed_range_apart(indicator: dict[str, Any]) -> dict[str, Any]:
@@ -375,14 +403,14 @@ def printed_range_apart(indicator: dict[str, Any]) -> dict[str, Any]:
     and its range is empty. Only when `reference_range` is empty or says the
     same; a value that is nothing but the bracket is left as it is."""
     value = str(indicator.get("value") or "")
-    m = _PRINTED_RANGE.search(value)
-    if m is None or not value[:m.start()].strip():
+    found = _trailing_range(value)
+    if found is None or not value[:found[0]].strip():
         return indicator
-    printed = m.group(1).strip()
+    start, printed = found
     ref = str(indicator.get("reference_range") or "").strip()
     if ref and _prose_key(ref) != _prose_key(printed):
         return indicator
-    return {**indicator, "value": value[:m.start()].rstrip(), "reference_range": ref or printed}
+    return {**indicator, "value": value[:start].rstrip(), "reference_range": ref or printed}
 
 
 #: Where a findings paragraph's sentences part, and where its opening one
@@ -417,33 +445,71 @@ def _names_exam(name: str, sentence: str) -> bool:
     return run >= max(2, 0.6 * len(name))
 
 
+def _printed_once(value: str, keyed: tuple[str, list[int]]) -> tuple[int, int] | None:
+    """Where in the document `value` is printed, as text indices of its first
+    and past its last key character, when it is printed exactly once: a
+    conclusion several exams share (`異常なし。`) says nothing about which one
+    a row is (#406)."""
+    key, _ = _keyed(value)
+    printed, at = keyed
+    pos = printed.find(key) if key else -1
+    if pos < 0 or printed.find(key, pos + 1) >= 0:
+        return None
+    return at[pos], at[pos + len(key) - 1] + 1
+
+
 def opening_restored(indicator: dict[str, Any], text: str, keyed: tuple[str, list[int]] | None = None) -> dict[str, Any]:
     """A finding whose value starts one sentence into its printed paragraph,
-    given that sentence back when it names the exam (#404). The model reads
-    `両側上肢動脈超音波ドプラ検査。` as a title, because it repeats the row's
-    name, and drops it; the paragraph is the report's text and the sentence
-    is part of it. Nothing changes when the value already names the exam,
-    is not found in `text`, or does not start where a sentence does."""
+    given that sentence back, copied from the text, when it names the exam
+    (#404). The model reads `両側上肢動脈超音波ドプラ検査。` as a title,
+    because it repeats the row's name, and drops it; the paragraph is the
+    report's text and the sentence is part of it. Nothing changes when the
+    value already names the exam, is not printed exactly once, or does not
+    start where a sentence on its own line ends: a line before it may be a
+    heading, not the paragraph's first sentence (#406)."""
     value = str(indicator.get("value") or "").strip()
     name, _ = _keyed(str(indicator.get("original_indicator") or ""))
-    first = value.splitlines()[0] if value else ""
-    head, _ = _keyed(first)
-    if not head or not name or _names_exam(name, _keyed(value)[0]):
+    if not value or not name or _names_exam(name, _keyed(value)[0]):
         return indicator
-    printed, at = keyed or _keyed(text)
-    pos = printed.find(head)
-    if pos <= 0:
+    where = _printed_once(value.splitlines()[0], keyed or _keyed(text))
+    if where is None:
         return indicator
-    before = text[:at[pos]].rstrip()
+    line = text.rfind("\n", 0, where[0]) + 1
+    before = text[line:where[0]].rstrip()
     if not before or before[-1] not in _SENTENCE_END:
         return indicator
-    cut = max(before.rfind(c, 0, len(before) - 1) for c in _SENTENCE_START)
-    sentence = before[cut + 1:].strip()
-    key, _ = _keyed(sentence)
+    begin = line + max(before.rfind(c, 0, len(before) - 1) for c in _SENTENCE_START) + 1
+    while text[begin].isspace():
+        begin += 1
+    key, _ = _keyed(text[begin:where[0]])
     if not key or len(key) > _OPENING_MAX or not _names_exam(name, key):
         return indicator
-    joint = "" if sentence[-1] in "。．！？" else " "
-    return {**indicator, "value": f"{sentence}{joint}{value}"}
+    prefix = text[begin:where[0]]
+    # Punctuation the value opens with is printed before its first key
+    # character too, so it is in `prefix` already.
+    lead = value[:_keyed(value)[1][0]]
+    if lead and prefix.endswith(lead):
+        value = value[len(lead):]
+    return {**indicator, "value": prefix + value}
+
+
+def range_from_text(indicator: dict[str, Any], text: str, keyed: tuple[str, list[int]] | None = None) -> dict[str, Any]:
+    """A finding with no range, given the labelled range the document prints
+    right after it on the same line (`異常なし。 （基準：正常）`), when the
+    value is printed exactly once: the model dropped it from both `value`
+    and `reference_range` (#404, a case from #406)."""
+    value = str(indicator.get("value") or "").strip()
+    if str(indicator.get("reference_range") or "").strip() or not value:
+        return indicator
+    where = _printed_once(value, keyed or _keyed(text))
+    if where is None:
+        return indicator
+    end = text.find("\n", where[1])
+    tail = text[where[1]:end if end >= 0 else len(text)].lstrip(" \t\u00a0\u3000" + _SENTENCE_END)
+    found = _trailing_range(tail)
+    if found is None or found[0] != 0:
+        return indicator
+    return {**indicator, "reference_range": found[1]}
 
 
 def _is_verdict(row: dict[str, Any]) -> bool:
@@ -547,7 +613,7 @@ async def save_indicators_to_db(
         value, flag = value_and_flag(indicator)
         kind = row_kind(indicator, value)
         if keyed is not None and kind == observations.KIND_FINDING:
-            indicator = opening_restored(indicator, text, keyed)
+            indicator = range_from_text(opening_restored(indicator, text, keyed), text, keyed)
             value, flag = value_and_flag(indicator)
         modality = ""
         prose = kind == observations.KIND_FINDING or _is_prose(value)
