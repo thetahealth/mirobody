@@ -320,6 +320,69 @@ def _fold_text(base: str, extra: str) -> str:
     return f"{base}\n{extra}" if base and extra else base or extra
 
 
+_HORIZONTAL_SPACE = " \t\u00a0\u3000"
+_FINDING_SPACE = rf"[{_HORIZONTAL_SPACE}]*"
+_SENTENCE_END = r"[。.!?．！？]"
+_FINDING_RANGE = re.compile(
+    rf"(?:(?P<ascii>\()|（){_FINDING_SPACE}"
+    rf"(?:基準(?:値|範囲)?|基准(?:值|范围)?|参考(?:値|值|範囲|范围)|參考範圍|reference[ \t]+range){_FINDING_SPACE}"
+    rf"[:：](?P<reference>[^\r\n]*)(?(ascii)\)|）){_FINDING_SPACE}\Z",
+    re.IGNORECASE,
+)
+
+
+def _finding_fields(name: str, value: str, reference: str, text: str) -> tuple[str, str]:
+    """Recover a finding's printed fields (#404). A labelled suffix can be
+    split even for an image with no text. Only a unique source match can
+    supply missing text, since several exams can share the same conclusion.
+    """
+    attached = _FINDING_RANGE.search(value.rstrip())
+    body = value[:attached.start()].rstrip() if attached else value
+    if not body.strip():
+        return value, reference
+
+    start = text.find(body)
+    end = start + len(body)
+    unique = start >= 0 and text.find(body, start + 1) == -1
+    suffix = attached
+    if suffix is None and unique and not reference.strip() and (
+        start == 0 or text[start - 1].isspace() or text[start - 1] in "。.!?．！？:："
+    ):
+        line_end = text.find("\n", end)
+        line_tail = text[end:line_end if line_end != -1 else len(text)].rstrip("\r")
+        suffix = _FINDING_RANGE.match(line_tail.lstrip(_HORIZONTAL_SPACE))
+    if suffix is not None:
+        printed = suffix["reference"].strip()
+        if not printed or (reference.strip() and reference.strip() != printed):
+            return value, reference
+        # A label inside an open clinical parenthesis is still part of the finding.
+        pairs = {"(": ")", "（": "）"}
+        for segment in (body, printed):
+            closers: list[str] = []
+            for paren in re.findall(r"[()（）]", segment):
+                if paren in pairs:
+                    closers.append(pairs[paren])
+                elif not closers or closers.pop() != paren:
+                    return value, reference
+            if closers:
+                return value, reference
+        reference = reference if reference.strip() else printed
+
+    # The opener is the sentence that names the exam: `両側上肢動脈超音波ドプラ
+    # 検査。` for a row named `上肢動脈超音波`. A model reads it as a title.
+    name = name.strip()
+    opener = rf"[^\r\n。.!?．！？]*{re.escape(name)}[^\r\n。.!?．！？]*{_SENTENCE_END}"
+    if unique and name and not re.match(opener, body):
+        # A line break between the name and body could be a separate heading.
+        before = re.compile(
+            rf"(?:^|[\r。.!?．！？]){_FINDING_SPACE}(?P<opener>{opener}){_FINDING_SPACE}\Z",
+            re.MULTILINE,
+        ).search(text, 0, start)
+        if before is not None:
+            body = text[before.start("opener"):end]
+    return body, reference
+
+
 async def save_indicators_to_db(
     user_id: str,
     indicators: list[dict[str, Any]],
@@ -356,6 +419,9 @@ async def save_indicators_to_db(
         method = str(indicator.get("detection_method") or "")
         value, flag = value_and_flag(indicator)
         kind = row_kind(indicator, value)
+        reference = str(indicator.get("reference_range") or "")
+        if kind == observations.KIND_FINDING:
+            value, reference = _finding_fields(str(original_indicator), value, reference, text)
         modality = ""
         if bears_out is not None and kind == observations.KIND_MEASUREMENT and bears_out(value) is False:
             # Whether the value is trustworthy outranks which vocabulary
@@ -375,7 +441,7 @@ async def save_indicators_to_db(
             observed_start=row_time(indicator.get("date_time"), start_time),
             value_text=value,
             unit_text=str(indicator.get("unit") or ""),
-            ref_text=str(indicator.get("reference_range") or ""),
+            ref_text=reference,
             flag_text=flag,
             method_text=method,
             note_text=str(indicator.get("notes") or ""),

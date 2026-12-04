@@ -58,6 +58,18 @@
 
 ### Fixed
 
+- **A descriptive finding lost its opening sentence or kept the printed
+  range in its value (#404).** A model reads a findings paragraph's first
+  sentence, the one naming the exam (`両側上肢動脈超音波ドプラ検査。`), as a
+  title and drops it, and it may append `（基準：正常）` to `value` instead of
+  `reference_range`; `indicator_store` stored both as given. A finding's
+  value now gives a trailing labelled range (`基準`, `参考範囲`,
+  `Reference range`, ...) to `ref_text` when that field is empty or says the
+  same, and gets back the sentence before it when the document text prints
+  the value once and that sentence, on the same line, names the row. A
+  value printed twice, a heading on its own line, a conflicting range or an
+  ordinary clinical parenthesis is left as extracted, and the frozen
+  extraction keeps the model's own fields.
 - **`[IU]` converted 1:1 to the enzyme unit `U`, and through it to katal
   (step 1 of #390).** `units/convert.py` gave `U` and `[IU]` one dimension,
   so `convert_value(5, "[IU]/L", "U/L")` answered 5.0 and, since katal reads
