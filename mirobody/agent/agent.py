@@ -452,7 +452,7 @@ class MirobodyAgent:
         if spec is None:
             return True
         if spec.supports_image is not False and spec.base_url_env and spec.base_url:
-            return served_vision(spec.base_url, spec.model, fresh=True) is True
+            return served_vision(spec.base_url, spec.model, api_key=spec.key, fresh=True) is True
         return sees(spec)
 
     def _fit_window(self, client: Any, model: str) -> Any:
@@ -469,7 +469,7 @@ class MirobodyAgent:
         spec = _route(model)
         if not isinstance(window, int) or spec is None or not (spec.base_url_env and spec.base_url):
             return client
-        context = served_context(spec.base_url, spec.model)
+        context = served_context(spec.base_url, spec.model, api_key=spec.key)
         if not context:
             return client
         reply = int((chat_entries().get(model) or {}).get("max_tokens") or 0)

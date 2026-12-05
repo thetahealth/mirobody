@@ -13,6 +13,12 @@ llama.cpp b11269:
 * Ollama lists `capabilities` at `/api/show`.
 
 Anything else says nothing, and the entry's own `supports_image` stands.
+
+Every question carries the key the entry sends (`RouteSpec.key`, from its
+`server_key`): llama-server started with `--api-key` answers 401 on every
+path but `/health`, and an unanswered question reads as a server that says
+nothing: an image sent to a text-only model, a load not waited for, a
+window not fitted to the server's context.
 """
 
 from __future__ import annotations
@@ -40,10 +46,12 @@ _refreshing: set[tuple[str, str]] = set()
 _lock = threading.Lock()
 
 
-def _fetch(url: str, body: dict | None = None) -> Any:
+def _fetch(url: str, body: dict | None = None, api_key: str = "") -> Any:
     data = json.dumps(body).encode() if body is not None else None
-    request = urllib.request.Request(url, data, {"Content-Type": "application/json"} if data else {})
-    with urllib.request.urlopen(request, timeout=_TIMEOUT_SEC) as response:
+    headers = {"Content-Type": "application/json"} if data else {}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+    with urllib.request.urlopen(urllib.request.Request(url, data, headers), timeout=_TIMEOUT_SEC) as response:
         return json.load(response)
 
 
@@ -54,54 +62,54 @@ def _vision_of(props: Any) -> bool | None:
     return None
 
 
-def _listed(root: str, model: str) -> dict | None:
+def _listed(root: str, model: str, api_key: str) -> dict | None:
     """`model`'s row in the server's `/models` listing, or None."""
-    listing = _fetch(f"{root}/models").get("data") or []
+    listing = _fetch(f"{root}/models", api_key=api_key).get("data") or []
     return next((m for m in listing if m.get("id") == model), None)
 
 
-def _ask(root: str, model: str) -> bool | None:
+def _ask(root: str, model: str, api_key: str) -> bool | None:
     try:
-        props = _fetch(f"{root}/props")
+        props = _fetch(f"{root}/props", api_key=api_key)
     except Exception:
         props = None
     if isinstance(props, dict) and props.get("role") == "router":
-        row = _listed(root, model)
+        row = _listed(root, model, api_key)
         if row is None:
             return None
         status = row.get("status") or {}
         if status.get("value") == "loaded":
-            return _vision_of(_fetch(f"{root}/props?model={urllib.parse.quote(model)}"))
+            return _vision_of(_fetch(f"{root}/props?model={urllib.parse.quote(model)}", api_key=api_key))
         described = " ".join(map(str, status.get("args") or [])) + "\n" + str(status.get("preset") or "")
         return True if "mmproj" in described else None
     seen = _vision_of(props)
     if seen is not None:
         return seen
     try:
-        capabilities = _fetch(f"{root}/api/show", {"model": model}).get("capabilities")
+        capabilities = _fetch(f"{root}/api/show", {"model": model}, api_key).get("capabilities")
     except Exception:
         return None
     return "vision" in capabilities if isinstance(capabilities, list) else None
 
 
-def _read(key: tuple[str, str]) -> bool | None:
+def _read(key: tuple[str, str], api_key: str) -> bool | None:
     try:
-        answer = _ask(key[0].rstrip("/").removesuffix("/v1"), key[1])
+        answer = _ask(key[0].rstrip("/").removesuffix("/v1"), key[1], api_key)
     except Exception:
         answer = None
     _cache[key] = (time.monotonic(), answer)
     return answer
 
 
-def _refresh(key: tuple[str, str]) -> None:
+def _refresh(key: tuple[str, str], api_key: str) -> None:
     try:
-        _read(key)
+        _read(key, api_key)
     finally:
         with _lock:
             _refreshing.discard(key)
 
 
-def served_vision(base_url: str, model: str, *, fresh: bool = False) -> bool | None:
+def served_vision(base_url: str, model: str, *, api_key: str = "", fresh: bool = False) -> bool | None:
     """True or False when the server says whether `model` takes images; None
     when it does not say or cannot be reached. Cached for five minutes (30 s
     for None). Callers run on the event loop, and a server that does not
@@ -115,13 +123,13 @@ def served_vision(base_url: str, model: str, *, fresh: bool = False) -> bool | N
     hit = _cache.get(key)
     expired = hit is not None and time.monotonic() - hit[0] >= (_TTL_SEC if hit[1] is not None else _UNKNOWN_TTL_SEC)
     if hit is None or (fresh and (hit[1] is None or expired)):
-        return _read(key)
+        return _read(key, api_key)
     if time.monotonic() - hit[0] >= (_TTL_SEC if hit[1] is not None else _UNKNOWN_TTL_SEC):
         with _lock:
             start = key not in _refreshing
             _refreshing.add(key)
         if start:
-            threading.Thread(target=_refresh, args=(key,), daemon=True).start()
+            threading.Thread(target=_refresh, args=(key, api_key), daemon=True).start()
     return hit[1]
 
 
@@ -140,14 +148,14 @@ def _context_of_args(args: list) -> int | None:
 _PRESET_CONTEXT = re.compile(r"^\s*(?:c|ctx-size)\s*=\s*(\d+)\s*$", re.M)
 
 
-def _ask_context(root: str, model: str) -> int | None:
+def _ask_context(root: str, model: str, api_key: str) -> int | None:
     try:
-        props = _fetch(f"{root}/props")
+        props = _fetch(f"{root}/props", api_key=api_key)
     except Exception:
         props = None
     if isinstance(props, dict) and props.get("role") == "router":
         # The router lists a model's launch args before it loads it.
-        status = (_listed(root, model) or {}).get("status") or {}
+        status = (_listed(root, model, api_key) or {}).get("status") or {}
         found = _context_of_args(status.get("args") or [])
         if found:
             return found
@@ -158,7 +166,7 @@ def _ask_context(root: str, model: str) -> int | None:
     return context if isinstance(context, int) and context > 0 else None
 
 
-def served_context(base_url: str, model: str) -> int | None:
+def served_context(base_url: str, model: str, *, api_key: str = "") -> int | None:
     """The tokens one request to `model` may hold on the server behind
     `base_url`; None when it does not say (Ollama, a cloud API) or cannot be
     reached. Cached for five minutes (30 s for None). It blocks for up to two
@@ -170,14 +178,14 @@ def served_context(base_url: str, model: str) -> int | None:
     if hit is not None and time.monotonic() - hit[0] < (_TTL_SEC if hit[1] is not None else _UNKNOWN_TTL_SEC):
         return hit[1]
     try:
-        answer = _ask_context(base_url.rstrip("/").removesuffix("/v1"), model)
+        answer = _ask_context(base_url.rstrip("/").removesuffix("/v1"), model, api_key)
     except Exception:
         answer = None
     _context_cache[key] = (time.monotonic(), answer)
     return answer
 
 
-def served_status(base_url: str, model: str) -> str | None:
+def served_status(base_url: str, model: str, *, api_key: str = "") -> str | None:
     """What llama.cpp's router reports for `model`: `unloaded`, `loading`
     (its download included) or `loaded`. None from a server that reports no
     status (a single-model server, Ollama) or cannot be reached. Cached for
@@ -190,7 +198,7 @@ def served_status(base_url: str, model: str) -> str | None:
     if hit is not None and time.monotonic() - hit[0] < _STATUS_TTL_SEC:
         return hit[1]
     try:
-        row = _listed(base_url.rstrip("/").removesuffix("/v1"), model)
+        row = _listed(base_url.rstrip("/").removesuffix("/v1"), model, api_key)
     except Exception:
         row = None
     status = (row or {}).get("status")
@@ -232,7 +240,7 @@ def still_loading(spec: Any) -> bool:
     request, which is what starts its load. Blocks for up to one timeout."""
     if spec is None or not (getattr(spec, "base_url_env", "") and getattr(spec, "base_url", "")):
         return False
-    return served_status(spec.base_url, spec.model) == "loading"
+    return served_status(spec.base_url, spec.model, api_key=getattr(spec, "key", "")) == "loading"
 
 
 async def wait_until_loaded(spec: Any, *, wait: float | None = None) -> None:
@@ -270,7 +278,7 @@ def sees(spec: Any) -> bool:
     if getattr(spec, "supports_image", None) is False:
         return False
     if getattr(spec, "base_url_env", "") and getattr(spec, "base_url", ""):
-        seen = served_vision(spec.base_url, spec.model)
+        seen = served_vision(spec.base_url, spec.model, api_key=getattr(spec, "key", ""))
         if seen is not None:
             return seen
     return True

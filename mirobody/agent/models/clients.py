@@ -6,10 +6,10 @@ does it for the whole table and stands in a `_PlaceholderClient` where a key
 is missing, so a zero-key deployment boots and the picker can say what is
 usable.
 
-Every reference in an entry (`api_key`, `base_url`, `project`, `location`) 
-is a NAME resolved through `resolve`: the environment and `safe_read_cfg` by
-default; a consumer with a config server passes its own resolver. A literal
-URL passes through.
+Every reference in an entry (`api_key`, `server_key`, `base_url`, `project`,
+`location`) is a NAME resolved through `resolve`: the environment and
+`safe_read_cfg` by default; a consumer with a config server passes its own
+resolver. A literal URL passes through.
 
 Families, chosen by `llm_type`:
 
@@ -80,6 +80,9 @@ NON_INIT_CONFIG_KEYS = frozenset({
     "chat", "response_format", "ocr_prompts",
     # read by config.llm.model_entries, which has already put its value in `model`
     "model_env",
+    # a NAME, resolved into `api_key` by `_openai_kwargs`; left in, ChatOpenAI
+    # moves an unknown field into `model_kwargs` and posts it in every request
+    "server_key",
 })
 
 OPENAI_COMPATIBLE_TYPES = frozenset({"openai", "openrouter"})
@@ -584,10 +587,12 @@ def _openai_kwargs(alias: str, entry: dict, thinking: str | None, resolve: Resol
         if key:
             kwargs["api_key"] = key
         elif base_url:
-            # No key named, own endpoint: a self-hosted server that needs none.
-            # Left to the SDK, the client read OPENAI_API_KEY and sent it there,
-            # or refused to build on a machine without one (1.5.4).
-            kwargs["api_key"] = "-"
+            # No key named, own endpoint: a self-hosted server, which takes
+            # the key it was started with (`server_key`) or none. Left to the
+            # SDK, the client read OPENAI_API_KEY and sent it there, or refused
+            # to build on a machine without one (1.5.4).
+            server_key = entry.get("server_key")
+            kwargs["api_key"] = (resolve(server_key) if isinstance(server_key, str) and server_key else None) or "-"
         else:
             kwargs.pop("api_key", None)
     kwargs.update(_openai_thinking_kwargs(entry, str(entry["model"]), str(kwargs.get("base_url") or ""), thinking))

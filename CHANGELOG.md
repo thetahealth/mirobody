@@ -1,5 +1,41 @@
 ## Unreleased
 
+### Added
+
+- **A model server on the host can require a key, `LOCAL_API_KEY` (#409).** The
+  Mac and native Windows guides run `llama-server` on the host, where it
+  answers any program on the machine and any web page open in its browser
+  (it allows every CORS origin by default), and such a page can load or
+  unload its models. Starting it with `--api-key` shut Mirobody out too: the
+  local entries named no key, so chat and extraction sent `Bearer -`, and
+  the questions about what the server runs (`utils/config/served.py`, the
+  setup page, `mirobody doctor --probe`) sent no header at all. Every one was
+  answered 401, and the setup page said "No model server answered … Start it
+  and try again." A `MODELS` entry now takes `server_key`, the name of the
+  variable holding the key its own server was started with. It is sent as
+  the bearer when set; unlike `api_key`, an unset one leaves the entry on,
+  and it redirects nothing through `<PREFIX>_BASE_URL` (`api_key:
+  LOCAL_API_KEY` would have moved `local-ocr` onto `LOCAL_BASE_URL`, and
+  `deploy.sh` would have called it a vendor key). The three shipped local
+  entries send `LOCAL_API_KEY`, and so does every request to their server:
+  chat, the utility surfaces, the router's status, context and vision
+  questions, the setup page's listing and preload, and `doctor --probe`'s
+  model listing. A server that answers 401 makes the setup page ask for
+  `LOCAL_API_KEY` instead of a restart. Once a model is set up, the page
+  sends the key to an address its caller names only for a signed-in
+  session, the rule a save already follows, so a setup token copied out of
+  a log cannot collect it. `deploy.sh` adopts it from the shell
+  as it does `LOCAL_BASE_URL`, and `mirobody doctor` lists it among the keys
+  present. Measured against llama.cpp b11429's router started with
+  `--api-key`: before, a completion, a chat turn and the setup page's check
+  were refused with 401 even with `LOCAL_API_KEY` set; now they answer, the
+  router's status and context are read, and `doctor --probe`'s `served`
+  check passes. The commands are in docs/local-models.md, "Require a key on
+  a host model server", and its Chinese and Japanese editions. To check:
+  start `llama-server … --api-key <key>`, put `LOCAL_API_KEY=<key>` in
+  `.env`, run `docker compose up -d`, then `docker compose exec mirobody
+  mirobody doctor --probe`.
+
 ## 1.6.4
 
 ### Upgrade notes
