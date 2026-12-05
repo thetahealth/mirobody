@@ -11,8 +11,12 @@ Nothing here knows what a health document is.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 import io
 import logging
+import os
+import threading
 import time
 from typing import TYPE_CHECKING, Any
 
@@ -25,6 +29,57 @@ logger = logging.getLogger(__name__)
 #: and buy no accuracy; below it small print in a scanned lab report is lost.
 MAX_VISION_EDGE_PX = 1536
 JPEG_QUALITY = 85
+#: Cap concurrent Pillow decodes and pin them to a fixed pair of threads so a
+#: multi-photo upload neither OOMs low-RAM hosts nor bloats glibc malloc arenas.
+IMAGE_DECODE_CONCURRENCY = 2
+_DECODE_EXECUTOR_LOCK = threading.Lock()
+_DECODE_EXECUTOR: ThreadPoolExecutor | None = None
+_DECODE_EXECUTOR_PID: int | None = None
+_IN_DECODE_THREAD = threading.local()
+
+
+def _get_decode_executor() -> ThreadPoolExecutor:
+    global _DECODE_EXECUTOR, _DECODE_EXECUTOR_PID
+    pid = os.getpid()
+    if _DECODE_EXECUTOR is None or _DECODE_EXECUTOR_PID != pid:
+        with _DECODE_EXECUTOR_LOCK:
+            if _DECODE_EXECUTOR is None or _DECODE_EXECUTOR_PID != pid:
+                _DECODE_EXECUTOR = ThreadPoolExecutor(
+                    max_workers=IMAGE_DECODE_CONCURRENCY,
+                    thread_name_prefix="image-decode",
+                )
+                _DECODE_EXECUTOR_PID = pid
+    return _DECODE_EXECUTOR
+
+
+def run_image_decode[T](fn: Callable[..., T], *args: Any, **kwargs: Any) -> T:
+    """Run Pillow decode/resize work on the bounded image decode pool."""
+    if getattr(_IN_DECODE_THREAD, "active", False):
+        return fn(*args, **kwargs)
+
+    def _wrapped() -> T:
+        _IN_DECODE_THREAD.active = True
+        try:
+            return fn(*args, **kwargs)
+        finally:
+            _IN_DECODE_THREAD.active = False
+
+    return _get_decode_executor().submit(_wrapped).result()
+
+
+def draft_for_edge(img: Image.Image, max_edge: int) -> None:
+    """Hint JPEG/MPO decoders to subsample in DCT space before full decode.
+
+    Passing the aspect-ratio-preserving target dimensions (rather than a
+    square ``(max_edge, max_edge)``) lets libjpeg choose the largest safe
+    1/2, 1/4, or 1/8 scale factor without dropping below the target size.
+    Non-JPEG formats ignore ``draft()`` cleanly.
+    """
+    width, height = img.size
+    if max_edge > 0 and (width > max_edge or height > max_edge):
+        scale = min(max_edge / width, max_edge / height)
+        target = (max(1, int(width * scale)), max(1, int(height * scale)))
+        img.draft(None, target)
 
 
 def image_info(data: bytes) -> tuple[int, int, str]:
@@ -75,28 +130,35 @@ def fit_image(
     try:
         from PIL import Image
 
-        img = Image.open(io.BytesIO(data))
-        origin = img.size
-        img = flatten(img)
+        def _fit() -> tuple[bytes, tuple[int, int], tuple[int, int]]:
+            with Image.open(io.BytesIO(data)) as opened:
+                origin = opened.size
+                draft_for_edge(opened, max_edge)
+                img = flatten(opened)
 
-        width, height = img.size
-        if width > max_edge or height > max_edge:
-            scale = min(max_edge / width, max_edge / height)
-            img = img.resize((int(width * scale), int(height * scale)), Image.Resampling.LANCZOS)
+                width, height = img.size
+                if width > max_edge or height > max_edge:
+                    scale = min(max_edge / width, max_edge / height)
+                    img = img.resize(
+                        (max(1, int(width * scale)), max(1, int(height * scale))),
+                        Image.Resampling.LANCZOS,
+                    )
 
-        out = io.BytesIO()
-        opts: dict[str, Any] = {"format": fmt, "quality": quality, "optimize": True}
-        if fmt == "JPEG":
-            opts["progressive"] = True
-        img.save(out, **opts)
-        blob = out.getvalue()
+                out = io.BytesIO()
+                opts: dict[str, Any] = {"format": fmt, "quality": quality, "optimize": True}
+                if fmt == "JPEG":
+                    opts["progressive"] = True
+                img.save(out, **opts)
+                return out.getvalue(), origin, img.size
+
+        blob, origin, final_size = run_image_decode(_fit)
         logger.info("image: fitted: bytes_before=%d bytes_after=%d", len(data), len(blob))
         return blob, {
             "original_size": before,
             "optimized_size": len(blob),
             "compression_ratio": (1 - len(blob) / before) * 100 if before else 0.0,
             "original_dimensions": origin,
-            "optimized_dimensions": img.size,
+            "optimized_dimensions": final_size,
             "processing_time": time.time() - started,
         }
     except Exception as exc:

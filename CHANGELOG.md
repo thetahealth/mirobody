@@ -36,6 +36,24 @@
   `.env`, run `docker compose up -d`, then `docker compose exec mirobody
   mirobody doctor --probe`.
 
+### Fixed
+
+- **Several large photos uploaded at once ran a small host out of memory
+  (#408).** `render.fit_image` and `extract.downscale_image` decoded every
+  photo at full size (a 48-megapixel JPEG is about 146 MB as RGB, before the
+  resize buffers), and each upload decoded on its own thread. On a 2 GB
+  ARM64 host, ten phone photos (66.6 MB) ran for three minutes and the
+  kernel killed the app. A JPEG is now decoded with Pillow's `draft()` at
+  the largest 1/2, 1/4 or 1/8 scale that stays above the target edge, and
+  all Pillow decoding runs on a two-thread pool (`render.run_image_decode`).
+  Holding concurrency at two on the default pool still reached 670 MB on
+  glibc, because each of its threads kept a malloc arena. The same ten
+  photos now finish in 11 s, with a 270 MB peak. Ten concurrent fits of one
+  10 MB 48 MP JPEG peaked at 2.48 GB before and 0.40 GB after. The fitted
+  image keeps its size. To check: `render.fit_image` on a 6048×8064 JPEG
+  returns 1152×1536, and `pytest mirobody/tests/test_image_downscale.py`
+  passes.
+
 ## 1.6.4
 
 ### Upgrade notes

@@ -631,17 +631,21 @@ def downscale_image(data: bytes, mime: str, *, max_bytes: int = MAX_OCR_IMAGE_BY
     try:
         from PIL import Image
 
-        with Image.open(io.BytesIO(data)) as image:
-            image = render.flatten(image)
-            edge = max(image.size)
-            if edge > max_edge:
-                scale = max_edge / edge
-                image = image.resize((max(1, int(image.width * scale)), max(1, int(image.height * scale))))
-            out = io.BytesIO()
-            image.save(out, format="JPEG", quality=85)
-        downscaled_bytes = out.tell()
-        logger.info("image: downscaled for ocr: bytes_before=%d bytes_after=%d", len(data), downscaled_bytes)
-        return out.getvalue(), "image/jpeg"
+        def _downscale() -> bytes:
+            with Image.open(io.BytesIO(data)) as image:
+                render.draft_for_edge(image, max_edge)
+                image = render.flatten(image)
+                edge = max(image.size)
+                if edge > max_edge:
+                    scale = max_edge / edge
+                    image = image.resize((max(1, int(image.width * scale)), max(1, int(image.height * scale))))
+                out = io.BytesIO()
+                image.save(out, format="JPEG", quality=85)
+                return out.getvalue()
+
+        downscaled = render.run_image_decode(_downscale)
+        logger.info("image: downscaled for ocr: bytes_before=%d bytes_after=%d", len(data), len(downscaled))
+        return downscaled, "image/jpeg"
     except Exception as exc:
         logger.warning("image: downscale failed, sending the original: error_type=%s", type(exc).__name__)
         return data, mime
