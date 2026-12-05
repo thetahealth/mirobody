@@ -29,7 +29,7 @@ def router(monkeypatch):
     answers: list[str | None] = []
     asked: list[str] = []
 
-    def status(base_url, model):
+    def status(base_url, model, *, api_key=""):
         asked.append(model)
         return answers[min(len(asked), len(answers)) - 1] if answers else None
 

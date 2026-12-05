@@ -175,23 +175,26 @@ async def _ocr() -> tuple[bool, str]:
     return "5.4" in text, f"{spec.alias}: {text.strip()[:80]!r}"
 
 
-def _local_models() -> set[tuple[str, str]]:
-    """(endpoint, model) for every surface on a local server: an entry whose
-    base_url is a variable, the way the shipped local entries are written."""
+def _local_models() -> set[tuple[str, str, str]]:
+    """(endpoint, model, key) for every surface on a local server: an entry
+    whose base_url is a variable, the way the shipped local entries are
+    written. The key is the one its requests carry (`RouteSpec.key`): the
+    vendor key, else the `server_key`'s value; "" when neither is set."""
     from mirobody.utils.config.llm import default_model
-    from mirobody.utils.config.llm import chat_entries, endpoint_value, is_endpoint_name, resolve_route
+    from mirobody.utils.config.llm import chat_entries, endpoint_value, is_endpoint_name, read_api_key, resolve_route
 
-    pairs = set()
+    found = set()
     name = default_model()
     entry = chat_entries().get(name) or {} if name else {}
     base = str(entry.get("base_url") or "")
     if is_endpoint_name(base) and endpoint_value(base):
-        pairs.add((endpoint_value(base), str(entry.get("model"))))
+        ref = str(entry.get("api_key") or entry.get("server_key") or "").strip()
+        found.add((endpoint_value(base), str(entry.get("model")), read_api_key(ref) if ref else ""))
     for surface in ("text", "vision", "ocr"):
         spec = resolve_route(surface)
         if spec is not None and spec.base_url_env:
-            pairs.add((spec.base_url, spec.model))
-    return pairs
+            found.add((spec.base_url, spec.model, spec.key))
+    return found
 
 
 async def _served() -> tuple[bool, str]:
@@ -199,13 +202,15 @@ async def _served() -> tuple[bool, str]:
     any model name with whatever it loaded, so a swapped file shows up only here."""
     import urllib.request
 
-    def ids(base: str) -> list[str]:
-        with urllib.request.urlopen(base.rstrip("/") + "/models", timeout=10) as response:
+    def ids(base: str, key: str) -> list[str]:
+        request = urllib.request.Request(base.rstrip("/") + "/models",
+                                         headers={"Authorization": f"Bearer {key}"} if key else {})
+        with urllib.request.urlopen(request, timeout=10) as response:
             return [str(m.get("id")) for m in json.load(response).get("data") or []]
 
     wrong, seen = [], []
-    for base, model in sorted(_local_models()):
-        served = await asyncio.to_thread(ids, base)
+    for base, model, key in sorted(_local_models()):
+        served = await asyncio.to_thread(ids, base, key)
         seen.append(f"{base} {'/'.join(served)}")
         # Ollama lists a pulled model with its tag, `minicpm5-2b:latest`, and
         # answers to the bare name as well.

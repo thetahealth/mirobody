@@ -196,7 +196,9 @@ def entry_ready(entry: dict[str, Any] | None, lookup: Lookup | None = None) -> b
     """Whether an entry's key and endpoint are both there: the one test the
     chat picker, its default and `mirobody doctor` share. An entry whose
     `base_url` names an unset variable is off: that is how the shipped
-    `local` entries stay out of the way until `LOCAL_BASE_URL` is set."""
+    `local` entries stay out of the way until `LOCAL_BASE_URL` is set. A
+    `server_key` is not asked about: a server started without `--api-key`
+    answers whatever it is sent, so an unset one leaves the entry on."""
     entry = entry or {}
     ref = str(entry.get("api_key") or "").strip()
     if ref and not read_api_key(ref, lookup):
@@ -238,6 +240,7 @@ class RouteSpec:
     extra_body: dict[str, Any] = field(default_factory=dict)
     temperature: float | None = None
     base_url_env: str = ""         # the NAME `base_url` was given as; "" = a literal URL
+    server_key_env: str = ""       # the NAME of an own server's key, sent when set (`server_key`)
     ocr_prompts: dict[str, str] = field(default_factory=dict)   # OCR entries: {"text": ..., "tables": ...}
     timeout: float | None = None      # seconds per request; None = the SDK's 600
     max_retries: int | None = None    # None = the SDK's 2
@@ -250,7 +253,10 @@ class RouteSpec:
 
     @property
     def key(self) -> str:
-        return read_api_key(self.api_key_env) if self.api_key_env else ""
+        """The bearer this route sends: its vendor key, else the key its own
+        server was started with; "" when there is neither."""
+        name = self.api_key_env or self.server_key_env
+        return read_api_key(name) if name else ""
 
     @property
     def routable(self) -> bool:
@@ -325,6 +331,7 @@ def _spec_from_mapping(alias: str, entry: dict[str, Any]) -> RouteSpec | None:
         extra_body=dict(entry.get("extra_body") or {}),
         temperature=float(temperature) if isinstance(temperature, (int, float)) else None,
         base_url_env=base_url_env,
+        server_key_env=str(entry.get("server_key") or "").strip(),
         ocr_prompts={str(k): str(v) for k, v in (entry.get("ocr_prompts") or {}).items()},
         timeout=float(entry["timeout"]) if isinstance(entry.get("timeout"), (int, float)) else None,
         max_retries=int(entry["max_retries"]) if isinstance(entry.get("max_retries"), int) else None,
@@ -365,7 +372,7 @@ KNOWN_ENTRY_KEYS: frozenset[str] = frozenset({
     # read here, into a RouteSpec
     "llm_type", "api_key", "base_url", "model", "model_env", "temperature",
     "supports_image", "supports_pdf", "response_format", "reasoning_effort",
-    "extra_body", "chat", "ocr_prompts", "timeout", "max_retries",
+    "extra_body", "chat", "ocr_prompts", "timeout", "max_retries", "server_key",
     # read by the agent's client builder (`agent/models/clients.py`)
     "profile", "thinking_style", "auth_type", "prompt_cache", "response_with_tools",
     "project", "location", "reasoning", "max_tokens", "max_output_tokens",
@@ -578,12 +585,14 @@ def default_model(lookup: Lookup | None = None) -> str:
 
 
 def keys_present() -> list[str]:
-    """Every key name a `MODELS` entry reads, in order, that is set."""
+    """Every key name a `MODELS` entry reads (`api_key`, `server_key`), in
+    order, that is set."""
     out: list[str] = []
     for entry in model_entries().values():
-        ref = str((entry or {}).get("api_key") or "").strip()
-        if ref and ref not in out and read_api_key(ref):
-            out.append(ref)
+        for field_name in ("api_key", "server_key"):
+            ref = str((entry or {}).get(field_name) or "").strip()
+            if ref and ref not in out and read_api_key(ref):
+                out.append(ref)
     return out
 
 

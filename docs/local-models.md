@@ -138,6 +138,30 @@ provider keys from your shell into `.env` and reports any already in the file.
 
 After editing `.env`, run `docker compose up -d`. A restart does not reload it.
 
+<a id="a-key-for-the-model-server"></a>
+
+## Require a key on a host model server
+
+A `llama-server` started on the host, as on a Mac or native Windows, answers
+any program on the machine and any web page open in its browser, and such a
+page can load or unload its models. Add `--api-key <key>` to the command
+that starts it, on Windows too, and put the same value in `.env`:
+
+```bash
+llama-server --models-preset docker/local-models.ini --port 8080 --models-max 2 --api-key <key>
+```
+
+```bash
+LOCAL_API_KEY=<key>
+```
+
+Any long random string works as `<key>`; `openssl rand -hex 32` prints one.
+Then run `docker compose up -d`. Every local model entry sends it
+(`server_key: LOCAL_API_KEY` in `config.llm.yaml`), and so do the setup page
+and `mirobody doctor --probe`. Without it, a server started with a key answers
+401 and the setup page asks for `LOCAL_API_KEY`. The Compose model services
+publish no host port and need no key.
+
 <a id="check-it"></a>
 
 ## Verify the connection
@@ -174,7 +198,8 @@ build or a registry mirror.
 **Host networking on Linux:** `host.docker.internal` points to the Docker
 bridge. A host model server must listen on that bridge address, for example
 `--host 172.17.0.1`; use `ip -4 addr show docker0` to check it. Listening on
-`0.0.0.0` exposes the model server without authentication to the network.
+`0.0.0.0` exposes the model server to the network, without authentication
+unless it was started with [a key](#a-key-for-the-model-server).
 Docker Desktop and Colima on Mac can reach the host's default `127.0.0.1`
 listener. The Compose model services need no host port and communicate on the
 internal network. The app also binds to `127.0.0.1` by default. Before changing

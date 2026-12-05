@@ -110,6 +110,22 @@ LOCAL_OCR_BASE_URL=http://host.docker.internal:8080/v1
 
 `.env` を編集したら `docker compose up -d` を実行してください。再起動だけでは読み込み直されません。
 
+<a id="a-key-for-the-model-server"></a>
+
+## ホストのモデルサーバーにキーを設定する
+
+ホストで直接起動した `llama-server`（Mac や Windows ネイティブの場合）は、このマシン上のどのプログラムにも、ブラウザで開いているどの Web ページにも応答し、そうしたページはモデルを読み込んだり解放したりできます。起動するコマンドに `--api-key <key>` を加え（Windows でも同じです）、同じ値を `.env` に設定してください。
+
+```bash
+llama-server --models-preset docker/local-models.ini --port 8080 --models-max 2 --api-key <key>
+```
+
+```bash
+LOCAL_API_KEY=<key>
+```
+
+`<key>` には十分に長いランダムな文字列を使います。`openssl rand -hex 32` で生成できます。その後 `docker compose up -d` を実行してください。すべてのローカルモデルのエントリがこのキーを送信し（`config.llm.yaml` の `server_key: LOCAL_API_KEY`）、セットアップページと `mirobody doctor --probe` も送信します。キーがないと、キー付きで起動したサーバーは 401 を返し、セットアップページは `LOCAL_API_KEY` の設定を求めます。Compose のモデルサービスはホストポートを公開しないため、キーは不要です。
+
 <a id="check-it"></a>
 
 ## 接続を確認する
@@ -140,7 +156,7 @@ docker compose exec mirobody mirobody doctor --probe
 
 **Linux のホストネットワーク：** `host.docker.internal` は Docker のブリッジを指します。
 ホスト側のモデルサーバーはそのブリッジアドレス（例えば `--host 172.17.0.1`）で待ち受ける必要があり、アドレスは `ip -4 addr show docker0` で確認できます。`0.0.0.0` で待ち受けると、
-認証なしのモデルサーバーをネットワークに公開することになります。Mac の Docker Desktop と Colima は、ホストの既定の `127.0.0.1` 待ち受けに到達できます。Compose のモデルサービスはホストポートを必要とせず、内部ネットワークで通信します。アプリ自体も既定で `127.0.0.1` にバインドされます。`MIROBODY_BIND=0.0.0.0` に変更する前に、
+モデルサーバーをネットワークに公開することになり、[キー](#a-key-for-the-model-server)を付けて起動していなければ認証もありません。Mac の Docker Desktop と Colima は、ホストの既定の `127.0.0.1` 待ち受けに到達できます。Compose のモデルサービスはホストポートを必要とせず、内部ネットワークで通信します。アプリ自体も既定で `127.0.0.1` にバインドされます。`MIROBODY_BIND=0.0.0.0` に変更する前に、
 [SECURITY.md](../SECURITY.md)（英語）、特に公開デモのコード `111111` の部分を確認してください。
 
 <a id="other-models"></a>
