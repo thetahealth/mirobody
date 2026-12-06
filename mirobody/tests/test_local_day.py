@@ -64,6 +64,21 @@ def test_missing_zone_falls_back_to_the_user_default_and_says_so():
     assert source == "user-default"
 
 
+def test_an_impossible_offset_falls_back_to_the_user_default_and_says_so():
+    for bad in ("GMT+25:00", "+99:99", "UTC-24:30", "+05:60"):
+        assert resolve_tz(bad, "Europe/Berlin") == ("Europe/Berlin", "user-default"), bad
+
+    assert resolve_tz("GMT+05:30", "Europe/Berlin") == ("UTC+05:30", "offset-only")
+    assert resolve_tz("UTC+14:00", "Europe/Berlin") == ("UTC+14:00", "offset-only")
+
+    try:
+        zone_for("UTC+05:60")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("UTC+05:60 was accepted; it must raise ValueError")
+
+
 def test_an_unplaceable_zone_raises_instead_of_defaulting():
     """The dangerous failure is a silent UTC default: it files readings under
     the wrong day without anyone noticing."""
