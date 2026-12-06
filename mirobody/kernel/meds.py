@@ -434,7 +434,8 @@ _ZH_NUM = {
     "十": 10,
 }
 _FORMS_ZH = "片|粒|胶囊|滴|吸|喷|贴|袋|包|栓|支|瓶|勺|剂"
-_DOSE_RE = re.compile(_NUM + r"\s*([A-Za-z\[\]{}%µ/]+|" + _FORMS_ZH + ")")
+_DOSE_UNIT = r"\s*(?P<unit>[A-Za-z\[\]{}%µ/]+|" + _FORMS_ZH + ")"
+_DOSE_RE = re.compile(_NUM + _DOSE_UNIT)
 _DOSE_ZH_RE = re.compile(r"([半一两二三四五六七八九十])\s*(" + _FORMS_ZH + ")")
 _TIMES_RE = re.compile(r"\b(\d{1,2}:\d{2})\b")
 #: "8am", "8 pm", "8:30 p.m.". Read before ``_TIMES_RE`` and blanked, so
@@ -443,6 +444,22 @@ _TIMES_12H_RE = re.compile(r"\b(\d{1,2})(?::(\d{2}))?\s*([ap])\.?\s*m\b\.?", re.
 #: A count in digits or zh numerals up to 99 (十二, 二十四): a frequency is
 #: written "每十二小时" as often as "每12小时". 半 is never a count.
 _ZH_INT = r"\d+|[一两二三四五六七八九]?十[一二三四五六七八九]?|[一两二三四五六七八九]"
+# NFKC folds "½" to "1⁄2". Refuse fractions before the dose regex can use
+# their denominator or the tablet's strength in "½ of a 10mg tablet".
+# Digits in names, times and dates can precede a dose without grouping it,
+# as in "D3,400 IU", "08:00 500 mg" and "6/12 500 mg".
+_UNREADABLE_DOSE_RE = re.compile(
+    r"(?:(?:\d+\s+)?\d+\s*[/⁄∕]\s*\d+"
+    r"(?:\s*-|\s+(?i:of(?:\s+(?:a|the))?\s+(?:\d+(?:\.\d+)?)?|a\s+))?"
+    rf"|(?:{_ZH_INT})\s*分之\s*(?:{_ZH_INT})"
+    r"|(?<![A-Za-z0-9])\d+(?:,\d+)+(?:\.\d+)?"
+    r"|(?<![A-Za-z0-9_/:.,-])\d{1,3}(?:\s+\d{3})+(?:\.\d+)?"
+    r"|\d{1,3}(?:['’]\d{3})+(?:\.\d+)?"
+    r"|\d+(?:\.\d{3}){2,}"
+    r"|(?<!\d)\.\d+)" + _DOSE_UNIT
+)
+_DOSE_AND_A_HALF_RE = re.compile(r"\b" + _NUM + _DOSE_UNIT + r"\s+and\s+(?:a\s+half|1\s*[/⁄∕]\s*2)\b", re.I)
+_ZH_DOSE_AND_A_HALF_RE = re.compile(rf"(?:{_ZH_INT})\s*(?P<unit>{_FORMS_ZH})\s*半")
 #: A dose range in digits: "1-2", "1~2", and the zh 至/到 spellings ("1到2片"
 #: read as 2 tablets before they were here).
 _RANGE_RE = re.compile(_NUM + r"\s*[-–—~至到]\s*" + _NUM)
@@ -770,7 +787,8 @@ def parse_dose_instruction(text: str | None) -> Schedule | None:
     or hours / weekdays / weekly / as needed), optional clock times. Returns
     a one-element schedule, or ``None`` when nothing is recognised: the
     caller keeps the original text either way. **No partial parses**: a dose
-    range (``"1-2 tablets"``, ``"one or two"``), two different doses, two
+    range (``"1-2 tablets"``, ``"one or two"``), an unsupported dose amount
+    (``"½ tablet"``, ``".5 mg"``, ``"1,000 mg"``), two different doses, two
     frequencies, two regimens, or a frequency ``Schedule`` has no field for
     ("twice weekly" with no weekdays named; "every 2 days, 3 times"; "5 times
     daily"; "once a month"; "every 5 hours") return ``None`` rather than half
@@ -781,6 +799,10 @@ def parse_dose_instruction(text: str | None) -> Schedule | None:
         return None
     if any(p.search(raw) for p in (_RANGE_RE, _ZH_RANGE_RE, _EN_WORD_RANGE_RE, _STEP_RE, _EXCEPTION_RE)):
         return None  # a range, a step or an exception: none of them is one regimen with one field each
+    if any(normalize_dose_unit(m["unit"]) is not None
+           for pattern in (_UNREADABLE_DOSE_RE, _DOSE_AND_A_HALF_RE, _ZH_DOSE_AND_A_HALF_RE)
+           for m in pattern.finditer(raw)):
+        return None
     doses = [dose_from_text(v, u) for v, u in _DOSE_RE.findall(raw)]
     doses += [dose_from_text(_ZH_NUM[v], u) for v, u in _DOSE_ZH_RE.findall(raw)]
     doses = [d for d in doses if d is not None]

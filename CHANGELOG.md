@@ -38,6 +38,12 @@
 
 ### Fixed
 
+- **Medication instructions could take their dose from the last digits of an
+  amount.** `½ tablet daily` read as two tablets daily, `.5 mg` as 5 mg, and
+  `1,000 mg` as 0 mg. The text grammar now refuses fractions, mixed numbers,
+  leading-dot decimals, comma-formatted amounts and thousands grouped by spaces,
+  apostrophes or repeated dots. A text-only FHIR dosage keeps refused text and
+  stays unscheduled. `0.5 tablet` and `vitamin D3, 400 IU daily` still parse.
 - **Several large photos uploaded at once ran a small host out of memory
   (#408).** `render.fit_image` and `extract.downscale_image` decoded every
   photo at full size (a 48-megapixel JPEG is about 146 MB as RGB, before the
