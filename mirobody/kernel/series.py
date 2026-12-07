@@ -128,9 +128,12 @@ def zone(name: str, *, strict: bool = False) -> tzinfo:
         m = _OFFSET.match(text)
         if m:
             sign = 1 if m.group(1) == "+" else -1
-            return timezone(sign * timedelta(hours=int(m.group(2)), minutes=int(m.group(3) or 0)))
+            minutes = int(m.group(3) or 0)
+            if minutes >= 60:  # timedelta would normalize the invalid minute field
+                raise ValueError("offset minutes must be less than 60")
+            return timezone(sign * timedelta(hours=int(m.group(2)), minutes=minutes))
         return ZoneInfo(text)
-    except (ZoneInfoNotFoundError, ValueError) as e:  # an offset of 24 h or more is a ValueError too
+    except (ZoneInfoNotFoundError, ValueError) as e:  # invalid offsets also raise ValueError
         if strict:
             raise ValueError(f"unknown time zone {text!r}") from e
         return ZoneInfo("UTC")

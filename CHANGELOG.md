@@ -44,6 +44,12 @@
   leading-dot decimals, comma-formatted amounts and thousands grouped by spaces,
   apostrophes or repeated dots. A text-only FHIR dosage keeps refused text and
   stays unscheduled. `0.5 tablet` and `vitamin D3, 400 IU daily` still parse.
+
+- **An impossible timezone offset could stop a reading from being saved.**
+  The offset is now checked before the reading is placed. A reading with
+  `GMT+25:00` or `+05:60` uses the person's timezone and records `tz_source` as
+  `user-default`.
+
 - **Several large photos uploaded at once ran a small host out of memory
   (#408).** `render.fit_image` and `extract.downscale_image` decoded every
   photo at full size (a 48-megapixel JPEG is about 146 MB as RGB, before the

@@ -43,7 +43,7 @@ def zone_for(tz: str) -> tzinfo:
 def resolve_tz(text: str | None, user_tz: str) -> tuple[str, str]:
     """`(tz, tz_source)` for what a source said about its zone.
 
-    An IANA name is kept. An offset ("+08:00", "GMT-0700") is spelled
+    An IANA name is kept. A usable offset ("+08:00", "GMT-0700") is spelled
     `UTC±HH:MM` and marked `offset-only`. Nothing usable falls back to the
     person's own zone, marked `user-default`, and to UTC with the same mark
     when the person has none: the fallback is recorded, never silent.
@@ -51,9 +51,10 @@ def resolve_tz(text: str | None, user_tz: str) -> tuple[str, str]:
     candidate = (text or "").strip()
     if candidate:
         offset = offset_name(candidate)
-        if offset:
-            return offset, TZ_OFFSET
         try:
+            if offset:
+                zone_for(offset)
+                return offset, TZ_OFFSET
             ZoneInfo(candidate)
             return candidate, TZ_IANA
         except (ZoneInfoNotFoundError, ValueError):
