@@ -49,6 +49,7 @@ from mirobody.kernel.meds import (
 # (kind, doses on each due day, period_days, weekdays, clock times)
 Summary = tuple[str, int, int | None, tuple[int, ...], tuple[str, ...]]
 
+UNSCHEDULED: Summary = ("unscheduled", 0, None, (), ())
 ONCE_DAILY: Summary = ("daily", 1, 1, (), ())
 TWICE_DAILY: Summary = ("daily", 2, None, (), ())
 THRICE_DAILY: Summary = ("daily", 3, None, (), ())
@@ -451,6 +452,7 @@ def test_q4h_keeps_its_six_numbered_slots():
     "every 4-6 hours",
     "every 4 to 6 hours",
     "q4-6h",
+    "12/24 hours",
 ])
 def test_hours_that_are_not_a_whole_count_per_day_refuse(text):
     assert parse_dose_instruction(text) is None
@@ -626,6 +628,80 @@ def test_od_is_still_the_right_eye_not_once_daily():
 ])
 def test_a_range_in_words_or_zh_is_no_parse_not_its_upper_bound(text):
     assert parse_dose_instruction(text) is None
+
+
+@_texts([
+    "Take 1/2 tablet daily",
+    "Take 1 1/2 tablets twice daily",
+    "Take ½ tablet daily",
+    "Take 1½ tablets twice daily",
+    "Take 1 / 2 tablet daily",
+    "1∕2 tablet",
+    "Take ½ of a tablet daily",
+    "Take ½ of a 10 mg tablet daily",
+    "Take ½ of a 10mg tablet daily",
+    "Take ½ of the 10 mg tablet daily",
+    "Take 1/2 of 1 tablet daily",
+    "Take 1/2-tablet daily",
+    "Take 1/2 a tablet daily",
+    "Take 1 1/2 of tablets daily",
+    "Take 1 123/456 tablets daily",
+    "Take 1 tablet and a half daily",
+    "Take 1 tablet and ½ daily",
+    "Take .5 mg daily",
+    "Take 1,000 mg daily",
+    "Take 0,5 mg daily",
+    "Take 1,000.5 mg daily",
+    "10\u202f000 IU daily",
+    "10 000 IU daily",
+    "每次10 000 IU，每周一次",
+    "1 000 000 IU daily",
+    "1 234.5 mg daily",
+    "omega 3 500 mg daily",
+    "Take 1 500 mg tablet twice daily",
+    "Vitamin B 12 500 mcg daily",
+    "10  000 units daily",
+    "1'000 mg",
+    "1’000 mg",
+    "1.000 mg",
+    "Metformin 1.000 mg",
+    "1.000.000 IU",
+    "每次1/2片",
+    "每次四分之三片",
+    "一片半",
+    "每次1片半",
+    "每次一片半，每日两次",
+    "每日一次，每次½片",
+])
+def test_unreadable_dose_refuses_whole_instruction(text):
+    assert parse_dose_instruction(text) is None
+
+
+@pytest.mark.parametrize(("text", "value", "unit", "expected"), [
+    ("Take 0.5 tablet daily", 0.5, "{tablet}", ONCE_DAILY),
+    ("每次0.5片", 0.5, "{tablet}", UNSCHEDULED),
+    ("每次半片", 0.5, "{tablet}", UNSCHEDULED),
+    ("2.5 mg", 2.5, "mg", UNSCHEDULED),
+    ("Digoxin 0.125 mg", 0.125, "mg", UNSCHEDULED),
+    ("每次1片 半小时后服用", 1, "{tablet}", UNSCHEDULED),
+    ("每次2片半小时内服完", 2, "{tablet}", UNSCHEDULED),
+    ("5 mg/kg", 5, "mg/kg", UNSCHEDULED),
+    ("10 mg", 10, "mg", UNSCHEDULED),
+    ("10000 IU daily", 10000, "[IU]", ONCE_DAILY),
+    ("1 tab t.i.d.", 1, "{tablet}", THRICE_DAILY),
+    ("1 tablet at 8 am and 8 pm", 1, "{tablet}", _fixed("08:00", "20:00")),
+    ("1 tablet every 6 hours", 1, "{tablet}", FOUR_DAILY),
+    ("1 tab q12h", 1, "{tablet}", TWICE_DAILY),
+    ("Take vitamin D3 400 IU daily", 400, "[IU]", ONCE_DAILY),
+    ("Take vitamin D3, 400 IU daily", 400, "[IU]", ONCE_DAILY),
+    ("维生素D3，400 IU，每日一次", 400, "[IU]", ONCE_DAILY),
+    ("At 08:00 500 mg daily", 500, "mg", _fixed("08:00")),
+    ("6/12 500 mg daily", 500, "mg", ONCE_DAILY),
+])
+def test_whole_dose_keeps_amount_and_unit(text, value, unit, expected):
+    (instruction,) = parse_dose_instruction(text)
+    assert instruction.dose == Dose(value, unit)
+    assert _summary(text) == expected
 
 
 # --- clock times ----------------------------------------------------------------------------
@@ -823,6 +899,17 @@ UNSCHEDULED: Summary = ("unscheduled", 0, None, (), ())
 ])
 def test_fhir_dosage_text_reads_through_the_same_grammar(text, expected):
     assert _fhir({"text": text}) == expected
+
+
+@_texts(["Take ½ tablet daily", "每次1/2片"])
+def test_fhir_text_preserves_refused_dose(text):
+    plan = from_fhir_medication_statement(
+        _statement({"text": text}), default_start=date(2026, 1, 5), today=date(2026, 6, 20), subject_id="u"
+    )
+    (instruction,) = plan.schedule
+    assert instruction.dose is None
+    assert describe_schedule(instruction).kind == "unscheduled"
+    assert instruction.text == text
 
 
 def _repeat(**repeat) -> dict:
