@@ -39,11 +39,14 @@
 ### Fixed
 
 - **Medication instructions could take their dose from the last digits of an
-  amount.** `½ tablet daily` read as two tablets daily, `.5 mg` as 5 mg, and
-  `1,000 mg` as 0 mg. The text grammar now refuses fractions, mixed numbers,
-  leading-dot decimals, comma-formatted amounts and thousands grouped by spaces,
-  apostrophes or repeated dots. A text-only FHIR dosage keeps refused text and
-  stays unscheduled. `0.5 tablet` and `vitamin D3, 400 IU daily` still parse.
+  amount.** `½ tablet daily` read as two tablets daily, `.5 mg` as 5 mg,
+  `1,000 mg` as 0 mg, and German `1.000 mg` as 1 mg. The text grammar now
+  refuses fractions, mixed numbers, leading-dot decimals, comma-formatted
+  amounts and thousands grouped by spaces, apostrophes, one dot (`1.000 mg`)
+  or repeated dots. `一片半` is refused; `半小时` after a tablet count is half
+  an hour, so `每次1片 半小时后服用` stays one tablet. A text-only FHIR dosage
+  keeps refused text and stays unscheduled. `0.5 tablet`, `Digoxin 0.125 mg`
+  and `vitamin D3, 400 IU daily` still parse.
 
 - **An impossible timezone offset could stop a reading from being saved.**
   The offset is now checked before the reading is placed. A reading with

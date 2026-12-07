@@ -448,6 +448,8 @@ _ZH_INT = r"\d+|[一两二三四五六七八九]?十[一二三四五六七八九
 # their denominator or the tablet's strength in "½ of a 10mg tablet".
 # Digits in names, times and dates can precede a dose without grouping it,
 # as in "D3,400 IU", "08:00 500 mg" and "6/12 500 mg".
+# "1.000 mg" is 1000 mg in German notation (Metformin 1.000 mg). A dose
+# decimal is "0.125" or "2.5", so one dot and exactly three digits is refused.
 _UNREADABLE_DOSE_RE = re.compile(
     r"(?:(?:\d+\s+)?\d+\s*[/⁄∕]\s*\d+"
     r"(?:\s*-|\s+(?i:of(?:\s+(?:a|the))?\s+(?:\d+(?:\.\d+)?)?|a\s+))?"
@@ -456,10 +458,15 @@ _UNREADABLE_DOSE_RE = re.compile(
     r"|(?<![A-Za-z0-9_/:.,-])\d{1,3}(?:\s+\d{3})+(?:\.\d+)?"
     r"|\d{1,3}(?:['’]\d{3})+(?:\.\d+)?"
     r"|\d+(?:\.\d{3}){2,}"
-    r"|(?<!\d)\.\d+)" + _DOSE_UNIT
+    r"|(?<!\d)\.\d+"
+    r"|(?<![\d.])[1-9]\d{0,2}\.\d{3}(?!\d))" + _DOSE_UNIT
 )
 _DOSE_AND_A_HALF_RE = re.compile(r"\b" + _NUM + _DOSE_UNIT + r"\s+and\s+(?:a\s+half|1\s*[/⁄∕]\s*2)\b", re.I)
-_ZH_DOSE_AND_A_HALF_RE = re.compile(rf"(?:{_ZH_INT})\s*(?P<unit>{_FORMS_ZH})\s*半")
+#: 半 after the form is "and a half" (一片半, 每次1片半). 半小时, 半个, 半夜,
+#: 半天, 半月 and 半年 are not, so "每次1片 半小时后服用" stays one tablet.
+_ZH_DOSE_AND_A_HALF_RE = re.compile(
+    rf"(?:{_ZH_INT})\s*(?P<unit>{_FORMS_ZH})\s*半(?![小个夜天月年])"
+)
 #: A dose range in digits: "1-2", "1~2", and the zh 至/到 spellings ("1到2片"
 #: read as 2 tablets before they were here).
 _RANGE_RE = re.compile(_NUM + r"\s*[-–—~至到]\s*" + _NUM)
@@ -788,11 +795,11 @@ def parse_dose_instruction(text: str | None) -> Schedule | None:
     a one-element schedule, or ``None`` when nothing is recognised: the
     caller keeps the original text either way. **No partial parses**: a dose
     range (``"1-2 tablets"``, ``"one or two"``), an unsupported dose amount
-    (``"½ tablet"``, ``".5 mg"``, ``"1,000 mg"``), two different doses, two
-    frequencies, two regimens, or a frequency ``Schedule`` has no field for
-    ("twice weekly" with no weekdays named; "every 2 days, 3 times"; "5 times
-    daily"; "once a month"; "every 5 hours") return ``None`` rather than half
-    a regimen or the nearest guess.
+    (``"½ tablet"``, ``".5 mg"``, ``"1,000 mg"``, ``"1.000 mg"``), two
+    different doses, two frequencies, two regimens, or a frequency
+    ``Schedule`` has no field for ("twice weekly" with no weekdays named;
+    "every 2 days, 3 times"; "5 times daily"; "once a month"; "every 5 hours")
+    return ``None`` rather than half a regimen or the nearest guess.
     """
     raw = unicodedata.normalize("NFKC", (text or "")).strip()
     if not raw:
