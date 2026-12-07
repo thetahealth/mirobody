@@ -158,6 +158,7 @@ dropped.
 | `每次1片 半小时后服用` / `每次2片半小时内服完` | dose 1 `{tablet}` / 2 `{tablet}`: 半小时 is half an hour, not half a tablet |
 | `½ of a 10mg tablet daily` / `1 tablet and ½ daily` / `一片半` / `每次1片半` / `每次一片半` | **`None`** — fraction or mixed-number notation invalidates the whole instruction |
 | `.5 mg` / `0,5 mg` / `1,000 mg` / `1.000 mg` / `每次10 000 IU` / `1'000 mg` / `1.000.000 IU` | **`None`** — unsupported decimal or thousands formatting |
+| `omega 3 500 mg` / `Take 1 500 mg tablet twice daily` / `Vitamin B 12 500 mcg daily` | **`None`** — known limit: a single digit, a space and three digits cannot be told from `1 000`, so these are refused rather than guessed |
 | `1 in the morning and 0.5 in the evening` | **`None`** — two regimens, not one |
 | `with food` | **`None`** — no dose, no frequency |
 | `每日10次` | **`None`** — a count outside 1–4 has no slot shape, so it is refused rather than guessed or read as once daily |

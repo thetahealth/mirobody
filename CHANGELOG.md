@@ -46,7 +46,9 @@
   or repeated dots. `一片半` is refused; `半小时` after a tablet count is half
   an hour, so `每次1片 半小时后服用` stays one tablet. A text-only FHIR dosage
   keeps refused text and stays unscheduled. `0.5 tablet`, `Digoxin 0.125 mg`
-  and `vitamin D3, 400 IU daily` still parse.
+  and `vitamin D3, 400 IU daily` still parse. Known limit: `omega 3 500 mg`
+  and `Take 1 500 mg tablet` are refused too, because a single digit before
+  three digits cannot be told from `1 000`.
 
 - **An impossible timezone offset could stop a reading from being saved.**
   The offset is now checked before the reading is placed. A reading with
