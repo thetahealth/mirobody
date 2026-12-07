@@ -244,3 +244,7 @@ Apache 2.0 · © 2026 [Theta Health](https://thetahealth.ai)
 </div>
 
 <!-- mcp-name: ai.thetahealth/mirobody -->
+
+## Related MCP server
+
+- [openFDA Drug and Device Recalls MCP](https://mcpstamp.com/free-servers/fda-drug-device-recalls-openfda-mcp/) lets AI agents query official FDA drug and medical device recall records with zero API keys.
