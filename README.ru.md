@@ -84,7 +84,7 @@ claude mcp add mirobody -- uvx --python 3.12 mirobody mcp
 
 ## Всё на 100% локально
 
-**Приложение, данные и модели работают на вашем компьютере. API-ключ модели не нужен.** Docker с Compose запускает стек и [llama.cpp](https://github.com/ggml-org/llama.cpp) с небольшой моделью для ответов и моделью для чтения документов:
+**Приложение, данные и модели работают на вашем компьютере. API-ключ модели не нужен.** Docker с Compose запускает стек и [llama.cpp](https://github.com/ggml-org/llama.cpp): отвечает [MiniCPM5-2B](https://huggingface.co/openbmb/MiniCPM5-2B) от OpenBMB, документы читает [GLM-OCR](https://huggingface.co/zai-org/GLM-OCR):
 
 ```bash
 git clone --depth 1 https://github.com/thetahealth/mirobody.git && cd mirobody
@@ -93,7 +93,7 @@ COMPOSE_PROFILES=local-cpu ./deploy.sh
 
 Нужно 16 ГБ памяти, из них не меньше 8 ГБ для Docker. Видеокарта не нужна; в Windows выполняйте команды в терминале WSL 2. Для первого запуска нужна сеть, чтобы скачать образы контейнеров и веса моделей; если реестр недоступен, см. [вариант с зеркалом](docs/quickstart.md#when-it-does-not-come-up). После загрузки чтение документов, стандартизация и ответы работают локально. На CPU ответ может занять несколько минут; [настройки для Mac, NVIDIA и Windows](docs/local-models.md) объясняют, как задействовать видеокарту.
 
-Откройте ссылку на приложение, которую выведет скрипт. Локальные модели уже выбраны; войдите с тем же демо-аккаунтом, задайте вопрос или загрузите пример. [Какую модель выбрать](docs/model-choice.md) — сравнение локальных вариантов.
+Откройте ссылку на приложение, которую выведет скрипт. Локальные модели уже выбраны; войдите с тем же демо-аккаунтом, задайте вопрос или загрузите пример. Если памяти больше (около 12 ГБ на GPU или 18 ГБ для Docker на CPU), средний размер на странице настройки запускает [MiniCPM5-15B-A2.5B](https://huggingface.co/openbmb/MiniCPM5-15B-A2.5B): 95 из 100 оценочных вопросов против 88 у 2B, при ответах в 1,7 раза дольше. Любая модель, которую обслуживает llama.cpp, может заменить любую из них; [какую модель выбрать](docs/model-choice.md) — сравнение вариантов.
 
 <p align="center">
   <img src="docs/images/setup-demo.ru.gif" alt="Страница первого запуска на русском: имя модели правится рядом с ключом OpenRouter, затем вариант «100% на этом устройстве»: страница находит сервер llama.cpp, показывает его модели, и обе модели готовы" width="880">
@@ -226,7 +226,7 @@ Mirobody — движок медицинских данных, на которо
 
 Пишете о Mirobody? Записи экрана, диаграммы и скриншоты в [`docs/images`](./docs/images/README.md) распространяются по Apache-2.0 и готовы для статьи или поста; в указателе сказано, что показывает каждый файл.
 
-Построено на [HL7 FHIR](https://hl7.org/fhir/), [LOINC](https://loinc.org/) от [Regenstrief Institute](https://www.regenstrief.org/), [UCUM](https://ucum.org/), [ICPC-3](https://icpc-3.info/) (WONCA), [CPIC](https://cpicpgx.org/), [llama.cpp](https://github.com/ggml-org/llama.cpp) и [deepagents](https://github.com/langchain-ai/deepagents) — спасибо им. Лицензии на терминологии: [`LICENSE-3RD-PARTY`](LICENSE-3RD-PARTY).
+Построено на [HL7 FHIR](https://hl7.org/fhir/), [LOINC](https://loinc.org/) от [Regenstrief Institute](https://www.regenstrief.org/), [UCUM](https://ucum.org/), [ICPC-3](https://icpc-3.info/) (WONCA), [CPIC](https://cpicpgx.org/), [llama.cpp](https://github.com/ggml-org/llama.cpp), [deepagents](https://github.com/langchain-ai/deepagents) и локальных моделях [MiniCPM](https://github.com/OpenBMB/MiniCPM) (OpenBMB), [GLM-OCR](https://huggingface.co/zai-org/GLM-OCR) (Z.ai) и [Qwen](https://huggingface.co/Qwen/Qwen3.8-27B) — спасибо им. Лицензии на терминологии: [`LICENSE-3RD-PARTY`](LICENSE-3RD-PARTY).
 
 <div align="center">
 

@@ -33,10 +33,16 @@ host allows it to use the GPU; a Mac Docker container cannot use that GPU.
 | Setup option | Answering model | Model download, including OCR | Hardware |
 | --- | --- | --- | --- |
 | **Small**, the default | MiniCPM5-2B, Q8_0 | About 4.1 GB | 16 GB RAM; no GPU required |
+| **Medium** | MiniCPM5-15B-A2.5B, Q4_K_M | About 10.6 GB | A 24 GB Mac or an NVIDIA GPU with 16 GB VRAM; without a GPU, about 18 GB for Docker |
 | **Large** | Qwen3.8-27B, IQ3_S | About 14.5 GB | A 32 GB Mac or an NVIDIA GPU with 24 GB VRAM |
 
-Both options use GLM-OCR for documents. MiniCPM5-2B receives a chat photo's OCR
-text; Qwen3.8-27B can also inspect the image. See
+All three use GLM-OCR for documents. The two MiniCPM models receive a chat
+photo's OCR text; Qwen3.8-27B can also inspect the image. Medium is the step up
+when the default is not accurate enough and the machine has room: on the
+100 evaluation questions it answered 95 correctly after review to the small
+size's 88, and stored 16 of 18 handwritten values where the small size stored
+none, at 1.7 times the answer time and about 4 GB more memory (12.3 against
+8.2 GB at peak). See
 [model-choice.md](model-choice.md) for model comparisons and the
 [benchmark records](../benchmarks/local_models/README.md) for measurements.
 
@@ -65,7 +71,8 @@ after `docker compose down` and a later `up`.
 
 ### Mac with Apple silicon
 
-Start llama.cpp on the host:
+Start llama.cpp on the host. The medium size needs llama.cpp v1.1.1 or later;
+if Homebrew installed an older one, run `brew upgrade llama.cpp`.
 
 ```bash
 brew install llama.cpp
@@ -98,7 +105,7 @@ keep this checkout on the same release as the app's WSL checkout. For CPU
 execution, use `docker\local-models-cpu.ini` instead.
 
 For CUDA builds, choose a llama.cpp release that supports your GPU and
-install its matching runtime libraries.
+install its matching runtime libraries. The medium size needs v1.1.1 or later.
 
 Mirobody itself runs in Docker Desktop. Enable **Settings → Resources → WSL
 integration**, then clone the repository in a WSL terminal and run
@@ -184,14 +191,15 @@ structured extraction, images and OCR.
 | The first question waits | Models may still be downloading. Check `docker compose logs -f llama_cpu`, or `llama` for the GPU service. |
 | An upload fails with "still downloading or loading" | The model server has not finished loading that model. Wait until the setup page shows it ready, then upload the file again. "Failed to load" means the download did not finish or the file is damaged; the model server's log says which. |
 | A photo reads **No readings** and says the vision model's text holds no number | The vision model described the photo instead of transcribing it, so it does not read images. Run `mirobody doctor --probe`; if `vision` fails, route `UTILS_VISION_MODEL` to a model that reads images ([model choice](model-choice.md)), then click **Reprocess** on the file. |
-| Docker runs out of memory | Allocate at least 8 GB in Docker Desktop, or use `colima start --memory 8`. CPU deployments use `docker/local-models-cpu.ini`; GPU deployments use `docker/local-models.ini`. |
+| The medium size does not load | The model server's log says `unknown model architecture: 'minicpm5_moe'`: its llama.cpp is older than v1.1.1. Run `brew upgrade llama.cpp` on a Mac or install a newer release elsewhere; the Compose images are v1.1.1 already. |
+| Docker runs out of memory | Allocate at least 8 GB in Docker Desktop, or use `colima start --memory 8`; about 18 GB for the medium size. CPU deployments use `docker/local-models-cpu.ini`; GPU deployments use `docker/local-models.ini`. |
 | The log says `Is a directory` for the model preset | Check Docker can access the checkout. Colima shares the home directory by default; move the checkout there or add its path to `mounts`. |
 | Downloads cannot reach Hugging Face | Set `HF_ENDPOINT=https://<mirror>` in `.env` for Compose, or in the shell that starts `llama-server`. |
 | Local requests fail through a system proxy | Compose already exempts `pg`, `llama`, `localhost`, `127.0.0.1` and `host.docker.internal` from the proxy (`NO_PROXY`/`no_proxy` in `compose.yaml`), and keeps any `NO_PROXY`/`no_proxy` the host already sets rather than replacing it, so this should need nothing from you. Running `llama-server` directly, outside Compose: set `export NO_PROXY=localhost,127.0.0.1` in the calling shell yourself. This also applies to WSL inheriting a Windows proxy. |
 
 The model cache is the Compose project's `mirobody_models` volume. A different
 checkout or `COMPOSE_PROJECT_NAME` may create another cache and download again.
-The images are pinned to llama.cpp b11429. Override them with `LLAMA_CPU_IMAGE`
+The images are pinned to llama.cpp v1.1.1 (build b12977). Override them with `LLAMA_CPU_IMAGE`
 or `LLAMA_IMAGE` in `.env`, then run `docker compose up -d` if you need another
 build or a registry mirror.
 

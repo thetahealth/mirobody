@@ -32,9 +32,10 @@ CPU 生成回答可能需要几分钟。Mac 建议在主机直接运行 llama.cp
 | 设置选项 | 问答模型 | 模型下载量，含 OCR | 硬件要求 |
 | --- | --- | --- | --- |
 | **Small**，默认轻量方案 | MiniCPM5-2B，Q8_0 | 约 4.1 GB | 16 GB 内存，无需显卡 |
+| **Medium**，中档方案 | MiniCPM5-15B-A2.5B，Q4_K_M | 约 10.6 GB | 24 GB 内存的 Mac，或 16 GB 显存的 NVIDIA 显卡；无显卡时约 18 GB 分配给 Docker |
 | **Large**，大模型方案 | Qwen3.8-27B，IQ3_S | 约 14.5 GB | 32 GB 内存的 Mac，或 24 GB 显存的 NVIDIA 显卡 |
 
-两种方案都使用 GLM-OCR 识别文档。对话中上传照片时，MiniCPM5-2B 接收 OCR 文字，Qwen3.8-27B 还可以直接识别图片。模型能力对比见 [选择模型](model-choice.zh-CN.md)，详细测量见[基准测试记录](../benchmarks/local_models/README.md)。
+三种方案都使用 GLM-OCR 识别文档。对话中上传照片时，两个 MiniCPM 模型接收 OCR 文字，Qwen3.8-27B 还可以直接识别图片。默认方案不够准、机器又有余量时，可以换成中档：在 100 道评测题上，复核后答对 95 道，轻量方案 88 道；18 个手写数值存下 16 个，轻量方案一个也没存下；代价是回答时间约为 1.7 倍，峰值内存多约 4 GB（12.3 对 8.2 GB）。模型能力对比见 [选择模型](model-choice.zh-CN.md)，详细测量见[基准测试记录](../benchmarks/local_models/README.md)。
 
 <a id="start-the-models"></a>
 
@@ -56,7 +57,7 @@ COMPOSE_PROFILES=local-cpu ./deploy.sh
 
 ### Apple 芯片 Mac
 
-在主机直接启动 llama.cpp：
+在主机直接启动 llama.cpp。中档方案需要 llama.cpp v1.1.1 或更新版本；如果 Homebrew 装的是旧版，先执行 `brew upgrade llama.cpp`。
 
 ```bash
 brew install llama.cpp
@@ -84,7 +85,7 @@ llama-server --models-preset docker\local-models.ini --port 8080 --models-max 2
 
 请使用 Windows 本地磁盘目录，不要以 `\\wsl.localhost\...` UNC 路径作为工作目录。这里的源码与应用在 WSL 中的源码应保持同一发布版本。只使用 CPU 时，将预设改为 `docker\local-models-cpu.ini`。
 
-使用 CUDA 版时，请选择支持当前显卡的 llama.cpp 发行版，并安装配套运行库。
+使用 CUDA 版时，请选择支持当前显卡的 llama.cpp 发行版，并安装配套运行库。中档方案需要 v1.1.1 或更新版本。
 
 Mirobody 应用本身仍在 Docker Desktop 中运行。打开 **Settings → Resources → WSL integration**，在 WSL 终端中克隆仓库并执行 `./deploy.sh`。如果 Docker 提示 `permission denied`，执行 `sudo usermod -aG docker $USER`，然后在 Windows 中执行 `wsl --shutdown`。
 
@@ -154,12 +155,13 @@ docker compose exec mirobody mirobody doctor --probe
 | 首次提问等待较久 | 模型可能仍在下载。查看 `docker compose logs -f llama_cpu`；GPU 服务查看 `llama`。 |
 | 上传失败，原因是 "still downloading or loading" | 模型服务还没加载完该模型。等设置页显示就绪后重新上传。"failed to load" 表示下载未完成或文件损坏，模型服务的日志会说明是哪一种。 |
 | 照片显示 **未读出指标**，并说视觉模型给出的文字里没有任何数字 | 视觉模型是在描述照片而不是转写它，说明它读不了图片。运行 `mirobody doctor --probe`；`vision` 一项不通过时，把 `UTILS_VISION_MODEL` 指向能读图片的模型（[选择模型](model-choice.zh-CN.md)），再点该文件的 **重新处理**。 |
-| Docker 内存不足 | 在 Docker Desktop 中分配至少 8 GB 内存，或执行 `colima start --memory 8`。CPU 使用 `docker/local-models-cpu.ini`，GPU 使用 `docker/local-models.ini`。 |
+| 中档方案加载失败 | 模型服务日志显示 `unknown model architecture: 'minicpm5_moe'`，说明 llama.cpp 早于 v1.1.1。Mac 执行 `brew upgrade llama.cpp`，其他平台安装更新的发行版；Compose 镜像已是 v1.1.1。 |
+| Docker 内存不足 | 在 Docker Desktop 中分配至少 8 GB 内存，或执行 `colima start --memory 8`；中档方案约需 18 GB。CPU 使用 `docker/local-models-cpu.ini`，GPU 使用 `docker/local-models.ini`。 |
 | 预设文件报错 `Is a directory` | 确认 Docker 能访问源码目录。Colima 默认共享主目录，可将源码放在其中，或将路径加入 `mounts`。 |
 | 无法从 Hugging Face 下载 | Compose 在 `.env` 中设置 `HF_ENDPOINT=https://<mirror>`；直接运行 `llama-server` 时，在启动它的 shell 中设置。 |
 | 系统代理导致本地请求失败 | Compose 已经把 `pg`、`llama`、`localhost`、`127.0.0.1`、`host.docker.internal` 排除在代理之外（`compose.yaml` 中的 `NO_PROXY`/`no_proxy`），并且会在主机已设置 `NO_PROXY`/`no_proxy` 时保留它并追加，而不是整体替换，所以通常不需要你再做什么。若直接运行 `llama-server`（不经 Compose），需自行在发起请求的 shell 中设置 `export NO_PROXY=localhost,127.0.0.1`。WSL 继承 Windows 代理时也需如此处理。 |
 
-模型缓存在当前 Compose 项目的 `mirobody_models` 卷中。更换源码目录或 `COMPOSE_PROJECT_NAME` 可能创建新的缓存并重新下载。镜像固定使用 llama.cpp b11429；如需其他构建或镜像站，可在 `.env` 中设置 `LLAMA_CPU_IMAGE` 或 `LLAMA_IMAGE`，再执行 `docker compose up -d`。
+模型缓存在当前 Compose 项目的 `mirobody_models` 卷中。更换源码目录或 `COMPOSE_PROJECT_NAME` 可能创建新的缓存并重新下载。镜像固定使用 llama.cpp v1.1.1（构建号 b12977）；如需其他构建或镜像站，可在 `.env` 中设置 `LLAMA_CPU_IMAGE` 或 `LLAMA_IMAGE`，再执行 `docker compose up -d`。
 
 **Linux 主机网络：** `host.docker.internal` 指向 Docker 网桥，主机上的模型服务需要监听该地址，例如 `--host 172.17.0.1`，实际地址可用 `ip -4 addr show docker0` 查询。监听 `0.0.0.0` 会将模型服务开放到网络；除非带 [Key](#a-key-for-the-model-server) 启动，否则无需认证即可访问。Mac 的 Docker Desktop 和 Colima 可以连接主机默认的 `127.0.0.1` 监听地址。Compose 中的模型服务通过内部网络通信，无需发布主机端口。应用本身也默认只绑定 `127.0.0.1`；改为 `MIROBODY_BIND=0.0.0.0` 前，请先阅读 [SECURITY.md](../SECURITY.md)（英文），尤其注意示例账号的公开验证码 `111111`。
 

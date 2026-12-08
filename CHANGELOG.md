@@ -2,6 +2,32 @@
 
 ### Added
 
+- **A medium local size, MiniCPM5-15B-A2.5B, between the 2B and
+  Qwen3.8-27B.** The setup page offered two local sizes: MiniCPM5-2B, which
+  runs on 16 GB with no GPU, and Qwen3.8-27B, which needs about 20 GB. On the
+  100 questions of `benchmarks/local_models` the 2B answered 88 correctly
+  after review and stored none of 18 handwritten values. The page now offers
+  `medium`: OpenBMB's MiniCPM5-15B-A2.5B (Apache-2.0, Q4_K_M, 9.1 GB, text
+  only, beside GLM-OCR like the 2B). In one run of the same questions
+  (`harness100-20261023c`, a 48 GB Apple-silicon machine, llama.cpp b12974,
+  2026-12-04) it answered 95 correctly after review and stored 16 of the 18
+  handwritten values, at a median 53 s an answer against the 2B's 31.5 s and
+  12.3 GB at peak against 8.2. Its GGUF carries the 2B's chat template byte
+  for byte, so both presets serve it with `docker/minicpm5-2b.jinja`;
+  `template_check.py` renders its five cases as Hugging Face does once the
+  BOS is left to the tokenizer (`--bos ""`: llama.cpp adds it as a token).
+  The page's small-size figures now come from that run too (8.2 GB and 32 s,
+  were 7.6 GB and 18 s from October's 24 questions), so the two sizes
+  compare; the large size keeps its October figures. On CPU cores it held
+  15.7 GB at peak beside GLM-OCR, so Docker needs about 18 GB for it. The
+  web client names the size and its hardware in its five languages
+  (mirobody-web, built into `frontend/`). It needs llama.cpp v1.1.1 or later:
+  an older server logs `unknown model architecture: 'minicpm5_moe'`. The
+  guides (docs/local-models.md, docs/model-choice.md, each in English,
+  Chinese and Japanese) and the four READMEs name it. To check: with
+  `LOCAL_MODEL=minicpm5-15b-a2.5b`, `mirobody doctor --probe` passes chat,
+  text and OCR, and the setup page lists Small, Medium and Large.
+
 - **A model server on the host can require a key, `LOCAL_API_KEY` (#409).** The
   Mac and native Windows guides run `llama-server` on the host, where it
   answers any program on the machine and any web page open in its browser
@@ -35,6 +61,21 @@
   start `llama-server … --api-key <key>`, put `LOCAL_API_KEY=<key>` in
   `.env`, run `docker compose up -d`, then `docker compose exec mirobody
   mirobody doctor --probe`.
+
+### Changed
+
+- **The Compose model images run llama.cpp v1.1.1 instead of b11429.**
+  b11429 cannot load the medium size: MiniCPM5-15B-A2.5B needs b12847 or
+  later. `llama` and `llama_cpu` now pull `server-cuda-v1.1.1` and
+  `server-v1.1.1`, the release Homebrew installs and three commits after
+  b12974, the build the small and medium sizes were measured on; those three
+  change only the Hexagon backend and version numbers. On one request shape
+  on the same machine (`speed.py`), the small size read a prompt at 761
+  tokens/s against 555 on b11429 and wrote at 43 against 34, and it answered
+  88 of the 100 questions after review against 88-89 on b11429 in October.
+  The large size passes `doctor --probe` (chat, text, vision, OCR) on b12974
+  as on b11429. `LLAMA_IMAGE` and `LLAMA_CPU_IMAGE` still name another build.
+  To check: `docker compose config | grep llama.cpp:server`.
 
 ### Fixed
 
