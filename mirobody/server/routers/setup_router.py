@@ -136,12 +136,16 @@ def _candidates() -> list[str]:
 
 
 def _chat_model() -> str:
-    """The model the default chat entry runs, which is what a person knows it
-    by ("qwen3.8-27b"), rather than the entry's name ("local")."""
-    from mirobody.utils.config.llm import chat_default, chat_entries
+    """The model the chat page preselects, which is what a person knows it by
+    ("qwen3.8-27b"), rather than the entry's name ("local"): the first entry
+    `/api/models` lists. It was `chat_default`, the MODELS table alone, so
+    the page said "Answers now come from qwen3.8-flash" while the chat page
+    had nothing to choose (#413)."""
+    from mirobody.agent import registry
+    from mirobody.utils.config.llm import chat_entries
 
-    name = chat_default()
-    return str((chat_entries().get(name) or {}).get("model") or name) if name else ""
+    offered = registry.available_models()
+    return str((chat_entries().get(offered[0]) or {}).get("model") or offered[0]) if offered else ""
 
 
 def _entry_for_key(name: str, lookup: Any = None, *, chat: bool = True) -> tuple[str, dict] | None:
@@ -270,6 +274,7 @@ def _load(base_url: str, model: str, api_key: str) -> None:
 async def setup_state(request: Request, x_setup_token: str = Header(default="")) -> Any:
     """Anyone may learn whether a model is needed and what each choice takes;
     which keys are set, the model in use and the local address take the token."""
+    from mirobody.agent import registry
     from mirobody.utils.config import settings
     from mirobody.utils.config.llm import KEYS_URL, chat_default
 
@@ -297,9 +302,14 @@ async def setup_state(request: Request, x_setup_token: str = Header(default=""))
         if ocr_base_url != base_url:
             status = {**status, **await asyncio.to_thread(_served, ocr_base_url, _server_key("local-ocr")[1])}
     return ok({
+        # Whether a key or a local server is still missing. It also decides
+        # whether the token alone may change the choice (`setup_save`), so it
+        # stays the MODELS table's answer; whether the chat page can use what
+        # is set up is `chat_unavailable`.
         "needed": chat_default() is None,
         "trusted": trusted,
         "chat_model": _chat_model() if trusted else "",
+        "chat_unavailable": registry.chat_unavailable() if trusted else "",
         "providers": providers,
         "local": {
             "configured": bool(base_url),
@@ -486,4 +496,12 @@ async def _save(choice: SetupChoice) -> Any:
             await asyncio.to_thread(_load, address, model, api_key)
 
     registry.reload_llm_clients()
+    # Kept either way: it worked, and the utility entries read the same key or
+    # server (reading a report, naming an indicator). What fails is the chat
+    # page, which lists only what the agent offers: answering "ready" here is
+    # what #413 reported. 424, not 400 or 409: the web client titles those
+    # "the service did not accept this key" and "this is set in .env"; any
+    # other code it titles "That did not work." and shows this reason under it.
+    if problem := registry.chat_unavailable():
+        return err(424, f"Saved, but the chat page has no model to offer. {problem}")
     return ok({"needed": chat_default() is None, "chat_model": _chat_model()})

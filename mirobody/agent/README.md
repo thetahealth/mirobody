@@ -40,9 +40,13 @@ DEFAULT_MODEL:     # used when ready; else the first entry whose key is present
 AGENT_NAME:           # the persona name in the prompt; default "Mirobody"
 ```
 
-`/api/models` lists the `MODELS` entries whose key resolves, as bare names,
-the default first (`utils.config.llm.default_model`, which `mirobody doctor --probe`
-tests too). A chat request picks one with `provider`.
+`/api/models` lists the `MODELS` entries the agent offers (`load_llm_clients`)
+whose key resolves, as bare names, the default first
+(`utils.config.llm.default_model`, which `mirobody doctor --probe` tests too).
+A chat request picks one with `provider`. When a model is set up but the agent
+offers none of the ready entries, the list is empty: the startup log says
+`the chat page has no model to offer`, and the setup page answers with the
+reason instead of "The model is ready" (#413).
 
 A cloud model's calculation runs in process and needs no setup; a local
 model's runs in Python when a Docker daemon answers. Both engines, the limits

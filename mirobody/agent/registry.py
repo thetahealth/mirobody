@@ -44,8 +44,11 @@ class AbstractAgent:
     `DISALLOWED_TOOLS` settings merged with the turn's own values, so it takes
     `**kwargs` and reads what it knows.
 
-    `load_llm_clients` is optional: given the `MODELS` table it returns
-    `{entry name: client}`; an agent that needs no model returns `{}`.
+    `load_llm_clients` is optional: given the `MODELS` chat entries it returns
+    `{entry name: client}`. Its names are what the chat page may offer: the
+    page lists those that are set up, so leaving one out hides it even when
+    its key is there (#413). An agent that needs no model returns `{}`, and
+    the web chat page then has nothing to choose.
     """
 
     def __init__(self, **kwargs):
@@ -161,6 +164,7 @@ def load_agent(dirs: list[str], config: Config | None = None) -> type | None:
 
     _agent_class, _llm_clients = klass, _build_clients(klass, config or global_config())
     logger.info("agent loaded: agent_class=%s model_count=%d", klass.__name__, len(_llm_clients))
+    _warn_if_chat_has_nothing()
     return klass
 
 
@@ -188,7 +192,20 @@ def reload_llm_clients() -> int:
         return 0
     _llm_clients = _build_clients(_agent_class, global_config())
     logger.info("agent LLM clients rebuilt: model_count=%d", len(_llm_clients))
+    _warn_if_chat_has_nothing()
     return len(_llm_clients)
+
+
+def _warn_if_chat_has_nothing() -> None:
+    # The line an operator greps for when the chat page's list is empty: the
+    # "agent loaded" line above it reads as healthy on its own (#413 posted
+    # `agent loaded: agent_class=IronMAgent model_count=1` as proof that
+    # nothing was wrong). Counts only; `chat_unavailable` has the names.
+    if _agent_class is not None and chat_unavailable():
+        logger.warning(
+            "the chat page has no model to offer: agent_class=%s offered_count=%d",
+            _agent_class.__name__, len(_llm_clients),
+        )
 
 
 #-----------------------------------------------------------------------------
@@ -258,6 +275,32 @@ def available_models() -> list[str]:
         names.remove(default)
         names.insert(0, default)
     return names
+
+
+def chat_unavailable() -> str:
+    """Why the chat page offers no model while one is set up, or "".
+
+    The setup page said "The model is ready" from `chat_default`, which reads
+    the MODELS table alone, while the chat page lists `available_models`,
+    which also needs the agent to offer the entry. The two disagreed in #413
+    twice: with no agent loaded, and with a replacement agent whose
+    `load_llm_clients` offered only `deepseek` to a deployment holding a
+    DashScope key. "" too when no model is set up at all: the setup page's
+    `needed` says that, and it is not a fault.
+    """
+    from mirobody.utils.config.llm import chat_default, chat_entries, entry_ready
+
+    if chat_default() is None or available_models():
+        return ""
+    if _agent_class is None:
+        return ("No agent is loaded, so the chat page has no model to offer. The app's startup log "
+                "says why: look for AGENT_DIRS or \"could not import an agent module\".")
+    ready = [name for name, entry in chat_entries().items() if entry_ready(entry)]
+    one = len(ready) == 1
+    return (f"The chat page lists only the models the agent offers, and {_agent_class.__name__} offers "
+            f"{', '.join(_llm_clients) or 'none'}. The {'model' if one else 'models'} set up here "
+            f"({', '.join(ready)}) {'is' if one else 'are'} not among them: an agent chooses what it "
+            f"offers in load_llm_clients.")
 
 
 def model_labels(names: list[str]) -> dict[str, str]:
