@@ -38,6 +38,30 @@
 
 ### Fixed
 
+- **Uploading a file with 401 in its name signed the person out**
+  (thetahealth/mirobody-web#44). The web client read every upload message
+  for "401", "Unauthorized" or "token … invalid", and the progress lines
+  carry the file's name ("Uploading IMG_5401.jpeg: 50.0%"), so a photo named
+  `IMG_5401.jpeg` or a report named `20240115.pdf` sent the person back to
+  the sign-in page halfway through the upload. The server never reports a
+  failed sign-in in an upload message: it refuses an expired or invalid
+  token at the socket's handshake, which a browser cannot tell from a
+  dropped network. The client no longer reads a sign-in failure out of any
+  message (thetahealth/mirobody-web#45). When the socket will not open it
+  makes one signed-in request, and a 401 or 403 there goes through the same
+  handling as every other page, which signs the person in again or opens
+  the sign-in page; before, once the socket had to reopen (after a server
+  restart, or a page restored from the back-forward cache), an expired
+  token failed each upload with "connection error" and nothing else. The
+  chat stream likewise decides it was stopped from the stop button's
+  signal, not from the word "aborted" in an error, which had ended an
+  answer with no error shown. To check: on the Data page upload a file
+  named `IMG_5401.md`, and the page stays signed in. Then set
+  `ACCESS_TOKEN` in the browser's local storage to any other string, run
+  `dispatchEvent(new Event("pagehide"))` in the console (it closes the
+  page's upload socket, as leaving the page does), and upload again: the
+  page opens the sign-in page.
+
 - **The setup page said "The model is ready" while the chat page had no
   model to choose** (#413). The setup page read the `MODELS` table alone,
   but the chat page lists only the entries the agent offers from
