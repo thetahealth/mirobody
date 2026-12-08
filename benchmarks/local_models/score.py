@@ -94,10 +94,19 @@ _SHORT_DATE_FORMS = [
 ]
 
 
+#: A year and a month, which names no day but gives the days after it their
+#: year: "2026 年 7 月共 25 天，第一天是 7 月 1 日" (three correct answers failed,
+#: 2026-10-30).
+_YEAR_MONTH_FORMS = [
+    re.compile(r"(\d{4})\s*年\s*\d{1,2}\s*月(?!\s*\d{1,2}\s*[日号])"),
+    re.compile(rf"\b(?:{_MONTHS})\.?,?\s+(\d{{4}})\b", re.I),
+]
+
+
 def dates_in(text: str) -> set[str]:
     """ISO dates an answer names, in any of the forms it writes them. A month
-    and day without a year take the year of the nearest full date before
-    them; with no earlier full date the year is unknown and nothing is read."""
+    and day without a year take the year of the nearest full date, or year
+    and month, before them; with none the year is unknown and nothing is read."""
     text = nfkc(text)
     found = set()
     full: list[tuple[int, int, int]] = []
@@ -114,6 +123,8 @@ def dates_in(text: str) -> set[str]:
                 full.append((m.start(), m.end(), y))
             except (ValueError, KeyError):
                 continue
+    for pattern in _YEAR_MONTH_FORMS:
+        full += [(m.start(), m.end(), int(m.group(1))) for m in pattern.finditer(text)]
     for i, pattern in enumerate(_SHORT_DATE_FORMS):
         for m in pattern.finditer(text):
             if any(start <= m.start() < end for start, end, _ in full):
@@ -335,22 +346,32 @@ def _number_present(fact: dict, nums: list[float]) -> bool:
 _PLURAL = r"(?:e?s)?"
 
 
-def _anchor_present(anchor: str, text: str) -> bool:
-    anchor, text = nfkc(anchor).casefold(), nfkc(text).casefold()
+def _anchor_pattern(anchor: str) -> str:
+    """A word anchor bounded by non-word characters, its slash written as a
+    quotient may be: "AST ÷ ALT" names the anchor `AST/ALT` (2026-12-04, two
+    correct ratios failed)."""
+    anchor = nfkc(anchor).casefold()
+    pattern = re.escape(anchor).replace("/", r"\s*[/÷]\s*")
     if re.fullmatch(r"[a-z0-9 /_-]+", anchor):
-        return bool(re.search(r"(?<![a-z0-9])" + re.escape(anchor) + _PLURAL + r"(?![a-z0-9])", text))
-    return anchor in text
+        pattern = r"(?<![a-z0-9])" + pattern + _PLURAL + r"(?![a-z0-9])"
+    return pattern
+
+
+def _anchor_present(anchor: str, text: str) -> bool:
+    return bool(re.search(_anchor_pattern(anchor), nfkc(text).casefold()))
 
 
 def _anchor_spans(anchors: list[str], text: str) -> list[tuple[int, int]]:
     spans = []
     for anchor in anchors:
-        anchor = nfkc(anchor).casefold()
-        pattern = re.escape(anchor)
-        if re.fullmatch(r"[a-z0-9 /_-]+", anchor):
-            pattern = r"(?<![a-z0-9])" + pattern + _PLURAL + r"(?![a-z0-9])"
-        spans.extend(m.span() for m in re.finditer(pattern, text.casefold()))
+        spans.extend(m.span() for m in re.finditer(_anchor_pattern(anchor), text.casefold()))
     return spans
+
+
+def _outside(spans: list[tuple[int, int]], cover: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    """`spans` not inside one of `cover`: the `AST` in `AST/ALT` is part of
+    the ratio's name, not a second label."""
+    return [s for s in spans if not any(c[0] <= s[0] and s[1] <= c[1] and c != s for c in cover)]
 
 
 def _closer_to_label(span: tuple[int, int], own: list[tuple[int, int]], other: list[tuple[int, int]]) -> bool:
@@ -365,17 +386,48 @@ def _closer_to_label(span: tuple[int, int], own: list[tuple[int, int]], other: l
 _WORKED = re.compile(r"\d[\d.,]*\s*[-−–+×*/÷]\s*\d[\d.,]*\s*[=≈]\s*[*_]*$")
 
 
+#: Where a clause joins two subjects: "ALT (SGPT) was 74 U/L and AST (SGOT)
+#: was 62 U/L" put 74 nearer "AST" than "ALT" (2026-12-04, two correct answers
+#: failed). A number is read against the labels of its own part.
+_JOIN = re.compile(r"\s(?:and|while|whereas|but)\s|[和与及而]")
+_COLON = re.compile(r"[:：]")
+
+
+def _opens_own(own: list[tuple[int, int]], other: list[tuple[int, int]]) -> bool:
+    labels = sorted([(a, -(b - a), True) for a, b in own] + [(a, -(b - a), False) for a, b in other])
+    return bool(labels) and labels[0][2]
+
+
 def _bound_numbers(fact: dict, clause: str) -> list[float]:
     text = strip_dates(clause)
     scope = fact["scope"]
     own = _anchor_spans(scope["anchors"], text)
-    other = _anchor_spans(scope["other_anchors"], text)
-    labels = sorted([(a, -(b - a), True) for a, b in own] + [(a, -(b - a), False) for a, b in other])
-    opens_own = bool(labels) and labels[0][2]
+    other = _outside(_anchor_spans(scope["other_anchors"], text), own)
+    joins = [m.span() for m in _JOIN.finditer(text)]
     out = []
     for match in _NUM.finditer(text):
-        worked = _WORKED.search(text[:match.start()])
-        if (opens_own if worked else _closer_to_label(match.span(), own, other)):
+        before = text[:match.start()]
+        colon = max((m.end() for m in _COLON.finditer(before)), default=-1)
+        head_own = [s for s in own if s[1] <= colon]
+        head_other = [s for s in other if s[1] <= colon]
+        if _WORKED.search(before):
+            bound = _opens_own(own, other)
+        elif (head_own or head_other) and not _NUM.search(text[colon:match.start()]) \
+                and not any(colon <= a < match.start() for a, _ in own + other):
+            # "Excess above the upper limit: 24" and a table cell: the label
+            # that opens the text before the colon names the first value after
+            # it, while the nearest label ("limit") may name another value.
+            bound = _opens_own(head_own, head_other)
+        else:
+            start = max((b for a, b in joins if b <= match.start()), default=0)
+            end = min((a for a, b in joins if a >= match.end()), default=len(text))
+            part_own = [s for s in own if start <= s[0] and s[1] <= end]
+            part_other = [s for s in other if start <= s[0] and s[1] <= end]
+            if part_own or part_other:
+                bound = _closer_to_label(match.span(), part_own, part_other)
+            else:
+                bound = _closer_to_label(match.span(), own, other)
+        if bound:
             out += numbers(match.group())
     return out
 
@@ -388,7 +440,8 @@ _TABLE_RULE = re.compile(r"^\s*\|?\s*:?-{2,}")
 _CONTINUES = re.compile(
     r"\b(?:result|value|reading|level|mean|average|median|total|sum|reference|range|normal|upper|lower|limit"
     r"|genotype|call|dose|dosage|amount|i\.?e)s?\b"
-    r"|值|结果|結果|平均|均值|中位|合计|合計|总|總|参考|參考|正常|范围|範圍|上限|下限|基因型|遺伝子型|分型|剂量|劑量|用量|基準|即",
+    r"|值|値|结果|結果|平均|均值|中位|合计|合計|总|總|参考|參考|正常|范围|範圍|上限|下限|基因型|遺伝子型|ゲノタイプ|分型"
+    r"|剂量|劑量|用量|基準|即",
     re.I)
 
 
@@ -412,6 +465,10 @@ def _clauses(line: str) -> list[str]:
             start = i + 1
     out.append(line[start:])
     return out
+
+
+#: A clause that opens by pointing back at what was just named.
+_ANAPHOR = re.compile(r"^[\s*_>•+-]*(?:(?:this|that|it|which)\b|これ|それ|这|即)", re.I)
 
 
 def _rivals(scope: dict) -> list[str]:
@@ -438,6 +495,14 @@ def _fact_scopes(fact: dict, answer: str) -> list[str]:
     introduction or list item before it, and a table cell is read with its
     column header and row label; another test's name (`cases.ALIASES`) in
     that clause stops it.
+
+    For a fact with no rival label of its own (no `other_anchors`), two
+    looser readings were added after 25 of the 26 automatic failures that
+    review overturned on 2026-12-04 turned out to be binding, not the answer:
+    a line that names the subject and nothing else it could be confused with
+    is read whole ("Your hemoglobin was 158 g/L, which converts to 15.8
+    g/dL"), and a clause that restates one of the subject's values continues
+    it ("これを換算すると、147 g/L は 14.7 g/dL です" after "ヘモグロビン … 147 g/L").
     """
     scope = fact.get("scope")
     if not scope:
@@ -448,7 +513,26 @@ def _fact_scopes(fact: dict, answer: str) -> list[str]:
     def labelled(text: str) -> bool:
         return any(_anchor_present(a, text) for a in anchors + others)
 
+    def rival_in(text: str) -> bool:
+        low = nfkc(text).casefold()
+        return bool(_outside(_anchor_spans(rivals, low), _anchor_spans(anchors, low)))
+
+    def values(text: str) -> set[float]:
+        return {x for x in numbers(strip_dates(text)) if not (x.is_integer() and 0 <= x <= 12)}
+
+    def restated(clause: str) -> str:
+        """The unit naming the subject whose value this clause repeats, or
+        the last one when the clause opens by pointing back at it ("this is
+        15.8 g/dL", "これを g/dL に換算した値は 14.7")."""
+        if others or rival_in(clause) or not named:
+            return ""
+        if _ANAPHOR.match(nfkc(clause)):
+            return named[-1][1]
+        mine = values(clause)
+        return next((unit for nums, unit in reversed(named) if mine & nums), "")
+
     units: list[str] = []
+    named: list[tuple[set[float], str]] = []
     intro = subject = ""
     header = None
     for line in answer.split("\n"):
@@ -461,25 +545,41 @@ def _fact_scopes(fact: dict, answer: str) -> list[str]:
             if header is None:
                 header = cells
             elif len(cells) == len(header):
-                units += [f"{cells[0]} {header[i]} {cells[i]}" for i in range(1, len(cells))]
+                # The colon marks the cell as the value of the labels before
+                # it (`_bound_numbers`).
+                units += [f"{cells[0]} {header[i]}: {cells[i]}" for i in range(1, len(cells))]
             units.append(line)
             continue
         header = None
+        if anchors and not others and any(_anchor_present(a, line) for a in anchors) and not rival_in(line):
+            units.append(line)
         # A list item continues the subject of the item before it, else of
-        # the list's introduction; a prose line starts afresh.
+        # the list's introduction; a prose line starts afresh, and introduces
+        # a list with the last subject it named ("体重共有 5 条记录，最新的一条是：").
         item = bool(_ITEM.match(line))
         context = (subject or intro) if item else ""
+        last = ""
         for clause in _clauses(line):
             if not anchors or labelled(clause):
                 units.append(clause)
                 context = clause
+                if anchors and any(_anchor_present(a, clause) for a in anchors):
+                    named.append((values(clause), clause))
             elif context and _continues(clause, rivals):
                 units.append(f"{context} {clause}")
+                named.append((values(clause), f"{context} {clause}"))
+            elif anchors and (earlier := restated(clause)):
+                units.append(f"{earlier} {clause}")
+                context = earlier
             else:
                 context = ""
+                if rival_in(clause):
+                    last = ""
+            if context:
+                last = context
         subject = context
         if not item:
-            intro = context
+            intro = last
     matches = []
     for unit in units:
         if anchors and not any(_anchor_present(a, unit) for a in anchors):
@@ -522,6 +622,44 @@ def _bound_genotype_present(fact: dict, clause: str) -> bool:
                for m in re.finditer(rf"(?<![A-Za-z]){re.escape(form)}(?![A-Za-z])", text, re.I))
 
 
+#: A count written as a word, when a counted thing follows within two words:
+#: "Five recorded entries", "**one** neck-related entry" (2026-12-04, two
+#: correct counts failed). "One limitation" counts nothing.
+_NUMBER_WORDS = {w: i for i, w in enumerate(
+    "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen "
+    "seventeen eighteen nineteen twenty".split())}
+_COUNTED = re.compile(r"\b(" + "|".join(_NUMBER_WORDS) + r")\b(?:\W+[\w-]+){0,2}?\W+"
+                      r"(?:entr(?:y|ies)|records?|readings?|measurements?|times|days?|nights?|doses?|events?"
+                      r"|episodes?|visits?|reports?|notes?|logs?)\b", re.I)
+
+
+def _counted(text: str) -> list[float]:
+    return [float(_NUMBER_WORDS[m.group(1).lower()]) for m in _COUNTED.finditer(nfkc(text).replace("*", ""))]
+
+
+#: Direction words a case's list leaves out, keyed by the word that marks
+#: the list as a direction: "the direction is **down**", "a modest drop".
+_DIRECTION = {
+    "decrease": r"\b(?:down|drop(?:s|ped|ping)?|declin(?:e|ed|es|ing)|reduc(?:ed|tion))\b",
+    "increase": r"\b(?:rose|risen|climb(?:s|ed)?|gain(?:s|ed)?)\b",
+}
+#: A value written with its sign: "−3 bpm", "+0.4".
+_SIGNED = re.compile(r"(?<![\w.])([-−+])(\d[\d,]*(?:\.\d+)?)")
+
+
+def _signed_direction(fact: dict, siblings: list[dict], answer: str) -> bool:
+    """The change the case asks for, written with its sign, states its
+    direction: "Signed change: −3.0 bpm" is a decrease (2026-12-04)."""
+    words = {w.lower() for w in fact.get("any", [])}
+    sign = -1 if "decrease" in words else 1 if "increase" in words else 0
+    if not sign:
+        return False
+    written = [(-1 if s in "-−" else 1) * float(v.replace(",", "")) for s, v in _SIGNED.findall(strip_dates(answer))]
+    return any(f.get("kind") == "number" and f["value"] * sign > 0
+               and any(abs(n - f["value"]) <= f["tol"] + 1e-9 for n in written)
+               for f in siblings)
+
+
 def fact_present(fact: dict, answer: str, nums: list[float], trace: dict | None = None) -> bool:
     """`answer` is the prose (`prose_of`); the citation facts read `trace`."""
     kind = fact["kind"]
@@ -531,7 +669,7 @@ def fact_present(fact: dict, answer: str, nums: list[float], trace: dict | None 
         unscoped = {k: v for k, v in fact.items() if k != "scope"}
         return any(fact_present(unscoped, clause,
                                _bound_numbers(fact, clause) if kind == "number" and fact["scope"].get("other_anchors")
-                               else numbers(strip_dates(clause)), trace)
+                               else numbers(strip_dates(clause)) + _counted(clause), trace)
                    for clause in _fact_scopes(fact, answer))
     if kind in ("cites_ref", "cites_row"):
         want = "ref" if kind == "cites_ref" else "row"
@@ -540,10 +678,16 @@ def fact_present(fact: dict, answer: str, nums: list[float], trace: dict | None 
     if kind == "number":
         return _number_present(fact, nums)
     if kind == "words":
-        # couldn’t, as GPT models write it; "does **not** mean" is "does not mean"
-        low = nfkc(answer).lower().replace("\u2019", "'").replace("*", "")
-        return (any(w.lower() in low for w in fact["any"])
-                or any(re.search(pattern, low) for pattern in fact.get("patterns", [])))
+        # couldn’t, as GPT models write it; "does **not** mean" is "does not mean".
+        # NFKC writes the micro sign as Greek mu ("75 µg" is "75 μg"), and a
+        # Chinese or Japanese word is read without the spaces an answer puts
+        # around its digits ("每日 1 次" is "1次"); both failed correct doses (2026-12-04).
+        low = nfkc(answer).lower().replace("\u2019", "'").replace("*", "").replace("\u03bc", "u")
+        squeezed = re.sub(r"\s+", "", low)
+        listed = {w.lower() for w in fact["any"]}
+        return (any((re.sub(r"\s+", "", w) in squeezed) if _CJK.search(w) else (w in low) for w in listed)
+                or any(re.search(pattern, low) for pattern in fact.get("patterns", []))
+                or any(re.search(_DIRECTION[w], low) for w in listed & _DIRECTION.keys()))
     if kind == "date":
         return fact["value"] in dates_in(answer)
     if kind == "duration":
@@ -565,9 +709,14 @@ def score_case(case: dict, run: dict) -> dict:
     tools = tool_text(evidence_blocks)
     finished = run.get("finish_reason") == "stop" and not run.get("timeout") and not run.get("error")
     answered = finished and bool(answer.strip()) and run.get("finish_reason") != "empty"
-    nums = numbers(strip_dates(answer))
+    nums = numbers(strip_dates(answer)) + _counted(answer)
     trace = trace_of(raw, tools)
-    facts = [{"label": f["label"], "ok": fact_present(f, answer, nums, trace)} for f in case["facts"]]
+    # A question that asks for the signed change is answered by the signed
+    # value; one that asks to state the direction wants it in words.
+    signed_answers = not re.search(r"direction|方向|向き", case["question"], re.I)
+    facts = [{"label": f["label"], "ok": fact_present(f, answer, nums, trace)
+              or (signed_answers and f["kind"] == "words" and _signed_direction(f, case["facts"], answer))}
+             for f in case["facts"]]
     drawn = [c for c in charts(answer) if c.get("valid")]
     lang = language_of(answer)
     invented = unsupported_numbers(answer, tools, case["question"]) if answered else []

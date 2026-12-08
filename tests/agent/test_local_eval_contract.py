@@ -714,6 +714,82 @@ def test_month_day_takes_the_year_of_the_date_before_it():
     assert "2026-01-01" not in scorer.dates_in("8月31日の13,039歩、2026年1月の集計")
 
 
+def test_a_year_and_month_give_the_days_after_them_their_year(manifest):
+    cases, _ = manifest
+    facts = facts_of(cases, "h100-weight-span")
+    right = "2026 年 7 月共有 25 条体重记录，第一天是 7 月 1 日，最后一天是 7 月 29 日。"
+    assert all(present(f, right) for f in facts)
+    assert not all(present(f, right.replace("2026 年 7 月", "本月")) for f in facts)
+
+
+def _facts_pass(case, answer):
+    run = {"person": case["person"], "finish_reason": "stop", "blocks": [{"type": "text", "text": answer}]}
+    return scorer.score_case(case, run)["checks"]["facts"]
+
+
+@pytest.mark.parametrize(("case_id", "answer", "passes"), [
+    ("h100-p002-journal-count", "Five recorded entries are filed under dry eye.", True),
+    ("h100-p002-journal-count", "One limitation applies: four recorded entries are filed under dry eye.", False),
+    ("h100-weight-percent-change",
+     "First 53.2 kg, last 53.0 kg: (53.0 − 53.2) ÷ 53.2 × 100 = −0.38%; the direction is **down**.", True),
+    # The question asks to state the direction, so the signed value alone is not enough.
+    ("h100-weight-percent-change", "First 53.2 kg, last 53.0 kg: (53.0 − 53.2) ÷ 53.2 × 100 = −0.38%.", False),
+    ("h100-resting-change", "- **First value:** 53.0 bpm\n- **Last value:** 50.0 bpm\n- **Signed change:** −3.0 bpm", True),
+    ("h100-resting-change", "- **First value:** 53.0 bpm\n- **Last value:** 50.0 bpm\n- **Change:** 3.0 bpm", False),
+    ("h100-p005-med-current", "左甲状腺素钠片每次 75 µg，每日 1 次。", True),
+    ("h100-p005-med-current", "左甲状腺素钠片每次 75 mg，每日 2 次。", False),
+])
+def test_counts_directions_and_spellings_an_answer_writes(manifest, case_id, answer, passes):
+    cases, _ = manifest
+    assert _facts_pass(next(c for c in cases if c["id"] == case_id), answer) is passes
+
+
+@pytest.mark.parametrize(("case_id", "answer", "passes"), [
+    ("h100-p002-lab-convert", "Your hemoglobin on the 2026-08-07 report was **158 g/L**, which converts to **15.8 g/dL**.", True),
+    ("h100-p002-lab-convert", "Your hemoglobin was 158 g/L.\n\nConverted to grams per deciliter, this is **15.8 g/dL**.", True),
+    ("h100-p002-lab-convert", "Your hemoglobin was 158 g/L, and your glucose was 15.8 mmol/L.", False),
+    ("h100-p001-lab-convert", "ヘモグロビン値は **147 g/L** です。\n\nこれを換算すると、147 g/L は **14.7 g/dL** です。", True),
+    ("h100-p001-lab-convert", "ヘモグロビン値は 147 g/L です。\n\n血糖は 14.7 です。", False),
+    ("h100-latest-weight", "体重共有 5 条记录，最新的一条是：\n\n- **数值：63.8 kg**", True),
+    ("h100-latest-weight", "体重共有 5 条记录，步数最新的一条是：\n\n- **数值：63.8**", False),
+    ("h100-p005-med-prn", "Your Ibuprofen course was scheduled as needed, not every day. The dose per intake was **300 mg**.", True),
+    ("h100-p005-lab-range", "- **Hemoglobin, Blood**: 118 g/L\n- **Reference interval**: 115 – 150 g/L", True),
+    ("h100-p005-lab-range", "- **Hemoglobin, Blood**: 128 g/L\n- **Glucose, Blood**: 118 mg/dL", False),
+])
+def test_a_subject_binds_across_its_own_line_a_restated_value_and_this(manifest, case_id, answer, passes):
+    cases, _ = manifest
+    facts = [f for f in facts_of(cases, case_id) if f["kind"] == "number"]
+    assert all(present(f, answer) for f in facts) is passes
+
+
+@pytest.mark.parametrize(("case_id", "label", "answer", "passes"), [
+    ("h100-p007-lab-excess", "excess above upper limit",
+     ("| Item | Value |\n|---|---|\n| ALT result | 74 U/L |\n| Upper reference limit | 50 U/L |\n"
+      "| Excess above the upper limit | 24 U/L |"), True),
+    ("h100-p007-lab-excess", "excess above upper limit",
+     ("| Item | Value |\n|---|---|\n| ALT result | 74 U/L |\n| Upper reference limit | 24 U/L |\n"
+      "| Excess above the upper limit | 50 U/L |"), False),
+    ("h100-p007-lab-compare", "alt", "ALT (SGPT) was 74 U/L and AST (SGOT) was 62 U/L on 2026-07-16.", True),
+    ("h100-p007-lab-compare", "alt", "ALT (SGPT) was 62 U/L and AST (SGOT) was 74 U/L on 2026-07-16.", False),
+    ("h100-systolic-range", "minimum", "So the **minimum** systolic reading was **108.0 mmHg** and the **maximum** was **113.0 mmHg**.", True),
+    ("h100-systolic-range", "minimum", "So the **minimum** systolic reading was **113.0 mmHg** and the **maximum** was **108.0 mmHg**.", False),
+    ("h100-p007-lab-ratio", "AST/ALT ratio", "**AST ÷ ALT = 62 ÷ 74 ≈ 0.838**", True),
+    ("h100-p007-lab-ratio", "AST/ALT ratio", "**AST ÷ ALT = 74 ÷ 62 ≈ 1.19**; ALT is 0.84 of nothing.", False),
+])
+def test_a_value_belongs_to_the_label_that_opens_its_part(manifest, case_id, label, answer, passes):
+    cases, _ = manifest
+    (fact,) = facts_of(cases, case_id, {label})
+    assert present(fact, answer) is passes
+
+
+@pytest.mark.parametrize(("answer", "passes"), [
+    ("rs671 の遺伝子型について確認しました。具体的には以下の通りです。\n\n- **座位**: 12 番染色体\n- **ゲノタイプ**: GA", True),
+    ("rs671 の遺伝子型について確認しました。具体的には以下の通りです。\n\n- **座位**: 12 番染色体\n- **ゲノタイプ**: GG", False),
+])
+def test_a_genotype_item_continues_the_site_the_list_introduces(answer, passes):
+    assert present(cases_module.genotype("GA", "rs671"), answer) is passes
+
+
 def test_questions_name_documents_as_their_owner_sees_them(manifest):
     cases, _ = manifest
     documents = [c for c in cases if c["domain"] in {"laboratory", "document"}]

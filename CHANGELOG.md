@@ -466,6 +466,29 @@
   mirobody/tests/test_medication_history.py`, and with a database
   `pytest -q mirobody/tests/test_postgres_regressions.py -k apple_imported`.
 
+- **The 100-question benchmark still failed correct answers by where they
+  put the label.** Reviewing three runs by hand overturned 26 automatic
+  failures, and 25 were the scorer: a table row "Excess above the upper limit
+  | 24" bound 24 to "limit"; "ALT was 74 U/L and AST was 62 U/L" bound 74 to
+  AST; "AST ÷ ALT = 0.84" never named the `AST/ALT` ratio; "Your hemoglobin
+  was 158 g/L, which converts to 15.8 g/dL" and "これを換算すると、147 g/L は
+  14.7 g/dL" lost the subject after the first clause; "Five recorded
+  entries", "the direction is down", "每日 1 次" and "75 µg" were not read
+  as 5, a decrease, `1次` and `ug`. The scorer now reads the first value after
+  a colon with the label that opens the text before it, each part of an
+  "A … and B …" clause on its own, a slash in a label as `÷` too, and, for a
+  fact with no rival label, a line that names the subject and no other test
+  as a whole, a clause that repeats one of its values or opens with
+  "this"/"これ" as continuing it; it reads counts written as words before a
+  counted noun, "down"/"drop" as a decrease, and the signed value as the
+  direction when the question asks for the signed change. A year and month
+  ("2026 年 7 月") now give the days after them their year. The 26th was a
+  cite to a row id no tool showed, and still fails. Questions and expected
+  facts are unchanged, so saved results rescore with `score.py`; rescoring
+  every saved run turned no pass into a failure.
+  `tests/agent/test_local_eval_contract.py` pins each reading beside a wrong
+  answer that still fails.
+
 - **Names Indian lab reports print now resolve, and a capital `RATIO` no
   longer answers the dialysis ratio** (#416). Thyrocare prints names in
   capitals, and a trailing `RATIO` split off as an abbreviation whose answer

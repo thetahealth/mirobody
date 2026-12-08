@@ -208,13 +208,24 @@ hours, hours and minutes or minutes, within 3 minutes (one-decimal hours). A
 clause or list item that names no test but opens with an attribute word ("mean",
 "result", "参考范围") continues the label before it, a table cell is read with its
 column header and row label, and the result of worked arithmetic ("74 − 50 = 24")
-belongs to the label that opens its clause; another test's name stops that.
+belongs to the label that opens its clause; another test's name stops that. The
+first value after a colon belongs to the label that opens the text before the
+colon ("Excess above the upper limit: 24"), and in "ALT was 74 and AST was 62"
+each value is read against the labels of its own part. For a fact with no rival
+label (no ALT/AST pair), a line that names the subject and no other test is read
+whole, a prose line introduces a list with the last subject it named, and a
+clause that repeats one of the subject's values or opens with "this"/"これ"
+continues it ("147 g/L は 14.7 g/dL です"). A count may be a word before a counted
+noun ("Five recorded entries"); a direction may be "down" or "a drop", or, when
+the question asks for the signed change rather than the direction, the signed
+value itself ("−3 bpm"); "1 次" is "1次" and "µg" is "ug".
 Absence, "this does not establish" and assay coverage are matched as phrases, so
 "There is no genotype file" passes, while a reported value does not, nor does a
 "no" followed by a determiner, a possessive or "other" ("no other tests were
 abnormal"). A document
 question may be answered from that file's stored readings as well as by reading
-it. A month and day without a year take the year of the full date before them. A
+it. A month and day without a year take the year of the full date, or the year
+and month, before them. A
 follow-up can cite and reuse its prerequisite's actual evidence without being forced into another call.
 
 These are conservative **structural checks**, not a semantic or clinical judge.
