@@ -81,7 +81,7 @@ Windows の既定の PowerShell ウィンドウでは、`claude` の代わりに
 
 ## すべてを 100% ローカルで動かす
 
-**アプリ、記録、モデルのすべてが手元のマシンで動きます。モデルの API キーは不要です。** Compose 付きの Docker がスタック全体と [llama.cpp](https://github.com/ggml-org/llama.cpp) を起動し、小型の回答モデルと文書読み取りモデルを動かします：
+**アプリ、記録、モデルのすべてが手元のマシンで動きます。モデルの API キーは不要です。** Compose 付きの Docker がスタック全体と [llama.cpp](https://github.com/ggml-org/llama.cpp) を起動し、OpenBMB の [MiniCPM5-2B](https://huggingface.co/openbmb/MiniCPM5-2B) が回答し、[GLM-OCR](https://huggingface.co/zai-org/GLM-OCR) が文書を読み取ります：
 
 ```bash
 git clone --depth 1 https://github.com/thetahealth/mirobody.git && cd mirobody
@@ -90,7 +90,7 @@ COMPOSE_PROFILES=local-cpu ./deploy.sh
 
 メモリは 16 GB、そのうち少なくとも 8 GB を Docker に割り当ててください。GPU は不要です。Windows では WSL 2 のターミナルでコマンドを実行します。初回起動時はコンテナイメージとモデルの重みをダウンロードするため、ネットワーク接続が必要です。レジストリに届かない場合の対処は[トラブルシューティング](docs/quickstart.ja.md#when-it-does-not-come-up)を参照してください。ダウンロードが済めば、文書の読み取り、標準化、回答はすべてローカルで動きます。CPU での回答には数分かかることがあります。GPU を使う方法は [Mac・NVIDIA・Windows の設定](docs/local-models.ja.md)で説明しています。
 
-スクリプトが表示するアプリのリンクを開きます。ローカルモデルは選択済みです。上と同じデモアカウントでログインし、質問するか、サンプルをアップロードしてください。ローカルモデルの選択肢は[モデルの選び方](docs/model-choice.ja.md)で比較しています。
+スクリプトが表示するアプリのリンクを開きます。ローカルモデルは選択済みです。上と同じデモアカウントでログインし、質問するか、サンプルをアップロードしてください。メモリに余裕があれば（GPU で約 12 GB、CPU なら Docker に約 18 GB）、セットアップページの Medium で [MiniCPM5-15B-A2.5B](https://huggingface.co/openbmb/MiniCPM5-15B-A2.5B) に切り替えられます。評価用の 100 問で正答 95 問（2B は 88 問）、回答時間は約 1.7 倍です。llama.cpp が提供できるモデルならどれでも置き換えられます。選択肢は[モデルの選び方](docs/model-choice.ja.md)で比較しています。
 
 <p align="center">
   <img src="docs/images/setup-demo.ja.gif" alt="初回セットアップ画面：OpenRouter のキーの横でモデル名を編集し、次に 100% このマシンで実行を選んで「小」のサイズのまま進むと、ページが llama.cpp サーバーを見つけ、2つのモデルを読み込んで準備完了になる" width="880">
@@ -223,7 +223,7 @@ Mirobody は、Web とモバイルで提供中の個人向け健康アプリ [Th
 
 Mirobody について記事や投稿を書くときは、[`docs/images`](./docs/images/README.md) の動画、図、スクリーンショットをそのまま使えます。リポジトリと同じ Apache-2.0 で提供しており、各ファイルの内容は索引（英語）にまとめてあります。
 
-[HL7 FHIR](https://hl7.org/fhir/)、[Regenstrief Institute](https://www.regenstrief.org/) の [LOINC](https://loinc.org/)、[UCUM](https://ucum.org/)、[ICPC-3](https://icpc-3.info/)（WONCA）、[CPIC](https://cpicpgx.org/)、[llama.cpp](https://github.com/ggml-org/llama.cpp)、[deepagents](https://github.com/langchain-ai/deepagents) の上に作られています。感謝します。用語体系のライセンスは [`LICENSE-3RD-PARTY`](LICENSE-3RD-PARTY) を参照してください。
+[HL7 FHIR](https://hl7.org/fhir/)、[Regenstrief Institute](https://www.regenstrief.org/) の [LOINC](https://loinc.org/)、[UCUM](https://ucum.org/)、[ICPC-3](https://icpc-3.info/)（WONCA）、[CPIC](https://cpicpgx.org/)、[llama.cpp](https://github.com/ggml-org/llama.cpp)、[deepagents](https://github.com/langchain-ai/deepagents)、そしてローカルモデルの [MiniCPM](https://github.com/OpenBMB/MiniCPM)（OpenBMB）、[GLM-OCR](https://huggingface.co/zai-org/GLM-OCR)（Z.ai）、[Qwen](https://huggingface.co/Qwen/Qwen3.8-27B) の上に作られています。感謝します。用語体系のライセンスは [`LICENSE-3RD-PARTY`](LICENSE-3RD-PARTY) を参照してください。
 
 <div align="center">
 

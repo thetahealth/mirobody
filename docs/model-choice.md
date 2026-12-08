@@ -12,6 +12,7 @@ models.
 | Your priority | Configuration | Requirements |
 | --- | --- | --- |
 | Keep all model processing local | MiniCPM5-2B for chat and GLM-OCR-0.9B for documents | A computer with 16 GB of memory; no GPU required |
+| Keep processing local, with more accurate answers | MiniCPM5-15B-A2.5B for chat and GLM-OCR-0.9B for documents | A 24 GB Mac or a 16 GB NVIDIA GPU |
 | Keep processing local and interpret images directly | Qwen3.8-27B for chat and GLM-OCR-0.9B for documents | A 32 GB Mac or a 24 GB NVIDIA GPU |
 | Use cloud models without local inference hardware | A configured cloud model | A model API key; the provider receives the data needed for its tasks |
 | Keep document images local while using cloud answers | Local GLM-OCR with a cloud chat model | A local OCR server and a model API key |
@@ -22,9 +23,18 @@ model and conversation.
 
 ## Local models
 
-The default local configuration uses MiniCPM5-2B with Q8_0 weights. The larger
-configuration uses Qwen3.8-27B with IQ3_S weights and its vision projector.
-Both use GLM-OCR-0.9B for document recognition.
+The default local configuration uses MiniCPM5-2B with Q8_0 weights. The medium
+configuration uses MiniCPM5-15B-A2.5B with Q4_K_M weights, and the large one
+Qwen3.8-27B with IQ3_S weights and its vision projector. All three use
+GLM-OCR-0.9B for document recognition.
+
+On limited hardware the MiniCPM models are the local choice: the 2B on a
+16 GB computer with no GPU, the 15B-A2.5B where about 12 GB is free on a GPU
+(about 18 GB for Docker on a CPU). On the 100 evaluation questions the
+15B-A2.5B answered 95 correctly after review to the 2B's 88 and kept 16 of 18
+handwritten values the 2B lost, at 1.7 times the answer time. Neither is
+required: any model llama.cpp serves can take their place
+([Use a different model](local-models.md#other-models)).
 
 Inference runs in [llama.cpp](https://github.com/ggml-org/llama.cpp)'s
 `llama-server`, with models downloaded from Hugging Face on first use. See
@@ -35,9 +45,9 @@ Inference runs in [llama.cpp](https://github.com/ggml-org/llama.cpp)'s
 ### Documents and photos
 
 GLM-OCR extracts text and tables from reports. Rules read recognized table
-layouts, and a model processes the remaining text. The lightweight chat model
-receives a photo's OCR text and cannot infer its visual appearance. The
-larger chat model can inspect the image directly, but its interpretation,
+layouts, and a model processes the remaining text. The MiniCPM chat models
+receive a photo's OCR text and cannot infer its visual appearance.
+Qwen3.8-27B can inspect the image directly, but its interpretation,
 including a meal's identity or calorie estimate, may still be wrong.
 
 ## Data sent to cloud models

@@ -179,10 +179,12 @@ MODELS:
     # The local agent: MiniCPM5-2B, the `minicpm5-2b` section of
     # docker/local-models.ini on llama.cpp's router: the small size, which an
     # ordinary computer runs (16 GB, no GPU) and the setup page opens on.
-    # LOCAL_MODEL=qwen3.8-27b (or the page's large size) needs about 20 GB of
-    # memory and looks at photos; on the 24-question evaluation it scored 240
-    # of 248 to the small size's 229. No key, and off until LOCAL_BASE_URL is
-    # set:
+    # LOCAL_MODEL=minicpm5-15b-a2.5b (the page's medium size) needs about 12 GB
+    # and is right more often: 95 of 100 questions after review to the small
+    # size's 88 (2026-12-04). LOCAL_MODEL=qwen3.8-27b (the large size) needs
+    # about 20 GB and looks at photos; on the 24-question evaluation it scored
+    # 240 of 248 to the small size's 229. No key, and off until LOCAL_BASE_URL
+    # is set:
     #   LOCAL_BASE_URL=http://127.0.0.1:8080/v1                (the app on this machine)
     #   LOCAL_BASE_URL=http://host.docker.internal:8080/v1     (the app in Docker)
     llm_type: openai
@@ -350,15 +352,20 @@ LOCAL_SETUP:
     - http://host.docker.internal:8080/v1
     - http://llama:8080/v1
     - http://127.0.0.1:8080/v1
-  # The two sizes the page offers, small first: the model that answers
+  # The three sizes the page offers, small first: the model that answers
   # (`agent`) beside the document reader (`ocr`), both sections of the preset.
   # download_gb adds up the GGUF files the preset fetches (Hugging Face,
-  # 2026-10-10); memory_gb is the peak llama-server held with both loaded
+  # 2026-12-07); memory_gb is the peak llama-server held with both loaded
   # while answering, and answer_s the median seconds per answer, on the
   # machine `measured_on` names (benchmarks/local_models has the evaluation),
   # where llama.cpp runs on the GPU: with no GPU a first answer took 2-3
   # minutes on an Apple-silicon laptop's cores and up to about 15 on a 4-vCPU x86 server
-  # (docs/local-models.md, Without a GPU). `sees`: whether the
+  # (docs/local-models.md, Without a GPU). Small and medium come from one run
+  # of the 100 questions on llama.cpp b12974 (2026-12-04), so they compare
+  # with each other, not across runs: the same questions in October (b11429)
+  # timed the small size at a median 14.3 s. Large from the 24 questions on
+  # b11429 (2026-10-08), on which the small size held 7.6 GB and answered in
+  # a median 18 s. `sees`: whether the
   # answering model reads a photo itself (else its OCR text). MiniCPM5-1B and
   # Qwen3.5-9B were evaluated and dropped: the 1B graded 109 of 248 to the
   # 2B's 225-229 (2026-10-10), the 9B did not fit beside the stack on 16 GB.
@@ -368,8 +375,16 @@ LOCAL_SETUP:
       agent: minicpm5-2b
       ocr: glm-ocr
       download_gb: 4.1
-      memory_gb: 7.6
-      answer_s: 18
+      memory_gb: 8.2
+      answer_s: 32
+      measured_on: Apple silicon GPU (Metal), 48 GB
+    - id: medium
+      sees: false
+      agent: minicpm5-15b-a2.5b
+      ocr: glm-ocr
+      download_gb: 10.6
+      memory_gb: 12.3
+      answer_s: 53
       measured_on: Apple silicon GPU (Metal), 48 GB
     - id: large
       sees: true

@@ -52,9 +52,10 @@ _local_without_proxy(APP, ROUTER)
 PASSWORD = os.environ.get("BENCH_PASSWORD", "local-models-bench")
 EMAIL_DOMAIN = "bench.mirobody.local"
 
-#: The sizes of 1.5.4 (config.llm.yaml LOCAL_SETUP) and the preset section
-#: each names. The document reader is the same for all of them.
-SIZES = {"tiny": "minicpm5-1b", "small": "minicpm5-2b", "large": "qwen3.8-27b"}
+#: The sizes config.llm.yaml's LOCAL_SETUP offers, with tiny (evaluated in
+#: 1.5.4, not offered), and the preset section each names. The document reader
+#: is the same for all of them.
+SIZES = {"tiny": "minicpm5-1b", "small": "minicpm5-2b", "medium": "minicpm5-15b-a2.5b", "large": "qwen3.8-27b"}
 OCR_MODEL = "glm-ocr"
 
 

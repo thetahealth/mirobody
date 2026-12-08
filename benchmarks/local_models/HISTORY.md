@@ -59,7 +59,7 @@ machine as 2026-10-08; results in `results/2026-10-10/`, summary in
 - **Code**: 338d54f4, the stack's image built from it (the knowledge index
   copied in rather than fetched at build time); this directory uncommitted.
 - **Record**: `qa6`, the same plan loaded again at 338d54f4.
-- **Models**: llama.cpp b11429, the build `compose.yaml` pins; every GGUF's
+- **Models**: llama.cpp b11429, the build `compose.yaml` pinned until v1.1.1; every GGUF's
   hash equals its Hugging Face blob. Cloud models through OpenRouter, each
   pinned to one host.
 - **Grading**: six Claude Code graders, each given five cases and every run's

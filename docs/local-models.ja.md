@@ -29,9 +29,10 @@ CPU での回答には数分かかることがあります。Mac では llama.cp
 | セットアップの選択肢 | 回答モデル | モデルのダウンロード量（OCR を含む） | ハードウェア |
 | --- | --- | --- | --- |
 | **Small**（既定） | MiniCPM5-2B、Q8_0 | 約 4.1 GB | メモリ 16 GB、GPU 不要 |
+| **Medium** | MiniCPM5-15B-A2.5B、Q4_K_M | 約 10.6 GB | メモリ 24 GB の Mac、または VRAM 16 GB の NVIDIA GPU。GPU なしでは Docker に約 18 GB |
 | **Large** | Qwen3.8-27B、IQ3_S | 約 14.5 GB | メモリ 32 GB の Mac、または VRAM 24 GB の NVIDIA GPU |
 
-どちらの選択肢も文書には GLM-OCR を使います。MiniCPM5-2B はチャットの写真の OCR 文字を受け取り、Qwen3.8-27B は画像そのものも確認できます。モデルの比較は[モデルの選び方](model-choice.ja.md)、測定結果は[ベンチマーク記録](../benchmarks/local_models/README.md)を参照してください。
+3 つの選択肢はいずれも文書に GLM-OCR を使います。2 つの MiniCPM モデルはチャットの写真の OCR 文字を受け取り、Qwen3.8-27B は画像そのものも確認できます。既定では精度が足りず、マシンに余裕がある場合は Medium に上げられます。評価用の 100 問では、確認後の正答が 95 問（Small は 88 問）で、手書きの値 18 個のうち 16 個を保存しました（Small は 0 個）。そのかわり回答時間は約 1.7 倍、ピークメモリは約 4 GB 増えます（12.3 GB 対 8.2 GB）。モデルの比較は[モデルの選び方](model-choice.ja.md)、測定結果は[ベンチマーク記録](../benchmarks/local_models/README.md)を参照してください。
 
 <a id="start-the-models"></a>
 
@@ -52,7 +53,7 @@ COMPOSE_PROFILES=local-cpu ./deploy.sh
 
 ### Apple シリコン搭載の Mac
 
-ホストで llama.cpp を起動します。
+ホストで llama.cpp を起動します。Medium には llama.cpp v1.1.1 以降が必要です。Homebrew で古い版を入れている場合は `brew upgrade llama.cpp` を実行してください。
 
 ```bash
 brew install llama.cpp
@@ -81,7 +82,7 @@ llama-server --models-preset docker\local-models.ini --port 8080 --models-max 2
 
 作業ディレクトリには `\\wsl.localhost\...` の UNC パスではなく、Windows のドライブを使ってください。このチェックアウトは、アプリの WSL 側のチェックアウトと同じリリースに保ちます。CPU で実行する場合は、代わりに `docker\local-models-cpu.ini` を使います。
 
-CUDA ビルドを使う場合は、自分の GPU に対応する llama.cpp のリリースを選び、対応するランタイムライブラリをインストールしてください。
+CUDA ビルドを使う場合は、自分の GPU に対応する llama.cpp のリリースを選び、対応するランタイムライブラリをインストールしてください。Medium には v1.1.1 以降が必要です。
 
 Mirobody 自体は Docker Desktop の中で動きます。**Settings → Resources → WSL
 integration** を有効にし、WSL のターミナルでリポジトリをクローンして `./deploy.sh` を実行してください。Docker が `permission denied` と表示する場合は `sudo usermod -aG docker $USER` を実行し、続けて Windows 側で `wsl --shutdown` を実行します。
@@ -147,12 +148,13 @@ docker compose exec mirobody mirobody doctor --probe
 | 最初の質問で待たされる | モデルがまだダウンロード中の可能性があります。`docker compose logs -f llama_cpu`（GPU サービスでは `llama`）を確認してください。 |
 | アップロードが "still downloading or loading" で失敗する | モデルサーバーがそのモデルをまだ読み込み終えていません。セットアップページで準備完了と表示されてから、もう一度アップロードしてください。"failed to load" はダウンロードが完了していないかファイルが壊れていることを示し、どちらかはモデルサーバーのログでわかります。 |
 | 写真が **指標なし** と表示され、ビジョンモデルのテキストに数字がないと言われる | ビジョンモデルは写真を書き起こさずに説明しているため、画像を読めていません。`mirobody doctor --probe` を実行し、`vision` が失敗したら `UTILS_VISION_MODEL` を画像を読めるモデルに向け（[モデルを選ぶ](model-choice.ja.md)）、そのファイルの **再処理** をクリックしてください。 |
-| Docker のメモリ不足 | Docker Desktop で 8 GB 以上を割り当てるか、`colima start --memory 8` を使います。CPU デプロイは `docker/local-models-cpu.ini`、GPU デプロイは `docker/local-models.ini` を使います。 |
+| Medium が読み込めない | モデルサーバーのログに `unknown model architecture: 'minicpm5_moe'` と出る場合、llama.cpp が v1.1.1 より古いためです。Mac では `brew upgrade llama.cpp` を実行し、それ以外では新しいリリースを入れてください。Compose のイメージはすでに v1.1.1 です。 |
+| Docker のメモリ不足 | Docker Desktop で 8 GB 以上を割り当てるか、`colima start --memory 8` を使います。Medium には約 18 GB が必要です。CPU デプロイは `docker/local-models-cpu.ini`、GPU デプロイは `docker/local-models.ini` を使います。 |
 | ログがモデルプリセットについて `Is a directory` と表示する | Docker がチェックアウトにアクセスできるか確認してください。Colima は既定でホームディレクトリを共有します。チェックアウトをその中に置くか、パスを `mounts` に追加してください。 |
 | ダウンロードが Hugging Face に届かない | Compose では `.env` に、直接起動する場合は `llama-server` を起動するシェルに `HF_ENDPOINT=https://<mirror>` を設定してください。 |
 | システムのプロキシ経由でローカルのリクエストが失敗する | Compose は `pg`、`llama`、`localhost`、`127.0.0.1`、`host.docker.internal` をすでにプロキシの対象外にしており（`compose.yaml` の `NO_PROXY`/`no_proxy`）、ホスト側で `NO_PROXY`/`no_proxy` が設定されていても上書きせずそれを残して追加するので、通常は何もする必要はありません。Compose を使わず `llama-server` を直接起動する場合は、リクエスト元のシェルで `export NO_PROXY=localhost,127.0.0.1` を自分で設定してください。WSL が Windows のプロキシを引き継ぐ場合も同様です。 |
 
-モデルのキャッシュは、Compose プロジェクトの `mirobody_models` ボリュームです。別のチェックアウトや `COMPOSE_PROJECT_NAME` を使うと、別のキャッシュが作られて再ダウンロードされることがあります。イメージは llama.cpp b11429 に固定されています。別のビルドやレジストリミラーが必要な場合は、`.env` で `LLAMA_CPU_IMAGE` または `LLAMA_IMAGE` を上書きしたうえで `docker compose up -d` を実行してください。
+モデルのキャッシュは、Compose プロジェクトの `mirobody_models` ボリュームです。別のチェックアウトや `COMPOSE_PROJECT_NAME` を使うと、別のキャッシュが作られて再ダウンロードされることがあります。イメージは llama.cpp v1.1.1（ビルド b12977）に固定されています。別のビルドやレジストリミラーが必要な場合は、`.env` で `LLAMA_CPU_IMAGE` または `LLAMA_IMAGE` を上書きしたうえで `docker compose up -d` を実行してください。
 
 **Linux のホストネットワーク：** `host.docker.internal` は Docker のブリッジを指します。
 ホスト側のモデルサーバーはそのブリッジアドレス（例えば `--host 172.17.0.1`）で待ち受ける必要があり、アドレスは `ip -4 addr show docker0` で確認できます。`0.0.0.0` で待ち受けると、
