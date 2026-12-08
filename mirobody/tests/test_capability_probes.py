@@ -190,7 +190,8 @@ def test_dry_run_pins_sources_and_explains_saturation_without_network(source, tm
         path = tmp_path / f"{name}.jsonl"
         path.write_text("".join(json.dumps(r) + "\n" for r in rows))
         hashes[path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
-    plan = {"qa_people": {"p001": config}, "provenance": {"suite_id": "harness100-20261023c", "sha256": hashes}}
+    import provenance
+    plan = {"qa_people": {"p001": config}, "provenance": {"suite_id": provenance.SUITE_ID, "sha256": hashes}}
     plan_path, output = tmp_path / "plan.json", tmp_path / "probes.json"
     plan_path.write_text(json.dumps(plan))
     monkeypatch.setattr("sys.argv", ["probes.py", "--corpus", str(tmp_path), "--plan", str(plan_path),

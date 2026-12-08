@@ -10,6 +10,9 @@
 > year-less dates. `harness100-20261023c` stops a "no" before a determiner, a
 > possessive or "other" from counting as absence ("Your insulin was 7.2; no other
 > tests were abnormal"); pass totals of the four are not comparable.
+> `harness100-20261208` keeps `-20261023c`'s questions and automatic facts and adds a
+> second reading to four journal questions for the jury (README, "A jury of judges"),
+> so its automatic totals are comparable with `-20261023c`.
 
 # Local model sizes: an evaluation you can rerun
 

@@ -81,6 +81,31 @@
   agent whose `load_llm_clients` returns only `deepseek`, save a DashScope
   key on the setup page, and the page answers with the reason, not "ready".
 
+- **Four journal questions in the 100-question benchmark read two ways, and
+  only one way was graded.** "When did I most recently report no energy?"
+  expected 2026-08-18, an entry written "tired all the time", because the
+  gold counts every entry filed under the complaint's ICPC-3 code; an answer
+  of 2026-02-17, the last entry that says "no energy", failed. The same split
+  ran through "dry eyes" (5 with "gritty eyes", 4 without), 2025's "neck
+  pain" (1 "sore neck", 0 by the words) and 2024's "打喷嚏" (2 with
+  "鼻塞", a different symptom, 1 without). On 2026-12-04 two models answered
+  with both readings side by side ("4 by the name, 5 counting gritty eyes"),
+  so no points were lost that day, but an answer giving only the words'
+  reading fails. The questions and their automatic facts
+  are unchanged; each of the four now carries both readings (`review` in
+  `cases.jsonl`, built by `cases.py` from the journal entries) with what each
+  must also say, for a new jury: `judge.py` writes one verdict file per
+  model and reads the readings, and `jury.py` combines three or more judges
+  from different model families, none from the answering model's, with the
+  automatic checks. A unanimous jury overturns the `facts` check in either
+  direction and nothing else; a split keeps the automatic result and is
+  listed with each objection. `judge.py` no
+  longer sends `temperature: 0`, which Claude Sonnet 5.5 and GPT-6.x reject,
+  and allows reasoning judges 8,000 reply tokens instead of 500. The suite is
+  `harness100-20261208`; its automatic totals are comparable with
+  `-20261023c`. To check: `pytest -q mirobody/tests/test_local_jury.py
+  mirobody/tests/test_local_judge_prompt.py`, and `jury.py --help`.
+
 - **Names Indian lab reports print now resolve, and a capital `RATIO` no
   longer answers the dialysis ratio** (#416). Thyrocare prints names in
   capitals, and a trailing `RATIO` split off as an abbreviation whose answer

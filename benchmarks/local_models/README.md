@@ -8,13 +8,16 @@ every family; it includes genetics, pharmacogenomics, OCR documents and a real
 follow-up conversation. The answering model retains the product's normal tools.
 Documents use the configured reader, including **GLM-OCR-0.9B** for a local setup.
 
-The suite is `harness100-20261023c`, a **development/regression set**. It is not an
+The suite is `harness100-20261208`, a **development/regression set**. It is not an
 unseen test set, a clinical validation or a new performance result. It asks about the
-same loaded record as `harness100-20261021`, `-20261023` and `-20261023b`; its 32
-document and laboratory questions name the document by type and date instead of a
+same loaded record as `harness100-20261021`, `-20261023`, `-20261023b` and `-20261023c`;
+its 32 document and laboratory questions name the document by type and date instead of a
 corpus filename the product never shows, and its scorer reads more correct phrasings
-([Scoring and review](#scoring-and-review)). Do not compare pass totals across
-suites. The historical 30-question runs and their conclusions are in
+([Scoring and review](#scoring-and-review)). Its questions and automatic facts are those
+of `-20261023c`; four journal questions also carry a second reading for the
+[jury](#a-jury-of-judges), so automatic pass totals of the two are comparable and saved
+`-20261023c` transcripts can be judged against it. Do not compare pass totals across the
+earlier suites. The historical 30-question runs and their conclusions are in
 [HISTORY.md](HISTORY.md); their frozen questions are
 [results/2026-10-10/cases.jsonl](results/2026-10-10/cases.jsonl). Do not compare
 pass totals across those suites either.
@@ -126,7 +129,8 @@ calling the sentence parser, and explicit medication schedule versions through
 before the new dose starts; it never fabricates taken, skipped or missed dose logs.
 
 The accounts keep the `harness100-20261021` name: every later suite changed only
-questions and expected facts, so the loaded record and its identity are the same.
+questions, expected facts or their readings, so the loaded record and its identity are
+the same.
 
 ```bash
 export BENCH_QA_GENERATION=harness100-20261021
@@ -238,6 +242,50 @@ machine details. Existing result directories with another question hash are refu
 The optional `--review-packets /path/to/review-packets.jsonl` export from `cases.py` can be passed to mirobody-gen's
 `review-scenarios` without `--model` for deterministic packet/coverage checks.
 Those checks do not independently judge medical truth or image quality.
+
+### A jury of judges
+
+With model keys, three judges can do the review a person otherwise does by hand.
+[judge.py](judge.py) gives one model the question, the gold, every tool result the
+answer had and the answer, and accepts only a well-formed verdict; each judge writes its
+own `judge-<model>.json`. [jury.py](jury.py) then combines three or more of them with the
+automatic checks:
+
+- the judges come from three different model families, and none from the family of the
+  model that answered;
+- a unanimous jury decides, in either direction: it rescues a correct answer the
+  structural checks misread, and fails an answer that passed on its numbers but states
+  something the record does not support;
+- it overturns only the `facts` check, so an answer that also used no relevant tool,
+  answered in the wrong language, skipped a requested chart, invented a citation or left
+  the long context unexercised stays failed;
+- a split is **disputed** and keeps the automatic result: checked against an earlier
+  case-by-case review, most splits were one judge holding an answer's side remarks to a
+  stricter standard than the other two, and keeping the automatic result never made a
+  run less accurate than having no jury. A missing verdict also keeps it. Both are
+  listed, the split with each judge's objection, for anyone who wants to read them.
+
+Some questions read two ways. Four journal questions name a complaint in one wording
+("no energy") while the person also wrote it others ("tired all the time"), and the gold
+counts every entry filed under the complaint's ICPC-3 code, as the product does. Those
+cases carry `review`: the gold's reading, the words-only reading with its own facts, and
+what each must also say (a words-only answer has to own up to the entries written
+otherwise; 鼻塞 is a different symptom from 打喷嚏, so there the words-only answer stands
+alone). The automatic checks keep the gold; only the jury reads `review`, so a reading's
+condition holds only where the jury is unanimous, and a split leaves the automatic result.
+
+```bash
+export JUDGE_BASE_URL=https://your-openai-compatible-endpoint/v1 JUDGE_API_KEY=...
+for m in claude-sonnet-5-5 gpt-6.2-sol gemini-4-argon; do
+    .venv/bin/python benchmarks/local_models/judge.py /path/to/results/full --model "$m"; done
+.venv/bin/python benchmarks/local_models/jury.py /path/to/results/full --judges claude-sonnet-5-5,gpt-6.2-sol,gemini-4-argon
+# A -20261023c run, judged against this suite's readings:
+.venv/bin/python benchmarks/local_models/judge.py /path/to/old/results --model "$m" --cases-file benchmarks/local_models/cases.jsonl
+```
+
+Report the automatic score, the jury's score and the disputed list side by side. The jury
+is optional: without keys the automatic score stands alone. A jury that has not been
+checked against a person's review of the same answers is a second opinion, not a review.
 
 ## Extending the set: chart and language coverage
 

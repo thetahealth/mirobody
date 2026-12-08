@@ -165,7 +165,7 @@ def test_explicit_manifest_works_without_frozen_labels_and_is_recorded(tmp_path,
     monkeypatch.setattr(sys, "argv", ["judge.py", str(tmp_path), "--cases-file", str(explicit)])
     monkeypatch.setattr(_judge, "ask", lambda *a, **k: {"correct": True, "missing": [], "unsupported": [], "note": ""})
     assert _judge.main() == 0
-    meta = json.loads((tmp_path / "judge-meta.json").read_text())
+    meta = json.loads(_judge.verdict_paths(tmp_path, "deepseek-chat")[1].read_text())
     assert meta["cases_source"]["kind"] == "explicit_override"
     assert meta["cases_sha256"] == frozen_run([])["cases_sha256"]
 
@@ -181,5 +181,61 @@ def test_evidence_budget_includes_the_serialized_headers(tmp_path, monkeypatch):
         raise AssertionError("A truncated packet must not reach the judge")
     monkeypatch.setattr(_judge, "ask", forbidden)
     assert _judge.main() == 1
-    counts = json.loads((tmp_path / "judge-meta.json").read_text())["counts"]
+    counts = json.loads(_judge.verdict_paths(tmp_path, "deepseek-chat")[1].read_text())["counts"]
     assert counts["evaluator_failure"] == 1 and counts["judged"] == 0
+
+
+REVIEWED = {
+    "id": "c2", "question": "How many journal entries record dry eyes?",
+    "facts": [{"kind": "number", "value": 5.0, "tol": 0, "label": "recorded entries"}],
+    "review": {"facts_reading": "every entry filed under ICPC-3 FS07: dry eyes, gritty eyes",
+               "alternatives": [{"reading": 'only the entries that use the words "dry eyes"',
+                                 "facts": [{"kind": "number", "value": 4.0, "tol": 0, "label": "recorded entries"}],
+                                 "condition": 'The answer must also account for 2025-08-10 "gritty eyes".'}]},
+}
+
+
+def test_a_question_that_reads_two_ways_gives_the_judge_both_readings():
+    text = _judge.expected_text(REVIEWED)
+    assert "ONE" in text and "Reading 1: every entry filed under ICPC-3 FS07" in text
+    assert '"value": 5.0' in text and '"value": 4.0' in text
+    assert 'Condition: The answer must also account for 2025-08-10 "gritty eyes".' in text
+    assert "Condition: none" in text
+    assert _judge.expected_text(CASE).startswith("Expected facts. Every one must be stated")
+
+
+def test_the_cache_key_covers_the_readings():
+    run = {"blocks": [{"type": "text", "text": "4"}]}
+    without = {k: v for k, v in REVIEWED.items() if k != "review"}
+    assert cache_key(REVIEWED, run, "4", "judge-a") != cache_key(without, run, "4", "judge-a")
+
+
+def test_each_judge_keeps_its_own_verdict_file(tmp_path):
+    a, b = _judge.verdict_paths(tmp_path, "claude-opus-5-5-th"), _judge.verdict_paths(tmp_path, "google/gemini-4")
+    assert a[0].name == "judge-claude-opus-5-5-th.json" and a[1].name == "judge-claude-opus-5-5-th-meta.json"
+    assert b[0].name == "judge-google-gemini-4.json" and len({*a, *b}) == 4
+
+
+def test_no_temperature_is_sent_unless_asked(monkeypatch):
+    sent = []
+
+    class Reply:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def read(self):
+            return json.dumps({"model": "m", "choices": [{"finish_reason": "stop", "message": {
+                "content": '{"correct": true, "missing": [], "unsupported": []}'}}]}).encode()
+
+    def urlopen(request, timeout):
+        sent.append(json.loads(request.data))
+        return Reply()
+
+    monkeypatch.setenv("JUDGE_API_KEY", "test")
+    monkeypatch.setattr(_judge.urllib.request, "urlopen", urlopen)
+    _judge.ask("p", "m")
+    _judge.ask("p", "m", temperature=0.0)
+    assert "temperature" not in sent[0] and sent[1]["temperature"] == 0.0
