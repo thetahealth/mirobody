@@ -38,6 +38,25 @@
 
 ### Fixed
 
+- **The setup page said "The model is ready" while the chat page had no
+  model to choose** (#413). The setup page read the `MODELS` table alone,
+  but the chat page lists only the entries the agent offers from
+  `load_llm_clients` that are also set up. The two disagreed when no agent
+  loaded, and when a replacement agent left out the entry that was set up:
+  IronM 0.8.0 offers only `deepseek`, so a deployment holding a DashScope key
+  saw "Answers now come from qwen3.8-flash" and an empty model list. A save
+  that leaves the chat page empty still keeps the key or server, which the
+  utility entries use, but answers with the reason instead of "ready":
+  which agent is running, what it offers, and what is set up. `GET
+  /api/setup` names the model the chat page preselects as `chat_model`,
+  including one moved to the top by `DEFAULT_MODEL` (it named the first
+  ready entry in config order), and gives the same reason as
+  `chat_unavailable`. Both need the setup token. The startup log, and the
+  log after a save, add `the chat page has no model to offer:
+  agent_class=… offered_count=…` beside `agent loaded`. To check: run an
+  agent whose `load_llm_clients` returns only `deepseek`, save a DashScope
+  key on the setup page, and the page answers with the reason, not "ready".
+
 - **Names Indian lab reports print now resolve, and a capital `RATIO` no
   longer answers the dialysis ratio** (#416). Thyrocare prints names in
   capitals, and a trailing `RATIO` split off as an abbreviation whose answer
