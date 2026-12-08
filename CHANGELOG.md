@@ -38,6 +38,20 @@
 
 ### Fixed
 
+- **Names Indian lab reports print now resolve, and a capital `RATIO` no
+  longer answers the dialysis ratio** (#416). Thyrocare prints names in
+  capitals, and a trailing `RATIO` split off as an abbreviation whose answer
+  was 54456-9, the urea reduction ratio, so `SGOT / SGPT RATIO`,
+  `HDL / LDL RATIO`, `CHOL/HDL RATIO` and the other capital ratio names got a
+  dialysis code. `ratio` alone now names no test, so a capital ratio that no
+  row names is a miss instead. 33 rows cover names as Thyrocare, Dr Lal
+  PathLabs and Apollo print them: of 31 such names, 20 answered nothing and
+  10 answered another test (`Gamma GT` a tuberculosis interferon assay,
+  `AVERAGE BLOOD GLUCOSE (ABG)` a shunt volume), and `LDL CHOLESTEROL -
+  DIRECT` got the calculated LDL. `test_engine_coverage` is 803/803. To
+  check: `mirobody resolve "SGOT / SGPT RATIO" "Gamma GT"` answers 1916-6
+  and 2324-2. Contributed by @sham-2510 (#417).
+
 - **The second pass of a repeated DST hour was filed on the previous day.**
   `series.local_date` compared the displayed hour and minute with the window,
   so in America/New_York on 2024-11-03 a window of 01:30 put 06:15 UTC (the

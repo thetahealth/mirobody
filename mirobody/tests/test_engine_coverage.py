@@ -981,6 +981,45 @@ CASES: list[tuple[str, str, str]] = [
     ("P-R间期",                         r"^p-r interval",                r""),
     ("镜检结晶",                          r"^crystals .*urine sediment",   r""),
     ("尿结晶（镜检）",                       r"^crystals .*urine sediment",   r""),
+    # ── India: as Thyrocare, Dr Lal PathLabs and Apollo print them ──────────
+    # Thyrocare's capital `... RATIO` names answered 54456-9, the urea
+    # reduction ratio; the must-not keeps them off it.
+    ("TOTAL LEUCOCYTES COUNT",        r"^leukocytes \[#",              r""),
+    ("Total Leucocyte Count",         r"^leukocytes \[#",              r""),
+    ("Total Leukocyte Count",         r"^leukocytes \[#",              r""),
+    ("Total Leucocyte Count (TLC)",   r"^leukocytes \[#",              r""),
+    ("Total Leukocyte Count (TLC)",   r"^leukocytes \[#",              r""),
+    ("IMMATURE GRANULOCYTES(IG)",     r"^immature granulocytes \[#",   r"/leukocytes"),
+    ("IMMATURE GRANULOCYTE PERCENTAGE(IG%)", r"^immature granulocytes/leukocytes", r"\[#"),
+    ("NUCLEATED RED BLOOD CELLS",     r"^nucleated erythrocytes \[#",  r"synovial"),
+    ("NUCLEATED RED BLOOD CELLS %",   r"^nucleated erythrocytes/leukocytes", r"\[#"),
+    ("TSH, Ultrasensitive",           r"^thyrotropin \[",              r"receptor"),
+    ("TSH ULTRASENSITIVE",            r"^thyrotropin \[",              r"receptor"),
+    ("S.G.O.T.",                      r"^aspartate aminotransferase \[", r"alanine"),
+    ("S.G.P.T.",                      r"^alanine aminotransferase \[", r"aspartate"),
+    ("S.G.O.T",                       r"^aspartate aminotransferase \[", r"alanine"),
+    ("S.G.P.T",                       r"^alanine aminotransferase \[", r"aspartate"),
+    ("AST:ALT Ratio",                 r"^aspartate aminotransferase/alanine aminotransferase", r""),
+    ("SGOT / SGPT RATIO",             r"^aspartate aminotransferase/alanine aminotransferase", r"urea"),
+    ("Gamma GT",                      r"^gamma glutamyl transferase",  r"interferon"),
+    ("A : G Ratio",                   r"^albumin/globulin",            r""),
+    ("UREA (CALCULATED)",             r"^urea \[",                     r"nitrogen"),
+    ("BUN/Creatinine Ratio",          r"^urea nitrogen/creatinine",    r""),
+    ("BUN / Sr.CREATININE RATIO",     r"^urea nitrogen/creatinine",    r"reduction"),
+    ("UREA / SR.CREATININE RATIO",    r"^urea/creatinine \[mass ratio\]", r"reduction"),
+    ("LDL Cholesterol,Direct",        r"^cholesterol in ldl .*direct assay", r"calculation"),
+    ("LDL CHOLESTEROL - DIRECT",      r"^cholesterol in ldl .*direct assay", r"calculation"),
+    ("HDL / LDL RATIO",               r"^cholesterol in hdl/cholesterol in ldl", r"urea"),
+    ("LDL / HDL RATIO",               r"^cholesterol in ldl/cholesterol in hdl", r"urea"),
+    ("TC/ HDL CHOLESTEROL RATIO",     r"^cholesterol\.total/cholesterol in hdl", r"urea"),
+    ("TRIG / HDL RATIO",              r"^triglyceride/cholesterol in hdl", r"urea"),
+    ("APO B / APO A1 RATIO (APO B/A1)", r"^apolipoprotein b/apolipoprotein a-i", r""),
+    ("Lipoprotein (A) [LP(A)]",       r"^lipoprotein a \[",            r""),
+    ("AVERAGE BLOOD GLUCOSE (ABG)",   r"^glucose mean value",          r"shunt"),
+    ("Average Blood Glucose",         r"^glucose mean value",          r""),
+    ("HbA1c (GLYCOSYLATED HEMOGLOBIN), BLOOD", r"^hemoglobin a1c",     r""),
+    ("Testosterone, Total",           r"^testosterone \[",             r"free|bioavailable"),
+    ("LH:FSH Ratio",                  r"^lutropin/follitropin",        r"urea"),
 ]
 
 # NOTE: the body-composition, fitness and chronic-condition device names
@@ -1107,6 +1146,7 @@ MUST_NOT_RESOLVE: list[tuple[str, str]] = [
     ("RDW-SD%", "names the SD width and prints the CV's unit"),
     ("丙肝抗体检测(HCV)", "an antibody name with the virus in brackets; it answered the RNA viral load"),
     ("骨密度(DXA)", "the scan in brackets; it answered the DXA instrument's make and model"),
+    ("RATIO", "names no test; split off a capital name it answered 54456-9, the urea reduction ratio"),
 ]
 # The #301 body-composition device names that must abstain (骨骼肌,
 # 基础代谢, 基础代谢率/BMR, 压力) are in `test_engine_coverage_devices.py`

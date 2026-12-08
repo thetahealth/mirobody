@@ -2508,3 +2508,61 @@ Body Fat(%)	Percentage of body fat Measured
 体脂%	Percentage of body fat Measured
 体脂(%)	Percentage of body fat Measured
 Waistline	Waist Circumference at umbilicus by Tape measure
+# ── India: names as Thyrocare, Dr Lal PathLabs and Apollo print them ────────
+# From Thyrocare's Aarogyam C test list, Dr Lal PathLabs sample reports and
+# Apollo Clinic's test pages, read 2026-12-07. Thyrocare prints capitals, and
+# a capital RATIO at the end of a name splits off as an abbreviation
+# (`split_trailing_space_acronym`) whose key is 54456-9, the urea reduction
+# ratio of dialysis: the seven `... RATIO` rows below all answered it.
+# `Gamma GT` answered 39017-9, a tuberculosis interferon assay, through
+# `Gamma`. Other wrong answers are noted at their rows; the rest answered
+# nothing.
+#
+# `ratio` alone names no test. Blocked, a capital ratio no row names
+# (`CHOL/HDL RATIO`, `TG/HDL RATIO`) is an honest miss instead of 54456-9;
+# of 411,051 alias-index keys in capitals, only `RATIO` itself moves.
+ratio	!category
+Total Leucocyte Count	WBC # Bld
+Total Leukocyte Count	WBC # Bld
+TOTAL LEUCOCYTES COUNT	WBC # Bld
+IMMATURE GRANULOCYTES(IG)	Immature granulocytes [#/volume] in Blood
+IMMATURE GRANULOCYTE PERCENTAGE(IG%)	Immature granulocytes/Leukocytes in Blood
+# Answered 32164-6, a cell count in synovial fluid. Thyrocare's percent
+# line needs its own row: without it, the name with ` %` took the count row.
+# It goes where `NRBC%` already answers.
+NUCLEATED RED BLOOD CELLS	Nucleated erythrocytes [#/volume] in Blood
+NUCLEATED RED BLOOD CELLS %	Nucleated erythrocytes/Leukocytes [Ratio] in Blood by Automated count
+# The name states no detection limit, so the method-less 3016-3 that `TSH`
+# answers; 11579-0 and 11580-8 are the codes for a stated limit.
+TSH Ultrasensitive	Thyroid stimulating hormone
+S.G.O.T.	Aspartate aminotransferase
+S.G.O.T	Aspartate aminotransferase
+S.G.P.T.	Alanine aminotransferase
+S.G.P.T	Alanine aminotransferase
+AST:ALT Ratio	Aspartate aminotransferase/Alanine aminotransferase [Enzymatic activity ratio] in Serum or Plasma
+SGOT / SGPT RATIO	Aspartate aminotransferase/Alanine aminotransferase [Enzymatic activity ratio] in Serum or Plasma
+Gamma GT	Gamma glutamyl transferase [Enzymatic activity/volume] in Serum or Plasma
+A : G Ratio	Albumin/Globulin [Mass Ratio] in Serum or Plasma
+# Thyrocare derives urea from BUN; the method-less urea code, as `Urea`.
+UREA (CALCULATED)	Urea [Mass/volume] in Serum or Plasma
+BUN/Creatinine Ratio	Urea nitrogen/Creatinine [Mass Ratio] in Serum or Plasma
+BUN / Sr.CREATININE RATIO	Urea nitrogen/Creatinine [Mass Ratio] in Serum or Plasma
+UREA / SR.CREATININE RATIO	Urea/Creatinine [Mass Ratio] in Serum or Plasma
+# A direct LDL is measured, not calculated: 18262-6, where a bare
+# `LDL CHOLESTEROL` answers the calculated 13457-7.
+LDL Cholesterol,Direct	Cholesterol in LDL [Mass/volume] in Serum or Plasma by Direct assay
+LDL CHOLESTEROL - DIRECT	Cholesterol in LDL [Mass/volume] in Serum or Plasma by Direct assay
+HDL / LDL RATIO	Cholesterol in HDL/Cholesterol in LDL [Mass Ratio] in Serum or Plasma
+LDL / HDL RATIO	Cholesterol in LDL/Cholesterol in HDL [Mass Ratio] in Serum or Plasma
+TC/ HDL CHOLESTEROL RATIO	Cholesterol.total/Cholesterol in HDL [Mass Ratio] in Serum or Plasma
+TRIG / HDL RATIO	Triglyceride/Cholesterol in HDL [Mass Ratio] in Serum or Plasma
+APO B / APO A1 RATIO (APO B/A1)	Apolipoprotein B/Apolipoprotein A-I [Mass Ratio] in Serum or Plasma
+Lipoprotein (A) [LP(A)]	Lp(a)
+# The glucose estimated from HbA1c, printed beside it. With `(ABG)` it
+# answered 50211-2, a functional shunt volume (ABG is a blood gas); without,
+# plain blood glucose 2339-0.
+AVERAGE BLOOD GLUCOSE (ABG)	Glucose mean value [Mass/volume] in Blood Estimated from glycated hemoglobin
+AVERAGE BLOOD GLUCOSE	Glucose mean value [Mass/volume] in Blood Estimated from glycated hemoglobin
+HbA1c (GLYCOSYLATED HEMOGLOBIN), BLOOD	HbA1c
+Testosterone, Total	Testosterone [Mass/volume] in Serum or Plasma
+LH:FSH Ratio	Lutropin/Follitropin [Ratio] in Serum or Plasma
