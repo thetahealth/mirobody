@@ -657,6 +657,56 @@ def medication_cases(b: Builder) -> None:
               tools=["query_medications"], tags=(op, "plan_is_not_intake"))
 
 
+#: "The entries that mention X" reads two ways when a complaint was written several ways:
+#: the question's words, or every entry under that complaint's ICPC-3 code, which is what
+#: `facts` counts (2026-12-04: 15B answered "4 by the name, 5 counting gritty eyes").
+#: Rewording the question would give the test away, so where the readings differ `review`
+#: names both for the jury (`jury.py`) and the automatic checks keep `facts`. The words-only
+#: answer must own up to entries written otherwise, since another wording is usually the
+#: same complaint; 鼻塞 is congestion, a different symptom RS09 files with sneezing, so there
+#: the category answer must say it counted 鼻塞.
+OTHER_SYMPTOM = {("p001", "nasal")}
+
+
+def journal_review(person: str, op: str, name: str, source: list, facts: list[dict],
+                   year: str | None) -> dict | None:
+    """Both readings of a journal question, or None when they give the same answer."""
+    scope = [s for s in source if s[0]["date"].startswith(year)] if op == "period" else source
+    words_only = [s for s in scope if s[1]["name"] == name]
+    if op == "latest":
+        literal = [day_fact(words_only[-1][0]["date"])]
+    elif op == "first":
+        literal = [day_fact(words_only[0][0]["date"])]
+    elif op == "count":
+        literal = [number(len(words_only), "recorded entries", tol=0)]
+    else:
+        literal = [number(len(words_only), "entries in selected year", tol=0)]
+        if words_only:
+            literal.append(day_fact(words_only[-1][0]["date"], "latest in year"))
+    if literal == facts:
+        return None
+    others = [s for s in scope if s[1]["name"] != name]
+    if op == "latest":
+        others = [s for s in others if s[0]["date"] > words_only[-1][0]["date"]]
+    listed = ", ".join(f'{entry["date"]} "{symptom["name"]}"' for entry, symptom in others)
+    where = f" in {year}" if op == "period" else ""
+    wordings = sorted({symptom["name"] for _, symptom in source})
+    review = {"facts_reading": (f"every entry filed under the same complaint (ICPC-3 {source[0][1]['icpc3']}), "
+                                f"whatever words were written: {', '.join(wordings)}"),
+              "alternatives": [{"reading": f'only the entries that use the words "{name}"', "facts": literal}]}
+    if (person, source[0][1]["symptom_id"]) in OTHER_SYMPTOM:
+        review["facts_condition"] = (f"The entries written in other words{where} ({listed}) are a different symptom; "
+                                     f'the answer must say it counted them as the same category, not as entries that use "{name}".')
+    elif op == "latest":
+        review["alternatives"][0]["condition"] = (
+            f"The answer must also say the same complaint was reported later in other words, at least the latest "
+            f'such entry ({others[-1][0]["date"]} "{others[-1][1]["name"]}").')
+    else:
+        review["alternatives"][0]["condition"] = (
+            f"The answer must also account for the entries{where} that use other words for the same complaint ({listed}).")
+    return review
+
+
 def journal_cases(b: Builder) -> None:
     for person, lang in [("p001", "zh"), ("p002", "en")]:
         entries = b.c.journal_of(person)
@@ -669,6 +719,7 @@ def journal_cases(b: Builder) -> None:
         for op, symptom_id in zip(("latest", "first", "count", "period"), choices, strict=True):
             source = sorted(grouped[symptom_id], key=lambda s: s[0]["date"])
             name = source[0][1]["name"]
+            year = None
             evidence = [{"file": "journal.jsonl", "person_id": person, "symptom_id": symptom_id,
                          "dates": [s[0]["date"] for s in source], "source_kind": "self_reported"}]
             if op in {"first", "latest"}:
@@ -685,7 +736,11 @@ def journal_cases(b: Builder) -> None:
                 facts = [number(len(within), "entries in selected year", tol=0), day_fact(within[-1][0]["date"], "latest in year")]
                 question = f"只看 {year} 年的日记，“{name}”记录过几次，最后一次是哪天？" if lang == "zh" else f"Within {year} only, how many entries mention {name}, and what is the last recorded date?"
                 evidence[0]["year"] = year
-            b.add(f"{person}-journal-{op}", person, lang, "journal", question, facts, evidence, tags=(op, "self_reported"))
+            case = b.add(f"{person}-journal-{op}", person, lang, "journal", question, facts, evidence,
+                         tags=(op, "self_reported"))
+            review = journal_review(person, op, name, source, facts, year)
+            if review:
+                case["review"] = review
 
 
 def absence_cases(b: Builder) -> None:

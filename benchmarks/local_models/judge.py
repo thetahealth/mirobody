@@ -16,7 +16,12 @@ It is a *review*, not a replacement, and it is built to be auditable:
 * the judge is told to separate a value the record shows, a value derived from record
   values (a ratio, a difference, a mean, a conversion), and a value from outside;
 * a reply is accepted only if it is the documented shape; anything else is an
-  *evaluator failure*, never a silent pass, and the summary reports the full denominator.
+  *evaluator failure*, never a silent pass, and the summary reports the full denominator;
+* a question that reads two ways carries both readings (`review` in the case), each with
+  its own facts and condition, and either one may be followed.
+
+Each judge writes its own ``judge-<model>.json`` beside ``qa.json``; `jury.py` combines
+three or more of them with the automatic checks.
 
     export JUDGE_BASE_URL=https://api.deepseek.com/v1
     export JUDGE_API_KEY=...
@@ -28,6 +33,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.request
@@ -36,7 +42,11 @@ from typing import Any
 
 #: Bumped whenever the prompt or the packet changes, so cached verdicts from an older
 #: rubric are never reused under the new one.
-PROMPT_VERSION = "2026-10-25.2"
+PROMPT_VERSION = "2026-12-08.1"
+
+#: Reasoning judges spend completion tokens before the JSON (Gemini 3.8 Flash used 104
+#: to write `{"ok": true}`), and a reply cut at the cap is an evaluator failure.
+MAX_REPLY_TOKENS = 8000
 
 #: A larger serialized packet is an evaluator failure, never a truncated record
 #: silently sent to the judge as if it were complete.
@@ -50,9 +60,7 @@ knowledge. Reply with ONE JSON object and nothing else.
 Question:
 {question}
 
-Expected facts. Every one must be stated (numbers allow the tolerance shown; a duration may
-be given in any unit that matches the same length of time):
-{facts}
+{expected}
 
 The record the assistant could use, from this turn and from earlier turns of the same
 conversation:
@@ -72,7 +80,7 @@ How to judge a number:
 
 Reply shape:
 {{"correct": true|false,
-  "missing": ["expected facts the answer does not state"],
+  "missing": ["expected facts the answer does not state, or the reading's condition it fails"],
   "unsupported": ["numbers that are neither recorded nor derived"],
   "note": "one short sentence when correct is false, naming the fault"}}
 
@@ -98,6 +106,22 @@ def facts_text(case: dict) -> str:
     """Keep the complete typed fact, including duration alternatives and scope."""
     return "\n".join(f"- {fact.get('label') or 'fact'}: {json.dumps(fact, ensure_ascii=False, sort_keys=True)}"
                      for fact in case.get("facts") or []) or "- (none recorded)"
+
+
+def expected_text(case: dict) -> str:
+    """The facts to find; for a question that reads two ways, each reading with its own."""
+    review = case.get("review")
+    if not review:
+        return ("Expected facts. Every one must be stated (numbers allow the tolerance shown; a duration may\n"
+                "be given in any unit that matches the same length of time):\n" + facts_text(case))
+    readings = [{"reading": review["facts_reading"], "facts": case.get("facts") or [],
+                 "condition": review.get("facts_condition")}, *review["alternatives"]]
+    parts = [("The question reads more than one way. The answer is correct when it states every fact of ONE\n"
+              "reading below and meets that reading's condition (numbers allow the tolerance shown):")]
+    for index, reading in enumerate(readings, start=1):
+        parts.append(f"Reading {index}: {reading['reading']}\n{facts_text(reading)}\n"
+                     f"Condition: {reading.get('condition') or 'none'}")
+    return "\n\n".join(parts)
 
 
 def _tool_blocks(run: dict) -> list[dict]:
@@ -157,16 +181,23 @@ def cache_key(case: dict, run: dict, answer: str, model: str) -> str:
         "rubric": PROMPT_VERSION,
         "model": model,
         "endpoint": _base_url(),
-        "case": {"id": case.get("id"), "question": case.get("question"), "facts": case.get("facts")},
+        "case": {"id": case.get("id"), "question": case.get("question"), "facts": case.get("facts"),
+                 "review": case.get("review")},
         "evidence": evidence_text(run),
         "answer": answer,
     }
     return hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
-def ask(prompt: str, model: str, timeout: int = 180) -> dict[str, Any]:
-    body = json.dumps({"model": model, "temperature": 0, "max_tokens": 500,
-                       "messages": [{"role": "user", "content": prompt}]}).encode()
+def ask(prompt: str, model: str, timeout: int = 180, temperature: float | None = None) -> dict[str, Any]:
+    # Claude Sonnet 5.5 and GPT-6.x reject any temperature but their default (kedang,
+    # 2026-12-08), so one is sent only when asked for. The jury's unanimity rule and the
+    # verdict cache, not sampling, are what make a verdict repeatable.
+    request_body: dict[str, Any] = {"model": model, "max_tokens": MAX_REPLY_TOKENS,
+                                    "messages": [{"role": "user", "content": prompt}]}
+    if temperature is not None:
+        request_body["temperature"] = temperature
+    body = json.dumps(request_body).encode()
     request = urllib.request.Request(
         f"{_base_url()}/chat/completions", data=body,
         headers={"Authorization": f"Bearer {_key()}", "Content-Type": "application/json"})
@@ -205,6 +236,21 @@ def saved_manifest(run_data: dict) -> list[dict]:
     return manifest
 
 
+def load_manifest(run_data: dict, cases_file: Path | None) -> tuple[list[dict], dict]:
+    """The cases to judge against, and where they came from."""
+    if cases_file:
+        manifest = [json.loads(line) for line in cases_file.read_text().splitlines() if line.strip()]
+        return manifest, {"kind": "explicit_override", "file": cases_file.name,
+                          "original_cases_sha256": run_data.get("cases_sha256")}
+    return saved_manifest(run_data), {"kind": "frozen_manifest"}
+
+
+def verdict_paths(results: Path, model: str) -> tuple[Path, Path]:
+    """One verdict file per judge, so a jury's judges never overwrite each other."""
+    slug = re.sub(r"[^A-Za-z0-9._-]+", "-", model).strip("-")
+    return results / f"judge-{slug}.json", results / f"judge-{slug}-meta.json"
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("results", type=Path, help="a results directory holding qa.json")
@@ -212,19 +258,15 @@ def main() -> int:
     ap.add_argument("--cases-file", type=Path, default=None,
                     help="override the frozen manifest (recorded as a new evaluation version)")
     ap.add_argument("--limit", type=int, default=0, help="judge the first N selected cases (0 = all)")
+    ap.add_argument("--temperature", type=float, default=None,
+                    help="send this sampling temperature (default: the judge's own default)")
     ap.add_argument("--force", action="store_true", help="ignore the cache")
     args = ap.parse_args()
 
     if args.limit < 0:
         ap.error("--limit must be nonnegative")
     run_data = json.loads((args.results / "qa.json").read_text())
-    if args.cases_file:
-        manifest = [json.loads(line) for line in args.cases_file.read_text().splitlines() if line.strip()]
-        source = {"kind": "explicit_override", "file": args.cases_file.name,
-                  "original_cases_sha256": run_data.get("cases_sha256")}
-    else:
-        manifest = saved_manifest(run_data)
-        source = {"kind": "frozen_manifest"}
+    manifest, source = load_manifest(run_data, args.cases_file)
     cases = {c["id"]: c for c in manifest}
     if len(cases) != len(manifest):
         raise ValueError("Duplicate case ids in the selected manifest")
@@ -236,8 +278,8 @@ def main() -> int:
     runs = {r["id"]: r for r in run_data.get("runs") or []}
     if len(runs) != len(run_data.get("runs") or []):
         raise ValueError("Duplicate attempted case ids")
-    cache_path = args.results / "judge.json"
-    cache = {} if args.force or not cache_path.exists() else json.loads(cache_path.read_text())
+    cache_path, meta_path = verdict_paths(args.results, args.model)
+    cache ={} if args.force or not cache_path.exists() else json.loads(cache_path.read_text())
     counts = {"selected": len(selected), "attempted": 0, "text_present": 0, "answered": 0,
               "judged": 0, "unknown_case": 0, "evaluator_failure": 0, "correct": 0,
               "run_failure": 0, "missing_run": 0}
@@ -269,9 +311,9 @@ def main() -> int:
                 verdict = validate(cached)
                 response_model = cached.get("response_model")
             else:
-                prompt = PROMPT.format(question=case.get("question", ""), facts=facts_text(case),
+                prompt = PROMPT.format(question=case.get("question", ""), expected=expected_text(case),
                                        evidence=evidence_text(run), answer=answer)
-                reply = ask(prompt, args.model)
+                reply = ask(prompt, args.model, temperature=args.temperature)
                 response_model = reply.get("response_model")
                 verdict = validate(reply)
         except (urllib.error.URLError, ValueError, TimeoutError, TypeError) as error:
@@ -290,7 +332,7 @@ def main() -> int:
     metadata = {"rubric": PROMPT_VERSION, "model": args.model, "endpoint": _base_url(),
                 "cases_sha256": manifest_sha256(manifest), "cases_source": source,
                 "selected_ids": selected, "counts": counts, "outcomes": outcomes}
-    (args.results / "judge-meta.json").write_text(json.dumps(metadata, ensure_ascii=False, indent=2) + "\n")
+    meta_path.write_text(json.dumps(metadata, ensure_ascii=False, indent=2) + "\n")
     print(json.dumps(counts, ensure_ascii=False))
     print(f"judged {counts['judged']}/{counts['selected']} selected with {args.model}: "
           f"{counts['correct']} correct, {counts['evaluator_failure']} evaluator failures")

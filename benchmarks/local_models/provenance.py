@@ -8,7 +8,7 @@ from datetime import date, timedelta
 
 from common import HERE, Corpus, read_jsonl, sha256
 
-SUITE_ID = "harness100-20261023c"
+SUITE_ID = "harness100-20261208"
 GENERATOR_COMMIT = "9723605"
 AS_OF = "2026-09-02T00:00:00+00:00"
 RECIPE = "python -m mirobody_gen build --seed 7 --people 8 --render --clinical --handwriting --verify --out <corpus>"
@@ -86,6 +86,11 @@ def validate_cases(cases: list[dict], plan: dict) -> None:
         seen[case["id"]] = case
         if not case.get("facts") or not case.get("evidence"):
             raise ValueError(f"Missing independent truth in {case['id']}")
+        review = case.get("review")
+        if review is not None and (not review.get("facts_reading") or not review.get("alternatives")
+                                   or any(not alt.get("reading") or not alt.get("facts") or alt["facts"] == case["facts"]
+                                          for alt in review["alternatives"])):
+            raise ValueError(f"A review reading needs its own description and different facts in {case['id']}")
 
 
 def select_cases(cases: list[dict], *, wanted: list[str] | None = None, smoke: bool = False) -> list[dict]:
