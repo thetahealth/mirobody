@@ -9,6 +9,7 @@ implementation would get wrong:
   the sleep family opens its day at 18:00, so 01:30 belongs to the PREVIOUS date
   the same instant is a different date in a different zone
   a zone it cannot place raises, it is never silently defaulted
+  a repeated DST hour belongs to the day whose bounds contain it, not the clock
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ from __future__ import annotations
 from datetime import datetime, UTC
 from zoneinfo import ZoneInfo
 
+from mirobody.kernel.series import day_bounds_ms, local_date
 from mirobody.standardize.local_day import local_day, resolve_tz, zone_for
 
 NEW_YORK = "America/New_York"
@@ -88,6 +90,40 @@ def test_an_unplaceable_zone_raises_instead_of_defaulting():
         except Exception:
             continue
         raise AssertionError(f"{bad!r} was accepted; it must raise")
+
+
+def test_the_second_pass_of_a_repeated_hour_stays_on_the_day_that_contains_it():
+    """America/New_York repeats 01:00-02:00 on 2024-11-03. A window of 01:30
+    opens at the first 01:30, and 06:15 UTC is the second 01:15: already inside
+    that interval, even though the clock reads 01:15. The first 01:15 is still
+    the 2nd, because the window has not opened."""
+    second = datetime(2024, 11, 3, 6, 15, tzinfo=UTC)
+    day = datetime(2024, 11, 3).date()
+    ms = int(second.timestamp() * 1000)
+    start, end = day_bounds_ms(day, NEW_YORK, "01:30")
+    assert start <= ms < end
+    assert local_date(ms, NEW_YORK, "01:30") == day
+    assert local_day(second, NEW_YORK, window="01:30") == day
+
+    first = at(2024, 11, 3, 1, 15)
+    assert local_day(first, NEW_YORK, window="01:30") == datetime(2024, 11, 2).date()
+
+
+def test_an_ordinary_day_still_splits_at_the_window():
+    """2024-11-01 is not a transition. Before 01:30 is the previous day; 01:30
+    and later are the 1st."""
+    assert local_day(at(2024, 11, 1, 1, 15), NEW_YORK, window="01:30") == datetime(2024, 10, 31).date()
+    assert local_day(at(2024, 11, 1, 1, 30), NEW_YORK, window="01:30") == datetime(2024, 11, 1).date()
+    assert local_day(at(2024, 11, 1, 12, 0), NEW_YORK, window="01:30") == datetime(2024, 11, 1).date()
+
+
+def test_a_window_in_the_skipped_hour_keeps_the_spring_forward_dates():
+    """America/New_York skips 02:00-03:00 on 2024-03-10. A window of 02:30 has
+    no wall time that morning: 01:30 is still the 9th, and both 03:00 and
+    03:30 stay on the 10th."""
+    assert local_day(at(2024, 3, 10, 1, 30), NEW_YORK, window="02:30") == datetime(2024, 3, 9).date()
+    assert local_day(at(2024, 3, 10, 3, 0), NEW_YORK, window="02:30") == datetime(2024, 3, 10).date()
+    assert local_day(at(2024, 3, 10, 3, 30), NEW_YORK, window="02:30") == datetime(2024, 3, 10).date()
 
 
 def test_dst_day_still_assigns_sleep_nights_correctly():

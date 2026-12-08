@@ -38,6 +38,17 @@
 
 ### Fixed
 
+- **The second pass of a repeated DST hour was filed on the previous day.**
+  `series.local_date` compared the displayed hour and minute with the window,
+  so in America/New_York on 2024-11-03 a window of 01:30 put 06:15 UTC (the
+  second 01:15) on 2024-11-02, even though that instant sits inside
+  2024-11-03's own `day_bounds_ms`. The timestamp is now compared with that
+  date's opening instant. The first 01:15 stays on the 2nd. An ordinary day
+  still splits at the window, and a window inside the spring-forward gap
+  still files 03:00 on the transition day: 02:30 does not exist, and 03:00
+  has always stayed on the 10th. `standardize.local_day` calls `local_date`,
+  so it follows. To check: `pytest -q mirobody/tests/test_local_day.py`.
+
 - **Medication instructions could take their dose from the last digits of an
   amount.** `½ tablet daily` read as two tablets daily, `.5 mg` as 5 mg,
   `1,000 mg` as 0 mg, and German `1.000 mg` as 1 mg. The text grammar now

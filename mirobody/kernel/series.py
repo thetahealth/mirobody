@@ -166,12 +166,24 @@ def local_date(ms: int, tz: str, window: str = "00:00") -> date:
     calendar date: the night is one day. This is the BEDTIME-day convention
     (the day the window opened); see ``display_day`` for the wake-day view
     products usually show.
+
+    A window that falls in a skipped hour is not pulled back to the previous
+    date. ``day_bounds_ms`` opens that day at the shifted instant (02:30 is
+    03:30), and an instant whose clock is already past the window stays on
+    the calendar date.
     """
     dt = datetime.fromtimestamp(ms / 1000, zone(tz))
-    hh, mm = _window_offset(window)
     d = dt.date()
-    if (dt.hour, dt.minute) < (hh, mm):
-        d = d - timedelta(days=1)
+    start, _ = day_bounds_ms(d, tz, window)
+    if ms < start:
+        hh, mm = _window_offset(window)
+        # Opening instant, not the displayed clock. The second 01:15 on a
+        # fall-back morning is after the first 01:30, so a window of 01:30
+        # has already opened and ``ms < start`` is false. A window in a
+        # skipped hour is the exception above: 03:00 is before the shifted
+        # 03:30 opening and still belongs on this date.
+        if (dt.hour, dt.minute) < (hh, mm):
+            d = d - timedelta(days=1)
     return d
 
 
