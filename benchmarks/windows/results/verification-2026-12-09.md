@@ -41,6 +41,7 @@ each one breaks a different part of a checkout.
 | `import mirobody.kernel.meds, mirobody.kernel.query` | passes |
 | `pytest -q` (as checked out, cp936) | **36 failed, 77 errors**, 3827 passed, 223 skipped, 16 xfailed |
 | `pytest -q` (`PYTHONUTF8=1`) | **25 failed, 2 errors**, 3913 passed, 223 skipped, 16 xfailed |
+| `pytest -q` on a minimal `.[test]` install (CI's `test-build`) | **fails at collection**, F9 |
 | `mirobody resolve` / `device-bundle` / `init` / `doctor` / `help` | pass |
 | `mirobody import apple` (synthetic export, `.xml` and `.zip`) | pass, 9 readings / 8 indicators |
 | MCP stdio handshake, 9 tools, the three offline tools | pass (one resource fails, F2) |
@@ -50,15 +51,17 @@ each one breaks a different part of a checkout.
 | Speed matrix, GPU (6 configurations) | **6/6 completed** — see the table below |
 | Speed matrix, CPU (3 configurations) | **3/3 completed** — see the table below |
 
-Nothing here is a regression introduced by `feat/1.6.5-models` except one test:
-the branch adds `mirobody/utils/config/hardware.py` and its test module, and the
-AMD sysfs case in it (F7) was written against a POSIX filesystem. The other
-seven findings reproduce on a Windows checkout of `main`, because the files they
-live in are identical to `main`'s:
+Two findings belong to `feat/1.6.5-models` itself: the branch adds
+`mirobody/utils/config/hardware.py` and its test module, and the AMD sysfs case
+in it (F7) was written against a POSIX filesystem; and the branch adds two test
+modules that abort the minimal-install collection (F9). The other seven
+reproduce on a Windows checkout of `main`, because the files they live in are
+identical to `main`'s:
 
 | File | On this branch |
 | --- | --- |
-| `mirobody/utils/config/hardware.py`, `mirobody/tests/test_local_hardware.py` | **added by the branch** (`A`) |
+| `mirobody/utils/config/hardware.py`, `mirobody/tests/test_local_hardware.py` (F7) | **added by the branch** (`A`) |
+| `mirobody/tests/test_answer_gate.py`, `mirobody/tests/test_written_call.py`, `conftest.py` (F9) | **added by the branch** (`A`); `conftest.py` unchanged |
 | `tests/agent/test_local_eval_contract.py` (F1) | unchanged |
 | `mirobody/units/essence.py`, `.gitattributes` (F2) | unchanged |
 | `benchmarks/windows/speed_windows.ps1` (F3) | unchanged |
@@ -324,6 +327,40 @@ orchestration is only tested where bash exists. That is a deliberate choice;
 this note exists because the pass above relied on `test-native.ps1` for the
 PowerShell half, and F3 is exactly the kind of defect the half without coverage
 produced.
+
+### F9 — the branch turns `.[test]`'s suite red at collection
+
+**Severity: high — the minimal-install gate has been failing for four commits.**
+
+This one is not a Windows finding; it surfaced because this pass ended up
+looking at the CI runs the PR sits on. `pip install -e '.[test]'` and then
+`pytest -q` — the command `CONTRIBUTING.md` documents and the `test-build` job
+runs — aborts before running anything:
+
+```text
+ERROR collecting mirobody/tests/test_answer_gate.py
+E   ModuleNotFoundError: No module named 'openai'
+ERROR collecting mirobody/tests/test_written_call.py
+E   ModuleNotFoundError: No module named 'langchain_core'
+!!!! Interrupted: 2 errors during collection !!!!
+```
+
+Both modules are added by this branch (`b593186`, `2a8116e`), and both live in
+`mirobody/tests/`. `conftest.py` states the rule they broke in its own words:
+"TWO ROOTS, and both must be listed … A glob that matches nothing fails silently,
+so when a test moves, grep this list." `_AGENT_ONLY` and `_PARSE_ONLY` cover the
+`tests/` root with globs; the `mirobody/tests/` entries are listed one at a time
+(`test_local_hardware.py` is the precedent).
+
+`Test Build` on `feat/1.6.5-models` has failed on every run since `958a7ef`
+(`958a7ef`, `546dfc7`, `2b5723d`, `2f666f1`); the last green run is `fccc3e2`.
+
+Fix, two lines in `conftest.py`:
+
+```python
+_AGENT_ONLY = [..., "mirobody/tests/test_written_call.py"]
+_PARSE_ONLY = [..., "mirobody/tests/test_answer_gate.py"]
+```
 
 ## What passed
 
