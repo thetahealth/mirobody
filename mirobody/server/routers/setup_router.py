@@ -275,9 +275,9 @@ def _served(base_url: str, api_key: str, refused: list[str] | None = None) -> di
     return {}
 
 
-def _load(base_url: str, model: str, api_key: str) -> None:
+def _load(base_url: str, model: str, api_key: str) -> bool:
     """Ask llama.cpp's router to fetch and load a model now rather than on the
-    first question. Another server has no such call, which is fine."""
+    first question; False from another server, which has no such call."""
     import json
 
     root = base_url.rstrip("/").removesuffix("/v1")
@@ -287,6 +287,60 @@ def _load(base_url: str, model: str, api_key: str) -> None:
         urllib.request.urlopen(request, timeout=10).close()
     except Exception as e:
         logger.info("model not preloaded: error_type=%s", type(e).__name__)
+        return False
+    return True
+
+
+#: How long the reader waits for the answering model before loading anyway. A
+#: first load includes the download, 31 GB for the large size.
+PRELOAD_WAIT_SEC = 6 * 3600.0
+_PRELOAD_POLL_SEC = 2.0
+#: A load the router has not started this long after asking is not coming.
+_PRELOAD_START_SEC = 30.0
+#: Running preloads, held so the event loop does not drop them unfinished.
+_preloading: set[asyncio.Task] = set()
+
+
+def _load_order(models: dict[str, str], base_url: str, ocr_base_url: str, key: str,
+                ocr_key: str) -> list[tuple[str, str, str]]:
+    """The answering model, then the reader. With `fit-target` each keeps GPU
+    memory free for the other, so the order decides which one is short: on an
+    RTX 4090 the large size loaded first sat entirely on the GPU, and loaded
+    after GLM-OCR had 1.6 GB of its experts moved to system memory
+    (benchmarks/local_models/GPU.md, 2026-12-09). The two were a set, whose
+    order changes with every process."""
+    loads = [(base_url, models["agent"], key)] if models.get("agent") else []
+    if models.get("ocr") and models["ocr"] != models.get("agent"):
+        loads.append((ocr_base_url, models["ocr"], ocr_key))
+    return loads
+
+
+async def _preload(loads: list[tuple[str, str, str]]) -> None:
+    """Load each model in turn, the next once the router has finished loading
+    the one before (or never started it)."""
+    from mirobody.utils.config.served import served_status
+
+    try:
+        for i, (address, model, api_key) in enumerate(loads):
+            if not await asyncio.to_thread(_load, address, model, api_key) or i == len(loads) - 1:
+                continue
+            asked, started, status = time.monotonic(), False, None
+            while time.monotonic() - asked < PRELOAD_WAIT_SEC:
+                status = await asyncio.to_thread(served_status, address, model, api_key=api_key)
+                started = started or status == "loading"
+                # A child that exits while loading (out of GPU memory) goes
+                # back to `unloaded`, not `failed` (benchmarks/local_models/
+                # gpu_check.py), so `unloaded` once started is an end too.
+                waited = time.monotonic() - asked
+                if status in (None, "loaded", "failed") or (
+                        status == "unloaded" and (started or waited > _PRELOAD_START_SEC)):
+                    break
+                await asyncio.sleep(_PRELOAD_POLL_SEC)
+            duration_ms = int((time.monotonic() - asked) * 1000)
+            logger.info("waited for the answering model before the reader: model=%s status=%s duration_ms=%d",
+                        model, status, duration_ms)
+    except Exception as e:
+        logger.info("models not preloaded in order: error_type=%s", type(e).__name__)
 
 
 @router.get("")
@@ -513,9 +567,10 @@ async def _save(choice: SetupChoice) -> Any:
             return err(400, f"No model server answered at {tried}. Start it and try again.")
         chosen = dict.fromkeys(KEYS_URL, "") | {"LOCAL_BASE_URL": base_url, "LOCAL_OCR_BASE_URL": ocr_base_url} | changes
         await settings.save({name: value for name, value in chosen.items() if name not in fixed})
-        for model in {models["agent"], models["ocr"]} - {""}:
-            address, api_key = (ocr_base_url, ocr_key) if model == models["ocr"] else (base_url, key)
-            await asyncio.to_thread(_load, address, model, api_key)
+        # In the background: the answering model may be downloading for an hour.
+        preload = asyncio.create_task(_preload(_load_order(models, base_url, ocr_base_url, key, ocr_key)))
+        _preloading.add(preload)
+        preload.add_done_callback(_preloading.discard)
 
     registry.reload_llm_clients()
     # Kept either way: it worked, and the utility entries read the same key or

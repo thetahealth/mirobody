@@ -183,6 +183,18 @@
 
 ### Fixed
 
+- **On a 24 GB GPU the large size loaded partly on the CPU about half the
+  time.** Choosing local on the setup page preloaded the answering model and
+  GLM-OCR in the order of a Python set, which changes with every process. Each
+  keeps GPU memory free for the other (`fit-target`), so the one loaded second
+  is squeezed: on an RTX 4090 the large size loaded first sat entirely on the
+  GPU, and loaded after GLM-OCR had 1.6 GB of its experts moved to system
+  memory (`benchmarks/local_models/GPU.md`). The page now loads the answering
+  model first and GLM-OCR once the router reports it loaded, in the
+  background, since a first load downloads the model. A model server started
+  again later still loads each model on its first use. To check: `pytest -q
+  mirobody/tests/test_setup_preload_order.py`.
+
 - **Uploading a file with 401 in its name signed the person out**
   (thetahealth/mirobody-web#44). The web client read every upload message
   for "401", "Unauthorized" or "token … invalid", and the progress lines
