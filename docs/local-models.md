@@ -46,8 +46,12 @@ none, at 1.7 times the answer time and about 4 GB more memory (12.3 against
 questions it answered 29 correctly to the medium size's 28, in a median 31
 seconds against 47, holding 24.3 GB at peak against 10.7. It drafts with its
 own multi-token-prediction head, which speeds it up without changing the
-output, and its thinking is kept to low effort and 2,048 tokens. It was
-measured only on a 48 GB Mac. See
+output, and its thinking is kept to low effort and 2,048 tokens. Its answers
+were measured on a 48 GB Mac. On an RTX 4090 with 24 GB, all three sizes load
+on the GPU beside GLM-OCR: the large size fits whole when it loads before
+GLM-OCR, and otherwise keeps 1.6 GB of its experts in system memory and still
+writes about 97 tokens a second (measured without its MTP draft;
+[GPU.md](../benchmarks/local_models/GPU.md)). See
 [model-choice.md](model-choice.md) for model comparisons and the
 [benchmark records](../benchmarks/local_models/README.md) for measurements.
 

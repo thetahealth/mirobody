@@ -65,3 +65,53 @@ checkout's `.env`: run it on a checkout made for the test.
 Each script writes a directory under `~/mirobody-gpu-check/` and a `.tar.gz`
 of it. The prompts and the photo are synthetic; the files describe the
 machine (GPU, CPU, memory, driver) and the checkout, nothing about a person.
+
+### RTX 4090, 2026-12-09
+
+One machine: an RTX 4090 (24 GB, driver 595.112), an i9-13900F (32 threads)
+and 62 GB of memory, on Linux, with llama.cpp v1.1.1 unless a row says
+otherwise. The checkout predates the large size's switch to UD-IQ3_XXS:
+the large rows of `pin`, `ngl99`, `newest`, `half-experts` and
+`cpu` are ggml-org's Q4_K_M, and `iq3` is UD-IQ3_XXS without the MTP draft and
+thinking budget it now ships with, neither of which ran on this GPU. GPU
+memory is `nvidia-smi` for both models after the photo; speeds are the mean of
+three short requests.
+
+| Size, build | GPU memory beside GLM-OCR | Experts | Writes | Reads a prompt | A photo through GLM-OCR |
+| --- | ---: | --- | ---: | ---: | ---: |
+| Small, MiniCPM5-2B Q8_0 | 7.7 GB | dense | 220 tok/s | 23,400 tok/s | 1.6 s |
+| Medium, MiniCPM5-15B-A2.5B Q4_K_M | 13.4 GB | all on the GPU | 241 tok/s | 12,700 tok/s | 1.7 s |
+| Large, UD-IQ3_XXS, GLM-OCR loaded first | 20.3 GB | 1.6 GB in system memory | 97 tok/s | 1,000 tok/s | 1.7 s |
+| Large, Q4_K_M, GLM-OCR loaded first | 20.3 GB | some in system memory | 72 tok/s | 300 tok/s | 1.9 s |
+
+- **The large size fits a 24 GB GPU as UD-IQ3_XXS, and only when it loads
+  first.** Loaded before GLM-OCR it sat entirely on the GPU, 21.2 GB with
+  GLM-OCR before any request. Loaded after, `--fit` moved 1.6 GB of its
+  experts to system memory: the preset's `fit-target = 4096` keeps 4 GiB free
+  for GLM-OCR, which by then already held its 3 GB. Q4_K_M did not fit in
+  either order (22.4 GB with experts in system memory when loaded first).
+- **UD-IQ3_XXS is the faster large size here too**, with experts in system
+  memory: 97 against 72 tokens a second written, 1,000 against 300 read, and a
+  report photo read by the model itself in 10.1 against 19.6 s.
+- **`ngl99`:** the large size did not load, as 1.6.4 would have shipped it;
+  the small and medium sizes were unchanged.
+- **`newest` (b13043):** within 5 % of v1.1.1 (75 against 72 tokens a second
+  for the large size, the others equal), so the pin stays.
+- **`half-experts`:** half the experts in system memory cost the large size
+  15 % (61 tokens a second) and the medium 72 % (68). **`moe-cache`**, a 2 GiB
+  GPU cache of those experts on top, was slower still for the large size
+  (42), so it is not shipped.
+- **`cpu`**, no GPU, 32 threads: the small and medium sizes wrote 18 tokens a
+  second and read 55-58, at 7.3 and 18.2 GB; the large (Q4_K_M) wrote 11.5
+  and read 32, at 29.0 GB. GLM-OCR took 198 s for the photo, and the large
+  size 290 s reading it itself.
+- **`gpu_stack_check.sh`:** `deploy.sh` printed `This machine: NVIDIA GeForce
+  RTX 4090 (24 GB), 62 GB of memory`, and `mirobody doctor --probe` passed
+  every check for each size.
+
+`gpu_gb` in `config.llm.yaml` is each size's GPU memory just after loading,
+answering model first (7.2, 12.9 and 21.2 GB; a photo then added 0.5-0.8 GB),
+with the 0.9 GB the MTP draft took on the Mac added for the large size;
+`cpu_gb` is the `cpu` peak above. With them the setup page suggests the large
+size for this machine. It suggests the same with GLM-OCR loaded first, when the
+large size runs with some experts in system memory.

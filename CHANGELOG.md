@@ -65,6 +65,14 @@
   system memory per model, where the experts went, speed, a photo, and the
   same on the CPU image; then the whole stack built from the checkout, with
   `mirobody doctor --probe` for each size.
+  First run, an RTX 4090 (24 GB) on 2026-12-09: every size loads beside
+  GLM-OCR and passes `doctor --probe`; the large size sits entirely on the GPU
+  when it loads before GLM-OCR, and keeps 1.6 GB of its experts in system
+  memory when it loads after. The setup page's GPU and CPU figures (`gpu_gb`,
+  `cpu_gb`) now come from that run instead of estimates. No machine's
+  suggested size changed; without a GPU the large size is now judged (29.0 GB)
+  instead of unknown, and a 24 GB machine no longer lists the medium size,
+  which peaked at 18.2 GB.
 
 - **A medium local size, MiniCPM5-15B-A2.5B, between the 2B and
   Qwen3.8-27B.** The setup page offered two local sizes: MiniCPM5-2B, which
