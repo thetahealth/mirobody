@@ -30,7 +30,10 @@
 # unless it is started with `--api-key`; put that value in .env as LOCAL_API_KEY.
 #
 # `mirobody doctor` (and the boot log) prints what the current config selects.
-# Model ids verified against each vendor's catalogue on 2026-10-06.
+# Model ids checked against each vendor's catalogue on 2026-12-09: each entry
+# names its vendor's newest model of the tier it had, except Gemini's (why at
+# `gemini-flash`). deepseek-flash is DeepSeek's own alias, which served the
+# V4.1 Flash 1017 build that day.
 
 #-----------------------------------------------------------------------------
 # MODELS — one entry per model you want to call. (Not "providers": in this
@@ -93,7 +96,9 @@ MODELS:
     llm_type: openai
     api_key: DASHSCOPE_API_KEY
     base_url: https://dashscope.aliyuncs.com/compatible-mode/v1
-    model: qwen3.8-flash          # multimodal, tool calls verified 2026-10-06
+    model: qwen4-max              # Qwen4's flagship, multimodal: a tool round, thinking, a schema and
+                                  # an image passed `doctor --probe` (2026-12-09). DashScope serves no
+                                  # Qwen4 Flash; the utility entry below keeps qwen3.8-flash.
     model_env: DASHSCOPE_CHAT_MODEL
     temperature: 0.1
     supports_image: true
@@ -117,7 +122,10 @@ MODELS:
     # signature to return. One vendor, two transports, for that one reason.
     llm_type: google-genai
     api_key: GOOGLE_API_KEY
-    model: gemini-3.8-flash
+    model: gemini-3.8-flash       # not yet Gemini 4 Hydrogen, Google's newer everyday model: this
+                                  # transport is untested with it, and on the compatibility endpoint
+                                  # its schema-bound answer took 77-170 s to 3.8 Flash's 3-4 s
+                                  # (`doctor --probe` through a gateway, 2026-12-09)
     model_env: GOOGLE_CHAT_MODEL
     temperature: 1.0
     supports_image: true
@@ -125,10 +133,11 @@ MODELS:
     llm_type: openai
     api_key: OPENAI_API_KEY
     base_url: https://api.openai.com/v1
-    model: gpt-6-sol
+    model: gpt-6.2-sol            # the newest Sol (2026-11-17), at GPT-6 Sol's $2/$10 per M
     model_env: OPENAI_CHAT_MODEL
     supports_image: true
-    # GPT-6 Sol requires Responses for tools with reasoning (OpenAI model docs).
+    # GPT-6 Sol requires Responses for tools with reasoning (OpenAI model docs);
+    # GPT-6.2 Sol passed a tool round this way (`doctor --probe`, 2026-12-09).
     # A summary is opt-in; encrypted reasoning carries context across tool
     # rounds when store is false, without relying on server-side response state.
     use_responses_api: true
@@ -264,13 +273,13 @@ MODELS:
     llm_type: anthropic           # the vendor's own API, not its OpenAI-compatible layer: only
                                   # here does `output_config.format` GUARANTEE schema-valid JSON
     api_key: ANTHROPIC_API_KEY
-    model: claude-haiku-4-5-20251001
+    model: claude-haiku-5-5       # $0.10/$0.50 per M up to a 100k-token prompt, a tenth of Haiku 4.5
     model_env: ANTHROPIC_UTILS_MODEL
     supports_image: true
     chat: false
     extra_body:                   # an anthropic entry's extra_body is native top-level parameters
-      thinking:
-        type: disabled
+      thinking:                   # Haiku 5.5 thinks unless told not to, and takes `disabled` at
+        type: disabled            # effort high or below; its default is medium (Anthropic's guide)
   deepseek-utils:
     llm_type: openai
     api_key: DEEPSEEK_API_KEY

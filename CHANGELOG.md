@@ -118,6 +118,27 @@
 
 ### Changed
 
+- **Three cloud defaults move to their vendors' newer models.** The model
+  ids in `config.llm.yaml` were checked on 2026-10-06, and since then
+  OpenAI shipped GPT-6.2 Sol, Alibaba Qwen4-Max and Anthropic Claude
+  Haiku 5.5. An `OPENAI_API_KEY` now chats with `gpt-6.2-sol` (was
+  `gpt-6-sol`, same price); a `DASHSCOPE_API_KEY` chats with `qwen4-max`
+  (was `qwen3.8-flash`; DashScope serves no Qwen4 Flash, so `qwen-utils`
+  keeps `qwen3.8-flash`); an `ANTHROPIC_API_KEY` reads documents with
+  `claude-haiku-5-5` (was `claude-haiku-4-5-20251001`, at a tenth of its
+  price). `gpt-6.2-sol` and `qwen4-max` passed `mirobody doctor --probe`
+  (a tool round, a schema-bound answer, an image); Haiku 5.5 was not
+  reachable from the test machine, and the request it receives was checked
+  against Anthropic's documentation instead. Unchanged, because they are
+  still their vendor's newest of their tier: Claude Sonnet 5.5, GPT-6 Luna
+  and DeepSeek's `deepseek-flash`, which now serves V4.1 Flash's 1017
+  build. Gemini stays on 3.8 Flash for now: Gemini 4 Hydrogen is untested
+  on the native transport the chat entry uses, and on the compatibility
+  endpoint its schema-bound answers took 77-170 s to 3.8 Flash's 3-4 s.
+  `mirobody doctor` prints the model each surface selects; to keep an old
+  model, set the entry's `model_env` variable in `.env` (for example
+  `OPENAI_CHAT_MODEL=gpt-6-sol`).
+
 - **The GPU preset no longer fixes the number of layers on the GPU.**
   `docker/local-models.ini` set `ngl = 99`. llama.cpp's `--fit`, on by
   default, moves a mixture of experts' expert weights to system memory when
