@@ -286,6 +286,19 @@
   scenario, written by the worker process, is not held. To check: `pytest -q
   mirobody/tests/test_answer_gate.py`.
 
+- **The large local size thought at its template's highest everyday level.**
+  The app tells a local model's template only whether to think, and Qwen4's
+  template then thinks at `high`: on 30 questions (IQ3, 2026-12-09) it wrote
+  197k characters of reasoning and the run took 63 minutes. The `local` entry
+  now asks for `low` (`chat_template_kwargs.reasoning_effort`), sent only
+  while thinking is on: Qwen4's template answers a level sent with thinking
+  off with HTTP 500, and every `local-utils` request has thinking off, so
+  the level cannot be set on the model server. At low the same questions took
+  38 minutes with a third of the reasoning, and 28 passed to 27. MiniCPM5's
+  templates do not read the key. One question, a sleep average, still thinks
+  past 600 s at either level. To check: `pytest -q
+  tests/agent/test_chat_thinking_policy.py`.
+
 - **Names Indian lab reports print now resolve, and a capital `RATIO` no
   longer answers the dialysis ratio** (#416). Thyrocare prints names in
   capitals, and a trailing `RATIO` split off as an abbreviation whose answer

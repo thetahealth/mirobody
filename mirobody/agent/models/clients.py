@@ -234,6 +234,11 @@ def _openai_thinking_kwargs(entry: dict, model_name: str, base_url: str, effort:
         body = dict(entry.get("extra_body") or {})
         template_kwargs = dict(body.get("chat_template_kwargs") or {})
         template_kwargs.setdefault("enable_thinking", effort != "off")
+        if template_kwargs["enable_thinking"] is False:
+            # An entry's thinking level is for when it thinks: Qwen4's template
+            # refuses a request that sends one with thinking off ("Conflicting
+            # thinking settings", HTTP 500, llama.cpp b12977, 2026-12-09).
+            template_kwargs.pop("reasoning_effort", None)
         body["chat_template_kwargs"] = template_kwargs
         return {"extra_body": body}
     if dialect == "deepseek":

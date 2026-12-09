@@ -204,6 +204,13 @@ MODELS:
     temperature: 0                # MiniCPM5-2B Q4_K_M graded 194-212 of 248 at 0 and 182-200 at
                                   # its card's 1.0/0.95/min_p 0 (benchmarks/local_models, 2026-10-10)
     thinking_style: chat_template # thinking on/off reaches the model's chat template
+    extra_body:
+      chat_template_kwargs:
+        reasoning_effort: low     # read by Qwen4's template only (the large size), which thinks at
+                                  # high when it is not told: on the same 30 questions low wrote a
+                                  # third of high's reasoning, took 38 min to its 63 and passed 28 to
+                                  # its 27 (benchmarks/local_models, IQ3, 2026-12-09). Never sent with
+                                  # thinking off, which that template refuses. MiniCPM5's ignore it.
     supports_image: true          # the server says whether the model sees (/props)
     stream_chunk_timeout: 600     # nothing streams while a local model reads the prompt:
                                   # 80 s for the first 8k tokens on a 48 GB Apple-silicon machine; on 4 CPU
