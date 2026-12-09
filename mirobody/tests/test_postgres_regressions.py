@@ -970,7 +970,7 @@ async def test_an_ecg_pages_abbreviations_are_coded_and_stay_coded_on_recode(dat
     resolver's code, and nothing printed outside the ECG section is coded by
     the panel."""
     from mirobody.collect import observations
-    from mirobody.collect.files.services.indicator_extractor import IndicatorExtractor
+    from mirobody.collect.files.services.indicator_extractor import IndicatorExtractor, ModelRead
     from mirobody.collect.files.services.indicator_store import save_indicators_to_db
 
     text = ("<table><tr><td colspan=\"4\">心电图</td></tr>"
@@ -982,7 +982,7 @@ async def test_an_ecg_pages_abbreviations_are_coded_and_stay_coded_on_recode(dat
             "<tr><td>Na</td><td>140</td><td>mmol/L</td><td>137-147</td></tr></table>")
     # The rules read all four rows; what they leave of the page goes to a
     # model, which answers nothing here, so the rows are the rules' alone.
-    monkeypatch.setattr(IndicatorExtractor, "_llm_extract", AsyncMock(return_value=None))
+    monkeypatch.setattr(IndicatorExtractor, "_llm_extract", AsyncMock(return_value=ModelRead(None, 1, 1)))
     reading = await IndicatorExtractor.read_indicators(text)
     report = await save_indicators_to_db("1", reading.rows, datetime(2026, 3, 4), "extracted",
                                          "synthetic-ecg.pdf", reading.extractor, text=text)
@@ -1071,9 +1071,9 @@ async def test_apple_ecg_csv_upload_never_reaches_the_llm_extractor(database, mo
     from mirobody.collect.files.handlers.base import BaseFileHandler, FileProcessingContext
     from mirobody.collect.files.handlers.factory import FileHandlerFactory
     from mirobody.collect.files.memory_upload_file import MemoryUploadFile
-    from mirobody.collect.files.services.indicator_extractor import IndicatorExtractor
+    from mirobody.collect.files.services.indicator_extractor import IndicatorExtractor, ModelRead
 
-    llm_extract = AsyncMock(return_value=None)
+    llm_extract = AsyncMock(return_value=ModelRead(None, 1, 1))
     monkeypatch.setattr(IndicatorExtractor, "_llm_extract", llm_extract)
     monkeypatch.setattr(BaseFileHandler, "_save_original_text_to_db", AsyncMock())
     monkeypatch.setattr(BaseFileHandler, "_update_file_indicators", AsyncMock())

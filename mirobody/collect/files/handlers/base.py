@@ -102,6 +102,16 @@ def _no_answer_reason() -> list:
             {"key": "model_returned_error", "params": {"alias": route.alias, "model": route.model}}]
 
 
+def _unread_parts_reason(unread: int, parts: int) -> list:
+    """Why a file whose other parts were stored is still marked failed: the
+    model did not answer for `unread` of its `parts`, so their readings are
+    missing. On 2026-12-08 one page's call was dropped after 377 s, its 15
+    rows were lost and the file read 已处理; failed, it offers Reprocess."""
+    route = resolve_route("text")
+    model = [{"key": "model_returned_error", "params": {"alias": route.alias, "model": route.model}}] if route else []
+    return [{"key": "indicator_extraction_partial", "params": {"unread": unread, "parts": parts}}, *model]
+
+
 class BaseFileHandler(abc.ABC):
     def __init__(
         self,
@@ -516,7 +526,9 @@ class BaseFileHandler(abc.ABC):
             #   3. a model read the document and found none: normal
             if filed.answer is None:
                 failed = _no_answer_reason()
-            elif filed.indicators:
+            elif filed.unread_parts:
+                failed = _unread_parts_reason(filed.unread_parts, filed.parts)
+            if filed.answer is not None and filed.indicators:
                 formatted_raw = ContentFormatter.format_parsed_content(
                     file_results=[{"type": self.get_type_name(), "raw": original_text}],
                     file_names=[file_key],

@@ -131,7 +131,8 @@ def test_every_new_reason_is_in_every_language_with_the_same_placeholders():
     import mirobody.utils.i18n as i18n
 
     bundle = json.loads((Path(i18n.__file__).with_name("locales") / "file_processor.json").read_text("utf-8"))
-    keys = ["with_reason", "document_not_read", "indicator_extraction_failed", "model_still_loading",
+    keys = ["with_reason", "document_not_read", "indicator_extraction_failed", "indicator_extraction_partial",
+            "model_still_loading",
             "model_failed_to_load", "model_returned_error", "image_not_read", "empty_response"]
     for key in keys:
         fields = {name for _, name, _, _ in string.Formatter().parse(bundle[key]["en"]) if name}

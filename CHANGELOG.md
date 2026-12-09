@@ -243,6 +243,18 @@
   `-20261023c`. To check: `pytest -q mirobody/tests/test_local_jury.py
   mirobody/tests/test_local_judge_prompt.py`, and `jury.py --help`.
 
+- **A part of a document the model server dropped was lost, and the upload
+  still said it was done.** On a local model llama.cpp's router closed one
+  page's extraction after 377 s ("Failed to read connection", HTTP 500): its
+  15 readings were never saved, nothing asked again, and the file showed as
+  completed. A page's request is now made a second time after a dropped
+  connection or a server error, but not after a timeout, which has already
+  waited its full time, and not for a model the router failed to load. A part
+  still unanswered leaves the file failed, with the readings of the other
+  parts saved and the reason "the model did not answer for N of the file's M
+  parts", so the file list offers Reprocess. To check: `pytest -q
+  mirobody/tests/test_extraction_part_lost.py`.
+
 - **Names Indian lab reports print now resolve, and a capital `RATIO` no
   longer answers the dialysis ratio** (#416). Thyrocare prints names in
   capitals, and a trailing `RATIO` split off as an abbreviation whose answer

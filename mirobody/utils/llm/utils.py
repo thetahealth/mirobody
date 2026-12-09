@@ -113,16 +113,39 @@ def _ms(start: float) -> int:
     return int((time.monotonic() - start) * 1000)
 
 
+def _worth_asking_again(spec: RouteSpec, exc: BaseException) -> bool:
+    """A dropped connection or a server error, which the same request may not
+    meet twice: llama.cpp's router closed one extraction after 377 s ("Failed
+    to read connection", HTTP 500) and its 15 rows were lost (2026-12-08). Not
+    a timeout, which has already spent the whole wait, and not a model the
+    router failed to load, which fails the same way again."""
+    import openai
+
+    from mirobody.utils.config.served import failed_to_load
+
+    if isinstance(exc, openai.APITimeoutError):
+        return False
+    if isinstance(exc, openai.APIConnectionError):
+        return True
+    return isinstance(exc, openai.APIStatusError) and exc.status_code >= 500 and not failed_to_load(spec, exc)
+
+
 async def async_get_structured_output(
     messages: list[dict],
     response_format: dict,
     model_name: str | None = None,
     provider: str | None = None,
+    attempts: int = 1,
     **kwargs: Any,
 ) -> dict | None:
     """One JSON answer from the `UTILS_TEXT_MODEL` route (or the named
     `provider`, an entry name or `provider/model`, with `model_name`
     overriding its model).
+
+    `attempts`: how many requests a dropped connection or a server error may
+    cost (`_worth_asking_again`), on the same route. It is the caller's,
+    not the entry's `max_retries`, because the SDK would also repeat a
+    timeout from nothing: the local entries set 0 for that reason.
 
     Returns the parsed dict, or None: for "no route is configured" (logged at
     ERROR with the sentence that fixes it), for a failed call, and for a
@@ -155,11 +178,20 @@ async def async_get_structured_output(
             # Omitted, never `None`: the SDK sends an explicit null, and an
             # endpoint that validates the field 400s on it.
             params["response_format"] = response_format
-        response = await client.chat.completions.create(
-            model=spec.model,
-            messages=messages,
-            **params,
-        )
+        for attempt in range(1, attempts + 1):
+            try:
+                response = await client.chat.completions.create(
+                    model=spec.model,
+                    messages=messages,
+                    **params,
+                )
+                break
+            except Exception as e:
+                if attempt == attempts or not _worth_asking_again(spec, e):
+                    raise
+                duration_ms = _ms(start)
+                logger.warning("structured output failed, asking again: model=%s error_type=%s attempt=%d "
+                               "duration_ms=%d", spec.model, type(e).__name__, attempt, duration_ms)
         # The client returns None for a 200 whose body is `null` (`NoResponse`):
         # on 1.5.10 a 587 s call did, during a provider's 503 outage, and the
         # attribute access below raised AttributeError, which the log blamed
