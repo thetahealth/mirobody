@@ -106,7 +106,8 @@ class MedicationsService(RecordTool):
             rows = meds.log_rows(events, {p.plan_id: p for p in plans}, keywords=request.keywords, limit=limit)
         elif request.view == meds.VIEW_HISTORY:
             by_plan = {p.plan_id: list(await awaited(store.courses(p.plan_id))) for p in plans}
-            rows = meds.history_rows(plans, by_plan, keywords=request.keywords, window=window, limit=limit)
+            rows = meds.history_rows(plans, by_plan, keywords=request.keywords, window=window, today=today,
+                                     limit=limit)
         else:
             todays = list(await awaited(log.list(subject_id, (today, today))))
             rows = meds.plan_rows(

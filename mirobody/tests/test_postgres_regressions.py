@@ -1401,6 +1401,38 @@ async def test_medication_citations_resolve_live(database):
     assert after[rids["plan"]] == after[rids["history"]] == "gone"
 
 
+async def test_a_plan_entered_ended_reads_completed_wherever_its_course_is_read(database):
+    """`create` opens the course of a plan entered with an end date, as it
+    should (the date can still move). Read raw, that course stayed open for
+    good; the history view, the courses route and a cited course each read it
+    as completed on the plan's end, with the dose."""
+    from datetime import date
+
+    from mirobody.agent.tool_loader import _envelope_wrapper
+    from mirobody.agent.tools.medications_service import MedicationsService
+    from mirobody.collect import PostgresMedicationStore, citations
+    from mirobody.kernel import meds
+
+    # The package exports the APIRouter under the module's name.
+    routes = importlib.import_module("mirobody.server.routers.medication_router")
+    plan = meds.MedicationPlan(
+        plan_id="synthetic-ended", concept=meds.MedicationConcept(text="Synthetic levothyroxine"),
+        schedule=(meds.DoseInstruction(dose=meds.Dose(25, "ug"), doses_per_day=1),),
+        start=date(2024, 7, 25), end=date(2024, 9, 7), subject_id="1", source="web")
+    assert await PostgresMedicationStore().create(plan)
+    rendered, envelope = await _envelope_wrapper(MedicationsService(tz=lambda _: "UTC").query_medications,
+                                                 {"user_id": "1", "session_id": "synthetic-ended-thread"})(view="history")
+    [row] = envelope.data
+    assert (row["schedule"], row["end"], row["closed_by"]) == ("25 ug 1x/day", "2024-09-07", "completed")
+    [cited] = await citations.resolve_rids("synthetic-ended-thread", "1", [row["rid"]])
+    assert (cited["status"], cited["end"], cited["closed_by"]) == ("ok", "2024-09-07", "completed")
+    response = await routes.medication_courses("synthetic-ended", user_id="1")
+    assert response.data["items"] == [{"plan_id": "synthetic-ended", "start_date": "2024-07-25",
+                                       "end_date": "2024-09-07", "closed_by": "completed"}]
+    stored = await PostgresMedicationStore().courses("synthetic-ended")
+    assert [(c.end, c.closed_by) for c in stored] == [(None, None)]
+
+
 async def test_health_data_e2e_script_runs_over_synthetic_rows(database, monkeypatch, caplog):
     from mirobody.collect import observations
     from mirobody.server.demo import PHI_CANARY

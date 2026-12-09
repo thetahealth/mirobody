@@ -313,6 +313,19 @@
   242 s. To check: `pytest -q tests/agent/test_chat_thinking_policy.py
   mirobody/tests/test_local_model_contract.py`.
 
+- **The medication history called every ended plan "open", and gave no dose.**
+  A plan entered with an end date keeps an open course, because that date can
+  still move, and the history view read the course as stored: a 25 ug plan
+  entered for 2024-07-25 to 2024-09-07 read `closed_by=open` with no end, as did
+  all 18 ended plans in a benchmark database (2026-12-09). Asked for the first
+  dose and when it ended, a model swept the view's end date one day at a time
+  over 49 calls and answered that it had no dose. An open course whose plan has
+  passed its end date now reads as `completed` on that date in the history view,
+  in `GET /api/v1/medications/{plan_id}` and `/courses`, and in a cited course
+  (`meds.settle_courses`); nothing is written back. Each history row also
+  carries its plan's dose, since a dose change is a new plan. To check:
+  `pytest -q mirobody/tests/test_medication_history.py`.
+
 - **Names Indian lab reports print now resolve, and a capital `RATIO` no
   longer answers the dialysis ratio** (#416). Thyrocare prints names in
   capitals, and a trailing `RATIO` split off as an abbreviation whose answer

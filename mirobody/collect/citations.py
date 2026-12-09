@@ -23,9 +23,13 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from mirobody import standardize
+from mirobody.kernel import meds
+from mirobody.kernel.series import zone
 from mirobody.utils import execute_query
 from mirobody.utils.req_ctx import request_language
 
+from .meds.store import PostgresMedicationStore
+from .observations import user_tz
 from .query import REPORTED_KINDS, _DAY_AUTHORITY_CTE, _FILE_JOIN, _FILE_KEY, _FILE_NAME, _LOCAL_TS, _flag_of, _shown
 
 #: How many of an aggregate's readings `resolve_rids` lists, newest first.
@@ -236,16 +240,29 @@ async def _medications(subject_id: str, keys: Sequence[str]) -> dict[str, dict[s
             out[f"d:{r['event_id']}"] = {"view": "log", "plan_id": r["plan_id"], "medication": r["concept_text"] or "",
                                          "state": r["status"], "date": r["date"]}
     if courses:
-        for r in await execute_query(
-                "SELECT c.plan_id, to_char(c.start_date, 'YYYY-MM-DD') AS start, to_char(c.end_date, 'YYYY-MM-DD') AS end,"
-                " c.closed_by, decrypt_content(p.concept_text) AS concept_text FROM th_medication_course c"
+        rows = await execute_query(
+                "SELECT c.plan_id, c.order_id, c.start_date, c.end_date, c.closed_by FROM th_medication_course c"
                 " JOIN th_medication_plan p ON p.plan_id = c.plan_id AND p.deleted = 0"
                 " WHERE c.user_id = :uid AND (c.plan_id, c.start_date)"
                 " IN (SELECT * FROM unnest(CAST(:plans AS text[]), CAST(:starts AS date[])))",
-                {"uid": uid, "plans": [p for p, _ in courses], "starts": [s for _, s in courses]}, log_sql=False) or []:
-            out[f"c:{r['plan_id']}:{r['start']}"] = {"view": "history", "plan_id": r["plan_id"],
-                                                     "medication": r["concept_text"], "start": r["start"],
-                                                     "end": r["end"] or "", "closed_by": r["closed_by"] or ""}
+                {"uid": uid, "plans": [p for p, _ in courses], "starts": [s for _, s in courses]}, log_sql=False) or []
+        if rows:
+            # Settled by the rule the history view used, so the course a
+            # citation opens ends where the answer said it did.
+            store = PostgresMedicationStore()
+            plans = {pid: await store.get(pid) for pid in {str(r["plan_id"]) for r in rows}}
+            today = datetime.now().astimezone(zone(await user_tz(uid))).date()
+            for r in rows:
+                plan = plans.get(str(r["plan_id"]))
+                if plan is None:
+                    continue
+                stored = meds.Course(str(r["plan_id"]), str(r["order_id"] or ""), r["start_date"], r["end_date"],
+                                     r["closed_by"])
+                course = meds.settle_courses(plan, (stored,), today=today)[0]
+                out[f"c:{course.plan_id}:{course.start.isoformat()}"] = {
+                    "view": "history", "plan_id": course.plan_id, "medication": plan.concept.text,
+                    "start": course.start.isoformat(), "end": course.end.isoformat() if course.end else "",
+                    "closed_by": course.closed_by or ""}
     return out
 
 

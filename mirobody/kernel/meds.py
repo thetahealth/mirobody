@@ -1224,6 +1224,23 @@ def courses(plan: MedicationPlan, *, today: date) -> tuple[Course, ...]:
     return (Course(plan.plan_id, plan.order_id, plan.start, None, None),)
 
 
+def settle_courses(plan: MedicationPlan, stored: Sequence[Course], *, today: date) -> tuple[Course, ...]:
+    """A plan's stored courses as they stand on ``today``: once the plan's
+    own end date has passed, its open course ended then, as ``completed``.
+
+    Read here, never written: the end date is what the person intends and
+    can still move, and the course is over only once the clock passes it.
+    Read raw, every plan entered with an end date stayed open for good: in
+    the 2026-12-09 benchmark database all 18 such plans did, and a model asked
+    when a 25 ug dose ended swept the history view's end date one day at a
+    time over 49 calls."""
+    if effective_status(plan, today) != EFFECTIVE_COMPLETED:
+        return tuple(stored)
+    return tuple(
+        replace(c, end=plan.end, closed_by="completed") if c.closed_by is None else c for c in stored
+    )
+
+
 # --- schedule projection ----------------------------------------------------------
 
 GAP_SHIFT_FORWARD = "shift_forward"  # a 02:30 that does not exist becomes 03:30
@@ -2199,21 +2216,26 @@ def history_rows(
     *,
     keywords: Sequence[str] = (),
     window: tuple[date, date] | None = None,
+    today: date,
     limit: int = MAX_ROWS,
 ) -> list[dict]:
     """The ``history`` view: every course of every matching plan that was in
-    effect at some point in ``window``, newest first, with why it closed
-    (``open`` while it has not)."""
+    effect at some point in ``window``, newest first, with its plan's dose
+    and why it closed (``open`` while it has not), as of ``today``."""
     out: list[dict] = []
     for plan in plans:
         if not matches(plan.concept, keywords):
             continue
-        for course in courses_by_plan.get(plan.plan_id, ()):
+        for course in settle_courses(plan, courses_by_plan.get(plan.plan_id, ()), today=today):
             if not _overlaps(course.start, course.end, window):
                 continue
             out.append(
                 {
                     "medication": plan.concept.text,
+                    # A dose change is a new plan, so the dose is what tells
+                    # one course from the next: without it a model asked for
+                    # the first dose had to read the plan view as well.
+                    "schedule": schedule_text(plan.schedule),
                     "start": course.start.isoformat(),
                     "end": course.end.isoformat() if course.end else "",
                     "closed_by": course.closed_by or "open",
@@ -2230,7 +2252,7 @@ def history_rows(
 VIEW_COLUMNS: dict[str, tuple[str, ...]] = {
     VIEW_PLAN: ("medication", "status", "schedule", "today", "since", "until", "source", "plan_id"),
     VIEW_LOG: ("date", "time", "medication", "status", "slot", "dose", "recorded_by", "plan_id"),
-    VIEW_HISTORY: ("medication", "start", "end", "closed_by", "plan_id"),
+    VIEW_HISTORY: ("medication", "schedule", "start", "end", "closed_by", "plan_id"),
 }
 
 #: Said on every `plan` answer: a model that is not told this reports a
@@ -2295,6 +2317,7 @@ __all__ = [
     "project_schedule",
     "reconcile_mentions",
     "schedule_text",
+    "settle_courses",
     "slot_instant",
     "slot_state",
     "supersede",

@@ -296,7 +296,7 @@ Medications have their own tool, with four parameters — `view`, `keywords`,
 ```
 query_medications(view="plan")                        what they intend to take, with today's slot states
 query_medications(view="log", start=…, end=…)         doses recorded taken/skipped (default: the 30 days ending today)
-query_medications(view="history")                     courses: start, end, and why each ended
+query_medications(view="history")                     courses: dose, start, end, and why each ended
 query_medications(keywords=["metformin"], start="2025-03-01", end="2025-03-31")
                                                       what they were on in March
 ```
@@ -384,6 +384,12 @@ plan, the start and its place in the plan's history, so stopping and resuming on
 one day leaves two courses, not one. A start date may change only on an active
 plan, and the open course moves with it; a stopped plan's start is its last
 course's and stays.
+
+A plan entered with an end date keeps an open course, because the end date is
+what the person intends and can still move. Once that date has passed, the open
+course reads as ended on it, `completed`, everywhere it is read: the history
+view, `GET /{plan_id}` and `/courses`, and a cited course
+(`meds.settle_courses`). Nothing is written back.
 
 ---
 

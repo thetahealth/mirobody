@@ -268,8 +268,8 @@ async def get_medication(plan_id: str, user_id: str = Depends(verify_token)):
         plan = await store.get(plan_id)
         if plan is None or plan.status == meds.PLAN_ENTERED_IN_ERROR:
             return _not_found()
-        courses = list(await store.courses(plan_id))
         today = await _today(owner)
+        courses = list(meds.settle_courses(plan, await store.courses(plan_id), today=today))
     except Exception as exc:
         return failed("medications detail", exc, "This medication could not be loaded.")
     return StandardResponse(data=_json_plan(plan, today=today, courses=courses))
@@ -278,10 +278,14 @@ async def get_medication(plan_id: str, user_id: str = Depends(verify_token)):
 @router.get("/{plan_id}/courses")
 async def medication_courses(plan_id: str, user_id: str = Depends(verify_token)):
     try:
-        _, error = await _owner_or_404(user_id, plan_id)
+        owner, error = await _owner_or_404(user_id, plan_id)
         if error:
             return error
-        courses = await PostgresMedicationStore().courses(plan_id)
+        store = PostgresMedicationStore()
+        plan = await store.get(plan_id)
+        if plan is None:
+            return _not_found()
+        courses = meds.settle_courses(plan, await store.courses(plan_id), today=await _today(owner))
     except Exception as exc:
         return failed("medications courses", exc, "This medication's history could not be loaded.")
     return StandardResponse(data={"items": [_json_course(c) for c in courses]})
