@@ -274,6 +274,18 @@
   such an id fell through to the aggregate branch and resolved "ok" over no
   readings. To check: `pytest -q mirobody/tests/test_medication_rids.py`.
 
+- **Titles, summaries and page extraction halved a local answer's speed.**
+  `local-utils` is the agent's own model with thinking off, and llama.cpp
+  serves it with two slots sharing one batch, so a side request sent while a
+  person waited took half the model: the large size read prompts at about 75
+  tokens/s alone and half that beside one, and did not finish its benchmark
+  questions in time. A side request to the same local model (same address and
+  model id) now waits while an answer is being written, for up to 600 s, then
+  goes anyway; a request the answer makes itself (an image `read_file` sends
+  to the model) never waits, and a cloud route is never held. The profile's
+  scenario, written by the worker process, is not held. To check: `pytest -q
+  mirobody/tests/test_answer_gate.py`.
+
 - **Names Indian lab reports print now resolve, and a capital `RATIO` no
   longer answers the dialysis ratio** (#416). Thyrocare prints names in
   capitals, and a trailing `RATIO` split off as an abbreviation whose answer

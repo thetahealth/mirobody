@@ -28,6 +28,7 @@ from mirobody.utils.config.llm import (
 )
 from mirobody.utils.config.served import ModelNotReady, failed_to_load, wait_until_loaded
 from mirobody.utils.llm import backends_anthropic
+from mirobody.utils.llm.answering import wait_for_answers
 from mirobody.utils.llm_output import strip_code_fence
 
 from .backends_openai import image_extract
@@ -104,6 +105,7 @@ async def vision_extract(
     # A local router still downloading the model held this request open for
     # minutes and then answered 500 (#275): wait a load's length, then say so.
     await wait_until_loaded(spec)
+    await wait_for_answers(spec)
     ready = await asyncio.to_thread(model_ready, image, mime)
     final_prompt = json_prompt(prompt) if json_mode else prompt
     logger.info("vision extraction: model=%s json_mode=%s", spec.model, json_mode)

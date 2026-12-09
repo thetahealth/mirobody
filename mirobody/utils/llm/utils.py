@@ -15,6 +15,8 @@ from typing import Any
 from mirobody.kernel.ops import is_driver_exception
 from mirobody.utils.config.llm import RouteSpec, no_provider_message, resolve_named, resolve_route
 
+from .answering import wait_for_answers
+
 logger = logging.getLogger(__name__)
 
 
@@ -170,6 +172,7 @@ async def async_get_structured_output(
     if (response_format or {}).get("type") == "json_schema":
         messages, response_format = _for_endpoint(spec, messages, response_format)
 
+    await wait_for_answers(spec)
     logger.info("structured output: model=%s", spec.model)
     try:
         client = client_manager.for_spec(spec)
@@ -253,6 +256,7 @@ async def async_get_text_completion(
         from . import backends_anthropic
 
         return await backends_anthropic.text_completion(spec, messages, **kwargs)
+    await wait_for_answers(spec)
     logger.info("text completion: model=%s", spec.model)
     try:
         client = client_manager.for_spec(spec)
