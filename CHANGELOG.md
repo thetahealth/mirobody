@@ -266,6 +266,14 @@
   reply that opens with such markup as the answer. To check: `pytest -q
   mirobody/tests/test_written_call.py`.
 
+- **A model citing a medication made up its row id.** `query_medications`
+  showed no ids, so DeepSeek cited a Metformin plan as `[r1]` (2026-12-04) and
+  the local models did the same. A plan, a recorded dose and a course now each
+  carry one, minted like a reading's, and `/api/citations` resolves it live
+  with `kind: medication`: a plan or dose since deleted is "gone". Before,
+  such an id fell through to the aggregate branch and resolved "ok" over no
+  readings. To check: `pytest -q mirobody/tests/test_medication_rids.py`.
+
 - **Names Indian lab reports print now resolve, and a capital `RATIO` no
   longer answers the dialysis ratio** (#416). Thyrocare prints names in
   capitals, and a trailing `RATIO` split off as an abbreviation whose answer

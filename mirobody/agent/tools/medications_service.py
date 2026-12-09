@@ -18,14 +18,17 @@ nothing above it to contain a fault.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping
 from datetime import date, timedelta
 from typing import Any
 
 from mirobody.kernel import meds, series, tools
 from ._authz import refused
-from ._base import RecordTool
-from ._render import awaited, envelope_meta, render_compact
+from ._base import CITATION_SESSION, RecordTool
+from ._render import RID_NOTE, awaited, envelope_meta, render_compact
+
+logger = logging.getLogger(__name__)
 
 class MedicationsService(RecordTool):
     """The tool body. `__tools__` is the whole published surface; `envelope`
@@ -110,6 +113,8 @@ class MedicationsService(RecordTool):
                 plans, todays, keywords=request.keywords, window=window, today=today,
                 now_ms=int(now.timestamp() * 1000), tz=tz, limit=limit,
             )
+        if CITATION_SESSION.get():
+            rows = await _with_rids(CITATION_SESSION.get(), subject_id, request.view, rows)
         return _envelope_for(request, window, tz, rows)
 
     def _stores(self) -> tuple[Any, Any]:
@@ -125,6 +130,25 @@ class MedicationsService(RecordTool):
         from mirobody.collect import observations
 
         return await observations.user_tz(subject_id)
+
+
+async def _with_rids(session_id: str, subject_id: str, view: str, rows: list[dict]) -> list[dict]:
+    """The rows with the rid each is cited by. Without one, a model citing a
+    medication made one up: DeepSeek cited `[r1]` for a Metformin plan that
+    showed no row id (2026-12-04), and the 2026-12-08 runs did the same."""
+    from mirobody.collect import medication_key, mint_rids
+
+    keyed = [(row, medication_key(view, row)) for row in rows[:meds.MAX_ROWS]]
+    try:
+        rids = await mint_rids(session_id, subject_id, [(key, None) for _, key in keyed if key])
+    except Exception as e:
+        # Uncitable rows are still the answer; a failed mint must not cost it.
+        logger.error("citation ids not minted: error_type=%s", type(e).__name__)
+        return rows
+    for row, key in keyed:
+        if rids.get(key):
+            row["rid"] = rids[key]
+    return rows
 
 
 # --- pure --------------------------------------------------------------------
@@ -161,9 +185,11 @@ def _envelope_for(
     notes = (meds.PLAN_NOTE,) if request.view == meds.VIEW_PLAN else (meds.LOG_NOTE,) if request.view == meds.VIEW_LOG else ()
     if not rows:
         notes = (*notes, "nothing on file for this view; absence means not recorded here, never not taken")
+    if any(r.get("rid") for r in rows):
+        notes = (*notes, RID_NOTE)
     return tools.Envelope(
         tools.STATUS_PARTIAL if meta.truncated else tools.STATUS_OK,
-        data=[{k: v for k, v in r.items() if k != "provenance"} for r in rows],
+        data=[{k: v for k, v in r.items() if k not in ("provenance", "event_id")} for r in rows],
         meta=meta,
         provenance={str(r.get("plan_id") or ""): str(r.get("provenance") or "measured") for r in rows},
         assumptions=notes,

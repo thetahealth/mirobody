@@ -1372,6 +1372,35 @@ async def test_vcf_loc_and_rsid_citations_resolve_with_ownership_and_upload_life
     assert all(r["status"] == "gone" for r in await citations.resolve_rids("synthetic-thread", "1", rids))
 
 
+async def test_medication_citations_resolve_live(database):
+    """A plan, a dose and a course each resolve to the row they were shown
+    as, and a deleted plan to "gone"."""
+    from mirobody.agent.tool_loader import _envelope_wrapper
+    from mirobody.agent.tools.medications_service import MedicationsService
+    from mirobody.collect import citations
+
+    await database("""INSERT INTO th_medication_plan(plan_id,user_id,concept_key,concept_text,schedule,start_date)
+        VALUES ('synthetic-plan','1','text:synthetic',encrypt_content('Synthetic metformin'),'[]','2026-01-01')""",
+        log_sql=False)
+    await database("""INSERT INTO th_medication_course(course_id,plan_id,user_id,start_date)
+        VALUES ('synthetic-course','synthetic-plan','1','2026-01-01')""", log_sql=False)
+    await database("""INSERT INTO th_dose_event(event_id,plan_id,user_id,status,taken_at_ms,tz,local_date)
+        VALUES ('synthetic-event','synthetic-plan','1','taken',1780300800000,'UTC','2026-06-01')""", log_sql=False)
+    service, rids = MedicationsService(tz=lambda _: "UTC"), {}
+    for view, args in (("plan", {}), ("history", {}), ("log", {"start": "2026-06-01", "end": "2026-06-01"})):
+        rendered, envelope = await _envelope_wrapper(service.query_medications,
+                                                     {"user_id": "1", "session_id": "synthetic-med-thread"})(view=view, **args)
+        [row] = envelope.data
+        assert row["rid"] in rendered and "event_id" not in row
+        rids[view] = row["rid"]
+    resolved = {r["view"]: r for r in await citations.resolve_rids("synthetic-med-thread", "1", list(rids.values()))}
+    assert {view: (r["status"], r["kind"], r["medication"]) for view, r in resolved.items()} == dict.fromkeys(rids, ("ok", "medication", "Synthetic metformin"))
+    assert all(r["status"] == "unknown" for r in await citations.resolve_rids("synthetic-med-thread", "2", list(rids.values())))
+    await database("UPDATE th_medication_plan SET deleted = 1 WHERE plan_id = 'synthetic-plan'", log_sql=False)
+    after = {r["rid"]: r["status"] for r in await citations.resolve_rids("synthetic-med-thread", "1", list(rids.values()))}
+    assert after[rids["plan"]] == after[rids["history"]] == "gone"
+
+
 async def test_health_data_e2e_script_runs_over_synthetic_rows(database, monkeypatch, caplog):
     from mirobody.collect import observations
     from mirobody.server.demo import PHI_CANARY

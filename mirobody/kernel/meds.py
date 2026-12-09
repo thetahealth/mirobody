@@ -2183,6 +2183,8 @@ def log_rows(
                 "dose": f"{e.dose.value:g} {e.dose.unit}" if e.dose else "",
                 "recorded_by": e.recorded_by,
                 "plan_id": e.plan_id,
+                # The dose's identity, for its citation id; not a column.
+                "event_id": e.event_id,
                 "provenance": "measured",
                 "_at": e.taken_at_ms,
             }
