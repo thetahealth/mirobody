@@ -21,7 +21,7 @@ Mirobody 支持全本地、云端和混合部署。对话、文档提取、健�
 
 ## 本地模型
 
-轻量配置是默认选项，采用 MiniCPM5-2B 的 Q8_0 权重。中档配置采用 MiniCPM5-15B-A2.5B 的 Q4_K_M 权重；增强配置采用 Qwen4-35B-A3B 的 Q4_K_M 权重，并加载视觉投影模型。三种配置都使用 GLM-OCR-0.9B 识别文档。
+轻量配置是默认选项，采用 MiniCPM5-2B 的 Q8_0 权重。中档配置采用 MiniCPM5-15B-A2.5B 的 Q4_K_M 权重；增强配置采用 Qwen4-35B-A3B 的 unsloth UD-IQ3_XXS 权重，并加载视觉投影模型。三种配置都使用 GLM-OCR-0.9B 识别文档。
 
 硬件有限时，本地首选 MiniCPM：16 GB 内存、无显卡的电脑用 2B，GPU 有约 12 GB 余量（CPU 下 Docker 约 18 GB）时用 15B-A2.5B。在 100 道评测题上，15B-A2.5B 复核后答对 95 道，2B 为 88 道；2B 丢掉的 18 个手写数值，15B-A2.5B 存下了 16 个；代价是回答时间约为 1.7 倍。两者都不是必选：llama.cpp 能提供的任何模型都可以替换它们（[使用其他模型](local-models.zh-CN.md#other-models)）。
 

@@ -260,8 +260,9 @@ def current() -> Machine | None:
 # Which size fits
 
 #: The share of an Apple-silicon Mac's memory the model server may take, the
-#: rest being macOS, Docker's VM and the app. The large size peaked at 26.8 GB
-#: on a 48 GB Mac running the whole stack (2026-12-09), which is 0.56 of it.
+#: rest being macOS, Docker's VM and the app. The large size as ggml-org's
+#: Q4_K_M peaked at 26.8 GB on a 48 GB Mac running the whole stack
+#: (2026-12-09), which is 0.56 of it; the IQ3 build it ships as took 23.3.
 MAC_SHARE = 0.6
 #: GPU memory the desktop and driver keep. The small size ran on an 8 GB
 #: RTX 5060 (benchmarks/windows), whose nvidia-smi says 7.96 GiB.

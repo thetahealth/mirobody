@@ -18,8 +18,8 @@ should say, and those decide which size the setup page suggests
 - `python3` (3.9 or later) and `git` with Git LFS. Nothing from the app is
   installed on the host.
 - About 90 GB free for Docker: two CUDA images of 2.7 GB, the CPU image, and
-  the models (small 4.1, medium 10.6, large 34.9 GB; the optional `iq3`
-  variant adds about 25 GB), plus the app image `gpu_stack_check.sh` builds.
+  the models (small 4.1, medium 10.6, large 31.0 GB), plus the app image
+  `gpu_stack_check.sh` builds.
 - ghcr.io and huggingface.co. Where Hugging Face is unreachable, export
   `HF_ENDPOINT=https://<mirror>` first; where PyPI is slow, `PIP_INDEX_URL`.
 
@@ -43,7 +43,7 @@ round; it records the router's status, `nvidia-smi` per process, resident
 memory, the child logs that say where weights went, three timed requests, and
 one photo through GLM-OCR (and through the large size, which reads photos).
 The first run downloads the models, which can take an hour or more. Add
-`--variants iq3,moe-cache` to also try the large size as unsloth's UD-IQ3_XXS
+`--variants no-mtp,moe-cache` to also run the large size without its MTP draft
 and with a GPU cache of CPU experts.
 
 | Variant | What it answers |

@@ -16,7 +16,7 @@ Mirobody 不填任何 API key 也能跑：一个模型回答问题，一个模�
   合计 3.0 GB，跑在 llama.cpp 上，16 GB 内存、没有显卡就行。1.5.5 起小号改用 Q8_0，合计约 4.1 GB；
   现在的配置见 [local-models.zh-CN.md](local-models.zh-CN.md)。在现已发布的 [`benchmarks/local_models/`](../benchmarks/local_models/README.md) 评测上，它 24 道题过了 19 道（Claude Code 评分 248 分得 215），12 份文档的 140 个印刷行全部存对，31 条日记条目写出 22 条；
   在 1.5.4 改 harness（[见下](#先改-harness)）之前，24 道题过了 16 道，140 个印刷行存对 45 个，31 条日记条目一条也没写出来。
-- **大号**是 Qwen4-35B-A3B（Q4_K_M，含视觉投影共 33.5 GB），混合专家模型，能看照片。在 100 道题中的 30 道上，复核后答对 29 道，回答时间中位数 58 秒，在 48 GB 的 Mac 上峰值内存 26.8 GB；还没在 NVIDIA 显卡上测过（[local-models.zh-CN.md](local-models.zh-CN.md#choose-a-size)）。1.6.5 之前大号是 Qwen3.8-27B（GSQ-RCO IQ3_S，13 GB）。在评测的 24 道题上得 248 分里的 240 分，
+- **大号**是 Qwen4-35B-A3B（unsloth UD-IQ3_XXS，含视觉投影共 29.6 GB），混合专家模型，能看照片，用自带的多 token 预测头（MTP）加速。在 100 道题中的 30 道上，复核后答对 29 道，和 Q4_K_M 版一样，回答时间中位数 69 秒，在 48 GB 的 Mac 上峰值内存 23.3 GB；还没在 NVIDIA 显卡上测过（[local-models.zh-CN.md](local-models.zh-CN.md#choose-a-size)）。1.6.5 之前大号是 Qwen3.8-27B（GSQ-RCO IQ3_S，13 GB）。在评测的 24 道题上得 248 分里的 240 分，
   同一台机器上的小号 229 分，云端模型 237–247 分；140 个印刷行存对 139 个，31 条日记条目写出 29 条（[实测](../benchmarks/local_models/HISTORY.md#small-and-large-on-one-machine-2026-10-08)，英文）。
   在 48 GB 的 Apple 芯片主机的 GPU 上每次回答约 2 分钟，要约 20 GB 内存：32 GB 内存的 Mac，或 24 GB 显存的显卡。
 - **看图**：GLM-OCR 只读印刷的文字和表格，别的一概不会。看懂一张照片拍的是什么，比如一盘菜的热量、一块皮疹，

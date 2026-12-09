@@ -39,8 +39,14 @@ def test_large_weights_agree(name):
     large = _preset(name)["qwen4-35b-a3b"]
     # The tag brings the vision projector; the GGUF's own template passes
     # template_check, so there is no file to fix it.
-    assert large["hf-repo"] == "ggml-org/Qwen4-35B-A3B-GGUF:Q4_K_M"
+    assert large["hf-repo"] == "unsloth/Qwen4-35B-A3B-GGUF:UD-IQ3_XXS"
     assert "chat-template-file" not in large
+
+
+def test_only_the_gpu_preset_drafts_with_the_large_size_mtp_head():
+    # The draft was measured on a GPU (Metal) only; the CPU preset leaves it off.
+    assert _preset("local-models.ini")["qwen4-35b-a3b"]["spec-type"] == "draft-mtp"
+    assert "spec-type" not in _preset("local-models-cpu.ini")["qwen4-35b-a3b"]
 
 
 @pytest.mark.parametrize("name", ["local-models.ini", "local-models-cpu.ini"])

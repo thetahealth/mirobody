@@ -34,7 +34,7 @@ host allows it to use the GPU; a Mac Docker container cannot use that GPU.
 | --- | --- | --- | --- |
 | **Small**, the default | MiniCPM5-2B, Q8_0 | About 4.1 GB | 16 GB RAM; no GPU required |
 | **Medium** | MiniCPM5-15B-A2.5B, Q4_K_M | About 10.6 GB | A 24 GB Mac or an NVIDIA GPU with 16 GB VRAM; without a GPU, about 18 GB for Docker |
-| **Large** | Qwen4-35B-A3B, Q4_K_M | About 34.9 GB | A 48 GB Mac, or an NVIDIA GPU with 24 GB VRAM and 32 GB RAM |
+| **Large** | Qwen4-35B-A3B, UD-IQ3_XXS | About 31.0 GB | A 48 GB Mac, or an NVIDIA GPU with 24 GB VRAM and 32 GB RAM |
 
 All three use GLM-OCR for documents. The two MiniCPM models receive a chat
 photo's OCR text; Qwen4-35B-A3B can also inspect the image. Medium is the step up
@@ -44,8 +44,10 @@ size's 88, and stored 16 of 18 handwritten values where the small size stored
 none, at 1.7 times the answer time and about 4 GB more memory (12.3 against
 8.2 GB at peak). Large is for a machine with memory to spare: on 30 of those
 questions it answered 29 correctly after review to the medium size's 28, with
-no wrong answer, in a median 58 seconds against 47, holding 26.8 GB at peak
-against 10.7. It was measured only on a 48 GB Mac. See
+no wrong answer, in a median 69 seconds against 47, holding 23.3 GB at peak
+against 10.7. It drafts with its own multi-token-prediction head, which cut
+the answer time by 12% without changing the output. It was measured only on
+a 48 GB Mac. See
 [model-choice.md](model-choice.md) for model comparisons and the
 [benchmark records](../benchmarks/local_models/README.md) for measurements.
 

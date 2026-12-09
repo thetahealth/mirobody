@@ -91,8 +91,10 @@ def preset_text(kind: str) -> str:
         text = _add(text, "qwen4-35b-a3b", "n-cpu-moe = 20")
     if kind == "moe-cache":
         text = _add(text, "qwen4-35b-a3b", "n-cpu-moe = 20\nmoe-cache-mib = 2048")
-    if kind == "iq3":
-        text = text.replace("hf-repo = ggml-org/Qwen4-35B-A3B-GGUF:Q4_K_M", "hf-repo = unsloth/Qwen4-35B-A3B-GGUF:UD-IQ3_XXS")
+    if kind == "no-mtp":
+        draft = "spec-type = draft-mtp\nspec-draft-n-max = 2\n"
+        assert draft in text
+        text = text.replace(draft, "", 1)
     return text
 
 
@@ -115,8 +117,8 @@ def variants(pin: str, newest: str) -> dict[str, dict]:
                          "what": "half the MoE layers' experts on the CPU (n-cpu-moe), as on a smaller GPU"},
         "moe-cache": {"image": cuda.format(pin), "preset": "moe-cache", "gpu": True, "sizes": ["large"],
                       "what": "half-experts for large plus a 2 GiB GPU cache of CPU experts (--moe-cache-mib)"},
-        "iq3": {"image": cuda.format(pin), "preset": "iq3", "gpu": True, "sizes": ["large"],
-                "what": "large as unsloth UD-IQ3_XXS (about 25 GB more to download)"},
+        "no-mtp": {"image": cuda.format(pin), "preset": "no-mtp", "gpu": True, "sizes": ["large"],
+                   "what": "large without its MTP draft, for what the draft gains on this GPU"},
         "cpu": {"image": f"ghcr.io/ggml-org/llama.cpp:server-{pin}", "preset": "cpu", "gpu": False,
                 "sizes": list(SIZES), "what": "the local-cpu profile: no GPU, docker/local-models-cpu.ini"},
     }

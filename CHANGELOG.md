@@ -6,19 +6,29 @@
   llama.cpp v1.1.1 and a 48 GB Apple-silicon Mac, Qwen3.8-27B ran out of time
   (600 s) on 13 of the 30 quick questions of `benchmarks/local_models`
   (`run.py --smoke`), at a median 545 s an answer. Large is now the Qwen team's
-  Qwen4-35B-A3B (Apache-2.0, Q4_K_M, 33.5 GB with its vision projector), a
-  mixture of experts that works about 3B parameters per token: on the same
-  30 questions (`harness100-20261023c`, 2026-12-09) it answered 29 correctly
-  after review and none wrongly, at a median 58 s, holding 26.8 GB at peak
-  beside GLM-OCR; most of that is its mapped files, 5.4 GB is not. Of that
-  memory, 10.7 GB is an n-gram table llama.cpp keeps in system memory on any
-  machine. Both presets serve it (`docker/local-models.ini`,
-  `docker/local-models-cpu.ini`); it needs llama.cpp v1.1.1 or later, and an
-  older server logs `unknown pre-tokenizer type: 'qwen4'`. The guides
-  (docs/local-models.md, docs/model-choice.md, each in English, Chinese and
-  Japanese), the roadmap and the four READMEs name it; it is not yet
-  measured on an NVIDIA GPU. To check: with `LOCAL_MODEL=qwen4-35b-a3b`,
-  `mirobody doctor --probe` passes chat, text and vision.
+  Qwen4-35B-A3B (Apache-2.0), a mixture of experts that works about 3B
+  parameters per token, as unsloth's UD-IQ3_XXS (29.6 GB with its vision
+  projector). On the same 30 questions (`harness100-20261023c`, 2026-12-09)
+  ggml-org's Q4_K_M (33.5 GB) and this build each answered 29 correctly after
+  review and none wrongly, and stored the same 420 of 429 printed rows; this
+  one held 22.4 GB at peak beside GLM-OCR against 26.8. Its 11.5 GB n-gram
+  table is read from disk as rows are needed, so little of it stays in
+  memory. The GPU preset turns on the model's own multi-token-prediction head
+  as a draft (`spec-type = draft-mtp`, `spec-draft-n-max = 2`): greedy output
+  is the same byte for byte, and the 30 questions took 12% less answer time
+  for the same output, at 23.3 GB peak; it writes copied numbers 40-50%
+  faster and prose 15-18%. The median answer was 69 s with the draft, 51 s
+  without and 58 s for Q4_K_M: with thinking on, a 30-question median moves
+  that much from run to run, and the total time is the steadier measure.
+  Both presets serve it (`docker/local-models.ini`, and
+  `docker/local-models-cpu.ini` without the draft, which was not measured on
+  CPU cores); it needs llama.cpp v1.1.1 or later, and an older server logs
+  `unknown pre-tokenizer type: 'qwen4'`.
+  The guides (docs/local-models.md, docs/model-choice.md, each in English,
+  Chinese and Japanese), the roadmap and the four READMEs name it; it is not
+  yet measured on an NVIDIA GPU. To check: with `LOCAL_MODEL=qwen4-35b-a3b`,
+  `mirobody doctor --probe` passes chat, text, vision and OCR, and the model
+  server's log says `creating MTP draft context`.
 
 - **The setup page can say which size suits the machine.** It offered three
   sizes with fixed hints ("a Mac with 32 GB, or an NVIDIA GPU with 24 GB") and

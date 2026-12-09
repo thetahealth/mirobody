@@ -25,7 +25,7 @@ model and conversation.
 
 The default local configuration uses MiniCPM5-2B with Q8_0 weights. The medium
 configuration uses MiniCPM5-15B-A2.5B with Q4_K_M weights, and the large one
-Qwen4-35B-A3B with Q4_K_M weights and its vision projector. All three use
+Qwen4-35B-A3B with unsloth's UD-IQ3_XXS weights and its vision projector. All three use
 GLM-OCR-0.9B for document recognition.
 
 On limited hardware the MiniCPM models are the local choice: the 2B on a
