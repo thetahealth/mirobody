@@ -27,8 +27,12 @@ for photos, and the plan for the whole thing to fit on an ordinary computer.
   140 printed rows of its 12 documents and wrote 22 of 31 journal entries; before 1.5.4's
   harness changes ([below](#first-the-harness)) it passed 16 of 24 questions,
   stored 45 of 140 printed rows and wrote none of 31 journal entries.
-- **The large size** is Qwen3.8-27B (GSQ-RCO IQ3_S, 13 GB), and it sees
-  photos. On the evaluation's 24 questions it scored 240 of 248, against 229
+- **The large size** is Qwen4-35B-A3B (Q4_K_M, 33.5 GB with its vision
+  projector), a mixture of experts that sees photos. On 30 of the 100
+  questions it answered 29 correctly after review, at a median 58 s and
+  26.8 GB at peak on a 48 GB Mac; it is not yet measured on an NVIDIA GPU
+  ([local-models.md](local-models.md#choose-a-size)). Until 1.6.5 the large
+  size was Qwen3.8-27B (GSQ-RCO IQ3_S, 13 GB). On the evaluation's 24 questions it scored 240 of 248, against 229
   for the small size on the same machine and 237–247 for the hosted models,
   and it stored 139 of 140 printed rows and 29 of 31 journal entries
   ([measured](../benchmarks/local_models/HISTORY.md#small-and-large-on-one-machine-2026-10-08)).
@@ -100,7 +104,7 @@ GLM-OCR has four official prompts: `Text Recognition:`, `Table Recognition:`,
 images (a monitor showing 128/91 and pulse 76, a Chinese nutrition table, the
 FDA sample label, and a plate of food):
 
-| Photo | GLM-OCR, text prompt | GLM-OCR, JSON template | Qwen3.8-27B, asked directly |
+| Photo | GLM-OCR, text prompt | GLM-OCR, JSON template | Qwen4-35B-A3B, asked directly |
 | --- | --- | --- | --- |
 | Monitor 128/91, pulse 76 | 128, 91, 76 (the clock misread) | systolic 76, pulse empty: wrong | "128/91 mmHg, pulse 76" |
 | Chinese nutrition table | every row; the table prompt too | energy "3" (the NRV% column): wrong | |

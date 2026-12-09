@@ -13,6 +13,7 @@ chmod 600 .env
 
 has_setting() { grep -q "^${1}=" .env; }
 add_setting() { printf '%s=%s\n' "$1" "$2" >> .env; }
+remove_setting() { grep -v "^${1}=" .env > .env.next || true; mv .env.next .env; }
 setting() { sed -n "s/^${1}=//p" .env | head -n 1; }
 
 if ! has_setting ENV; then
@@ -259,6 +260,25 @@ fi
 # `docker compose up -d`, which reads .env and not this shell.
 if [[ -n "${COMPOSE_PROFILES:-}" ]] && ! has_setting COMPOSE_PROFILES; then
     add_setting COMPOSE_PROFILES "$COMPOSE_PROFILES"
+fi
+
+# What the local models would run on (mirobody/utils/config/hardware.py). The
+# app's container sees neither a Mac's GPU nor its memory, only Docker's VM, so
+# the host is asked here and the setup page reads the answer from .env to say
+# which size suits this machine. Asked on every run, so a new GPU is found.
+# It takes the host's python3, standard library only; without one the page
+# offers the sizes with no suggestion. macOS ships /usr/bin/python3 as a stub
+# that opens an installer until the Command Line Tools are there.
+host_python=""
+if command -v python3 >/dev/null 2>&1 \
+    && { [[ "$(uname -s)" != Darwin || "$(command -v python3)" != /usr/bin/python3 ]] || xcode-select -p >/dev/null 2>&1; }; then
+    host_python=python3
+fi
+if [[ -n "$host_python" ]] && hardware="$("$host_python" -I mirobody/utils/config/hardware.py --env 2>/dev/null)" \
+    && [[ -n "$hardware" ]]; then
+    remove_setting LOCAL_HARDWARE
+    add_setting LOCAL_HARDWARE "$hardware"
+    "$host_python" -I mirobody/utils/config/hardware.py --describe "$hardware" "$profiles" || true
 fi
 
 # Ask the daemon, which is what pulls: the shell's proxy settings are not the

@@ -261,7 +261,7 @@ def available_models() -> list[str]:
 
 
 def model_labels(names: list[str]) -> dict[str, str]:
-    """What a person knows each entry by: the model it runs ("qwen3.8-27b",
+    """What a person knows each entry by: the model it runs ("qwen4-35b-a3b",
     not "local"), without an OpenRouter-style vendor prefix. When two entries
     run the same model, the entry's name tells them apart."""
     from mirobody.utils.config.llm import model_entries

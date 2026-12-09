@@ -55,7 +55,7 @@ EMAIL_DOMAIN = "bench.mirobody.local"
 #: The sizes config.llm.yaml's LOCAL_SETUP offers, with tiny (evaluated in
 #: 1.5.4, not offered), and the preset section each names. The document reader
 #: is the same for all of them.
-SIZES = {"tiny": "minicpm5-1b", "small": "minicpm5-2b", "medium": "minicpm5-15b-a2.5b", "large": "qwen3.8-27b"}
+SIZES = {"tiny": "minicpm5-1b", "small": "minicpm5-2b", "medium": "minicpm5-15b-a2.5b", "large": "qwen4-35b-a3b"}
 OCR_MODEL = "glm-ocr"
 
 

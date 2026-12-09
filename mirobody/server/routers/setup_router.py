@@ -130,6 +130,25 @@ def _tiers() -> list[dict[str, Any]]:
     return out
 
 
+def _machine() -> dict[str, Any] | None:
+    """The machine the local models would run on, as deploy.sh found it
+    (utils/config/hardware.py), with how each size runs there and the one to
+    suggest. None when nothing says: a container started without deploy.sh
+    sees only itself, and a guess from inside it would be about Docker's VM."""
+    from mirobody.utils.config import hardware
+
+    machine = hardware.current()
+    if machine is None:
+        return None
+    rows = [row for row in _local_setup().get("tiers") or [] if isinstance(row, dict) and row.get("id") and row.get("agent")]
+    pick = hardware.recommend(rows, machine)
+    return {"describe": hardware.describe(machine), "runs_on": hardware.runs_on(machine),
+            "memory_gb": machine.memory_gb, "os": machine.os,
+            "gpus": [{"vendor": g.vendor, "name": g.name, "memory_gb": g.memory_gb, "shared": g.shared}
+                     for g in machine.gpus],
+            "fits": pick["fits"], "recommended": pick["size"]}
+
+
 def _candidates() -> list[str]:
     urls = _local_setup().get("base_urls") or []
     return [str(u) for u in urls if str(u).startswith(("http://", "https://"))]
@@ -137,7 +156,7 @@ def _candidates() -> list[str]:
 
 def _chat_model() -> str:
     """The model the default chat entry runs, which is what a person knows it
-    by ("qwen3.8-27b"), rather than the entry's name ("local")."""
+    by ("qwen4-35b-a3b"), rather than the entry's name ("local")."""
     from mirobody.utils.config.llm import chat_default, chat_entries
 
     name = chat_default()
@@ -291,6 +310,8 @@ async def setup_state(request: Request, x_setup_token: str = Header(default=""))
     base_url = (os.environ.get("LOCAL_BASE_URL") or "") if trusted else ""
     ocr_base_url = os.environ.get("LOCAL_OCR_BASE_URL") or base_url
     models = _local_models()
+    # Which GPU and how much memory say what the machine is: for whoever holds the token.
+    machine = await asyncio.to_thread(_machine) if trusted else None
     status = {}
     if base_url:
         status = await asyncio.to_thread(_served, base_url, _server_key("local")[1])
@@ -310,6 +331,7 @@ async def setup_state(request: Request, x_setup_token: str = Header(default=""))
                              for role, entry in _LOCAL_ROLES},
             "status": {role: status.get(model, "missing") for role, model in models.items() if model} if base_url else {},
             "tiers": _tiers(),
+            "machine": machine,
             "preset": local.get("preset") or "",
             "in_env_file": "LOCAL_BASE_URL" in fixed,
         },
