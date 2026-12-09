@@ -43,6 +43,16 @@ def test_large_weights_agree(name):
     assert "chat-template-file" not in large
 
 
+@pytest.mark.parametrize("name", ["local-models.ini", "local-models-cpu.ini"])
+def test_the_large_size_caps_thinking_but_never_sets_its_effort(name):
+    large = _preset(name)["qwen4-35b-a3b"]
+    assert large["reasoning-budget"] == "2048"
+    # Qwen4's template answers an effort sent with thinking off with HTTP 500,
+    # and every local-utils request has thinking off: the app sends the effort
+    # on thinking turns only (config.llm.yaml, `local`).
+    assert "reasoning-effort" not in large
+
+
 def test_only_the_gpu_preset_drafts_with_the_large_size_mtp_head():
     # The draft was measured on a GPU (Metal) only; the CPU preset leaves it off.
     assert _preset("local-models.ini")["qwen4-35b-a3b"]["spec-type"] == "draft-mtp"

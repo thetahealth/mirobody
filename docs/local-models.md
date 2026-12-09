@@ -43,11 +43,11 @@ when the default is not accurate enough and the machine has room: on the
 size's 88, and stored 16 of 18 handwritten values where the small size stored
 none, at 1.7 times the answer time and about 4 GB more memory (12.3 against
 8.2 GB at peak). Large is for a machine with memory to spare: on 30 of those
-questions it answered 29 correctly after review to the medium size's 28, with
-no wrong answer, in a median 69 seconds against 47, holding 23.3 GB at peak
-against 10.7. It drafts with its own multi-token-prediction head, which cut
-the answer time by 12% without changing the output. It was measured only on
-a 48 GB Mac. See
+questions it answered 29 correctly to the medium size's 28, in a median 31
+seconds against 47, holding 24.3 GB at peak against 10.7. It drafts with its
+own multi-token-prediction head, which speeds it up without changing the
+output, and its thinking is kept to low effort and 2,048 tokens. It was
+measured only on a 48 GB Mac. See
 [model-choice.md](model-choice.md) for model comparisons and the
 [benchmark records](../benchmarks/local_models/README.md) for measurements.
 

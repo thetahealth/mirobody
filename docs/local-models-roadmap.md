@@ -30,8 +30,9 @@ for photos, and the plan for the whole thing to fit on an ordinary computer.
 - **The large size** is Qwen4-35B-A3B (unsloth UD-IQ3_XXS, 29.6 GB with its
   vision projector), a mixture of experts that sees photos and drafts with its
   own multi-token-prediction head. On 30 of the 100 questions it answered 29
-  correctly after review, as the Q4_K_M build did, at a median 69 s and
-  23.3 GB at peak on a 48 GB Mac; it is not yet measured on an NVIDIA GPU
+  correctly, as the Q4_K_M build did, at a median 31 s with its thinking kept
+  to low effort and 2,048 tokens, and 24.3 GB at peak on a 48 GB Mac; it is
+  not yet measured on an NVIDIA GPU
   ([local-models.md](local-models.md#choose-a-size)). Until 1.6.5 the large
   size was Qwen3.8-27B (GSQ-RCO IQ3_S, 13 GB). On the evaluation's 24 questions it scored 240 of 248, against 229
   for the small size on the same machine and 237–247 for the hosted models,

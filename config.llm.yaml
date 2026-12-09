@@ -191,7 +191,7 @@ MODELS:
     # LOCAL_MODEL=minicpm5-15b-a2.5b (the page's medium size) needs about 12 GB
     # and is right more often: 95 of 100 questions after review to the small
     # size's 88 (2026-12-04). LOCAL_MODEL=qwen4-35b-a3b (the large size) needs
-    # about 23 GB and looks at photos; on 30 of those questions it was right on
+    # about 24 GB and looks at photos; on 30 of those questions it was right on
     # 29 after review to the medium size's 28 (2026-12-09). No key, and off
     # until LOCAL_BASE_URL is set:
     #   LOCAL_BASE_URL=http://127.0.0.1:8080/v1                (the app on this machine)
@@ -380,8 +380,10 @@ LOCAL_SETUP:
   # of the 100 questions on llama.cpp b12974 (2026-12-04), so they compare
   # with each other, not across runs: the same questions in October (b11429)
   # timed the small size at a median 14.3 s. Large from 30 of those questions
-  # (--smoke) on llama.cpp b12977 with its MTP draft on (2026-12-09), on which
-  # the medium size held 10.7 GB and answered in a median 47 s. `sees`:
+  # (--smoke) on llama.cpp b12977 as docker/local-models.ini serves it, MTP
+  # draft and thinking budget included, with low effort and side requests held
+  # while it answers (2026-12-09); on those questions the medium size held
+  # 10.7 GB and answered in a median 47 s. `sees`:
   # whether the answering model reads a photo itself (else its OCR text). MiniCPM5-1B and
   # Qwen3.5-9B were evaluated and dropped: the 1B graded 109 of 248 to the
   # 2B's 225-229 (2026-10-10), the 9B did not fit beside the stack on 16 GB.
@@ -425,8 +427,8 @@ LOCAL_SETUP:
       agent: qwen4-35b-a3b
       ocr: glm-ocr
       download_gb: 31.0
-      memory_gb: 23.3
-      answer_s: 69
+      memory_gb: 24.3
+      answer_s: 31
       measured_on: Apple silicon GPU (Metal), 48 GB
       gpu_gb: 22.4
       ram_gb: 11.5

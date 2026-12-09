@@ -295,9 +295,15 @@
   off with HTTP 500, and every `local-utils` request has thinking off, so
   the level cannot be set on the model server. At low the same questions took
   38 minutes with a third of the reasoning, and 28 passed to 27. MiniCPM5's
-  templates do not read the key. One question, a sleep average, still thinks
-  past 600 s at either level. To check: `pytest -q
-  tests/agent/test_chat_thinking_policy.py`.
+  templates do not read the key. One question, a sleep average, still
+  thought past 600 s at either level, so the large size's presets now also
+  stop thinking after 2,048 tokens (`reasoning-budget = 2048`; a request with
+  thinking off is unaffected). With low effort, the budget and side requests
+  held while an answer is written, the 30 questions took 24 minutes against
+  52 with the MTP draft alone, at a median 31 s against 69, and 29 passed;
+  the sleep question, cut off mid-thought at the budget, answered right in
+  242 s. To check: `pytest -q tests/agent/test_chat_thinking_policy.py
+  mirobody/tests/test_local_model_contract.py`.
 
 - **Names Indian lab reports print now resolve, and a capital `RATIO` no
   longer answers the dialysis ratio** (#416). Thyrocare prints names in
