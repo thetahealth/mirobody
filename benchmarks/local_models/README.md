@@ -22,6 +22,10 @@ earlier suites. The historical 30-question runs and their conclusions are in
 [results/2026-10-10/cases.jsonl](results/2026-10-10/cases.jsonl). Do not compare
 pass totals across those suites either.
 
+What the questions do not measure, how each size loads and runs on an NVIDIA
+GPU (memory per model, where llama.cpp puts a mixture of experts' experts,
+speed), is in [GPU.md](GPU.md).
+
 | Family | Questions | Distinct challenges |
 | --- | ---: | --- |
 | Device readings | 24 | Latest/date, extrema, sums, means, median, missing days, threshold counts, 92-day totals, leap day, calendar month, date boundaries, paired pressure, unit conversion, percent change, charts |

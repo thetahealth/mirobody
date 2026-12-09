@@ -224,7 +224,7 @@ The most useful contribution is a term the resolver gets wrong. Run `mirobody re
 
 Writing about Mirobody? The recordings, diagrams and screenshots in [`docs/images`](./docs/images/README.md) ship under Apache-2.0 and are ready to use in an article or a post; the index says what each one shows.
 
-Built on [HL7 FHIR](https://hl7.org/fhir/), [LOINC](https://loinc.org/) from the [Regenstrief Institute](https://www.regenstrief.org/), [UCUM](https://ucum.org/), [ICPC-3](https://icpc-3.info/) (WONCA), [CPIC](https://cpicpgx.org/), [llama.cpp](https://github.com/ggml-org/llama.cpp), [deepagents](https://github.com/langchain-ai/deepagents), and the local models [MiniCPM](https://github.com/OpenBMB/MiniCPM) (OpenBMB), [GLM-OCR](https://huggingface.co/zai-org/GLM-OCR) (Z.ai) and [Qwen](https://huggingface.co/Qwen/Qwen3.8-27B), with thanks. Terminology licences: [`LICENSE-3RD-PARTY`](LICENSE-3RD-PARTY).
+Built on [HL7 FHIR](https://hl7.org/fhir/), [LOINC](https://loinc.org/) from the [Regenstrief Institute](https://www.regenstrief.org/), [UCUM](https://ucum.org/), [ICPC-3](https://icpc-3.info/) (WONCA), [CPIC](https://cpicpgx.org/), [llama.cpp](https://github.com/ggml-org/llama.cpp), [deepagents](https://github.com/langchain-ai/deepagents), and the local models [MiniCPM](https://github.com/OpenBMB/MiniCPM) (OpenBMB), [GLM-OCR](https://huggingface.co/zai-org/GLM-OCR) (Z.ai) and [Qwen](https://huggingface.co/Qwen/Qwen4-35B-A3B), with thanks. Terminology licences: [`LICENSE-3RD-PARTY`](LICENSE-3RD-PARTY).
 
 <div align="center">
 

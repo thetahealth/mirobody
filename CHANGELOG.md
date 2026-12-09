@@ -2,6 +2,60 @@
 
 ### Added
 
+- **The large local size is Qwen4-35B-A3B, which reads photos itself.** On
+  llama.cpp v1.1.1 and a 48 GB Apple-silicon Mac, Qwen3.8-27B ran out of time
+  (600 s) on 13 of the 30 quick questions of `benchmarks/local_models`
+  (`run.py --smoke`), at a median 545 s an answer. Large is now the Qwen team's
+  Qwen4-35B-A3B (Apache-2.0, Q4_K_M, 33.5 GB with its vision projector), a
+  mixture of experts that works about 3B parameters per token: on the same
+  30 questions (`harness100-20261023c`, 2026-12-09) it answered 29 correctly
+  after review and none wrongly, at a median 58 s, holding 26.8 GB at peak
+  beside GLM-OCR; most of that is its mapped files, 5.4 GB is not. Of that
+  memory, 10.7 GB is an n-gram table llama.cpp keeps in system memory on any
+  machine. Both presets serve it (`docker/local-models.ini`,
+  `docker/local-models-cpu.ini`); it needs llama.cpp v1.1.1 or later, and an
+  older server logs `unknown pre-tokenizer type: 'qwen4'`. The guides
+  (docs/local-models.md, docs/model-choice.md, each in English, Chinese and
+  Japanese), the roadmap and the four READMEs name it; it is not yet
+  measured on an NVIDIA GPU. To check: with `LOCAL_MODEL=qwen4-35b-a3b`,
+  `mirobody doctor --probe` passes chat, text and vision.
+
+- **The setup page can say which size suits the machine.** It offered three
+  sizes with fixed hints ("a Mac with 32 GB, or an NVIDIA GPU with 24 GB") and
+  left the person to know their GPU's memory, and the app could not tell: in
+  its container it sees Docker's VM, not the Mac or the GPU. `deploy.sh` now
+  asks the host with `mirobody/utils/config/hardware.py` (the host's
+  `python3`, standard library only): an Apple-silicon Mac's memory
+  (`sysctl`), NVIDIA GPUs (`nvidia-smi`), AMD GPUs (the amdgpu driver's sysfs
+  on Linux, the driver's registry value on Windows and under WSL) and the
+  system memory. It writes the answer to `.env` as `LOCAL_HARDWARE`, prints
+  `This machine: …`, and adds a line when the model profile does not suit
+  the machine (`local-cpu` beside an NVIDIA GPU or on a Mac, `local` with no
+  NVIDIA GPU, an AMD GPU the Compose service cannot use). `GET /api/setup`,
+  with the setup token, returns `local.machine`: the machine, the backend
+  llama.cpp would use, how each size runs there (`gpu`, `partial` with some
+  of a mixture of experts' experts in system memory, `cpu`, `no`, or
+  `unknown` where a figure is missing) and the size to suggest: the largest
+  that runs all on the GPU or the Mac, else the largest mixture of experts
+  that runs partly on the CPU, else the smallest that runs at all. The
+  figures are new `LOCAL_SETUP` tier fields, `gpu_gb`, `ram_gb`,
+  `experts_gb` and `cpu_gb`; `experts_gb` is read from the GGUF files, and
+  `gpu_gb` and `ram_gb` are estimates until measured on an NVIDIA GPU. The
+  AMD readers follow the drivers' documented formats and have not run on an
+  AMD machine. The setup page (mirobody-web, built into `frontend/`) opens
+  a new deployment on that size, badges it "Suits this computer", says what
+  the machine has and how each size runs there, in its five languages; its
+  large-size hint now says a 48 GB Mac (it said 32). To check: `python3 -I
+  mirobody/utils/config/hardware.py` prints the machine, and after
+  `./deploy.sh` `.env` holds `LOCAL_HARDWARE`.
+
+- **`benchmarks/local_models/gpu_check.py` and `gpu_stack_check.sh` measure the
+  sizes on an NVIDIA GPU** (`benchmarks/local_models/GPU.md`): each size
+  beside GLM-OCR in llama.cpp's own CUDA image, both load orders, GPU and
+  system memory per model, where the experts went, speed, a photo, and the
+  same on the CPU image; then the whole stack built from the checkout, with
+  `mirobody doctor --probe` for each size.
+
 - **A medium local size, MiniCPM5-15B-A2.5B, between the 2B and
   Qwen3.8-27B.** The setup page offered two local sizes: MiniCPM5-2B, which
   runs on 16 GB with no GPU, and Qwen3.8-27B, which needs about 20 GB. On the
@@ -63,6 +117,17 @@
   mirobody doctor --probe`.
 
 ### Changed
+
+- **The GPU preset no longer fixes the number of layers on the GPU.**
+  `docker/local-models.ini` set `ngl = 99`. llama.cpp's `--fit`, on by
+  default, moves a mixture of experts' expert weights to system memory when
+  a model does not fit the GPU, but only when `ngl` is left unset
+  (`common/fit.cpp`, v1.1.1: "n_gpu_layers already set by user"); with it
+  set, a model that does not fit fails to load. The preset now leaves `ngl`
+  to llama.cpp's default, which puts every layer on the GPU whenever the
+  model fits, as before. The medium and large sections set `fit-target =
+  4096`, so that when one of them has to give up GPU memory it leaves room
+  for GLM-OCR to load beside it.
 
 - **The Compose model images run llama.cpp v1.1.1 instead of b11429.**
   b11429 cannot load the medium size: MiniCPM5-15B-A2.5B needs b12847 or

@@ -33,9 +33,11 @@ CPU 生成回答可能需要几分钟。Mac 建议在主机直接运行 llama.cp
 | --- | --- | --- | --- |
 | **Small**，默认轻量方案 | MiniCPM5-2B，Q8_0 | 约 4.1 GB | 16 GB 内存，无需显卡 |
 | **Medium**，中档方案 | MiniCPM5-15B-A2.5B，Q4_K_M | 约 10.6 GB | 24 GB 内存的 Mac，或 16 GB 显存的 NVIDIA 显卡；无显卡时约 18 GB 分配给 Docker |
-| **Large**，大模型方案 | Qwen3.8-27B，IQ3_S | 约 14.5 GB | 32 GB 内存的 Mac，或 24 GB 显存的 NVIDIA 显卡 |
+| **Large**，大模型方案 | Qwen4-35B-A3B，Q4_K_M | 约 34.9 GB | 48 GB 内存的 Mac，或 24 GB 显存的 NVIDIA 显卡加 32 GB 内存 |
 
-三种方案都使用 GLM-OCR 识别文档。对话中上传照片时，两个 MiniCPM 模型接收 OCR 文字，Qwen3.8-27B 还可以直接识别图片。默认方案不够准、机器又有余量时，可以换成中档：在 100 道评测题上，复核后答对 95 道，轻量方案 88 道；18 个手写数值存下 16 个，轻量方案一个也没存下；代价是回答时间约为 1.7 倍，峰值内存多约 4 GB（12.3 对 8.2 GB）。模型能力对比见 [选择模型](model-choice.zh-CN.md)，详细测量见[基准测试记录](../benchmarks/local_models/README.md)。
+三种方案都使用 GLM-OCR 识别文档。对话中上传照片时，两个 MiniCPM 模型接收 OCR 文字，Qwen4-35B-A3B 还可以直接识别图片。默认方案不够准、机器又有余量时，可以换成中档：在 100 道评测题上，复核后答对 95 道，轻量方案 88 道；18 个手写数值存下 16 个，轻量方案一个也没存下；代价是回答时间约为 1.7 倍，峰值内存多约 4 GB（12.3 对 8.2 GB）。大档适合内存宽裕的机器：在其中 30 道题上，复核后答对 29 道（中档 28 道），没有答错，回答时间中位数 58 秒（中档 47 秒），峰值内存 26.8 GB（中档 10.7 GB）；目前只在 48 GB 的 Mac 上测过。模型能力对比见 [选择模型](model-choice.zh-CN.md)，详细测量见[基准测试记录](../benchmarks/local_models/README.md)。
+
+**哪个档位适合这台机器。** `./deploy.sh` 会检测这台机器：Apple 芯片 Mac 的内存、NVIDIA 和 AMD 显卡及显存、系统内存。它会打印 `This machine: …`，设置页会标出适合的档位：能完全放进显卡（或 Mac）的最大档；放不下时，选能把部分专家放在系统内存里运行的最大档；都不行就选最小档。中档和大档是混合专家（MoE）模型，每个 token 只用到约 2.5B 和 3B 参数，所以显卡不够大时，llama.cpp 会把部分专家权重留在系统内存、由 CPU 计算：答案一样，只是更慢。不部署也想看检测结果，运行 `python3 -I mirobody/utils/config/hardware.py`。
 
 <a id="start-the-models"></a>
 
@@ -71,6 +73,8 @@ Linux 先安装 NVIDIA Container Toolkit；Windows 使用 Docker Desktop 的 WSL
 ```bash
 COMPOSE_PROFILES=local ./deploy.sh
 ```
+
+`deploy.sh` 会打印 `This machine: …` 和找到的显卡。如果没有显卡，说明主机上的 `nvidia-smi` 也看不到它。
 
 ### Windows 原生模型服务
 
@@ -155,7 +159,7 @@ docker compose exec mirobody mirobody doctor --probe
 | 首次提问等待较久 | 模型可能仍在下载。查看 `docker compose logs -f llama_cpu`；GPU 服务查看 `llama`。 |
 | 上传失败，原因是 "still downloading or loading" | 模型服务还没加载完该模型。等设置页显示就绪后重新上传。"failed to load" 表示下载未完成或文件损坏，模型服务的日志会说明是哪一种。 |
 | 照片显示 **未读出指标**，并说视觉模型给出的文字里没有任何数字 | 视觉模型是在描述照片而不是转写它，说明它读不了图片。运行 `mirobody doctor --probe`；`vision` 一项不通过时，把 `UTILS_VISION_MODEL` 指向能读图片的模型（[选择模型](model-choice.zh-CN.md)），再点该文件的 **重新处理**。 |
-| 中档方案加载失败 | 模型服务日志显示 `unknown model architecture: 'minicpm5_moe'`，说明 llama.cpp 早于 v1.1.1。Mac 执行 `brew upgrade llama.cpp`，其他平台安装更新的发行版；Compose 镜像已是 v1.1.1。 |
+| 中档或大档方案加载失败 | 模型服务日志显示 `unknown model architecture: 'minicpm5_moe'` 或 `unknown pre-tokenizer type: 'qwen4'`，说明 llama.cpp 早于 v1.1.1。Mac 执行 `brew upgrade llama.cpp`，其他平台安装更新的发行版；Compose 镜像已是 v1.1.1。 |
 | Docker 内存不足 | 在 Docker Desktop 中分配至少 8 GB 内存，或执行 `colima start --memory 8`；中档方案约需 18 GB。CPU 使用 `docker/local-models-cpu.ini`，GPU 使用 `docker/local-models.ini`。 |
 | 预设文件报错 `Is a directory` | 确认 Docker 能访问源码目录。Colima 默认共享主目录，可将源码放在其中，或将路径加入 `mounts`。 |
 | 无法从 Hugging Face 下载 | Compose 在 `.env` 中设置 `HF_ENDPOINT=https://<mirror>`；直接运行 `llama-server` 时，在启动它的 shell 中设置。 |
@@ -177,7 +181,7 @@ docker compose exec mirobody mirobody doctor --probe
 将模型加入 llama.cpp 预设后，在设置页选择，或设置：
 
 ```bash
-LOCAL_MODEL=qwen3.8-27b
+LOCAL_MODEL=qwen4-35b-a3b
 LOCAL_OCR_MODEL=glm-ocr
 ```
 
@@ -202,7 +206,7 @@ LOCAL_OCR_MODEL=glm-ocr
 
 ## 文档、照片与计算
 
-GLM-OCR 用于识别文字和表格，无法判断餐食、皮疹等场景。默认问答模型接收照片的 OCR 文字，无法提取文字时会要求用户描述图片。Qwen3.8-27B 等视觉模型可以直接识别照片，但餐食热量仍只能粗略估算。
+GLM-OCR 用于识别文字和表格，无法判断餐食、皮疹等场景。默认问答模型接收照片的 OCR 文字，无法提取文字时会要求用户描述图片。Qwen4-35B-A3B 等视觉模型可以直接识别照片，但餐食热量仍只能粗略估算。
 
 本地与云端模型使用相同的文档处理流程：长报告按页处理，可识别的表格优先按规则抽取，其余内容交给文本模型。处理流程见 [处理流程参考](pipeline.md)（英文），其他 OCR 模型及其配置见 [文档识别](model-choice.zh-CN.md#the-document-reader-glm-ocr-09b)。
 

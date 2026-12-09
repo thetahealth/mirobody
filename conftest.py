@@ -114,6 +114,10 @@ _PARSE_ONLY = [
     "tests/documents/*",
     "tests/documents/**/*",
     "tests/utils/test_prompts.py",
+    # hardware.py is standard library only (deploy.sh runs it with the host's
+    # python3, which this file also tests), but importing it as a module goes
+    # through `mirobody/utils/config/__init__`, which needs `dotenv`.
+    "mirobody/tests/test_local_hardware.py",
 ]
 
 collect_ignore_glob: list[str] = []

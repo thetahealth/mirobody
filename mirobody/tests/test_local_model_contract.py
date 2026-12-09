@@ -4,7 +4,6 @@ import configparser
 from pathlib import Path
 
 import pytest
-import yaml
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -36,9 +35,20 @@ def test_medium_weights_and_template_agree(name):
 
 
 @pytest.mark.parametrize("name", ["local-models.ini", "local-models-cpu.ini"])
+def test_large_weights_agree(name):
+    large = _preset(name)["qwen4-35b-a3b"]
+    # The tag brings the vision projector; the GGUF's own template passes
+    # template_check, so there is no file to fix it.
+    assert large["hf-repo"] == "ggml-org/Qwen4-35B-A3B-GGUF:Q4_K_M"
+    assert "chat-template-file" not in large
+
+
+@pytest.mark.parametrize("name", ["local-models.ini", "local-models-cpu.ini"])
 def test_every_setup_size_is_a_preset_section(name):
     # The setup page loads a size by asking the router for these ids; one the
-    # preset lacks fails only when someone picks it.
+    # preset lacks fails only when someone picks it. CI also runs this file
+    # with numpy and pytest alone, where there is no YAML reader.
+    yaml = pytest.importorskip("yaml")
     tiers = yaml.safe_load((ROOT / "config.llm.yaml").read_text(encoding="utf-8"))["LOCAL_SETUP"]["tiers"]
     preset = _preset(name)
     assert [t["id"] for t in tiers] == ["small", "medium", "large"]
@@ -56,7 +66,7 @@ def test_cpu_context_retains_unquantized_kv_cache():
     assert effective.get("cache-type-v", "f16") == "f16"
 
 
-@pytest.mark.parametrize("section", ["minicpm5-2b", "minicpm5-15b-a2.5b"])
+@pytest.mark.parametrize("section", ["minicpm5-2b", "minicpm5-15b-a2.5b", "qwen4-35b-a3b"])
 def test_gpu_context_uses_q8_kv_cache(section):
     model = _preset("local-models.ini")[section]
     assert model["c"] == "65536"

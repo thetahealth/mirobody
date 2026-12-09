@@ -34,17 +34,31 @@ host allows it to use the GPU; a Mac Docker container cannot use that GPU.
 | --- | --- | --- | --- |
 | **Small**, the default | MiniCPM5-2B, Q8_0 | About 4.1 GB | 16 GB RAM; no GPU required |
 | **Medium** | MiniCPM5-15B-A2.5B, Q4_K_M | About 10.6 GB | A 24 GB Mac or an NVIDIA GPU with 16 GB VRAM; without a GPU, about 18 GB for Docker |
-| **Large** | Qwen3.8-27B, IQ3_S | About 14.5 GB | A 32 GB Mac or an NVIDIA GPU with 24 GB VRAM |
+| **Large** | Qwen4-35B-A3B, Q4_K_M | About 34.9 GB | A 48 GB Mac, or an NVIDIA GPU with 24 GB VRAM and 32 GB RAM |
 
 All three use GLM-OCR for documents. The two MiniCPM models receive a chat
-photo's OCR text; Qwen3.8-27B can also inspect the image. Medium is the step up
+photo's OCR text; Qwen4-35B-A3B can also inspect the image. Medium is the step up
 when the default is not accurate enough and the machine has room: on the
 100 evaluation questions it answered 95 correctly after review to the small
 size's 88, and stored 16 of 18 handwritten values where the small size stored
 none, at 1.7 times the answer time and about 4 GB more memory (12.3 against
-8.2 GB at peak). See
+8.2 GB at peak). Large is for a machine with memory to spare: on 30 of those
+questions it answered 29 correctly after review to the medium size's 28, with
+no wrong answer, in a median 58 seconds against 47, holding 26.8 GB at peak
+against 10.7. It was measured only on a 48 GB Mac. See
 [model-choice.md](model-choice.md) for model comparisons and the
 [benchmark records](../benchmarks/local_models/README.md) for measurements.
+
+**Which size suits this machine.** `./deploy.sh` asks the machine what it
+has: an Apple-silicon Mac's memory, NVIDIA and AMD GPUs with their memory,
+and the system memory. It prints `This machine: …` and the setup page marks
+the size that suits it: the largest that runs entirely on the GPU (or on the
+Mac), else the largest that runs with some of its experts in system memory,
+else the smallest. Medium and Large are mixtures of experts that work only
+about 2.5B and 3B parameters per token, so when the GPU is too small,
+llama.cpp keeps some expert weights in system memory and runs them on the
+CPU: the answers are the same, slower. To see what it finds without
+deploying, run `python3 -I mirobody/utils/config/hardware.py`.
 
 <a id="start-the-models"></a>
 
@@ -87,6 +101,9 @@ Desktop with its WSL 2 backend. Then run:
 ```bash
 COMPOSE_PROFILES=local ./deploy.sh
 ```
+
+`deploy.sh` prints `This machine: …` with the GPU it found. If it names
+none, `nvidia-smi` on the host does not see the GPU either.
 
 ### Native Windows model service
 
@@ -191,7 +208,7 @@ structured extraction, images and OCR.
 | The first question waits | Models may still be downloading. Check `docker compose logs -f llama_cpu`, or `llama` for the GPU service. |
 | An upload fails with "still downloading or loading" | The model server has not finished loading that model. Wait until the setup page shows it ready, then upload the file again. "Failed to load" means the download did not finish or the file is damaged; the model server's log says which. |
 | A photo reads **No readings** and says the vision model's text holds no number | The vision model described the photo instead of transcribing it, so it does not read images. Run `mirobody doctor --probe`; if `vision` fails, route `UTILS_VISION_MODEL` to a model that reads images ([model choice](model-choice.md)), then click **Reprocess** on the file. |
-| The medium size does not load | The model server's log says `unknown model architecture: 'minicpm5_moe'`: its llama.cpp is older than v1.1.1. Run `brew upgrade llama.cpp` on a Mac or install a newer release elsewhere; the Compose images are v1.1.1 already. |
+| The medium or large size does not load | The model server's log says `unknown model architecture: 'minicpm5_moe'` or `unknown pre-tokenizer type: 'qwen4'`: its llama.cpp is older than v1.1.1. Run `brew upgrade llama.cpp` on a Mac or install a newer release elsewhere; the Compose images are v1.1.1 already. |
 | Docker runs out of memory | Allocate at least 8 GB in Docker Desktop, or use `colima start --memory 8`; about 18 GB for the medium size. CPU deployments use `docker/local-models-cpu.ini`; GPU deployments use `docker/local-models.ini`. |
 | The log says `Is a directory` for the model preset | Check Docker can access the checkout. Colima shares the home directory by default; move the checkout there or add its path to `mounts`. |
 | Downloads cannot reach Hugging Face | Set `HF_ENDPOINT=https://<mirror>` in `.env` for Compose, or in the shell that starts `llama-server`. |
@@ -222,7 +239,7 @@ public demo code `111111`.
 Add a model to the llama.cpp preset, then select it on the setup page, or set:
 
 ```bash
-LOCAL_MODEL=qwen3.8-27b
+LOCAL_MODEL=qwen4-35b-a3b
 LOCAL_OCR_MODEL=glm-ocr
 ```
 
@@ -250,7 +267,7 @@ llama.cpp while that issue remains.
 GLM-OCR reads text and tables, not scenes such as meals or rashes. With the
 default answering model, chat receives OCR text rather than the image and
 asks for a description when there is no readable text. An image-capable
-model such as Qwen3.8-27B can inspect a photo, but food estimates remain
+model such as Qwen4-35B-A3B can inspect a photo, but food estimates remain
 approximate.
 
 Both local and cloud setups use the same document pipeline: long reports are

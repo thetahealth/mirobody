@@ -181,10 +181,10 @@ MODELS:
     # ordinary computer runs (16 GB, no GPU) and the setup page opens on.
     # LOCAL_MODEL=minicpm5-15b-a2.5b (the page's medium size) needs about 12 GB
     # and is right more often: 95 of 100 questions after review to the small
-    # size's 88 (2026-12-04). LOCAL_MODEL=qwen3.8-27b (the large size) needs
-    # about 20 GB and looks at photos; on the 24-question evaluation it scored
-    # 240 of 248 to the small size's 229. No key, and off until LOCAL_BASE_URL
-    # is set:
+    # size's 88 (2026-12-04). LOCAL_MODEL=qwen4-35b-a3b (the large size) needs
+    # about 27 GB and looks at photos; on 30 of those questions it was right on
+    # 29 after review to the medium size's 28 (2026-12-09). No key, and off
+    # until LOCAL_BASE_URL is set:
     #   LOCAL_BASE_URL=http://127.0.0.1:8080/v1                (the app on this machine)
     #   LOCAL_BASE_URL=http://host.docker.internal:8080/v1     (the app in Docker)
     llm_type: openai
@@ -298,12 +298,12 @@ MODELS:
     timeout: 1800                 # a long report is minutes of writing on a local model, and a
     max_retries: 0                # retry starts it again from nothing (the SDK: 600 s, twice more)
     extra_body:
-      chat_template_kwargs:       # thinking off: both answering models' templates (their GGUFs'
+      chat_template_kwargs:       # thinking off: the answering models' templates (their GGUFs'
         enable_thinking: false    # tokenizer.chat_template) prefill an empty <think></think> when
                                   # this is false. llama-server passes true otherwise: MiniCPM5-2B
                                   # then reasoned 98 tokens before a one-word answer it gives in 2
-                                  # with the switch (llama.cpp 0.6.0, 2026-10-07), and Qwen3.8-27B's
-                                  # template opens <think> whenever it is not false.
+                                  # with the switch (llama.cpp 0.6.0, 2026-10-07), and Qwen4-35B-A3B's
+                                  # template thinks at its "high" effort whenever it is not false.
 
   local-ocr:
     # GLM-OCR-0.9B (Q8_0 + its mmproj), `glm-ocr` in docker/local-models.ini.
@@ -363,12 +363,23 @@ LOCAL_SETUP:
   # (docs/local-models.md, Without a GPU). Small and medium come from one run
   # of the 100 questions on llama.cpp b12974 (2026-12-04), so they compare
   # with each other, not across runs: the same questions in October (b11429)
-  # timed the small size at a median 14.3 s. Large from the 24 questions on
-  # b11429 (2026-10-08), on which the small size held 7.6 GB and answered in
-  # a median 18 s. `sees`: whether the
+  # timed the small size at a median 14.3 s. Large from 30 of those questions
+  # (--smoke) on llama.cpp b12977 (2026-12-09), on which the medium size held
+  # 10.7 GB and answered in a median 47 s. `sees`: whether the
   # answering model reads a photo itself (else its OCR text). MiniCPM5-1B and
   # Qwen3.5-9B were evaluated and dropped: the 1B graded 109 of 248 to the
   # 2B's 225-229 (2026-10-10), the 9B did not fit beside the stack on 16 GB.
+  #
+  # Which size suits the machine (utils/config/hardware.py) reads, besides
+  # memory_gb for a Mac: gpu_gb, the GPU memory both models take on an NVIDIA
+  # or AMD GPU; ram_gb, the system memory beside it (the large size keeps its
+  # 10.7 GB n-gram table there on any machine); experts_gb, how much of gpu_gb
+  # is a mixture of experts' expert weights, which llama.cpp can keep in system
+  # memory instead, slower; cpu_gb, the peak with no GPU (local-models-cpu.ini).
+  # experts_gb is read from the GGUF files. gpu_gb is an estimate from the
+  # files and their KV caches until measured on an NVIDIA GPU; ram_gb too.
+  # cpu_gb: the small size in Docker on 4 vCPUs (2026-10-07), the medium on
+  # a Mac's CPU cores (2026-12-07); the large size's is not measured.
   tiers:
     - id: small
       sees: false
@@ -378,6 +389,9 @@ LOCAL_SETUP:
       memory_gb: 8.2
       answer_s: 32
       measured_on: Apple silicon GPU (Metal), 48 GB
+      gpu_gb: 7.0
+      ram_gb: 2.0
+      cpu_gb: 6.0
     - id: medium
       sees: false
       agent: minicpm5-15b-a2.5b
@@ -386,14 +400,21 @@ LOCAL_SETUP:
       memory_gb: 12.3
       answer_s: 53
       measured_on: Apple silicon GPU (Metal), 48 GB
+      gpu_gb: 13.0
+      ram_gb: 2.0
+      experts_gb: 7.6
+      cpu_gb: 15.7
     - id: large
       sees: true
-      agent: qwen3.8-27b
+      agent: qwen4-35b-a3b
       ocr: glm-ocr
-      download_gb: 14.5
-      memory_gb: 20.8
-      answer_s: 138
+      download_gb: 34.9
+      memory_gb: 26.8
+      answer_s: 58
       measured_on: Apple silicon GPU (Metal), 48 GB
+      gpu_gb: 25.5
+      ram_gb: 11.5
+      experts_gb: 16.9
 
 # Report photos and scanned PDF pages. Entries MUST be multimodal (supports_image: true).
 # Same order as UTILS_TEXT_MODEL, deliberately: with several keys present, the
