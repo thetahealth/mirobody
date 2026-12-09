@@ -1,0 +1,113 @@
+[
+  {
+    "label": "vulkan-base",
+    "backend": "Vulkan",
+    "setting": "32k / 16-bit KV",
+    "status": "not run"
+  },
+  {
+    "label": "vulkan-64k-q8",
+    "backend": "Vulkan",
+    "setting": "64k / 8-bit KV / FA",
+    "status": "not run"
+  },
+  {
+    "label": "vulkan-dspark7",
+    "backend": "Vulkan",
+    "setting": "32k + DSpark draft",
+    "status": "not run"
+  },
+  {
+    "label": "cuda-base",
+    "backend": "CUDA",
+    "setting": "32k / 16-bit KV",
+    "status": "not run"
+  },
+  {
+    "label": "cuda-64k-q8",
+    "backend": "CUDA",
+    "setting": "64k / 8-bit KV / FA",
+    "status": "not run"
+  },
+  {
+    "label": "cuda-dspark7",
+    "backend": "CUDA",
+    "setting": "32k + DSpark draft",
+    "status": "not run"
+  },
+  {
+    "label": "cpu4-base",
+    "backend": "CPU x4",
+    "setting": "32k / 16-bit KV",
+    "status": "ok",
+    "cases": 2,
+    "tokens": 938,
+    "expected_cases": 2,
+    "failed_cases": 0,
+    "missing_cases": 0,
+    "gen_median": 6.9,
+    "gen_min": 6.9,
+    "gen_max": 6.9,
+    "pp_median": 52.2,
+    "ttft_median": 169.58,
+    "ttft_min": 166.595,
+    "ttft_max": 172.559,
+    "ttft_derived_median": 169.66,
+    "accept_rate": null,
+    "wall_total": 475.0,
+    "cpu_load": 0.0,
+    "working_set_mb": 3766,
+    "private_mb": 1563,
+    "vram_mb": "n/a"
+  },
+  {
+    "label": "cpu4-64k-q8",
+    "backend": "CPU x4",
+    "setting": "64k / 8-bit KV / FA",
+    "status": "ok",
+    "cases": 2,
+    "tokens": 643,
+    "expected_cases": 2,
+    "failed_cases": 0,
+    "missing_cases": 0,
+    "gen_median": 7.3,
+    "gen_min": 7.3,
+    "gen_max": 7.3,
+    "pp_median": 23.0,
+    "ttft_median": 384.21,
+    "ttft_min": 371.962,
+    "ttft_max": 396.459,
+    "ttft_derived_median": 384.32,
+    "accept_rate": null,
+    "wall_total": 856.3,
+    "cpu_load": 6.0,
+    "working_set_mb": 3852,
+    "private_mb": 1681,
+    "vram_mb": "n/a"
+  },
+  {
+    "label": "cpu4-dspark7",
+    "backend": "CPU x4",
+    "setting": "32k + DSpark draft",
+    "status": "ok",
+    "cases": 2,
+    "tokens": 505,
+    "expected_cases": 2,
+    "failed_cases": 0,
+    "missing_cases": 0,
+    "gen_median": 5.8,
+    "gen_min": 5.6,
+    "gen_max": 5.9,
+    "pp_median": 52.0,
+    "ttft_median": 170.21,
+    "ttft_min": 167.155,
+    "ttft_max": 173.267,
+    "ttft_derived_median": 170.35,
+    "accept_rate": 36.0,
+    "wall_total": 428.3,
+    "cpu_load": 7.0,
+    "working_set_mb": 4730,
+    "private_mb": 2494,
+    "vram_mb": "n/a"
+  }
+]
