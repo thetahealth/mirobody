@@ -255,6 +255,17 @@
   parts", so the file list offers Reprocess. To check: `pytest -q
   mirobody/tests/test_extraction_part_lost.py`.
 
+- **A tool call the model wrote as text was shown and saved as the answer.**
+  MiniCPM5-15B, asked for a sleep average, ran `code_exec` four times, had
+  the same code refused four more, went over its cap, and in the turn's last
+  call, made with tool calls off, wrote `<function name="code_exec">…` into
+  the answer; after 522 s that markup was the reply. In a reply with no parsed
+  call, a call written to one of the turn's tools is now cut
+  (`WrittenCallMiddleware`); when nothing else is left, the model is asked
+  once more, with no tools, for the answer in words. The stream never shows a
+  reply that opens with such markup as the answer. To check: `pytest -q
+  mirobody/tests/test_written_call.py`.
+
 - **Names Indian lab reports print now resolve, and a capital `RATIO` no
   longer answers the dialysis ratio** (#416). Thyrocare prints names in
   capitals, and a trailing `RATIO` split off as an abbreviation whose answer

@@ -115,9 +115,12 @@ def standard_middleware(
        calls off and an instruction to answer from what the model has
        (`ModelCallBudgetMiddleware`): a legitimate multi-step task runs to
        completion, and a pathological loop ends with an answer;
-    6. one cap per named tool (``exit_behavior="continue"``: the tool is
+    6. written-call repair, inside the budget so it sees that call's
+       `tool_choice`: a tool call the model wrote into its answer text is
+       cut, and the model asked once for words (`WrittenCallMiddleware`);
+    7. one cap per named tool (``exit_behavior="continue"``: the tool is
        removed for the rest of the turn, the turn goes on);
-    7. ``tail``: whatever the agent adds last (prompt caching).
+    8. ``tail``: whatever the agent adds last (prompt caching).
 
     A fresh stack per build is a fresh retry ledger per turn, which is what
     "already tried that" has to mean.
@@ -130,6 +133,7 @@ def standard_middleware(
         ModelCallBudgetMiddleware,
         RetryGovernanceMiddleware,
         ToolFaultMiddleware,
+        WrittenCallMiddleware,
     )
 
     stack: list = [
@@ -138,6 +142,7 @@ def standard_middleware(
         InvalidToolCallRepairMiddleware(),
         EmptyAnswerRepairMiddleware(),
         ModelCallBudgetMiddleware(run_limit=model_call_limit),
+        WrittenCallMiddleware(),
     ]
     for tool_name, limit in (tool_call_limits or {}).items():
         stack.append(ToolCallLimitMiddleware(tool_name=tool_name, run_limit=limit, exit_behavior="continue"))
