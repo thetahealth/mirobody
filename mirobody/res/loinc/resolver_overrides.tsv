@@ -2566,3 +2566,9 @@ AVERAGE BLOOD GLUCOSE	Glucose mean value [Mass/volume] in Blood Estimated from g
 HbA1c (GLYCOSYLATED HEMOGLOBIN), BLOOD	HbA1c
 Testosterone, Total	Testosterone [Mass/volume] in Serum or Plasma
 LH:FSH Ratio	Lutropin/Follitropin [Ratio] in Serum or Plasma
+# ── Casts, the generic word (2026-12-08) ──────────────────────────────────
+# `管型` is every cast a urine sediment shows, and its index key posts all 109
+# cast codes; the commonness rank chose renal tubular casts (30079-8), one
+# kind of cast, for the count of all of them.
+管型	Casts [#/area] in Urine sediment by Microscopy low power field
+尿管型	Casts [#/area] in Urine sediment by Microscopy low power field

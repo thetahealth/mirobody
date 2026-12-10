@@ -13,13 +13,15 @@ import io
 import logging
 import re
 from collections.abc import Iterable, Iterator
+from itertools import chain
 from dataclasses import dataclass, replace
-from functools import lru_cache
+from functools import cache, lru_cache
 from typing import TYPE_CHECKING
 
 from mirobody._bundle import BUNDLE_PATH as _BUNDLE
 from mirobody._bundle import (
     AXIS_ANALYTE as _ANALYTE,
+    AXIS_CLASS as _CLASS,
     AXIS_CODE as _CODE,
     AXIS_COMPONENT as _COMPONENT,
     AXIS_LCN as _LCN,
@@ -32,9 +34,10 @@ from mirobody._bundle import (
 )
 from mirobody._strtab import StringTable
 from mirobody.lexical import (
-    SPECIMEN_SYSTEMS, fold_plural, index_fold, is_component_suffix, measure_stems, measure_synonyms, split_camel,
-    split_specimen_prefix, split_trailing_hyphen, split_timing, split_trailing_latin, split_trailing_parenthetical,
-    split_trailing_space_acronym, says_testing, strip_report_marks, surface_variants, Timing,
+    SPECIMEN_SYSTEMS, antibody_class, fold_ocr_immunoglobulin, fold_plural, hpv_genotype, index_fold, is_component_suffix,
+    measure_stems, measure_synonyms, says_antibody, split_camel, split_specimen_prefix, split_trailing_hyphen,
+    split_timing, split_trailing_latin, split_trailing_parenthetical, split_trailing_space_acronym, says_testing,
+    strip_report_marks, surface_variants, Timing,
 )
 
 if TYPE_CHECKING:  # `_posting` names np.ndarray in its annotation; numpy itself
@@ -170,6 +173,13 @@ _SPECIMEN_SYNONYMS: dict[str, tuple[str, ...]] = {
 # decoding is paid only for the row that wins.
 _PLAIN_SPECIMEN = re.compile(rb"in (Serum or Plasma|Blood)\b", re.I)
 _SPECIAL_SPECIMEN = re.compile(rb"\b(cord|capillary|venous|arterial|dialysis)\b", re.I)
+# A cell's RESPONSE to the named substance, not the substance or an antibody
+# to it: histamine release (`ambrosia elatior basophil bound ab`), leukotriene
+# release, lymphocyte proliferation. They are drawn as whole blood because
+# they need live cells, so the everyday-specimen bonus above lifted them over
+# the serum IgE: `豚草` and `牛肉` answered histamine release tests and
+# `白色念珠菌` a lymphocyte stimulation assay. Matched on COMPONENT.
+_CELL_RESPONSE = re.compile(rb"basophil bound ab|leukotriene release|^lymphocyte proliferation")
 
 
 # An immunoassay's role: whether the test looks for the antigen or for the
@@ -181,6 +191,41 @@ _SPECIAL_SPECIMEN = re.compile(rb"\b(cord|capillary|venous|arterial|dialysis)\b"
 # `Anti-SSA` answer through their label as before.
 _ROLE_WORD = {"ag": "ag", "antigen": "ag", "ab": "ab", "antibody": "ab", "antibodies": "ab"}
 _COMPONENT_ROLE = re.compile(r"\b(ag|ab)\b", re.I)
+
+# What a name that says `抗体`/`antibody` may land on: a COMPONENT that is an
+# antibody (`treponema pallidum ab`, `cow milk ab.ige`, `blood group antibody
+# screen`). 130 rows of the LOINC-derived zh aliases drop the word from their
+# target (`梅毒螺旋体抗体` -> `Treponema pallidum`), and the index key they
+# reach posts the organism itself: a syphilis antibody result was filed as an
+# organism detected by immunofluorescence.
+_ANTIBODY_COMPONENT = re.compile(rb"\bab\b|antibod")
+
+
+
+@cache
+def _ig_class_component(ig: str) -> re.Pattern[bytes]:
+    """The COMPONENT of an antibody of class `ig` (``"m"``, ``"g4"``):
+    `cytomegalovirus ab.igm`, `rheumatoid factor.igm`."""
+    # Not a combined test (`epstein barr virus nuclear 1 ab.igg & igm`,
+    # `... ab.igg+ab.igm`) or a ratio (`cow milk ab.ige/ige`): one class
+    # named is one class measured.
+    return re.compile(rb"^(?!.*(?:\+ab\.|&|/)).*\.ig" + re.escape(ig.encode()) + rb"\b")
+
+
+# The units an allergen-specific IgE is printed in: IU/mL, kIU/L, kU/L and
+# the ImmunoCAP kUA/L, all one scale (the WHO IgE standard). A food IgG
+# (`食物不耐受`) prints U/mL or mg/L, never these.
+_IGE_UNIT = re.compile(r"\s*(?:k?iu|ku?_?a?)\s*/\s*(?:ml|l)\s*", re.I)
+
+# A value that reports an organism FOUND (`检出`, `可见生长`), which no
+# serum antibody test prints.
+_ORGANISM_FOUND = re.compile(r"检出|檢出|生长|生長|^\s*(?:not\s+)?detected\b|growth", re.I)
+
+# Which of a genotype's codes a bare `HPV52` answers when no curated row
+# names one (16 and 18 have theirs, #358): the any-specimen NAA code, which is
+# what `HPV45`, `HPV51` and `HPV52` already answered, so a series stored before
+# this rule keeps its code; else the cervical one; else the commoner.
+_HPV_PREFERENCE = (("XXX", "Probe.amp.tar"), ("Cvx", "Probe.amp.tar"))
 
 
 # A LOINC challenge that names one draw of a series: a time after the load
@@ -716,11 +761,14 @@ class OfflineResolver:
                 named.append(r)
             name = names.raw(r)
             score = float(rank[r])
-            if _PLAIN_SPECIMEN.search(name):
+            component = axis.field_raw(r, _COMPONENT)
+            if _CELL_RESPONSE.search(component):
+                score -= 0.25
+            elif _PLAIN_SPECIMEN.search(name):
                 score += 0.25
             if _SPECIAL_SPECIMEN.search(name):
                 score -= 0.25
-            if axis.field_raw(r, _COMPONENT) == exact:
+            if component == exact:
                 exact_matches.append((r, score))
             if score > best_score:
                 best_row, best_score = r, score
@@ -747,7 +795,40 @@ class OfflineResolver:
         term = (term or "").strip()
         if not term:
             return Resolution(term=term)
+        folded = fold_ocr_immunoglobulin(term)
+        if folded != term:
+            return replace(self.resolve(folded), term=term)
+        hit = self._resolve_name(term)
 
+        # `巨细胞病毒抗体-IgM` answered the cytomegalovirus organism and
+        # `EB病毒-IgG` an EBV DNA load: the class word did not resolve on its
+        # own, so the seam kept the other half. A name that states a class is
+        # answered by an antibody of that class or not at all, so an IgM
+        # reading never joins the IgG series of the same infection.
+        ig, rest = antibody_class(term)
+        if not ig:
+            return hit
+        if hit.loinc:
+            # The class's antibody, or the immunoglobulin itself: `Иммуноглобулин
+            # Е (IgE)` is total IgE (component `ige.total`) in a language whose
+            # word for "immunoglobulin" `antibody_class` does not know.
+            component = self._axis.field_raw(self._row_for_code(hit.loinc), _COMPONENT)
+            total = re.match(rb"ig" + re.escape(ig.encode()) + rb"\b", component) and not _ANTIBODY_COMPONENT.search(component)
+            if total or _ig_class_component(ig).search(component):
+                return hit
+        named = self._lookup(rest, ig=ig) if rest else None
+        if named is not None:
+            return replace(named, term=term)
+        if not hit.loinc:
+            return hit
+        return Resolution(
+            term=term,
+            rejected_code=hit.loinc,
+            rejected_reason=f"{term!r} names an Ig{ig.upper()} antibody and {hit.loinc} is not one",
+        )
+
+    def _resolve_name(self, term: str) -> Resolution:
+        """`resolve` for a stripped, non-empty term, before the class check."""
         # Deliberate non-answers (a `!category`, `!condition`, `!ambiguous` or
         # `!uncoded` target in the overrides file). "血脂" is four analytes and
         # LOINC's lipid panels differ by which children they carry, so any
@@ -784,6 +865,15 @@ class OfflineResolver:
                 ),
             )
 
+        # One genotype per row is how a genotyping report prints, and the index
+        # answered most of them with a multi-type pool (`HPV26` the 16-type
+        # high-risk pool, `HPV 6` the 6+11+42+43+44 one) or nothing (`HPV
+        # 52`, `HPV高危亚型31`). Before the index, because those pools ARE its
+        # answer for the name as written.
+        genotype = hpv_genotype(term)
+        if genotype:
+            return self._resolve_hpv_genotype(term, genotype)
+
         # `尿酸(UA)测定`, `γ-谷氨酰基转移酶*`: the name with what the report
         # printed after it, answered as the bare name would be, blocks and
         # the seam rule included. Before the index, not after a miss: a
@@ -816,6 +906,37 @@ class OfflineResolver:
             return specimen
 
         return self._resolve_seam(term)
+
+    def _resolve_hpv_genotype(self, term: str, genotype: str) -> Resolution:
+        """The single-genotype DNA code for `genotype`, or a refusal naming
+        it uncoded: LOINC has no code of its own for HPV 61 or 81, and the
+        pools that contain them are not a reading of one type."""
+        key = f"human papilloma virus {genotype} dna"
+        exact = key.encode("utf-8")
+        curated = self._src.get(f"hpv{genotype}")
+        if curated and curated not in _BLOCK_KINDS:
+            hit = self._lookup(curated)
+            if hit is not None and self._axis.field_raw(self._row_for_code(hit.loinc), _COMPONENT) == exact:
+                return replace(hit, term=term)
+        posted = self._posting(key)
+        rows = [int(r) for r in (posted if posted is not None else ()) if self._axis.field_raw(int(r), _COMPONENT) == exact]
+        if not rows:
+            return Resolution(
+                term=term,
+                method="refused",
+                reason_kind="uncoded",
+                rejected_reason=f"LOINC has no code for HPV genotype {genotype} alone",
+            )
+
+        def preference(row: int) -> tuple:
+            axes = self._axis_row(row)
+            return (*((axes[4], axes[5]) == wanted for wanted in _HPV_PREFERENCE), float(self._rank[row]), -row)
+
+        code, _component, prop, scale, system, _method, lcn = self._axis_row(max(rows, key=preference))
+        return Resolution(
+            term=term, canonical=lcn, loinc=code, candidates=len(rows), resolved=True,
+            method="lexical", evidence=("name",), axes=(prop, scale, system),
+        )
 
     def _specimen_sibling(self, code: str, systems: frozenset[str]) -> str:
         """The code of the same measurement in one of `systems`: same
@@ -1518,18 +1639,45 @@ class OfflineResolver:
         ]
         return siblings[0] if len(siblings) == 1 else row
 
-    def _lookup(self, term: str) -> Resolution | None:
+    def _antibody_keys(self, term: str, ig: str) -> Iterator[str]:
+        """``<target> ab.ig<ig>`` and ``<target> ab`` for each alias target of
+        `term`: the COMPONENT of an antibody against what the target names.
+        `梅毒螺旋体抗体` aliases to `Treponema pallidum`, whose own key posts
+        only the organism; `treponema pallidum ab` posts the antibody."""
+        suffixes = ([f" ab.ig{ig}"] if ig else []) + [" ab"]
+        for surface in surface_variants(term):
+            target = self._src.get(self._normalize(surface))
+            if not target or target in _BLOCK_KINDS or _ANTIBODY_COMPONENT.search(self._normalize(target).encode()):
+                continue
+            for suffix in suffixes:
+                yield self._normalize(target + suffix)
+
+    def _lookup(self, term: str, *, ig: str = "") -> Resolution | None:
         """First candidate key that hits the alias index, or None on a miss.
 
         A posting row IS an axis row: the 1.5.0 cut writes one corpus row per
         code, in axis order, and only for codes it keeps, so every candidate
         has a LOINC code and none is in `loinc_skip.txt` (the ACTIVE codes the
         cut left out). `test_engine_coverage.py` pins both.
+
+        A name that says `抗体` keeps only rows whose COMPONENT is an
+        antibody, and `ig` (``"m"``) only those of that class. A key that
+        posts none is the wrong key for this name, not a reason to answer with
+        something else: the next one (the name as written, after the alias
+        hop, then `_antibody_keys`) often posts it.
         """
-        for key in self._candidate_keys(term):
+        require = _ig_class_component(ig) if ig else _ANTIBODY_COMPONENT if says_antibody(term) else None
+        keys: Iterable[str] = self._candidate_keys(term)
+        if require is not None:
+            keys = chain(keys, self._antibody_keys(term, ig))
+        for key in keys:
             rows = self._posting(key)
             if rows is None or not len(rows):
                 continue
+            if require is not None:
+                rows = rows[[bool(require.search(self._axis.field_raw(int(r), _COMPONENT))) for r in rows]]
+                if not len(rows):
+                    continue
             chosen = self._switch_from_procedure_specimen(term, key, self._pick(rows, key))
             chosen = self._switch_from_predicted(term, key, chosen)
             code, _component, prop, scale, system, _method, lcn = self._axis_row(chosen)
@@ -1659,6 +1807,32 @@ def _arbitrate_by_measurement(resolver: OfflineResolver, hit: Resolution, value:
     )
 
 
+def _settle_allergen(resolver: OfflineResolver, hit: Resolution, value: str | None, unit: str | None) -> Resolution:
+    """The allergen code the measurement says the name meant.
+
+    A bare allergen (`牛奶`, `羊肉`, `豚草`) names a food or pollen, and the
+    index posts every test of it: IgE, IgG, IgG4, a ratio. The name alone
+    picks by commonness, which favours the newer serum-or-plasma IgG codes;
+    an IgE unit says which test was run, so `牛奶 0.5 kU/L` answers cow milk
+    IgE. And an organism reported FOUND (`白色念珠菌 检出`, a vaginal swab)
+    is not a serum antibody at all: no code rather than a Candida IgE.
+    """
+    row = resolver._row_for_code(hit.loinc)
+    if row < 0 or resolver._axis.field(row, _CLASS) != "ALLERGY":
+        return hit
+    if value and _ORGANISM_FOUND.search(value):
+        return Resolution(
+            term=hit.term,
+            rejected_code=hit.loinc,
+            rejected_reason=f"{value!r} reports an organism found; {hit.loinc} is an allergen antibody",
+        )
+    component = resolver._axis.field_raw(row, _COMPONENT)
+    if not unit or not _IGE_UNIT.fullmatch(unit) or _ig_class_component("e").search(component):
+        return hit
+    ige = resolver._lookup(strip_report_marks(hit.term) or hit.term, ig="e")
+    return replace(ige, term=hit.term, rejected_code=hit.loinc) if ige is not None else hit
+
+
 def resolve_reading(name: str, value: str | None = None, unit: str | None = None) -> Resolution:
     """Resolve a reading, in the unit it was actually reported in.
 
@@ -1687,6 +1861,9 @@ def resolve_reading(name: str, value: str | None = None, unit: str | None = None
             arbitrated = _arbitrate_by_measurement(resolver, hit, value, unit)
             if arbitrated is not None:
                 return arbitrated
+        return hit
+    hit = _settle_allergen(resolver, hit, value, unit)
+    if not hit.loinc:
         return hit
     verdict = resolver.variant_for_reading(hit.loinc, value, unit)
 

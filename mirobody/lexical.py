@@ -41,8 +41,11 @@ __all__ = [
     "SPECIMEN_SYSTEMS",
     "TRAILING_PARENTHETICAL",
     "Timing",
+    "antibody_class",
+    "fold_ocr_immunoglobulin",
     "fold_plural",
     "fold_script_boundary",
+    "hpv_genotype",
     "index_fold",
     "is_component_suffix",
     "join_cjk_spaces",
@@ -51,6 +54,7 @@ __all__ = [
     "measure_stems",
     "measure_synonyms",
     "normalize",
+    "says_antibody",
     "says_testing",
     "split_camel",
     "split_specimen_prefix",
@@ -596,6 +600,105 @@ def strip_report_marks(term: str) -> str:
             break
     stem = text[:end].rstrip()
     return stem if stem and stem != original else ""
+
+
+# `lgM`, `lgG`: OCR reads the capital I of an immunoglobulin class as a
+# lowercase l. Nothing in the index spells a class that way, so `EBV-lgM` lost
+# its class word and answered an EBV DNA viral load through the stem alone.
+# Only before a class letter that is not itself the start of a word.
+_OCR_IG = re.compile(r"(?<![A-Za-z])lg(?=[GMAED](?![a-z]))")
+
+
+def fold_ocr_immunoglobulin(term: str) -> str:
+    """``term`` with an OCR-misread ``lgM``/``lgG``/``lgA``/``lgE``/``lgD``
+    spelled ``Ig``; unchanged when there is none."""
+    return _OCR_IG.sub("Ig", term or "")
+
+
+# A name that says it measures an ANTIBODY. `Ab` only as a capitalised token
+# of its own (`TPO Ab`, `HCV-Ab`): `AB` is a blood group and `ab` begins
+# words. `抗` alone is not one either (`抗凝血酶`, `抗Xa`).
+_ANTIBODY_WORDS = re.compile(r"抗体|抗體|antibod", re.I)
+_ANTIBODY_TOKEN = re.compile(r"(?<![A-Za-z])Ab(?![A-Za-z])")
+
+
+def says_antibody(term: str) -> bool:
+    """True when ``term`` names an antibody: `梅毒螺旋体抗体`, `HIV antibody`,
+    `TPO Ab`."""
+    text = term or ""
+    return bool(_ANTIBODY_WORDS.search(text) or _ANTIBODY_TOKEN.search(text))
+
+
+# The immunoglobulin class an antibody name states (`弓形虫IgM`, `CMV-IgG`,
+# `风疹IgG抗体`), and the name without it. Not a total immunoglobulin
+# (`免疫球蛋白IgG`, `总IgE`, `IgA`): that is the protein, not an antibody
+# against anything, and nothing is left of the name once the class goes.
+_IG_CLASS = re.compile(r"(?<![A-Za-z])Ig([GMAED]\d?)(?![A-Za-z])")
+_TOTAL_IG = re.compile(r"免疫球蛋白|總|总|\btotal\b|immunoglobulin", re.I)
+_IG_CLASS_LEFTOVER = re.compile(r"[\s\-_]*[(（\[]\s*[)）\]]|[\s\-_:：]+$|^[\s\-_:：]+|型$")
+
+
+def antibody_class(term: str) -> tuple[str, str]:
+    """``(class, rest)``: the one class ``term`` states, lowercase (``"m"``,
+    ``"g4"``), and ``term`` without it; ``("", "")`` when it states none,
+    two, or names a total immunoglobulin."""
+    text = term or ""
+    classes = {c.lower() for c in _IG_CLASS.findall(text)}
+    if len(classes) != 1 or _TOTAL_IG.search(text):
+        return "", ""
+    rest = _IG_CLASS.sub(" ", text)
+    while True:
+        tidied = _IG_CLASS_LEFTOVER.sub("", rest).strip()
+        if tidied == rest:
+            break
+        rest = tidied
+    return (classes.pop(), rest) if rest else ("", "")
+
+
+# A row naming ONE human papillomavirus genotype: `HPV16`, `HPV 52`, `HPV高危
+# 亚型31`, `人乳头瘤病毒58型`, `HPV[33]高危型`. The marker and the words that
+# only qualify it (risk group, `型`, `DNA`) are dropped; exactly one number
+# must be left. A word that changes the test (`mRNA`, `E6/E7`), a count
+# (`14种`), a list (`16/18`, `16、18`), a finding (`感染`) or anything else
+# left over means it is not one genotype, and the name goes the ordinary way.
+_HPV_MARKER = re.compile(r"人类?乳头状?瘤病毒|人類?乳頭狀?瘤病毒|乳头瘤病毒|乳頭瘤病毒|\bHPV|HPV", re.I)
+_HPV_NOT_ONE_TYPE = re.compile(
+    r"mRNA|RNA|E\d|种|種|感染|其他|其它|other|阳|阴|陽|陰|[/+、,，;；&]|及|和|与|與|\band\b", re.I
+)
+_HPV_QUALIFIERS = re.compile(
+    r"基因分型|基因型|分型|亚型|亞型|高危|低危|中危|高|低|中|型|DNA|核酸|检测|檢測|定性"
+    r"|\bgeno-?type\b|\bsub-?type\b|\btype\b|\bhigh[- ]risk\b|\blow[- ]risk\b|\bHR\b|\bLR\b",
+    re.I,
+)
+_HPV_COUNT_BEFORE = re.compile(r"\d(?!\d|\s*型)")
+_HPV_LEFTOVER = re.compile(r"^[\s\-_.()（）\[\]【】:：]*(\d{1,2})(?:[\s.]+(\d))?[\s\-_.()（）\[\]【】:：]*$")
+
+
+def hpv_genotype(term: str) -> str:
+    """The one HPV genotype ``term`` names, as digits; ``""`` when it names
+    none, several, or a different test.
+
+    `人乳头瘤病毒基因分型高危5 8型` is genotype 58 with the OCR's space
+    inside the number: two single digits left with only a space or a dot
+    between them are joined, because a report that lists genotypes one per
+    row never prints two on one.
+    """
+    text = term or ""
+    marker = _HPV_MARKER.search(text)
+    if not marker or _HPV_NOT_ONE_TYPE.search(_HPV_MARKER.sub(" ", text)):
+        return ""
+    # A number BEFORE the marker counts genotypes (`12 HR-HPV`, the pool of
+    # twelve) unless `型` names it one (`16型人乳头瘤病毒`).
+    if _HPV_COUNT_BEFORE.search(text[: marker.start()]):
+        return ""
+    rest = _HPV_QUALIFIERS.sub(" ", _HPV_MARKER.sub(" ", text))
+    match = _HPV_LEFTOVER.match(rest)
+    if not match:
+        return ""
+    head, tail = match.groups()
+    if tail is not None:
+        return head + tail if len(head) == 1 else ""
+    return head.lstrip("0") or ""
 
 
 class Timing(NamedTuple):
