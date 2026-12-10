@@ -252,6 +252,22 @@
 
 ### Fixed
 
+- **Three failures in the settings routes reach the web client as
+  messages.** `server/envelope.py` says a router's failure is the envelope
+  with an HTTP-like `code` while the status itself stays 200, which is what
+  the web client was written against: its HTTP layer rejects any other
+  status before the handler that reads `code` and `msg` runs. `GET
+  /api/user/settings` for an account that is gone answered with status 404,
+  and `POST /api/user/virtual` answered its two failures with status 500, so
+  that handler never received "User not found." or "Failed to create the
+  virtual user." All three now answer through `err` and `failed` like every
+  other route. The two mail validators (Mandrill
+  and SMTP) also each carried the same 28-line `verify`; it is one method
+  on the mixin they already shared. How to tell: `pytest -q
+  mirobody/tests/test_router_envelope_status.py` fails when a router other
+  than the two named in `server/envelope.py` builds a response with a
+  status of its own.
+
 - **Right after a text-only local size loaded, a photo was sent to it, and the
   first `mirobody doctor --probe` read vision FAIL.** llama.cpp's router says
   whether a model sees only once it has loaded it, so until then the entry's

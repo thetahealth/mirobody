@@ -5,7 +5,6 @@ import logging
 
 
 from fastapi import APIRouter, Depends, Header
-from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from mirobody import standardize
@@ -174,7 +173,7 @@ async def get_user_settings(
             # User not found or deleted
             logger.warning(f"No user data found for user_id: {user_id}")
 
-            return JSONResponse(content=err(404, "User not found.").model_dump(), status_code=404)
+            return err(404, "User not found.")
 
         # Build security info if WebAuthn is configured
         security = None
@@ -328,8 +327,7 @@ async def create_virtual_user(
         )
 
         if not user_result:
-            return JSONResponse(content=err(500, "Failed to create the virtual user.").model_dump(),
-                                status_code=500)
+            return err(500, "Failed to create the virtual user.")
 
         row = user_result[0]
         virtual_user_id = str(row["id"])
@@ -358,5 +356,4 @@ async def create_virtual_user(
         })
 
     except Exception as e:
-        answer = failed("virtual user creation", e, "Failed to create the virtual user.")
-        return JSONResponse(content=answer.model_dump(), status_code=500)
+        return failed("virtual user creation", e, "Failed to create the virtual user.")
