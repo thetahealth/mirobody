@@ -227,14 +227,29 @@ def processes() -> dict[str, dict]:
 
 def placement(logtext: str, since: int) -> dict[str, list[str]]:
     """The child log lines that say where weights went, by child port."""
-    keep = re.compile(r"offloaded \d+/\d+ layers|model buffer size|KV buffer size|compute buffer size|"
-                      r"llama_params_fit|fit_params|n_cpu_moe|projected|exps.*CPU|cannot fit|out of memory|"
-                      r"failed to allocate|CUDA error", re.I)
+    keep = re.compile(r"loading model '|offloaded \d+/\d+ layers|model buffer size|KV buffer size|"
+                      r"compute buffer size|llama_params_fit|fit_params|n_cpu_moe|projected|cannot meet|"
+                      r"overflowing\)|exps.*CPU|cannot fit|out of memory|failed to allocate|CUDA error", re.I)
     out: dict[str, list[str]] = {}
     for line in logtext.splitlines()[since:]:
         if keep.search(line):
             port = re.match(r"\[(\d+)\]", line)
             out.setdefault(port.group(1) if port else "router", []).append(line[:300])
+    return out
+
+
+def overflowing(where: dict[str, list[str]]) -> dict[str, int]:
+    """Layers whose experts --fit left in system memory, by model. llama.cpp
+    prints `offloaded 42/42 layers to GPU` either way: on an RTX 4090 the large
+    size loaded after GLM-OCR said so with 8 layers' experts on the CPU, and
+    the report read it as all on the GPU (2026-12-10). Only the fit's last
+    line, `42 layers ( 8 overflowing)`, says where they went."""
+    out: dict[str, int] = {}
+    for lines in where.values():
+        model = next((m.group(1) for line in lines if (m := re.search(r"loading model '([^']+)'", line))), None)
+        counts = [int(m.group(1)) for line in lines if (m := re.search(r"\(\s*(\d+) overflowing\)", line))]
+        if model:
+            out[model] = counts[-1] if counts else 0
     return out
 
 
@@ -270,8 +285,12 @@ def chat(model: str, msgs: list[dict], max_tokens: int, extra: dict | None = Non
     t = r.get("timings") or {}
     message = (r.get("choices") or [{}])[0].get("message") or {}
     text, thought = message.get("content") or "", message.get("reasoning_content") or ""
-    # The digest compares whole replies across variants: a draft (MTP) should
-    # not change a greedy reply, and on Metal it changed none (2026-12-09).
+    # The digest compares whole replies across variants and load orders. A
+    # draft (MTP) keeps only tokens the model would choose, and on Metal no
+    # greedy reply changed (2026-12-09); on an RTX 4090 four of five did, in a
+    # digit or a bold mark, between runs that also had different numbers of
+    # layers' experts on the CPU (2026-12-10). The same request in both load
+    # orders of one variant says whether placement alone changes a reply.
     return {"wall_s": round(time.monotonic() - t0, 2), "prompt_tokens": t.get("prompt_n"),
             "prompt_tok_s": round(t.get("prompt_per_second") or 0, 1), "generated_tokens": t.get("predicted_n"),
             "gen_tok_s": round(t.get("predicted_per_second") or 0, 1), "chars": len(text),
@@ -314,39 +333,60 @@ def check_size(size: str, variant: dict) -> dict:
     r["held"] = processes()
     r["gpu_used_mib"] = gpu_used_mib() if variant["gpu"] else []
     if loaded:
-        no_think = {"chat_template_kwargs": {"enable_thinking": False}}
-        r["requests"] = [chat(agent, messages(rep), MAX_TOKENS, no_think) for rep in range(REPEATS)]
-        r["gen_tok_s"] = median(r["requests"], "gen_tok_s")
-        r["prompt_tok_s"] = median(r["requests"], "prompt_tok_s")
-        # On the CPU image the reader is the same model and the same threads for
-        # every size, and one photo took 18 min on 4 threads of a loaded Mac
-        # (2026-12-09): read it once, with the small size.
-        if variant["gpu"] or size == "small":
-            r["ocr_photo"] = photo(OCR)
-        if size == "large":
-            r["agent_photo"] = photo(agent, no_think)
-        if size == "large" and variant["gpu"]:
-            # Thinking on: at low effort, as the app asks (config.llm.yaml,
-            # `local`), and at the template's own effort, which thinks longer
-            # and which the preset's reasoning-budget should stop near 2,048
-            # tokens. A template that refuses the request answers HTTP 500.
-            r["thinking_low"] = chat(agent, messages(10), 6144,
-                                     {"chat_template_kwargs": {"enable_thinking": True, "reasoning_effort": "low"}})
-            r["thinking_default"] = chat(agent, messages(11), 6144, {"chat_template_kwargs": {"enable_thinking": True}})
+        r.update(measure(agent, size, variant))
         r["held_after"] = processes()
         r["gpu_used_after_mib"] = gpu_used_mib() if variant["gpu"] else []
     r["placement"] = placement("\n".join(log_lines()), since)
+    r["overflowing"] = overflowing(r["placement"])
     if not variant["gpu"]:
         return r
-    # The other order: the answering model first, then a document's reader,
-    # which with --fit is where fit-target has to have left it room.
+    # The other order, the one the setup page loads in: the answering model
+    # first, then a document's reader, which with --fit is where fit-target has
+    # to have left it room. The same requests again, since only in this order
+    # does the large size sit whole on a 24 GB GPU with or without its draft:
+    # in the order above the draft's 0.9 GB moved two more layers' experts to
+    # the CPU, so its speed there is not the draft's alone (2026-12-10).
     unload_all()
-    r["agent_first"] = {"load": {agent: load(agent), OCR: load(OCR)}}
+    since = len(log_lines())
+    first: dict = {"load": {agent: load(agent), OCR: load(OCR)}}
+    r["agent_first"] = first
     time.sleep(5)
-    r["agent_first"]["held"] = processes()
-    r["agent_first"]["gpu_used_mib"] = gpu_used_mib() if variant["gpu"] else []
-    if all(v["status"] == "loaded" for v in r["agent_first"]["load"].values()):
-        r["agent_first"]["ocr_photo"] = photo(OCR)
+    first["held"] = processes()
+    first["gpu_used_mib"] = gpu_used_mib()
+    if all(v["status"] == "loaded" for v in first["load"].values()):
+        first.update(measure(agent, size, variant))
+        first["held_after"] = processes()
+        first["gpu_used_after_mib"] = gpu_used_mib()
+    first["placement"] = placement("\n".join(log_lines()), since)
+    first["overflowing"] = overflowing(first["placement"])
+    return r
+
+
+def measure(agent: str, size: str, variant: dict) -> dict:
+    """Three timed requests, a photo, and for the large size on a GPU two with
+    thinking on, against the models the router holds."""
+    r: dict = {}
+    no_think = {"chat_template_kwargs": {"enable_thinking": False}}
+    r["requests"] = [chat(agent, messages(rep), MAX_TOKENS, no_think) for rep in range(REPEATS)]
+    r["gen_tok_s"] = median(r["requests"], "gen_tok_s")
+    r["prompt_tok_s"] = median(r["requests"], "prompt_tok_s")
+    # On the CPU image the reader is the same model and the same threads for
+    # every size, and one photo took 18 min on 4 threads of a loaded Mac
+    # (2026-12-09): read it once, with the small size.
+    if variant["gpu"] or size == "small":
+        r["ocr_photo"] = photo(OCR)
+    if size == "large":
+        r["agent_photo"] = photo(agent, no_think)
+    if size == "large" and variant["gpu"]:
+        # Thinking on: at low effort, as the app asks (config.llm.yaml,
+        # `local`), and at high effort, to reach the preset's reasoning-budget
+        # of 2,048 tokens: at the template's own effort the reply on an RTX 4090
+        # was 1,257 tokens in all and never got there (2026-12-10). A template
+        # that refuses the request answers HTTP 500.
+        r["thinking_low"] = chat(agent, messages(10), 6144,
+                                 {"chat_template_kwargs": {"enable_thinking": True, "reasoning_effort": "low"}})
+        r["thinking_high"] = chat(agent, messages(11), 6144,
+                                  {"chat_template_kwargs": {"enable_thinking": True, "reasoning_effort": "high"}})
     return r
 
 

@@ -47,9 +47,10 @@ for size_model in small:minicpm5-2b medium:minicpm5-15b-a2.5b large:qwen4-35b-a3
     size="${size_model%%:*}"
     model="${size_model#*:}"
     say "doctor --probe with ${size} (${model}) answering"
-    # Twice: on a router that has not loaded the model yet, the vision line can
-    # read FAIL for a text-only model (known before this change); the second
-    # run is the one to read.
+    # Twice: the first run includes the model's load. On 2026-12-10 its vision
+    # line read FAIL for both text-only sizes, an image sent before the router
+    # said the model cannot see (fixed in dispatch.vision_extract); both runs
+    # should now pass.
     for attempt in 1 2; do
         docker compose exec -T -e LOCAL_MODEL="$model" mirobody mirobody doctor --probe \
             > "$out/doctor-${size}-${attempt}.txt" 2>&1 || true

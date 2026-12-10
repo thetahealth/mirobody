@@ -179,6 +179,91 @@ async def test_vision_names_a_model_that_failed_to_load(monkeypatch, router):
         await dispatch.vision_extract(b"png", "image/png", "Text Recognition:")
 
 
+async def test_a_route_read_before_the_load_does_not_send_a_text_only_model_the_image(monkeypatch, router):
+    """The route kept `supports_image: true` while the router could not say,
+    and MiniCPM5-2B, loaded a moment later, answered the image with 500
+    (doctor --probe, 2026-12-10). Asked again once loaded, it says no."""
+    from mirobody.utils.llm.file_processors import dispatch
+
+    sent, asked = [], []
+
+    async def extract(*args, **kwargs):
+        sent.append(args)
+        return "text"
+
+    def vision(base_url, model, *, api_key="", fresh=False):
+        asked.append(fresh)
+        return False
+
+    router.answers[:] = ["loaded"]
+    monkeypatch.setattr(dispatch, "vision_route", lambda provider=None, model=None: LOCAL)
+    monkeypatch.setattr(dispatch, "served_vision", vision)
+    monkeypatch.setattr(dispatch, "no_provider_message", lambda surface: "photos go to the OCR entry")
+    monkeypatch.setattr(dispatch, "image_extract", extract)
+    with pytest.raises(dispatch.NoProviderError, match="OCR entry"):
+        await dispatch.vision_extract(b"png", "image/png", "Describe")
+    assert sent == [] and asked == [True]
+
+
+@pytest.mark.parametrize("says", [True, None])
+async def test_a_server_that_sees_or_does_not_say_still_gets_the_image(monkeypatch, router, says):
+    from mirobody.utils.llm.file_processors import dispatch
+
+    async def extract(*args, **kwargs):
+        return "Glucose 5.4"
+
+    router.answers[:] = ["loaded"]
+    monkeypatch.setattr(dispatch, "vision_route", lambda provider=None, model=None: LOCAL)
+    monkeypatch.setattr(dispatch, "served_vision", lambda *a, **k: says)
+    monkeypatch.setattr(dispatch, "model_ready", lambda image, mime: image)
+    monkeypatch.setattr(dispatch, "image_extract", extract)
+    assert await dispatch.vision_extract(b"png", "image/png", "Describe") == "Glucose 5.4"
+
+
+async def test_a_named_provider_and_a_cloud_route_are_not_asked_again(monkeypatch, router):
+    from mirobody.utils.llm.file_processors import dispatch
+
+    async def extract(*args, **kwargs):
+        return "read"
+
+    def never(*args, **kwargs):
+        raise AssertionError("asked")
+
+    router.answers[:] = ["loaded"]
+    monkeypatch.setattr(dispatch, "served_vision", never)
+    monkeypatch.setattr(dispatch, "model_ready", lambda image, mime: image)
+    monkeypatch.setattr(dispatch, "image_extract", extract)
+    monkeypatch.setattr(dispatch, "vision_route", lambda provider=None, model=None: LOCAL)
+    assert await dispatch.vision_extract(b"png", "image/png", "OCR:", provider="local-ocr") == "read"
+    monkeypatch.setattr(dispatch, "vision_route", lambda provider=None, model=None: CLOUD)
+    assert await dispatch.vision_extract(b"png", "image/png", "Describe") == "read"
+
+
+@pytest.mark.parametrize("ocr_routed", [True, False])
+def test_the_doctor_reads_a_text_only_vision_route_as_photos_going_to_ocr(monkeypatch, ocr_routed):
+    """The first `doctor --probe` with a text-only size read vision FAIL, the
+    second skipped it: the route had been read before the model loaded."""
+    import asyncio
+
+    pytest.importorskip("PIL")
+    from mirobody.agent import probe
+    from mirobody.utils import llm
+    from mirobody.utils.config import llm as config_llm
+
+    async def refused(*args, **kwargs):
+        raise config_llm.NoProviderError("no vision model")
+
+    monkeypatch.setattr(config_llm, "resolve_route",
+                        lambda surface: LOCAL if surface == "vision" or ocr_routed else None)
+    monkeypatch.setattr(llm, "vision_extract", refused)
+    if ocr_routed:
+        passed, detail = asyncio.run(probe._vision())
+        assert passed and "photos go to the OCR entry" in detail
+    else:
+        with pytest.raises(config_llm.NoProviderError):
+            asyncio.run(probe._vision())
+
+
 def _handler():
     pytest.importorskip("sqlalchemy")
     from mirobody.collect.files.handlers import base

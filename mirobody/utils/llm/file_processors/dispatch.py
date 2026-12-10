@@ -26,7 +26,7 @@ from mirobody.utils.config.llm import (
     resolve_named,
     resolve_route,
 )
-from mirobody.utils.config.served import ModelNotReady, failed_to_load, wait_until_loaded
+from mirobody.utils.config.served import ModelNotReady, failed_to_load, served_vision, wait_until_loaded
 from mirobody.utils.llm import backends_anthropic
 from mirobody.utils.llm.answering import wait_for_answers
 from mirobody.utils.llm_output import strip_code_fence
@@ -77,6 +77,19 @@ def vision_route(provider: str | None = None, model: str | None = None) -> Route
     return spec
 
 
+def _still_sees(spec: RouteSpec) -> bool:
+    """Whether the route's model can be sent the image now that it has
+    loaded. A router says whether a model sees only once it has loaded it
+    (`served.py`), and until then the route keeps the entry's
+    `supports_image: true`: MiniCPM5-2B, loaded by the chat probe a moment
+    before, was sent the image on that stale answer and replied 500 "image
+    input is not supported" (`doctor --probe`, RTX 4090, 2026-12-10). Only a
+    server's no stops the image; one that still says nothing gets it, as before."""
+    if getattr(spec, "supports_image", None) is False or not (spec.base_url_env and spec.base_url):
+        return True
+    return served_vision(spec.base_url, spec.model, api_key=getattr(spec, "key", ""), fresh=True) is not False
+
+
 async def vision_extract(
     image: bytes,
     mime: str,
@@ -105,6 +118,8 @@ async def vision_extract(
     # A local router still downloading the model held this request open for
     # minutes and then answered 500 (#275): wait a load's length, then say so.
     await wait_until_loaded(spec)
+    if provider is None and not await asyncio.to_thread(_still_sees, spec):
+        raise NoProviderError(no_provider_message("vision"))
     await wait_for_answers(spec)
     ready = await asyncio.to_thread(model_ready, image, mime)
     final_prompt = json_prompt(prompt) if json_mode else prompt

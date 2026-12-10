@@ -5,30 +5,36 @@
 - **The large local size is Qwen4-35B-A3B, which reads photos itself.** On
   llama.cpp v1.1.1 and a 48 GB Apple-silicon Mac, Qwen3.8-27B ran out of time
   (600 s) on 13 of the 30 quick questions of `benchmarks/local_models`
-  (`run.py --smoke`), at a median 545 s an answer. Large is now the Qwen team's
-  Qwen4-35B-A3B (Apache-2.0), a mixture of experts that works about 3B
+  (`run.py --smoke`), at a median 545 s an answer. Large is now the Qwen
+  team's Qwen4-35B-A3B (Apache-2.0), a mixture of experts that works about 3B
   parameters per token, as unsloth's UD-IQ3_XXS (29.6 GB with its vision
   projector). On the same 30 questions (`harness100-20261023c`, 2026-12-09)
   ggml-org's Q4_K_M (33.5 GB) and this build each answered 29 correctly after
   review and none wrongly, and stored the same 420 of 429 printed rows; this
   one held 22.4 GB at peak beside GLM-OCR against 26.8. Its 11.5 GB n-gram
-  table is read from disk as rows are needed, so little of it stays in
-  memory. The GPU preset turns on the model's own multi-token-prediction head
-  as a draft (`spec-type = draft-mtp`, `spec-draft-n-max = 2`): greedy output
-  is the same byte for byte, and the 30 questions took 12% less answer time
-  for the same output, at 23.3 GB peak; it writes copied numbers 40-50%
+  table is read from disk as rows are needed, so little of it stays in memory.
+  The GPU preset turns on the model's own multi-token-prediction head as a
+  draft (`spec-type = draft-mtp`, `spec-draft-n-max = 2`): on the Mac greedy
+  output was the same byte for byte, and the 30 questions took 12% less answer
+  time for the same output, at 23.3 GB peak; it writes copied numbers 40-50%
   faster and prose 15-18%. The median answer was 69 s with the draft, 51 s
   without and 58 s for Q4_K_M: with thinking on, a 30-question median moves
-  that much from run to run, and the total time is the steadier measure.
-  Both presets serve it (`docker/local-models.ini`, and
+  that much from run to run, and the total time is the steadier measure. Both
+  presets serve it (`docker/local-models.ini`, and
   `docker/local-models-cpu.ini` without the draft, which was not measured on
   CPU cores); it needs llama.cpp v1.1.1 or later, and an older server logs
-  `unknown pre-tokenizer type: 'qwen4'`.
-  The guides (docs/local-models.md, docs/model-choice.md, each in English,
-  Chinese and Japanese), the roadmap and the four READMEs name it; it is not
-  yet measured on an NVIDIA GPU. To check: with `LOCAL_MODEL=qwen4-35b-a3b`,
-  `mirobody doctor --probe` passes chat, text, vision and OCR, and the model
-  server's log says `creating MTP draft context`.
+  `unknown pre-tokenizer type: 'qwen4'`. The guides (docs/local-models.md,
+  docs/model-choice.md, each in English, Chinese and Japanese), the roadmap
+  and the four READMEs name it. On an RTX 4090 (24 GB, 2026-12-10) it sits
+  whole on the GPU beside GLM-OCR when it loads first, as the setup page loads
+  it; loaded after GLM-OCR it keeps 8 of its 42 layers' experts in system
+  memory, and there the draft wrote thinking replies 16-17% faster but read
+  prompts at 550 tokens a second against 1,000, and four of five greedy
+  replies differed in a detail from the draftless run's
+  (`benchmarks/local_models/GPU.md`). To check: with
+  `LOCAL_MODEL=qwen4-35b-a3b`, `mirobody doctor --probe` passes chat, text,
+  vision and OCR, and the model server's log says `creating MTP draft
+  context`.
 
 - **The setup page can say which size suits the machine.** It offered three
   sizes with fixed hints ("a Mac with 32 GB, or an NVIDIA GPU with 24 GB") and
@@ -59,20 +65,26 @@
   mirobody/utils/config/hardware.py` prints the machine, and after
   `./deploy.sh` `.env` holds `LOCAL_HARDWARE`.
 
-- **`benchmarks/local_models/gpu_check.py` and `gpu_stack_check.sh` measure the
-  sizes on an NVIDIA GPU** (`benchmarks/local_models/GPU.md`): each size
+- **`benchmarks/local_models/gpu_check.py` and `gpu_stack_check.sh` measure
+  the sizes on an NVIDIA GPU** (`benchmarks/local_models/GPU.md`): each size
   beside GLM-OCR in llama.cpp's own CUDA image, both load orders, GPU and
   system memory per model, where the experts went, speed, a photo, and the
   same on the CPU image; then the whole stack built from the checkout, with
-  `mirobody doctor --probe` for each size.
-  First run, an RTX 4090 (24 GB) on 2026-12-09: every size loads beside
-  GLM-OCR and passes `doctor --probe`; the large size sits entirely on the GPU
-  when it loads before GLM-OCR, and keeps 1.6 GB of its experts in system
-  memory when it loads after. The setup page's GPU and CPU figures (`gpu_gb`,
-  `cpu_gb`) now come from that run instead of estimates. No machine's
-  suggested size changed; without a GPU the large size is now judged (29.0 GB)
-  instead of unknown, and a 24 GB machine no longer lists the medium size,
-  which peaked at 18.2 GB.
+  `mirobody doctor --probe` for each size. First run, an RTX 4090 (24 GB) on
+  2026-12-09: every size loads beside GLM-OCR and passes `doctor --probe`; the
+  large size sits entirely on the GPU when it loads before GLM-OCR, and keeps
+  1.6 GB of its experts in system memory when it loads after. The setup page's
+  GPU and CPU figures (`gpu_gb`, `cpu_gb`) now come from that run instead of
+  estimates. No machine's suggested size changed; without a GPU the large size
+  is now judged instead of unknown, and a 24 GB machine no longer lists the
+  medium size, which peaked at 18.2 GB. A second run on 2026-12-10, of the
+  large size as it ships (MTP draft, thinking budget), measured it at 22.1 GB
+  on the GPU with GLM-OCR, as `gpu_gb` had estimated, and 23.0 GB with no GPU,
+  now its `cpu_gb` in place of Q4_K_M's 29.0, so a 32 GB machine without a GPU
+  lists it as running on the CPU. `gpu_check.py` now times the requests in
+  both load orders, asks at high effort to reach the thinking budget, and
+  counts the layers whose experts `--fit` left in system memory, which
+  `offloaded 42/42 layers to GPU` does not say.
 
 - **A medium local size, MiniCPM5-15B-A2.5B, between the 2B and
   Qwen3.8-27B.** The setup page offered two local sizes: MiniCPM5-2B, which
@@ -182,6 +194,21 @@
   To check: `docker compose config | grep llama.cpp:server`.
 
 ### Fixed
+
+- **Right after a text-only local size loaded, a photo was sent to it, and the
+  first `mirobody doctor --probe` read vision FAIL.** The vision route asks
+  the model server whether its model sees, and llama.cpp's router can say so
+  only once it has loaded the model; until then the entry's `supports_image:
+  true` stood, and an image that came just after the load went to MiniCPM5-2B
+  or MiniCPM5-15B-A2.5B, which answered HTTP 500 "image input is not
+  supported". On an RTX 4090 the first `doctor --probe` with either size read
+  vision FAIL and the second passed (2026-12-10); an upload's description of a
+  photo with no text failed the same way, logged an error and fell back to the
+  stored sentence. Once the model has loaded, the route now asks again and
+  sends the image unless the server says no; the doctor then reports that
+  photos go to the OCR entry. To check: `pytest -q
+  mirobody/tests/test_model_not_ready.py`, and with the small size the first
+  `mirobody doctor --probe` after a restart passes.
 
 - **A long conversation failed at the point it needed a summary, in any
   install that resolved deepagents 0.7.48.** That release passes `create=` to

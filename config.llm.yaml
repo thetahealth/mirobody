@@ -399,11 +399,11 @@ LOCAL_SETUP:
   # (benchmarks/local_models/GPU.md). gpu_gb: both models just loaded, the
   # answering model first, since llama.cpp copies the weights in and reserves
   # its buffers at load; a photo then added 0.5-0.8 GB, which the GPUs these
-  # figures pick (24 GB for large, 16 for medium) leave room for. That run had
-  # no MTP draft, so the large size adds the 0.9 GB the draft took on the Mac.
-  # cpu_gb: the peak resident memory, which fills as pages of the files are
-  # read; the large size's is ggml-org's Q4_K_M, 3.9 GB larger on disk, as no
-  # CPU run used this build. Beside a GPU every size held 1.3-1.5 GB of system
+  # figures pick (24 GB for large, 16 for medium) leave room for. The large
+  # size's two are from a second run, 2026-12-10, of the build it ships, with
+  # its MTP draft: 22.1 GB, the 21.2 measured without the draft plus the 0.9 it
+  # took on the Mac. cpu_gb: the peak resident memory, which fills as pages of
+  # the files are read. Beside a GPU every size held 1.3-1.5 GB of system
   # memory once loaded; ram_gb is the estimate from the files, the large
   # size's allowing for its n-gram table.
   tiers:
@@ -441,7 +441,7 @@ LOCAL_SETUP:
       gpu_gb: 22.1
       ram_gb: 11.5
       experts_gb: 13.6
-      cpu_gb: 29.0
+      cpu_gb: 23.0
 
 # Report photos and scanned PDF pages. Entries MUST be multimodal (supports_image: true).
 # Same order as UTILS_TEXT_MODEL, deliberately: with several keys present, the

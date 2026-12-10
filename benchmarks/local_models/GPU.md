@@ -40,11 +40,13 @@ bash benchmarks/local_models/gpu_stack_check.sh     # after gpu_check.py: deploy
 `gpu_check.py` starts one llama.cpp router container per variant on port
 18091, loads GLM-OCR and then each size's answering model, and the other way
 round; it records the router's status, `nvidia-smi` per process, resident
-memory, the child logs that say where weights went, three timed requests, and
-one photo through GLM-OCR (and through the large size, which reads photos).
-For the large size on a GPU it also asks one question with thinking on at low
-effort, as the app does, and one at the template's own effort, which the
-preset's `reasoning-budget` should stop near 2,048 tokens. The first run
+memory, the child logs that say where weights went (`overflowing` counts the
+layers whose experts `--fit` left in system memory, which `offloaded 42/42
+layers` does not say), and in each order three timed requests and one photo
+through GLM-OCR (and through the large size, which reads photos). For the
+large size on a GPU it also asks one question with thinking on at low effort,
+as the app does, and one at high effort, which the preset's `reasoning-budget`
+should stop near 2,048 tokens. The first run
 downloads the models, which can take an hour or more. Add
 `--variants no-mtp,moe-cache` to also run the large size without its MTP draft
 and with a GPU cache of CPU experts. For the large size alone, with and
@@ -73,6 +75,59 @@ checkout's `.env`: run it on a checkout made for the test.
 Each script writes a directory under `~/mirobody-gpu-check/` and a `.tar.gz`
 of it. The prompts and the photo are synthetic; the files describe the
 machine (GPU, CPU, memory, driver) and the checkout, nothing about a person.
+
+### RTX 4090, 2026-12-10: the large size as it ships
+
+The machine of 2026-12-09 below, on the checkout that ships UD-IQ3_XXS with
+its MTP draft and thinking budget (`303619c6`); `pin,no-mtp,newest,cpu`,
+large only, then `gpu_stack_check.sh`. That version of `gpu_check.py` timed
+the requests with GLM-OCR loaded first only.
+
+| Variant | Experts in system memory, GLM-OCR first | GPU memory, answering model first, with GLM-OCR | Writes: short / thinking replies | Reads a prompt |
+| --- | --- | ---: | ---: | ---: |
+| `pin`, the draft on v1.1.1 | 8 of 42 layers' | 22.1 GB, all on the GPU | 99.6 / 108 tok/s | 550 tok/s |
+| `no-mtp` | 6 of 41 layers' | 21.2 GB, all on the GPU | 95.1 / 92.5 tok/s | 1,000 tok/s |
+| `newest`, the draft on b13043 | 8 of 42 layers' | 22.1 GB, all on the GPU | 98.4 / 108 tok/s | 556 tok/s |
+
+- **Loaded first, the large size sits whole on the GPU with its draft:**
+  22.1 GB with GLM-OCR, which is what `gpu_gb` had estimated (21.2 measured
+  without the draft, plus the 0.9 GB it took on the Mac). Loaded after
+  GLM-OCR, `--fit` left 8 layers' experts in system memory (it had to cut
+  2.4 GB; 6 layers and 1.6 GB without the draft). Both children log
+  `offloaded 42/42 layers to GPU`; only `42 layers ( 8 overflowing)` in the
+  fit says where the experts went.
+- **The draft on this GPU, GLM-OCR loaded first:** it accepted 80-97% of its
+  guesses (2.6-3.0 tokens a pass) and wrote the two thinking replies (707 and
+  1,257 tokens) 16-17% faster, but the three short replies (64-73 tokens) only
+  5% faster, and it read every prompt at about half the speed, so those three
+  took 10.7 s against 6.7 and the thinking replies the same time. In this
+  order it also had two more layers' experts in system memory, so the
+  difference is not the draft's alone; `gpu_check.py` now times the other
+  order too, where both sit whole on the GPU. A load took 2-6 s longer with it
+  (14.1 and 10.1 s against 8.1, loaded first).
+- **Greedy replies changed:** four of the five text replies differed from the
+  draftless run's (a mean of 64.8 against 64.7 bpm, a bold mark, both
+  thinking replies); the photo's did not. On the Mac all were the same byte
+  for byte. The placement differed here too. `newest` gave `pin`'s text
+  replies byte for byte (its photo reply differed) and was no faster (98.4
+  against 99.6 tokens a second), so the pin stays.
+- **Thinking:** no request failed in any variant. Neither thinking reply
+  reached the 2,048-token budget, so the stop was not exercised on this GPU;
+  it was on the Mac (2026-12-09). `gpu_check.py` now asks at high effort.
+- **`cpu`:** 23.0 GB at peak (21,308 MiB for the large size, 2,265 for
+  GLM-OCR) against Q4_K_M's 29.0, 10.5 tokens a second written and 38-42
+  read, and 264 s for the photo read by the large size itself. `cpu_gb` in
+  `config.llm.yaml` is now this figure.
+- **`gpu_stack_check.sh`:** the setup page judged all three sizes to fit on
+  the GPU and suggested the large size. `mirobody doctor --probe` passed every
+  check for each size on its second run; on the first, the vision line read
+  FAIL (HTTP 500, "image input is not supported") for both text-only sizes,
+  sent an image before the router could say they do not see, which
+  `dispatch.vision_extract` now asks again once the model has loaded. Saved
+  through `POST /api/setup`, the call the page makes, the router loaded the
+  large size and then GLM-OCR (the app logged `waited for the answering model
+  before the reader: ... status=loaded duration_ms=18033`), and the GPU held
+  22,579 MiB.
 
 ### RTX 4090, 2026-12-09
 

@@ -31,8 +31,8 @@ for photos, and the plan for the whole thing to fit on an ordinary computer.
   vision projector), a mixture of experts that sees photos and drafts with its
   own multi-token-prediction head. On 30 of the 100 questions it answered 29
   correctly, as the Q4_K_M build did, at a median 31 s with its thinking kept
-  to low effort and 2,048 tokens, and 24.3 GB at peak on a 48 GB Mac; it is
-  not yet measured on an NVIDIA GPU
+  to low effort and 2,048 tokens, and 24.3 GB at peak on a 48 GB Mac; on an
+  RTX 4090 it fits whole on the GPU when it loads before GLM-OCR
   ([local-models.md](local-models.md#choose-a-size)). Until 1.6.5 the large
   size was Qwen3.8-27B (GSQ-RCO IQ3_S, 13 GB). On the evaluation's 24 questions it scored 240 of 248, against 229
   for the small size on the same machine and 237–247 for the hosted models,
