@@ -196,6 +196,14 @@
   as on b11429. `LLAMA_IMAGE` and `LLAMA_CPU_IMAGE` still name another build.
   To check: `docker compose config | grep llama.cpp:server`.
 
+- **A request id is read from `X-Request-Id` only.** The server also took
+  the id from `X-Trace-Id`, a header kept for callers of another backend, and
+  a code comment named that backend. This repository serves no such callers,
+  so the second header is no longer read: a request that sends only
+  `X-Trace-Id` gets a fresh id, returned as `X-Request-Id` like any other.
+  How to tell: `curl -si -H 'X-Trace-Id: abc' localhost:18060/api/health`
+  answers with an `X-Request-Id` that is not `abc`.
+
 ### Fixed
 
 - **Right after a text-only local size loaded, a photo was sent to it, and the
