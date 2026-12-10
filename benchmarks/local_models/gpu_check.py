@@ -7,6 +7,8 @@ experts' experts, and how fast it reads and writes.
     python3 benchmarks/local_models/gpu_check.py                 # the default variants
     python3 benchmarks/local_models/gpu_check.py --variants pin,ngl99 --sizes large
     python3 benchmarks/local_models/gpu_check.py --list           # what each variant is
+    python3 benchmarks/local_models/gpu_check.py --variants pin,no-mtp,newest,cpu --sizes large
+                                                                  # the large size's MTP draft and thinking budget
 
 Needs Docker with the NVIDIA Container Toolkit and python3; nothing from the
 app (standard library only). The models download once into the Docker volume
@@ -22,6 +24,7 @@ from __future__ import annotations
 import argparse
 import ast
 import base64
+import hashlib
 import json
 import os
 import platform
@@ -265,10 +268,15 @@ def chat(model: str, msgs: list[dict], max_tokens: int, extra: dict | None = Non
     except (urllib.error.URLError, OSError) as e:
         return {"error": type(e).__name__, "wall_s": round(time.monotonic() - t0, 1)}
     t = r.get("timings") or {}
-    text = ((r.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
+    message = (r.get("choices") or [{}])[0].get("message") or {}
+    text, thought = message.get("content") or "", message.get("reasoning_content") or ""
+    # The digest compares whole replies across variants: a draft (MTP) should
+    # not change a greedy reply, and on Metal it changed none (2026-12-09).
     return {"wall_s": round(time.monotonic() - t0, 2), "prompt_tokens": t.get("prompt_n"),
             "prompt_tok_s": round(t.get("prompt_per_second") or 0, 1), "generated_tokens": t.get("predicted_n"),
-            "gen_tok_s": round(t.get("predicted_per_second") or 0, 1), "chars": len(text), "head": text[:160]}
+            "gen_tok_s": round(t.get("predicted_per_second") or 0, 1), "chars": len(text),
+            "reasoning_chars": len(thought), "sha1": hashlib.sha1((thought + text).encode()).hexdigest()[:12],
+            "head": text[:160]}
 
 
 def ocr_prompt() -> str:
@@ -317,6 +325,14 @@ def check_size(size: str, variant: dict) -> dict:
             r["ocr_photo"] = photo(OCR)
         if size == "large":
             r["agent_photo"] = photo(agent, no_think)
+        if size == "large" and variant["gpu"]:
+            # Thinking on: at low effort, as the app asks (config.llm.yaml,
+            # `local`), and at the template's own effort, which thinks longer
+            # and which the preset's reasoning-budget should stop near 2,048
+            # tokens. A template that refuses the request answers HTTP 500.
+            r["thinking_low"] = chat(agent, messages(10), 6144,
+                                     {"chat_template_kwargs": {"enable_thinking": True, "reasoning_effort": "low"}})
+            r["thinking_default"] = chat(agent, messages(11), 6144, {"chat_template_kwargs": {"enable_thinking": True}})
         r["held_after"] = processes()
         r["gpu_used_after_mib"] = gpu_used_mib() if variant["gpu"] else []
     r["placement"] = placement("\n".join(log_lines()), since)

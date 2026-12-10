@@ -42,9 +42,17 @@ bash benchmarks/local_models/gpu_stack_check.sh     # after gpu_check.py: deploy
 round; it records the router's status, `nvidia-smi` per process, resident
 memory, the child logs that say where weights went, three timed requests, and
 one photo through GLM-OCR (and through the large size, which reads photos).
-The first run downloads the models, which can take an hour or more. Add
+For the large size on a GPU it also asks one question with thinking on at low
+effort, as the app does, and one at the template's own effort, which the
+preset's `reasoning-budget` should stop near 2,048 tokens. The first run
+downloads the models, which can take an hour or more. Add
 `--variants no-mtp,moe-cache` to also run the large size without its MTP draft
-and with a GPU cache of CPU experts.
+and with a GPU cache of CPU experts. For the large size alone, with and
+without its draft, on the pinned and the newer build and on the CPU:
+
+```bash
+python3 benchmarks/local_models/gpu_check.py --variants pin,no-mtp,newest,cpu --sizes large
+```
 
 | Variant | What it answers |
 | --- | --- |
