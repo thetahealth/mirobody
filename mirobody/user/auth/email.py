@@ -64,8 +64,9 @@ _MAX_VERIFY_ATTEMPTS = 5
 class _CodeVerificationMixin:
     """Shared, guarded verification for the code validators.
 
-    The Mandrill and SMTP validators carried byte-identical verify bodies, and
-    both had the same two holes:
+    Both validators verify through here: `verify` checks the address and the
+    code's shape, `_verify_code` the code. Each validator once carried its own
+    copy, and both copies had the same two holes:
 
     * **The shared-store branch (Redis, then) never deleted the code on
       success.** The in-memory branch did (`del self._codes[...]`), so a code
@@ -113,6 +114,35 @@ class _CodeVerificationMixin:
             return None
 
         return "Invalid code."
+
+    async def verify(self, to_email: str, code: str, service: str = "") -> str | None:
+        # Check the input.
+        if not to_email or not isinstance(to_email, str):
+            return "Invalid email address."
+        
+        lower_email = to_email.strip().lower()
+        if not lower_email or "@" not in lower_email:
+            return "Invalid email address"
+        
+        # Return straightly if it is a predefined email address.
+        if hasattr(self, '_predefined_codes') and self._predefined_codes and lower_email in self._predefined_codes:
+            return None if self._predefined_codes[lower_email] == code else "Invalid code"
+        
+        if not code:
+            return "Empty code."
+        
+        for digit in code:
+            if digit < '0' or digit > '9':
+                return "Invalid code."
+        
+        #-------------------------------------------------
+
+        if service and isinstance(service, str):
+            lower_email_with_service = lower_email + ":" + service
+        else:
+            lower_email_with_service = lower_email
+        
+        return await self._verify_code(lower_email_with_service, code)
 
 
 class MandrillEmailValidator(_CodeVerificationMixin, AbstractEmailCodeValidator):
@@ -271,37 +301,6 @@ class MandrillEmailValidator(_CodeVerificationMixin, AbstractEmailCodeValidator)
         logger.warning("sign-in code not sent: provider=mandrill status=%s reason=%s",  # phi: ok a Mandrill stop code
                        status, reason)
         return _NOT_SENT
-
-    #-----------------------------------------------------
-
-    async def verify(self, to_email: str, code: str, service: str = "") -> str | None:
-        # Check the input.
-        if not to_email or not isinstance(to_email, str):
-            return "Invalid email address."
-        
-        lower_email = to_email.strip().lower()
-        if not lower_email or "@" not in lower_email:
-            return "Invalid email address"
-        
-        # Return straightly if it is a predefined email address.
-        if hasattr(self, '_predefined_codes') and self._predefined_codes and lower_email in self._predefined_codes:
-            return None if self._predefined_codes[lower_email] == code else "Invalid code"
-        
-        if not code:
-            return "Empty code."
-        
-        for digit in code:
-            if digit < '0' or digit > '9':
-                return "Invalid code."
-        
-        #-------------------------------------------------
-
-        if service and isinstance(service, str):
-            lower_email_with_service = lower_email + ":" + service
-        else:
-            lower_email_with_service = lower_email
-        
-        return await self._verify_code(lower_email_with_service, code)
 
 #-----------------------------------------------------------------------------
 
@@ -479,37 +478,6 @@ class SMTPEmailValidator(_CodeVerificationMixin, AbstractEmailCodeValidator):
                 del self._codes[key]
                     
         return None
-
-    #-----------------------------------------------------
-
-    async def verify(self, to_email: str, code: str, service: str = "") -> str | None:
-        # Check the input.
-        if not to_email or not isinstance(to_email, str):
-            return "Invalid email address."
-        
-        lower_email = to_email.strip().lower()
-        if not lower_email or "@" not in lower_email:
-            return "Invalid email address"
-        
-        # Return straightly if it is a predefined email address.
-        if hasattr(self, '_predefined_codes') and self._predefined_codes and lower_email in self._predefined_codes:
-            return None if self._predefined_codes[lower_email] == code else "Invalid code"
-        
-        if not code:
-            return "Empty code."
-        
-        for digit in code:
-            if digit < '0' or digit > '9':
-                return "Invalid code."
-        
-        #-------------------------------------------------
-
-        if service and isinstance(service, str):
-            lower_email_with_service = lower_email + ":" + service
-        else:
-            lower_email_with_service = lower_email
-        
-        return await self._verify_code(lower_email_with_service, code)
 
 #-----------------------------------------------------------------------------
 
