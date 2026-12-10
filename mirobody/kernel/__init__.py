@@ -25,7 +25,9 @@ What a reading passes through, and which module decides each step:
     log line ─────── ops ──────────────▶ ids and counts   never a value
 
 Beside the reading path: `meds` (medications are plans, doses and
-adherence, not readings; their own tool, `query_medications`), `connect` (what a credential and a pull promise),
+adherence, not readings; their own tool, `query_medications`), `citations`
+(the format an answer cites its rows in, and the check that every number in
+it traces to one), `connect` (what a credential and a pull promise),
 `sink` (what writing a row twice means), `events` (the wire-neutral agent
 event vocabulary a consumer's own runtime emits and its adapters translate),
 `evidence` (statistics produce the evidence a model only narrates: deviation /
