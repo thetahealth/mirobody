@@ -60,7 +60,13 @@ def _service():
                               tz=lambda _: "UTC", now=lambda: datetime(2026, 6, 1, tzinfo=UTC))
 
 
-@pytest.mark.parametrize(("view", "key"), [("plan", "m:synthetic-plan"), ("log", "d:synthetic-event")])
+@pytest.mark.parametrize(("view", "key"), [
+    ("plan", "m:synthetic-plan"),
+    ("log", "d:synthetic-event"),
+    # The store holds no course for the plan: the history shows, and keys,
+    # the one its dates imply.
+    ("history", "c:synthetic-plan:2026-01-01"),
+])
 async def test_a_medication_row_is_shown_with_its_rid(minted, view, key):
     result = await _service().query_medications({"user_id": "synthetic-subject", "session_id": "s1"}, view=view)
     assert minted == [key]

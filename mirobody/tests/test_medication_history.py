@@ -52,6 +52,35 @@ def test_a_closed_course_keeps_how_it_closed():
     assert meds.settle_courses(FIRST, [stopped], today=TODAY) == (stopped,)
 
 
+@pytest.mark.parametrize(("plan", "expected"), [
+    (CURRENT, (date(2024, 11, 2), None, None)),
+    (FIRST, (date(2024, 7, 25), date(2024, 9, 7), "completed")),
+    (_plan("halted", date(2024, 7, 25), date(2024, 8, 1), 25, status=meds.PLAN_STOPPED, stopped_on=date(2024, 8, 1)),
+     (date(2024, 7, 25), date(2024, 8, 1), "stopped")),
+])
+def test_a_plan_with_no_course_stored_has_the_one_its_dates_imply(plan, expected):
+    """The Apple import writes plans with the store's `put`, which stores no
+    course, and the history listed stored courses only."""
+    [course] = meds.settle_courses(plan, [], today=TODAY)
+    assert (course.plan_id, course.start, course.end, course.closed_by) == (plan.plan_id, *expected)
+
+
+@pytest.mark.parametrize("plan", [
+    _plan("intended", date(2027, 1, 1), None, 25),
+    _plan("voided", date(2024, 7, 25), None, 25, status=meds.PLAN_ENTERED_IN_ERROR),
+])
+def test_a_plan_not_yet_started_or_voided_implies_no_course(plan):
+    assert meds.settle_courses(plan, [], today=TODAY) == ()
+
+
+def test_an_imported_plan_with_no_course_is_in_the_history_with_its_dose():
+    rows = meds.history_rows([CURRENT, FIRST], {}, today=TODAY)
+    assert [(r["schedule"], r["start"], r["end"], r["closed_by"]) for r in rows] == [
+        ("75 ug 1x/day", "2024-11-02", "", "open"),
+        ("25 ug 1x/day", "2024-07-25", "2024-09-07", "completed"),
+    ]
+
+
 def test_history_rows_carry_the_dose_and_the_settled_end():
     plans = [CURRENT, SECOND, FIRST]
     rows = meds.history_rows(plans, {p.plan_id: [_open(p)] for p in plans}, today=TODAY)

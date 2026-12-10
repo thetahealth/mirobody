@@ -1227,13 +1227,22 @@ def courses(plan: MedicationPlan, *, today: date) -> tuple[Course, ...]:
 def settle_courses(plan: MedicationPlan, stored: Sequence[Course], *, today: date) -> tuple[Course, ...]:
     """A plan's stored courses as they stand on ``today``: once the plan's
     own end date has passed, its open course ended then, as ``completed``.
+    A plan with no course stored has the one its dates imply (:func:`courses`).
 
     Read here, never written: the end date is what the person intends and
     can still move, and the course is over only once the clock passes it.
     Read raw, every plan entered with an end date stayed open for good: in
     the 2026-12-09 benchmark database all 18 such plans did, and a model asked
     when a 25 ug dose ended swept the history view's end date one day at a
-    time over 49 calls."""
+    time over 49 calls.
+
+    A store that writes a plan without its course (the reference one's
+    ``put``, which the Apple import uses) left that plan out of the history
+    entirely. Derived, the course follows dates a re-import moves; a stop,
+    which records it, records it from the same start, so the citation key
+    ``c:<plan>:<start>`` names one course before and after."""
+    if not stored:
+        return courses(plan, today=today)
     if effective_status(plan, today) != EFFECTIVE_COMPLETED:
         return tuple(stored)
     return tuple(

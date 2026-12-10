@@ -324,6 +324,9 @@ class CDAProvider(Provider):
                 continue
             if plan is None:
                 continue
+            # `put`, not `create`: a re-import rewrites the plan's dates, and
+            # the course the history view shows is read from them
+            # (`meds.settle_courses`), so there is no stored course to go stale.
             await store.put(plan)
             written += 1
         written_count = written

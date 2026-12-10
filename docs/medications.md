@@ -391,6 +391,12 @@ course reads as ended on it, `completed`, everywhere it is read: the history
 view, `GET /{plan_id}` and `/courses`, and a cited course
 (`meds.settle_courses`). Nothing is written back.
 
+The Apple import writes its plans with the store's `put`, which stores the
+plan and no course, because a re-import rewrites the plan's dates. A plan with
+no course stored (an import, or a plan stored before the web form existed)
+reads as the course its dates imply (`meds.courses`) in the same places.
+Stopping it records that course, from the same start.
+
 ---
 
 ## Golden tests

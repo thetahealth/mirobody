@@ -1433,6 +1433,64 @@ async def test_a_plan_entered_ended_reads_completed_wherever_its_course_is_read(
     assert [(c.end, c.closed_by) for c in stored] == [(None, None)]
 
 
+async def test_an_apple_imported_plan_has_its_course_wherever_courses_are_read(database):
+    """The Apple import writes each plan with `put`, which stores no course,
+    and the history view and `/courses` listed stored courses only: every
+    imported medication was missing from both. Each reads as the course its
+    dates imply, with the dose; a re-import writes no course and no second
+    plan, and a stop stores the one course the history already showed."""
+    import json
+    from datetime import date
+
+    from mirobody.agent.tool_loader import _envelope_wrapper
+    from mirobody.agent.tools.medications_service import MedicationsService
+    from mirobody.collect import PostgresMedicationStore, citations
+    from mirobody.collect.providers.apple import provider as apple
+
+    routes = importlib.import_module("mirobody.server.routers.medication_router")
+    sample = json.loads((Path(apple.__file__).parent / "samples" / "clinical_medications.json").read_text("utf-8"))
+    cda = apple.CDAProvider(platform=None)
+
+    async def history(thread):
+        _, envelope = await _envelope_wrapper(MedicationsService(tz=lambda _: "UTC").query_medications,
+                                              {"user_id": "1", "session_id": thread})(view="history")
+        return envelope.data
+
+    async def counts():
+        rows = await database("SELECT (SELECT COUNT(*) FROM th_medication_plan) AS plans,"
+                              " (SELECT COUNT(*) FROM th_medication_course) AS courses", log_sql=False)
+        return rows[0]["plans"], rows[0]["courses"]
+
+    assert await cda._format_medications(sample["medications"], "1") == 3
+    expected = [
+        ("Metformin 500 mg", "500 mg 2x/day", "2026-01-05", "", "open"),
+        ("Atorvastatin", "20 mg 1x/day", "2025-11-02", "", "open"),
+        ("Amoxicillin 500 mg", "1 {capsule} 3x/day", "2025-09-01", "2025-09-08", "completed"),
+    ]
+    rows = await history("synthetic-apple-thread")
+    assert [(r["medication"], r["schedule"], r["start"], r["end"], r["closed_by"]) for r in rows] == expected
+    cited = await citations.resolve_rids("synthetic-apple-thread", "1", [r["rid"] for r in rows])
+    assert [(c["status"], c["start"], c["end"], c["closed_by"] or "open") for c in cited] == [
+        ("ok", start, end, closed_by) for _, _, start, end, closed_by in expected]
+    ended = rows[2]["plan_id"]
+    response = await routes.medication_courses(ended, user_id="1")
+    assert response.data["items"] == [{"plan_id": ended, "start_date": "2025-09-01", "end_date": "2025-09-08",
+                                       "closed_by": "completed"}]
+    assert await counts() == (3, 0)
+
+    assert await cda._format_medications(sample["medications"], "1") == 3
+    assert await counts() == (3, 0)
+    assert [(r["medication"], r["start"], r["end"]) for r in await history("synthetic-apple-again")] == [
+        (medication, start, end) for medication, _, start, end, _ in expected]
+
+    metformin = rows[0]["plan_id"]
+    await PostgresMedicationStore().transition("1", metformin, "stop", today=date(2026, 6, 1))
+    response = await routes.medication_courses(metformin, user_id="1")
+    assert response.data["items"] == [{"plan_id": metformin, "start_date": "2026-01-05", "end_date": "2026-06-01",
+                                       "closed_by": "stopped"}]
+    assert await counts() == (3, 1)
+
+
 async def test_health_data_e2e_script_runs_over_synthetic_rows(database, monkeypatch, caplog):
     from mirobody.collect import observations
     from mirobody.server.demo import PHI_CANARY

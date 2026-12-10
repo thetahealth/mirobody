@@ -254,7 +254,8 @@ async def _open_course(tx, subject_id: str, plan: meds.MedicationPlan, start: da
 
 async def _close_course(tx, subject_id: str, closed: meds.Course) -> None:
     """Close the open course; record the closed one when none was open (a plan
-    stored before the web form existed has no course rows)."""
+    written by `put`, as an import is, or stored before the web form existed,
+    has no course rows)."""
     rows = await tx.execute(
         "UPDATE th_medication_course SET end_date = :end_date, closed_by = :closed_by"
         " WHERE plan_id = :pid AND closed_by IS NULL RETURNING course_id",
@@ -323,9 +324,12 @@ class PostgresMedicationStore:
         return str(rows[0]["user_id"]) if rows else None
 
     async def put(self, plan: meds.MedicationPlan) -> None:
-        """Insert or replace one plan. The natural key is `plan_id`, which
-        `meds.plan_id_for` derives from `(subject, concept_key, start)`, so a
-        re-import of the same statement updates rather than duplicates."""
+        """Insert or replace one plan, and no course. The natural key is
+        `plan_id`, which `meds.plan_id_for` derives from `(subject, source
+        record, concept_key)`, so a re-import of the same statement updates
+        rather than duplicates. A plan with no course reads as the one its
+        dates imply (`meds.settle_courses`), so the course follows the dates a
+        re-import rewrites."""
         await execute_query(_PUT_PLAN, _plan_params(plan), log_sql=False)
 
     async def create(self, plan: meds.MedicationPlan) -> bool:
@@ -416,7 +420,8 @@ class PostgresMedicationStore:
             elif event == "resume":
                 # The stop already closed the previous course; the kernel hands
                 # it back for a store that recorded nothing then (a plan stopped
-                # before the web form existed). Record it only in that case.
+                # before the web form existed, or imported already stopped).
+                # Record it only in that case.
                 done = closed is not None and await tx.execute(
                     "SELECT 1 FROM th_medication_course WHERE plan_id = :pid"
                     " AND closed_by IS NOT NULL AND start_date = :start LIMIT 1",

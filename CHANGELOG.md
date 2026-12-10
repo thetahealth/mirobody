@@ -338,6 +338,21 @@
   carries its plan's dose, since a dose change is a new plan. To check:
   `pytest -q mirobody/tests/test_medication_history.py`.
 
+- **Medications imported from Apple Health were missing from the medication
+  history.** The Apple import writes each plan with the store's `put`, which
+  stores no course, and `query_medications(view="history")`,
+  `GET /api/v1/medications/{plan_id}` and `/courses` listed stored courses
+  only, so every plan imported from a clinical record was left out of all
+  three. A plan with no course stored now reads as the course its dates imply
+  (`meds.courses`): open from its start, `completed` on an end that has
+  passed, or `stopped`, with its dose in the history view; a cited course
+  resolves the same way. Nothing is written, so plans already imported read
+  right without a migration or a re-import, and a re-import that moves a
+  plan's dates moves its course and adds no row. Stopping such a plan records
+  the course from the same start. To check: `pytest -q
+  mirobody/tests/test_medication_history.py`, and with a database
+  `pytest -q mirobody/tests/test_postgres_regressions.py -k apple_imported`.
+
 - **Names Indian lab reports print now resolve, and a capital `RATIO` no
   longer answers the dialysis ratio** (#416). Thyrocare prints names in
   capitals, and a trailing `RATIO` split off as an abbreviation whose answer
