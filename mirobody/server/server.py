@@ -392,8 +392,6 @@ class Server:
 
             uri_prefix      = config.http.uri_prefix,
 
-            # jwt_key         = config.jwt_key,
-
             pg_pool         = pg_pool,
             ephemeral       = ephemeral,
 

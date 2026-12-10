@@ -2,6 +2,14 @@
 
 ### Upgrade notes
 
+- Removed names, for code that imports Mirobody: `MedicationConcept.same_drug`
+  (`mirobody.kernel.meds`), `rare_variant_gate`, `compare_reported_diplotype`,
+  `RareVariantGate` and `PhenotypeChange` (`mirobody.standardize.pgx`),
+  `is_convertible` (`mirobody.documents.detect`), `use_pseudonym_salt`
+  (`mirobody.utils.log`), `clean_text` (`mirobody.utils.llm_output`),
+  `is_routable` (`mirobody.agent.models.clients`), `CacheConfig`
+  (`mirobody.collect.core`) and `IMAGE_EXTENSIONS`
+  (`mirobody.utils.file_types`). Nothing in the repository called them.
 - A request id is read from `X-Request-Id` only; `X-Trace-Id` is ignored.
 
 ### Added
@@ -221,6 +229,26 @@
   `X-Trace-Id` gets a fresh id, returned as `X-Request-Id` like any other.
   How to tell: `curl -si -H 'X-Trace-Id: abc' localhost:18060/api/health`
   answers with an `X-Request-Id` that is not `abc`.
+
+- **Code that nothing called is gone.** Eleven functions, methods and
+  constants had no reference anywhere in the repository, tests and scripts
+  included: `agent.filesystem.naming.strip_display_alias`,
+  `agent.models.clients.is_routable`, `documents.detect.is_convertible`,
+  `standardize.pgx.rare_variant_gate` and `compare_reported_diplotype` (with
+  the two result classes only they built, `RareVariantGate` and
+  `PhenotypeChange`), `utils.llm_output.clean_text`,
+  `utils.log.use_pseudonym_salt`, `kernel.meds.MedicationConcept.same_drug`,
+  and the constants `TARGET_DOSE_EVENT`, `CODE_INTERNAL_ERROR` and
+  `IMAGE_EXTENSIONS`. So had `collect.core.CacheConfig` and the three cache
+  fields `AppleHealthPlatform` set and never read. All are deleted, along
+  with five places where code sat commented out, the largest a pasted
+  OAuth example in `user/auth/oauth_service.py`. The upload reply no longer
+  carries `CODE_VERSION`, a marker no client read, and the default timezone
+  is no longer looked up under a second key, `_DEFAULT_TIMEZONE`, that
+  nothing set. The import contract for the library layer listed eight
+  packages the project stopped declaring (asyncpg, boto3, pgvector, polars,
+  redis, sentry_sdk, tqdm, zhconv); they are off the list. How to tell:
+  `git grep -w` for any of these names finds nothing outside this file.
 
 ### Fixed
 

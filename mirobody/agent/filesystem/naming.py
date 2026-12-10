@@ -19,7 +19,6 @@ deepagents serves as content blocks rather than as text.
 
 from __future__ import annotations
 
-import re
 from pathlib import PurePosixPath
 
 from deepagents.backends.utils import _EXTENSION_TO_FILE_TYPE, _VIDEO_EXTRA_EXTENSIONS
@@ -31,8 +30,6 @@ from mirobody.utils.file_types import guess_mime as guess_mime
 #: The suffixes deepagents treats as binary: derived from its own table, not
 #: copied (a copy once missed ``.mkv``).
 BINARY_SUFFIXES: tuple[str, ...] = tuple(sorted({*_EXTENSION_TO_FILE_TYPE, *_VIDEO_EXTRA_EXTENSIONS}))
-
-_ALIAS_RE = re.compile(r"(" + "|".join(re.escape(s) for s in BINARY_SUFFIXES) + r")\.txt\b", re.IGNORECASE)
 
 
 def safe_basename(name: str) -> str:
@@ -47,14 +44,6 @@ def display_alias(name: str) -> str:
     not-yet-extracted file reads back as an honest error rather than a raw-named
     read that would 400 the whole turn."""
     return name + ".txt" if name.lower().endswith(BINARY_SUFFIXES) else name
-
-
-def strip_display_alias(text: str) -> str:
-    """Undo `display_alias` wherever it appears in USER-FACING text (tool-call
-    arguments, listings shown in a chat): ``report.pdf.txt`` → ``report.pdf``.
-    Only a ``.txt`` directly after a known binary suffix is removed, so a real
-    ``notes.txt`` upload is untouched."""
-    return _ALIAS_RE.sub(r"\1", text or "")
 
 
 def disambiguate(name: str, key: str, *, width: int | None = 8) -> str:

@@ -110,13 +110,6 @@ class MedicationConcept:
             return "rxnorm:" + ",".join(sorted(codes))
         return "text:" + stable_hash(normalize_name(self.text))[:16]
 
-    def same_drug(self, other: MedicationConcept) -> bool:
-        """Equal keys, or a shared RxNorm code (an ingredient code next to a
-        clinical-drug code is the same drug, not two)."""
-        if self.concept_key == other.concept_key:
-            return True
-        return bool(self.rxnorm_codes & other.rxnorm_codes)
-
 
 class Terminology(Protocol):
     """A lookup the consumer wires in (RxNorm, a national list, an in-house

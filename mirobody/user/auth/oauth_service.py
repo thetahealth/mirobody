@@ -29,39 +29,6 @@ def _pkce_matches(challenge: str, verifier: object) -> bool:
 
 #-----------------------------------------------------------------------------
 
-# HTTP/1.1 200 OK
-# Content-Type: application/json
-# Cache-Control: no-store
-
-# {
-#   "access_token":"MTQ0NjJkZmQ5OTM2NDE1ZTZjNGZmZjI3",
-#   "token_type":"Bearer",
-#   "expires_in":3600,
-#   "refresh_token":"IwOGYzYTlmM2YxOTQ5MGE3YmNmMDFkNTVk",
-#   "scope":"create"
-# }
-
-
-
-# HTTP/1.1 400 Bad Request
-# Content-Type: application/json
-# Cache-Control: no-store 
-
-# {
-#   "error": "invalid_request",
-#   "error_description": "Request was missing the 'redirect_uri' parameter.",
-#   "error_uri": "See the full API docs at https://authorization-server.com/docs/access_token"
-# }
-
-# invalid_request
-# invalid_client
-# invalid_grant
-# invalid_scope
-# unauthorized_client
-# unsupported_grant_type
-
-#-----------------------------------------------------------------------------
-
 # RFC 6749 §4.1.2: an authorization code "MUST be short lived", 10 minutes
 # maximum recommended. This used to be `token_validator.get_expires_in()`: the
 # ACCESS TOKEN lifetime, which defaults to 30 days when JWT_EXPIRES_IN is unset.

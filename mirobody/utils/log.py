@@ -5,7 +5,6 @@ import json
 import logging
 import os
 import secrets
-from collections.abc import Callable
 
 from mirobody.kernel.ops import PHIPolicy
 from .req_ctx import get_req_ctx
@@ -29,24 +28,16 @@ def secret_fingerprint(secret: str | None) -> str:
 
 #-----------------------------------------------------------------------------
 
-#: How the pseudonym salt is found. A user id is a small integer, and any
-#: UNKEYED hash of it is reversed by enumerating 1..1e7 in milliseconds, so the
-#: salt must be a real secret: `LOG_PSEUDONYM_SALT` from the environment, or a
-#: reader a library consumer installs with `use_pseudonym_salt`.
-_pseudonym_salt_reader: Callable[[], str | None] | None = None
+#: A user id is a small integer, and any UNKEYED hash of it is reversed by
+#: enumerating 1..1e7 in milliseconds, so the pseudonym salt must be a real
+#: secret: `LOG_PSEUDONYM_SALT` from the environment.
 _pseudonym_fallback = secrets.token_hex(16)
 _pseudonym_warned = False
 
 
-def use_pseudonym_salt(reader: Callable[[], str | None] | None) -> None:
-    """Install how `user_tag` finds its salt (``None`` restores the default)."""
-    global _pseudonym_salt_reader
-    _pseudonym_salt_reader = reader
-
-
 def _pseudonym_salt() -> str:
     global _pseudonym_warned
-    value = (_pseudonym_salt_reader() if _pseudonym_salt_reader else None) or os.environ.get("LOG_PSEUDONYM_SALT") or ""
+    value = os.environ.get("LOG_PSEUDONYM_SALT") or ""
     if value:
         return value
     if not _pseudonym_warned:

@@ -196,9 +196,3 @@ def is_extractable(filename: str | None, content_type: str | None = None) -> boo
     """Whether this file is turned into text by a parser or OCR (so it should
     end up with extracted text): everything but plain text and the unknown."""
     return kind(filename, content_type) not in (None, KIND_TEXT)
-
-
-def is_convertible(filename: str | None, content_type: str | None = None, data: bytes | None = None) -> bool:
-    """Same question as `is_extractable`, with the bytes allowed to answer for a
-    mislabelled part."""
-    return kind(filename, content_type, data) not in (None, KIND_TEXT)

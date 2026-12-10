@@ -1,7 +1,7 @@
 """What every stage in this package stands on.
 
     push_service.py      delivering a provider's pull to its platform
-    constants.py         LinkType, ProviderStatus, CacheConfig
+    constants.py         LinkType, ProviderStatus
     models.py            the provider contract's own types
 
 Not here, deliberately: what a value MEANS (the indicator catalogue, unit
@@ -20,7 +20,6 @@ from typing import TYPE_CHECKING
 # submodule runs this __init__, and an eager one would load every export's
 # dependencies with it. Each export pays its own import cost at first use.
 _EXPORTS = {
-    'CacheConfig'             : 'constants',
     'LinkType'                : 'constants',
     'ProviderStatus'          : 'constants',
     'LinkRequest'             : 'models',
@@ -32,7 +31,7 @@ _EXPORTS = {
 __all__ = [*_EXPORTS]
 
 if TYPE_CHECKING:  # static analyzers resolve the real symbols
-    from .constants import CacheConfig, LinkType, ProviderStatus
+    from .constants import LinkType, ProviderStatus
     from .models import LinkRequest, ProviderInfo, UserProvider
     from .push_service import PushService, push_service
 
