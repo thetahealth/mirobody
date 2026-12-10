@@ -33,20 +33,13 @@ logger = logging.getLogger(__name__)
 
 
 def provider_key(model: Any) -> str | None:
-    """The provider key deepagents resolves for this model instance: asked of
-    deepagents itself, with the langchain-core ``ls_provider`` as the fallback."""
-    try:
-        from deepagents._models import get_model_provider
+    """The provider key deepagents resolves for this model instance, asked of
+    deepagents itself: a key worked out here could differ from the one it
+    looks the profile up under, and the profile would then apply to nothing.
+    `test_upstream_seams.py` fails if the function moves."""
+    from deepagents._models import get_model_provider
 
-        key = get_model_provider(model)
-        if key:
-            return key
-    except Exception as exc:
-        logger.warning("could not derive the harness provider key from deepagents: error_type=%s", type(exc).__name__)
-    try:
-        return (model._get_ls_params() or {}).get("ls_provider")
-    except Exception:
-        return None
+    return get_model_provider(model)
 
 
 def disable_general_purpose_subagent(model: Any, *, excluded_tools: Iterable[str] = ()) -> str | None:
@@ -120,12 +113,17 @@ def standard_middleware(
        cut, and the model asked once for words (`WrittenCallMiddleware`);
     7. one cap per named tool (``exit_behavior="continue"``: the tool is
        removed for the rest of the turn, the turn goes on);
-    8. ``tail``: whatever the agent adds last (prompt caching).
+    8. ``tail``: whatever the agent adds last (prompt caching);
+    9. langchain's `ModelRefusalMiddleware`: a reply that is a refusal block
+       raises `ModelRefusalError`, which the turn shows as the model's words.
+       deepagents adds it to its own stack from some release on (0.7.48 has
+       it, 0.7.31 does not); named here, it is there on every one, and where
+       deepagents has its own this instance takes that place.
 
     A fresh stack per build is a fresh retry ledger per turn, which is what
     "already tried that" has to mean.
     """
-    from langchain.agents.middleware import ToolCallLimitMiddleware
+    from langchain.agents.middleware import ModelRefusalMiddleware, ToolCallLimitMiddleware
 
     from .middleware import (
         EmptyAnswerRepairMiddleware,
@@ -147,6 +145,7 @@ def standard_middleware(
     for tool_name, limit in (tool_call_limits or {}).items():
         stack.append(ToolCallLimitMiddleware(tool_name=tool_name, run_limit=limit, exit_behavior="continue"))
     stack.extend(tail)
+    stack.append(ModelRefusalMiddleware())
     return stack
 
 
@@ -230,7 +229,7 @@ def _offload_middleware(model: Any, backend: Any, permissions: Any) -> list[Any]
         return []
     from deepagents.middleware.filesystem import FilesystemMiddleware
 
-    return [FilesystemMiddleware(backend=backend, tool_token_limit_before_evict=limit, _permissions=permissions)]
+    return [FilesystemMiddleware(backend=backend, tool_token_limit_before_evict=limit, permissions=permissions)]
 
 
 def recursion_limit_for(agent: Any, model_call_limit: int) -> int:

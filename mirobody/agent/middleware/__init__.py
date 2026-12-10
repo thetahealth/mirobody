@@ -2,8 +2,8 @@
 
 Mirobody-specific middleware on top of the deepagents stack:
 
-- `UniversalPromptCachingMiddleware`: prompt caching across providers (upstream
-  deepagents only wires caching for Anthropic/Bedrock/Fireworks).
+- `OpenRouterPromptCachingMiddleware`: cache breakpoints for Claude and Gemini
+  reached through OpenRouter, the one route nothing upstream covers.
 - `ToolFaultMiddleware`: a crashing tool becomes an error ToolMessage instead of
   killing the turn.
 - `InvalidToolCallRepairMiddleware`: a tool call with unparseable JSON arguments
@@ -19,7 +19,9 @@ Mirobody-specific middleware on top of the deepagents stack:
 - `NoVisionReadMiddleware`: for a model that cannot see, `read_file` answers an
   image with its OCR text instead of an image block.
 
-The filesystem and tool-call repair pieces come from upstream `deepagents`.
+The filesystem pieces, tool-call patching, prompt caching for a direct
+Anthropic model and the refusal check come from upstream `deepagents` and
+`langchain`.
 GenotypeSafeSummarizationMiddleware replaces its summarization slot so history
 files and the separate summary model do not receive genotype tool rows.
 `agent.MirobodyAgent._build_agent` assembles the stack. Note `TodoListMiddleware` is NOT among them:
@@ -29,7 +31,7 @@ back, so there is no `write_todos` tool.
 
 from .empty_answer import EmptyAnswerRepairMiddleware
 from .model_budget import ModelCallBudgetMiddleware
-from .prompt_caching import UniversalPromptCachingMiddleware
+from .prompt_caching import OpenRouterPromptCachingMiddleware
 from .genotype_row_guard import GenotypeRowGuardMiddleware
 from .genotype_summarization import GenotypeSafeSummarizationMiddleware
 from .no_vision import NoVisionReadMiddleware
@@ -44,8 +46,8 @@ __all__ = [
     "GenotypeRowGuardMiddleware",
     "GenotypeSafeSummarizationMiddleware",
     "NoVisionReadMiddleware",
+    "OpenRouterPromptCachingMiddleware",
     "RetryGovernanceMiddleware",
     "ToolFaultMiddleware",
-    "UniversalPromptCachingMiddleware",
     "WrittenCallMiddleware",
 ]
