@@ -163,11 +163,23 @@ def _plan_from_prescription(prescription, *, subject_id: str, today: date):
     if prescription is None:
         return None
     plan_id = meds.plan_id_for(subject_id, prescription.order_id, prescription.concept.concept_key)
+    # The order's own dates (`meds.from_fhir_medication_request`: the dosage
+    # bounds, the dispense validity, the day it was written). The plan started
+    # on the import day, so every re-import moved its start to that day. Only
+    # an order that carries none of them still starts on the day it is read.
+    # An end before the start comes from two of those fields disagreeing;
+    # `MedicationPlan` refuses it, and the order would be lost, so it is left
+    # open for the person to end.
+    start = prescription.effective_start or today
+    end = prescription.effective_end
+    if end is not None and end < start:
+        end = None
     return meds.MedicationPlan(
         plan_id=plan_id,
         concept=prescription.concept,
         schedule=prescription.schedule or (meds.DoseInstruction(),),
-        start=today,
+        start=start,
+        end=end,
         confirmed=False,
         order_id=prescription.order_id,
         source="apple:MedicationRequest",
@@ -298,10 +310,12 @@ class CDAProvider(Provider):
         an exporter that flattens the XML into that shape is the other thing
         seen in the wild.
 
-        Returns how many plans were written. NOTHING goes to `th_series_data`:
-        a plan is not a reading, and `plan_id` is derived from
-        `(subject, source record, concept)` so re-importing the same document
-        updates rather than duplicating.
+        Returns how many plans the document holds. NOTHING goes to
+        `th_series_data`: a plan is not a reading, and `plan_id` is derived
+        from `(subject, source record, concept)` so re-importing the same
+        document updates rather than duplicating. A plan the person has since
+        corrected, confirmed, stopped or removed is theirs, and `store.put`
+        leaves it as they left it.
         """
         entries = med_data if isinstance(med_data, list) else [med_data]
         if not entries:
@@ -324,11 +338,12 @@ class CDAProvider(Provider):
                 continue
             if plan is None:
                 continue
-            # `put`, not `create`: a re-import rewrites the plan's dates, and
-            # the course the history view shows is read from them
-            # (`meds.settle_courses`), so there is no stored course to go stale.
+            # `put`, not `create`: a re-import rewrites the dates of a plan
+            # nobody has changed, and the course the history view shows is read
+            # from them (`meds.settle_courses`), so there is no stored course to
+            # go stale.
             await store.put(plan)
             written += 1
         written_count = written
-        logger.info("CDA import wrote %d medication plans", written_count)
+        logger.info("CDA import read %d medication plans", written_count)
         return written

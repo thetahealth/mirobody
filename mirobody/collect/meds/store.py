@@ -10,9 +10,11 @@ Three rules the SQL here follows, all of them from `mirobody.kernel.meds`:
   the reason for a skip go through `encrypt_content`; `concept_key` (a code
   list or a hash of the normalised name) is what the indexes and the logs
   carry.
-* **Corrections are a layer.** `th_override` is append-only and the stored
-  row is never rewritten; `overrides()` hands the layer back so a reader can
-  `overlay.apply` it.
+* **Corrections are a layer, and a source never writes over the person.**
+  `th_override` is append-only; `overrides()` hands the layer back so a
+  reader can `overlay.apply` it. A plan's own edits (`revise`, `transition`)
+  are written to its row and stamp `person_changed_at`; from then on a
+  re-import of the record it came from (`put`) leaves the row as it is.
 
 The methods are `async` because the store is. `mirobody.kernel.meds` declares the
 ports with plain `def` so an in-memory implementation stays possible; a
@@ -195,11 +197,25 @@ ON CONFLICT (plan_id) DO UPDATE SET
     instructions_text = EXCLUDED.instructions_text,
     update_time = CURRENT_TIMESTAMP,
     deleted = 0
+WHERE th_medication_plan.person_changed_at IS NULL
 """
 
 
 #: `_PUT_PLAN` for a plan that must be new: an id that exists writes nothing.
 _NEW_PLAN = _PUT_PLAN[: _PUT_PLAN.index("ON CONFLICT")] + "ON CONFLICT (plan_id) DO NOTHING RETURNING plan_id\n"
+
+#: The person's correction of a plan that exists, row-locked by `revise`.
+_REVISE_PLAN = """
+UPDATE th_medication_plan SET
+    concept_key = :concept_key, concept_text = encrypt_content(:concept_text),
+    concept_strength = encrypt_content(:concept_strength), concept_form = :concept_form,
+    codes = CAST(:codes AS jsonb), schedule = CAST(:schedule AS jsonb),
+    start_date = :start_date, end_date = :end_date, status = :status, classification = :classification,
+    confirmed = :confirmed, order_id = :order_id, source = :source, source_record_id = :source_record_id,
+    stopped_on = :stopped_on, instructions_text = encrypt_content(:instructions_text),
+    update_time = CURRENT_TIMESTAMP, person_changed_at = CURRENT_TIMESTAMP
+WHERE plan_id = :plan_id AND user_id = :user_id
+"""
 
 
 def _plan_params(plan: meds.MedicationPlan) -> dict:
@@ -324,12 +340,19 @@ class PostgresMedicationStore:
         return str(rows[0]["user_id"]) if rows else None
 
     async def put(self, plan: meds.MedicationPlan) -> None:
-        """Insert or replace one plan, and no course. The natural key is
-        `plan_id`, which `meds.plan_id_for` derives from `(subject, source
-        record, concept_key)`, so a re-import of the same statement updates
-        rather than duplicates. A plan with no course reads as the one its
-        dates imply (`meds.settle_courses`), so the course follows the dates a
-        re-import rewrites."""
+        """An import's write: insert one plan and no course, or rewrite it
+        while it is still as an import wrote it. The natural key is `plan_id`,
+        which `meds.plan_id_for` derives from `(subject, source record,
+        concept_key)`, so a re-import of the same record updates rather than
+        duplicates. A plan with no course reads as the one its dates imply
+        (`meds.settle_courses`), so the course follows the dates a re-import
+        rewrites.
+
+        Once the person has corrected, confirmed, stopped, resumed or removed
+        the plan (`person_changed_at`), it is theirs and this writes nothing:
+        the stop, the correction and the removal were made against the plan
+        as it then read, and rewriting it put the plan back as the record
+        says on every import of the same document."""
         await execute_query(_PUT_PLAN, _plan_params(plan), log_sql=False)
 
     async def create(self, plan: meds.MedicationPlan) -> bool:
@@ -372,7 +395,7 @@ class PostgresMedicationStore:
                     " WHERE plan_id = :pid AND closed_by IS NULL",
                     {"start": new.start, "pid": old.plan_id},
                 )
-            await tx.execute(_PUT_PLAN, _plan_params(new))
+            await tx.execute(_REVISE_PLAN, _plan_params(new))
             return new
 
     async def overrides(self, plan_id: str) -> Sequence[overlay.Override]:
@@ -398,7 +421,8 @@ class PostgresMedicationStore:
             await tx.execute(
                 """
                 UPDATE th_medication_plan SET start_date = :start_date, end_date = :end_date,
-                    status = :status, stopped_on = :stopped_on, update_time = CURRENT_TIMESTAMP
+                    status = :status, stopped_on = :stopped_on, update_time = CURRENT_TIMESTAMP,
+                    person_changed_at = CURRENT_TIMESTAMP
                 WHERE plan_id = :plan_id AND user_id = :user_id
                 """,
                 {

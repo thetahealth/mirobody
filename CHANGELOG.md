@@ -349,6 +349,29 @@
   reply that opens with such markup as the answer. To check: `pytest -q
   mirobody/tests/test_written_call.py`.
 
+- **Importing an Apple clinical record again undid what the person had done
+  to its medications.** The import writes each plan with the store's `put`,
+  which rewrote every column of a plan already stored: a plan the person had
+  stopped read active again, a corrected dose, schedule or end went back to
+  the record's, a confirmation was withdrawn, and a removed plan came back on
+  the list. A plan from a `MedicationRequest` also started on the day of the
+  import, so every re-import moved its start to that day, and the order's own
+  dates were dropped. Now a stop, a resume, a removal, a correction or a
+  confirmation, from the web client, the API or the journal, stamps the plan
+  `person_changed_at`, and a re-import rewrites only a plan without it: one
+  nobody has changed still follows a record the clinic revised. An order's
+  plan starts and ends on its dosage bounds, then its dispense validity, then
+  the day it was written; only an order with none of them starts on the
+  import day. The schema replay at start adds the column and marks the plans
+  stopped or removed before it existed; a correction or a confirmation made
+  before then cannot be told from an import, and the next re-import still
+  undoes it. A deployment that provisions its own schema (`BOOTSTRAP_SCHEMA:
+  false`) runs the column's `ALTER TABLE` and the `UPDATE` beneath the course
+  table in `mirobody/schema/31_medications.sql` before upgrading. To check:
+  `pytest -q mirobody/tests/test_apple_medication_request.py`, and with a
+  database `pytest -q mirobody/tests/test_postgres_regressions.py -k
+  "reimport_keeps or marker_existed"`.
+
 - **A model citing a medication made up its row id.** `query_medications`
   showed no ids, so DeepSeek cited a Metformin plan as `[r1]` (2026-12-04) and
   the local models did the same. A plan, a recorded dose and a course now each

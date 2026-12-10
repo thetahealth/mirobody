@@ -1990,7 +1990,10 @@ class MedicationStore(Protocol):
     subject's local date, never ``date.today()``. Per-field corrections are
     :mod:`mirobody.kernel.overlay` overrides; ``overrides`` returns them so a reader
     can ``overlay.apply``; ``courses`` are the periods
-    :func:`plan_status_transition` and :func:`supersede` closed."""
+    :func:`plan_status_transition` and :func:`supersede` closed. ``put`` is
+    an import's write: a plan the person has since corrected, confirmed,
+    stopped, resumed or removed is kept as they left it, or a re-import of
+    the same record undoes what they did."""
 
     def list(self, subject_id: str, *, active_only: bool = False) -> Sequence[MedicationPlan]: ...
     def get(self, plan_id: str) -> MedicationPlan | None: ...

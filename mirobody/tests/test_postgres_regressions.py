@@ -1372,6 +1372,107 @@ async def test_vcf_loc_and_rsid_citations_resolve_with_ownership_and_upload_life
     assert all(r["status"] == "gone" for r in await citations.resolve_rids("synthetic-thread", "1", rids))
 
 
+def _apple_medications() -> list[dict]:
+    import json
+
+    from mirobody.collect.providers.apple import provider as apple
+
+    sample = (Path(apple.__file__).parent / "samples" / "clinical_medications.json").read_text(encoding="utf-8")
+    return json.loads(sample)["medications"]
+
+
+async def _imported_plans(subject: str = "1") -> dict:
+    from mirobody.collect import PostgresMedicationStore
+
+    return {p.concept.text: p for p in await PostgresMedicationStore().list(subject)}
+
+
+async def test_a_reimport_keeps_what_the_person_did_to_an_imported_plan(database):
+    """`put` rewrote every column of an imported plan on each import of the
+    same document: a plan the person had stopped read active again, a
+    corrected dose and end went back to the record's, and a removed plan came
+    back. A re-import now leaves a plan the person has changed as they left
+    it, and still rewrites one nobody has touched."""
+    from datetime import date
+
+    from mirobody.collect import PostgresMedicationStore
+    from mirobody.collect.providers.apple import provider as apple
+
+    routes = importlib.import_module("mirobody.server.routers.medication_router")
+    cda, store = apple.CDAProvider(platform=None), PostgresMedicationStore()
+    medications = _apple_medications()
+    assert await cda._format_medications(medications, "1") == 3
+    imported = await _imported_plans()
+    metformin, atorvastatin, amoxicillin = (
+        imported[name].plan_id for name in ("Metformin 500 mg", "Atorvastatin", "Amoxicillin 500 mg"))
+
+    stopped = await routes.stop_medication(metformin, user_id="1")
+    assert (stopped.code, stopped.data.get("status")) == (0, "stopped"), stopped.msg
+    # A correction that does not also confirm the plan: what an API client
+    # may send. The web client's save confirms; either way it is the person's.
+    corrected = await routes.update_medication(atorvastatin, routes.MedicationPatch(
+        schedule=[{"dose": {"value": 40, "unit": "mg"}, "doses_per_day": 1}], end_date=date(2027, 6, 30)), user_id="1")
+    assert corrected.code == 0, corrected.msg
+    changed = await _imported_plans()
+    assert changed["Atorvastatin"].confirmed is False
+
+    assert await cda._format_medications(medications, "1") == 3
+    again = await _imported_plans()
+    assert again == changed
+    assert [(c.start, c.closed_by) for c in await store.courses(metformin)] == [(date(2026, 1, 5), "stopped")]
+    assert (again["Atorvastatin"].schedule[0].dose.value, again["Atorvastatin"].end) == (40.0, date(2027, 6, 30))
+
+    # The clinic revises its record: the untouched plan follows it, the two
+    # the person changed stay theirs.
+    revised = [dict(m) for m in medications]
+    for entry in revised:
+        if entry.get("id") == "ms-synthetic-2":
+            entry["effectivePeriod"] = {"start": "2025-09-01", "end": "2025-09-10"}
+        elif entry.get("id") == "ms-synthetic-1":
+            entry["dosage"] = [{"text": "1000 mg twice daily"}]
+        elif entry.get("id") == "cda-flat-1":
+            entry["dose"] = 10
+    assert await cda._format_medications(revised, "1") == 3
+    followed = await _imported_plans()
+    assert followed["Amoxicillin 500 mg"].end == date(2025, 9, 10)
+    assert {k: v for k, v in followed.items() if k != "Amoxicillin 500 mg"} == {
+        k: v for k, v in changed.items() if k != "Amoxicillin 500 mg"}
+
+    removed = await routes.delete_medication(amoxicillin, user_id="1")
+    assert removed.code == 0, removed.msg
+    assert await cda._format_medications(revised, "1") == 3
+    assert set(await _imported_plans()) == {"Metformin 500 mg", "Atorvastatin"}
+    assert (await store.get(amoxicillin)).status == "entered_in_error"
+
+
+async def test_a_plan_stopped_or_removed_before_the_marker_existed_is_kept_on_reimport(database):
+    """A stop or a removal made before `person_changed_at` existed left a
+    closed course or `entered_in_error`; the schema's backfill reads those, so
+    the next re-import does not undo them either."""
+    from datetime import date
+
+    from mirobody.collect import PostgresMedicationStore
+    from mirobody.collect.providers.apple import provider as apple
+
+    schema = (Path(__file__).resolve().parents[1] / "schema" / "31_medications.sql").read_text(encoding="utf-8")
+    backfill = schema[schema.index("UPDATE th_medication_plan p SET person_changed_at"):]
+    backfill = backfill[:backfill.index(";")]
+    cda, store = apple.CDAProvider(platform=None), PostgresMedicationStore()
+    medications = _apple_medications()
+    await cda._format_medications(medications, "1")
+    plans = await _imported_plans()
+    metformin, amoxicillin = plans["Metformin 500 mg"].plan_id, plans["Amoxicillin 500 mg"].plan_id
+    await store.transition("1", metformin, "stop", today=date(2026, 6, 1))
+    await store.transition("1", amoxicillin, "void", today=date(2026, 6, 1))
+    await database("UPDATE th_medication_plan SET person_changed_at = NULL", log_sql=False)
+    await database(backfill, log_sql=False)
+    marked = await database("SELECT plan_id FROM th_medication_plan WHERE person_changed_at IS NOT NULL", log_sql=False)
+    assert {r["plan_id"] for r in marked} == {metformin, amoxicillin}
+
+    await cda._format_medications(medications, "1")
+    assert ((await store.get(metformin)).status, (await store.get(amoxicillin)).status) == ("stopped", "entered_in_error")
+
+
 async def test_medication_citations_resolve_live(database):
     """A plan, a dose and a course each resolve to the row they were shown
     as, and a deleted plan to "gone"."""

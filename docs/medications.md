@@ -250,6 +250,26 @@ collide and one medication list would overwrite another. `plan_id_for(subject,
 record, concept_key)` keeps the idempotency that made the raw id tempting and
 scopes it to the subject.
 
+### Importing a FHIR `MedicationRequest`
+
+A clinician's order lands as an unconfirmed plan for the person to accept or
+delete. It starts and ends on the order's own dates: the dosage bounds, then
+the dispense validity period, then `authoredOn` (`dateWritten` in DSTU2). Only
+an order with none of them starts on the day it is imported. An end before
+the start is two of those fields disagreeing; it is dropped and the plan left
+open, rather than the order refused.
+
+### Importing the same record again
+
+An import writes with the store's `put`. While a plan is as an import wrote
+it, a re-import of the same record rewrites it, so a record the clinic
+revised reads revised. Once the person has corrected, confirmed, stopped,
+resumed or removed it, from the web client, the API or the journal, the plan
+is theirs (`th_medication_plan.person_changed_at`) and a re-import leaves it
+as they left it. Their stop, correction or removal was made against the plan
+as it then read; rewriting it put a stopped plan back on the active list, a
+corrected dose back to the record's, and a removed plan back on the list.
+
 ---
 
 ## Dose identity is not an instant
@@ -392,10 +412,10 @@ view, `GET /{plan_id}` and `/courses`, and a cited course
 (`meds.settle_courses`). Nothing is written back.
 
 The Apple import writes its plans with the store's `put`, which stores the
-plan and no course, because a re-import rewrites the plan's dates. A plan with
-no course stored (an import, or a plan stored before the web form existed)
-reads as the course its dates imply (`meds.courses`) in the same places.
-Stopping it records that course, from the same start.
+plan and no course, because a re-import rewrites the dates of a plan nobody
+has changed. A plan with no course stored (an import, or a plan stored before
+the web form existed) reads as the course its dates imply (`meds.courses`) in
+the same places. Stopping it records that course, from the same start.
 
 ---
 
