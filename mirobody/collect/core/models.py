@@ -56,7 +56,6 @@ class LinkRequest(BaseModel):
 
     user_id: str = Field(..., description="User ID")
     provider_slug: str = Field(..., description="Provider identifier")
-    auth_type: LinkType = Field(default=LinkType.OAUTH, description="Authentication type")
     credentials: dict[str, Any] = Field(default_factory=dict, description="Authentication credentials")
     options: dict[str, Any] = Field(default_factory=dict, description="Connection options")
     platform: str = Field(..., description="Platform identifier")

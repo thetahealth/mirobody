@@ -14,10 +14,6 @@ class LinkType(str, Enum):
     OAUTH2 = "oauth2"  # OAuth 2.0 (like Whoop)
     OAUTH = "oauth"   # the default a client sends; the routers read it as OAuth 2.0
     PASSWORD = "password"
-    TOKEN = "token"
-    API_KEY = "api_key"
-    LINK_TOKEN = "link_token"
-    EMAIL = "email"
     SERVICE = "service"
     PLATFORM = "platform"  # Platform-level virtual provider
     CUSTOMIZED = "customized"  # Customized connection with dynamic fields (e.g., database connections)

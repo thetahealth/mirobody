@@ -7,7 +7,6 @@ from typing import Any
 from mirobody.kernel.ops import is_driver_exception
 
 from .base import LinkRequest, Platform, UserProvider
-from .core import LinkType
 
 logger = logging.getLogger(__name__)
 
@@ -52,54 +51,20 @@ class PlatformManager:
             user_id: str,
             provider_slug: str,
             platform: str,
-            auth_type: str,
             credentials: dict[str, Any],
             options: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Link provider through platform"""
-        # 1. Validate authentication type
-        auth_type_map = {
-            "oauth": LinkType.OAUTH,  # Legacy OAuth, treated as OAuth2 in router (default)
-            "oauth1": LinkType.OAUTH1,  # OAuth 1.0a
-            "oauth2": LinkType.OAUTH2,  # OAuth 2.0
-            "password": LinkType.PASSWORD,
-            "token": LinkType.TOKEN,
-            "email": LinkType.EMAIL,
-            "link_token": LinkType.LINK_TOKEN,
-            "api_key": LinkType.API_KEY,
-            "customized": LinkType.CUSTOMIZED,  # Customized connection with dynamic fields
-        }
+        """Link a provider through its platform.
 
-        if auth_type not in auth_type_map:
-            raise ValueError(f"Unsupported auth type: {auth_type}")
-
-        link_type = auth_type_map[auth_type]
-
-        # 2. Validate credential completeness
-        if auth_type == "password":
-            if not credentials.get("username") or not credentials.get("password"):
-                raise ValueError("Username and password are required for password auth")
-        elif auth_type == "token" or auth_type == "link_token":
-            # token/link_token type must provide token
-            if not credentials.get("token"):
-                raise ValueError("Token is required for token auth")
-        elif auth_type == "oauth":
-            # OAuth type allows not providing token (step 1 generate token) or providing token (step 2 complete connection)
-            pass
-        elif auth_type == "email":
-            if not credentials.get("email"):
-                raise ValueError("Email is required for email auth")
-        elif auth_type == "customized":
-            if not credentials.get("connect_info"):
-                raise ValueError("connect_info is required for customized auth")
-            # Customized type: fields are directly in credentials (e.g., host, port, database)
-            # No specific validation here - let provider validate
-
-        # 3. Build standard request object
+        Which credentials a link needs is the provider's to say, by its own
+        `info.auth_type` (`BasePullProvider.link`). This method used to check
+        them first against the type the CLIENT named, which no provider reads:
+        a request that named another type than the provider's was refused for
+        credentials the provider never asked for.
+        """
         request = LinkRequest(
             user_id=user_id,
             provider_slug=provider_slug,
-            auth_type=link_type,
             credentials=credentials,
             options=options or {},
             platform=platform,
