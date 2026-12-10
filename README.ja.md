@@ -10,7 +10,8 @@
 **あなたのからだを、データに映す。**
 
 ひとつの標準で、あらゆる情報源をまとめ、あなたの全体像を映し出す。健康の行方を理解するための、長く続く記録です。<br>
-このオープンソース版は、その記録を自分のマシンに置きます。検査報告・ウェアラブル・遺伝子ファイルをまとめ、AI エージェントからも MCP で直接使えます。
+Mirobody は、検査報告・ウェアラブル・写真・遺伝子ファイルなど、あなたの健康データをすべて集め、名称と単位をひとつの標準にそろえ、その記録をもとに AI エージェントが答えます。どの数値にも出典が付きます。<br>
+このリポジトリはオープンソース版です。モデルの API キー1つ、またはローカルモデルで、自分のマシンで動かせます。
 
 **[English](README.md)** · **[中文](README.zh-CN.md)** · **日本語** · **[Русский](README.ru.md)**
 
@@ -19,7 +20,7 @@
 [![GitHub stars](https://badgen.net/github/stars/thetahealth/mirobody?icon=github&label=stars)](https://github.com/thetahealth/mirobody/stargazers)
 [![Glama](https://glama.ai/mcp/servers/thetahealth/mirobody/badges/score.svg)](https://glama.ai/mcp/servers/thetahealth/mirobody)
 
-**[▶ ライブデモ](https://chat.mirobody.ai/demo?ref=github-readme&lang=ja)** · **[コマンド1つで試す](#コマンド1つでエンジンを試す)** · **[Codespaces で開く](#codespaces-でアプリ全体を試す)** · **[100% ローカル](#すべてを-100-ローカルで動かす)**
+**[▶ ライブデモ](https://chat.mirobody.ai/demo?ref=github-readme&lang=ja)** · **[クイックスタート](#クイックスタートdocker-と-api-キー1つ)** · **[100% ローカル](#すべてを-100-ローカルで動かす)** · **[Theta アプリ](#mirobody-と-theta)** · **[組織向け](#組織向け)**
 
 </div>
 
@@ -32,39 +33,30 @@
 
 | やりたいこと | ここから | 必要なもの |
 | --- | --- | --- |
-| 名称と単位を標準化する（ターミナルでも、AI エージェントの中でも） | [コマンド1つ](#コマンド1つでエンジンを試す) | uv。モデルも API キーも不要 |
-| ブラウザでアプリ全体を試す | [GitHub Codespaces](#codespaces-でアプリ全体を試す) | GitHub アカウントと、自分のモデル API キー |
-| アプリ・モデル・記録をすべて手元に置く | [Docker で 100% ローカル](#すべてを-100-ローカルで動かす) | Compose 付きの Docker、メモリ 16 GB。API キー不要 |
-| Docker を使わずに、アプリと記録を手元に置く | [Docker なし](#docker-なしで動かす) | Debian 13、Ubuntu 24.04 または 26.04、ディストリビューションの PostgreSQL、Python 3.12、自分のモデル API キー |
-| 何も動かさずに、自分の記録で使う | [Theta Web](https://dr.thetahealth.ai/?utm_source=mirobody&utm_medium=github&utm_campaign=mirobody-to-theta&utm_content=readme) で Mirobody を試す（Theta のモバイルアプリでも利用可） | アカウント |
+| **自分のマシンでアプリ全体を動かし、クラウドのモデルを使う**（多くの人はここから） | **[Docker + API キー1つ](#クイックスタートdocker-と-api-キー1つ)** | Compose 付きの Docker、モデル API キー1つ |
+| 何もインストールせず、ブラウザでアプリ全体を試す | [GitHub Codespaces](#codespaces-でアプリ全体を試す) | GitHub アカウント、モデル API キー1つ |
+| モデルも手元に置く | [Docker で 100% ローカル](#すべてを-100-ローカルで動かす) | Compose 付きの Docker、メモリ 16 GB。API キー不要 |
+| Docker を使わずにサーバーで動かす | [Docker なし](#docker-なしで動かす) | Debian 13、Ubuntu 24.04 または 26.04、ディストリビューションの PostgreSQL、Python 3.12、モデル API キー1つ |
+| 名称と単位の標準化だけを使う（ターミナルでも、AI エージェントの中でも） | [コマンド1つ](#コマンド1つでエンジンを試す) | uv。モデルも API キーも不要 |
+| 何も動かさずに、自分の記録で使う | [Theta Web](https://dr.thetahealth.ai/?utm_source=mirobody&utm_medium=github&utm_campaign=mirobody-to-theta&utm_content=readme) で Mirobody を試す（[Theta のモバイルアプリ](https://thetaai.onelink.me/RvwS?pid=mirobody&c=mirobody-to-theta&af_channel=github&af_sub1=readme)でも利用可） | アカウント |
+| クリニック、保険会社、健康アプリのために運用する | [組織向けの Theta](#組織向け)：プライベートデプロイまたは標準化 API | [support@thetahealth.ai](mailto:support@thetahealth.ai?subject=Theta%20for%20organizations) |
 
-## コマンド1つでエンジンを試す
+## クイックスタート：Docker と API キー1つ
 
-[uv をインストール](https://docs.astral.sh/uv/getting-started/installation/)したら、次のコマンドをターミナルに貼り付けてください：
-
-```bash
-uvx --python 3.12 mirobody resolve "LDL cholesterol" 血红蛋白 ヘモグロビン "Total Kolesterol" 血脂
-```
-
-リポジトリのクローンも、Docker も、モデルも API キーも要りません。Python とパッケージは uv が用意します。初回だけはダウンロードのためにネットワーク接続が必要で、その後のリゾルバは同梱の語彙を使ってオフラインで動きます。
-
-中国語の `血红蛋白` と日本語の `ヘモグロビン` は、どちらも `718-7` になります。`血脂`（中国語で「血中脂質」）は未解決のままです。特定の1つの検査ではなく、カテゴリを指す名前だからです。アプリ全体でも、同じエンジンが名称と単位を標準化します。
-
-<p align="center">
-  <img src="docs/images/resolve-demo.ja.gif" alt="mirobody resolve：ヘモグロビンの中国語名と日本語名が同じ LOINC コードに解決され、広すぎるカテゴリは未解決のまま残る" width="880">
-</p>
-
-同じエンジンを AI エージェントに渡すこともできます。Claude Code では次のとおりです。
+アプリと記録は手元のマシンで動き、クラウドのモデルが文書を読んで回答を書きます。Compose 付きの Docker を入れて（Windows では WSL 2 のターミナルで）、次を実行します：
 
 ```bash
-claude mcp add mirobody -- uvx --python 3.12 mirobody mcp
+git clone --depth 1 https://github.com/thetahealth/mirobody.git && cd mirobody
+./deploy.sh
 ```
 
-Windows の既定の PowerShell ウィンドウでは、`claude` の代わりに `claude.cmd` を使ってください（[理由](docs/quickstart.ja.md#when-it-does-not-come-up)）。
+1. **キーを1つ貼り付けます。** スクリプトが表示するセットアップリンクを開き、[OpenRouter](https://openrouter.ai/keys)、[OpenAI](https://platform.openai.com/api-keys)、[Gemini](https://aistudio.google.com/apikey)、[Anthropic](https://platform.claude.com/settings/keys)、DeepSeek、DashScope のキー、または画像を読めるモデルを使う OpenAI 互換ゲートウェイのキーを入力します（報告書の写真は画像です）。キーは実際のリクエストが成功してから保存され、あとから**設定 → モデル**で変更できます。初回の実行でキーを渡せば、このページは省けます：`OPENROUTER_API_KEY=sk-or-... ./deploy.sh`
+2. **ログインして聞きます。** `http://localhost:18060` を開き、「メールコード」タブで `you@mirobody.ai`、コード `111111` を使ってログインし、**「コレステロールはどう変化した？」** と聞いてみてください。デモには、あなたの記録と、閲覧のみで共有された `mom@mirobody.ai` の記録を合わせて **2,022 件の測定値** が入っています。
+3. **報告を追加します。** 「データ」ページで [`demo/upload/`](demo/) の合成サンプルをアップロードすると、同じ推移に加わります。実際の記録を入れる前に、新しいインストールで[サーバー向けの設定](https://docs.mirobody.ai/ja/deployment/production)を済ませてください。
 
-エージェントに貼り付けた名称・測定値・単位・症状を、キーなしで手元のマシンの中で標準化できるようになります。報告書をまるごと読み取るには、さらに `mirobody[parse]` とモデルキーが必要です。[ほかの MCP クライアント](https://docs.mirobody.ai/ja/tools/mcp-integration#local-terminology-over-stdio)でも同じコマンドを使います。
+`docker compose exec mirobody mirobody doctor` は、アプリの各部分が使うモデルを表示します。`--probe` を付けると、それぞれに実際のリクエストを送ります。`.env` に手で書いたキーは `docker compose up -d` で反映されます（`restart` では読み直しません）。文書と質問はキーを入れた提供元に送られ、名称と単位の標準化は手元のマシンで行われます（[手元のマシンに残るもの](#手元のマシンに残るもの)）。
 
-→ [Python や MCP からエンジンを使う](docs/quickstart.ja.md#a--the-library)
+→ [セルフホストガイド](https://docs.mirobody.ai/ja/self-host) · [ウォークスルー](docs/walkthrough.ja.md) · [モデルの選び方](docs/model-choice.ja.md)
 
 ## Codespaces でアプリ全体を試す
 
@@ -73,11 +65,11 @@ Windows の既定の PowerShell ウィンドウでは、`claude` の代わりに
 [![GitHub Codespaces で開く](https://github.com/codespaces/badge.svg)](https://codespaces.new/thetahealth/mirobody?quickstart=1)
 
 1. **Codespace を作成し、** ターミナルで自動セットアップが終わるのを待ちます。アプリ、Postgres、ワーカー、合成デモデータが起動します。
-2. **ターミナルに表示されたセットアップリンクを開き、** 自分のモデル API キーを入力します。[OpenRouter](https://openrouter.ai/keys)、[OpenAI](https://platform.openai.com/api-keys)、[Gemini](https://aistudio.google.com/apikey)、[Anthropic](https://platform.claude.com/settings/keys)、DeepSeek、DashScope、または OpenAI 互換のゲートウェイが使えます。キーは実際のリクエストが成功してから保存されます。転送されたアプリのポートは、既定で非公開です。
-3. **ログインします。** 「メールコード」タブで `you@mirobody.ai`、コード `111111` を使い、**「コレステロールはどう変化した？」** と聞いてみてください。デモには、あなたの記録と、閲覧のみで共有された `mom@mirobody.ai` の記録を合わせて **2,022 件の測定値** が入っています。
+2. **ターミナルに表示されたセットアップリンクを開き、** [クイックスタート](#クイックスタートdocker-と-api-キー1つ)と同じように、自分のモデル API キーを入力します。転送されたアプリのポートは、既定で非公開です。
+3. **ログインします。** 「メールコード」タブで `you@mirobody.ai`、コード `111111` を使い、**「コレステロールはどう変化した？」** と聞いてみてください。
 4. **合成サンプルをアップロードします。** 「データ」ページで [`demo/upload/`](demo/) のファイルをアップロードすると、新しい報告が記録に加わる様子を確認できます。お母さんの記録に切り替えて、もう一度聞くこともできます。
 
-アプリと記録は GitHub のクラウドで動き、処理する文書と質問はモデルサービスに送られます。試すときは同梱の合成データを使ってください。Codespaces には[利用上限と課金](https://docs.github.com/en/billing/concepts/product-billing/github-codespaces)があり、モデルの利用料は各モデル提供元から請求されます。終わったら Codespace を停止してください。すべてを自分のマシンで管理したい場合は、次のローカル手順を使います。
+アプリと記録は GitHub のクラウドで動き、処理する文書と質問はモデルサービスに送られます。試すときは同梱の合成データを使ってください。Codespaces には[利用上限と課金](https://docs.github.com/en/billing/concepts/product-billing/github-codespaces)があり、モデルの利用料は各モデル提供元から請求されます。終わったら Codespace を停止してください。
 
 ## すべてを 100% ローカルで動かす
 
@@ -96,15 +88,13 @@ COMPOSE_PROFILES=local-cpu ./deploy.sh
   <img src="docs/images/setup-demo.ja.gif" alt="初回セットアップ画面：OpenRouter のキーの横でモデル名を編集し、次に 100% このマシンで実行を選んで「小」のサイズのまま進むと、ページが llama.cpp サーバーを見つけ、2つのモデルを読み込んで準備完了になる" width="880">
 </p>
 
-**Docker でクラウドのモデルを使いたい場合は、** ローカルモデルのプロファイルを付けずに `./deploy.sh` を実行し、表示されたセットアップリンクに自分のモデルキーを貼り付けます。アプリと記録はホストに残り、文書と質問はモデルサービスが処理します。
-
 チャットでの計算は、クエリしたもとのデータをそのまま受け取ります。
 クラウドのモデルのコードはアプリ内の JavaScript で動き、設定は要りません。
 手元のハードウェアで動くモデルは、アプリが Docker デーモンに接続できるとき、ローカルのコンテナで Python を使います。
 両方の仕組みは[セットアップとデータの流れ](docs/python-analysis.ja.md)で説明しています。
 クエリビューに組み込まれた統計は、計算ツールがなくても使えます。
 
-→ [セルフホストガイド](https://docs.mirobody.ai/ja/self-host) · [ウォークスルー](docs/walkthrough.ja.md) · [サーバーへのデプロイ](https://docs.mirobody.ai/ja/deployment/production)
+→ [ローカルでモデルを動かす](https://docs.mirobody.ai/ja/local-models) · [サーバーへのデプロイ](https://docs.mirobody.ai/ja/deployment/production)
 
 ## Docker なしで動かす
 
@@ -131,6 +121,19 @@ scripts/start_native.sh     # ワーカーとアプリ（ポート 18060）
 
 Mirobody は診断や処方を行わず、回答は医学的な助言ではありません。
 
+## 家族を見守る
+
+<p align="center">
+  <picture>
+    <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="docs/images/care-circle-sharing-mobile-dark.ja.svg">
+    <source media="(max-width: 640px)" srcset="docs/images/care-circle-sharing-mobile.ja.svg">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/care-circle-sharing-dark.ja.svg">
+    <img src="docs/images/care-circle-sharing.ja.svg" alt="家族を招待し、自分の記録の閲覧や編集を許すかは本人が選び、共有された記録について質問する。ログインしない家族の記録は、本人が引き継いであなたの権限を選ぶまで、あなたが管理できる" width="920">
+  </picture>
+</p>
+
+ケアサークルに参加しただけでは、何も共有されません。自分の記録の閲覧や編集をほかのメンバーに許すかどうかは、メンバー一人ひとりが決めます。ログインしない親の記録はあなたが管理でき、本人が記録を引き継いだあとは、あなたに残す権限を本人が選びます。[ウォークスルーで見る](docs/walkthrough.ja.md)。
+
 ## 収集 · 標準化 · エージェント
 
 <p align="center">
@@ -148,33 +151,92 @@ Mirobody は診断や処方を行わず、回答は医学的な助言ではあ�
 
 モデルは文書を読み、推論します。コードと単位はパッケージに同梱された語彙から来るもので、モデルが生成することはありません。[測定値が1ステップずつ標準化される流れ](docs/site/standardization.ja.md) · [測定値がパイプラインをどう通るか](docs/pipeline.md)（英語）。
 
-## 家族を見守る
+## 1つの検査に、いくつもの名前
+
+2019年の健康診断には *ヘモグロビン 13.5 g/dL*、2024年に別の病院で受けた検査には *Hemoglobin 135 g/L* と書かれています。並べると別々の検査で、値が10倍に跳ねたように見えますが、実際は同じ検査の同じ値です。医療の世界にはまさにこの問題のための共通コードがありますが、ほとんどの人はその存在を知りません。Mirobody はこれらのコードを使って、10年分のばらばらな報告を1本の推移にまとめます：
+
+| 標準 | 何にコードを付けるか | Mirobody では | 管理団体 |
+| --- | --- | --- | --- |
+| [LOINC](https://loinc.org/) | あらゆる臨床検査と臨床測定 | `Hemoglobin`、`HGB`、`血红蛋白`、`ヘモグロビン` はすべて `718-7`（血液中のヘモグロビン）になります | [Regenstrief Institute](https://www.regenstrief.org/)。無料で利用可 |
+| [UCUM](https://ucum.org/) | 計量単位と、単位どうしの換算 | `13.5 g/dL` と `135 g/L` は同じ量。UCUM 自身の換算係数で換算します | Regenstrief Institute と UCUM Organization |
+| [ICPC-3](https://icpc-3.info/) | 症状、訴え、受診理由 | 日記の `頭痛` は `NS01`、`高血圧` は `KD73` になります | WONCA（世界家庭医機構） |
+
+つまり：
+
+- **病院が違っても報告がそろいます。** 検査ごとにコードが1つなので、病院ごとの書き方や言語が違っても、1本の推移になります。
+- **単位が変わっても「急変」になりません。** 値は標準の換算係数で換算し、モデルの推測には頼りません。
+- **エージェントは書き方ではなくコードで聞きます。** 「HbA1c」と「ヘモグロビンA1c」は同じ質問で、答えも同じです。
+- **記録はほかの場所でも読めます。** これらのコードを使う病院や研究のシステムは、同じ行を読めます。遺伝子型は [FHIR](https://hl7.org/fhir/) でエクスポートできます。
+- **特定できない名称は未解決のままです。** `血脂`（血中脂質）は1つの検査ではなくカテゴリなので、推測せずコードを付けません。
+
+→ [医療コードのやさしい解説](https://docs.mirobody.ai/ja/concepts/standards) · [測定値が標準化される流れ](docs/site/standardization.ja.md)
+
+## コマンド1つでエンジンを試す
+
+コードを自分の目で確かめてください。[uv をインストール](https://docs.astral.sh/uv/getting-started/installation/)したら、次のコマンドをターミナルに貼り付けてください：
+
+```bash
+uvx --python 3.12 mirobody resolve "LDL cholesterol" 血红蛋白 ヘモグロビン "Total Kolesterol" 血脂
+```
+
+リポジトリのクローンも、Docker も、モデルも API キーも要りません。Python とパッケージは uv が用意します。初回だけはダウンロードのためにネットワーク接続が必要で、その後のリゾルバは同梱の語彙を使ってオフラインで動きます。
+
+中国語の `血红蛋白` と日本語の `ヘモグロビン` は、どちらも `718-7` になります。`血脂`（中国語で「血中脂質」）は未解決のままです。特定の1つの検査ではなく、カテゴリを指す名前だからです。アプリ全体でも、同じエンジンが名称と単位を標準化します。
 
 <p align="center">
-  <picture>
-    <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="docs/images/care-circle-sharing-mobile-dark.ja.svg">
-    <source media="(max-width: 640px)" srcset="docs/images/care-circle-sharing-mobile.ja.svg">
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/care-circle-sharing-dark.ja.svg">
-    <img src="docs/images/care-circle-sharing.ja.svg" alt="家族を招待し、自分の記録の閲覧や編集を許すかは本人が選び、共有された記録について質問する。ログインしない家族の記録は、本人が引き継いであなたの権限を選ぶまで、あなたが管理できる" width="920">
-  </picture>
+  <img src="docs/images/resolve-demo.ja.gif" alt="mirobody resolve：ヘモグロビンの中国語名と日本語名が同じ LOINC コードに解決され、広すぎるカテゴリは未解決のまま残る" width="880">
 </p>
 
-ケアサークルに参加しただけでは、何も共有されません。自分の記録の閲覧や編集をほかのメンバーに許すかどうかは、メンバー一人ひとりが決めます。ログインしない親の記録はあなたが管理でき、本人が記録を引き継いだあとは、あなたに残す権限を本人が選びます。[ウォークスルーで見る](docs/walkthrough.ja.md)。
+同じエンジンを AI エージェントに渡すこともできます。Claude Code では次のとおりです。
+
+```bash
+claude mcp add mirobody -- uvx --python 3.12 mirobody mcp
+```
+
+Windows の既定の PowerShell ウィンドウでは、`claude` の代わりに `claude.cmd` を使ってください（[理由](docs/quickstart.ja.md#when-it-does-not-come-up)）。
+
+エージェントに貼り付けた名称・測定値・単位・症状を、キーなしで手元のマシンの中で標準化できるようになります。報告書をまるごと読み取るには、さらに `mirobody[parse]` とモデルキーが必要です。[ほかの MCP クライアント](https://docs.mirobody.ai/ja/tools/mcp-integration#local-terminology-over-stdio)でも同じコマンドを使います。
+
+→ [Python や MCP からエンジンを使う](docs/quickstart.ja.md#a--the-library)
 
 ## 手元のマシンに残るもの
 
 アプリをどこで動かすかと、モデルをどこで動かすかは、別々に選べます。Mirobody が利用状況をどこかへ送信することはありません。
 
-| | Codespaces + モデルキー | ローカル Docker + モデルキー | 100% このマシン |
+| | ローカル Docker + モデルキー | Codespaces + モデルキー | 100% このマシン |
 | --- | --- | --- | --- |
-| アプリと保存された記録 | GitHub クラウド上の Codespace | 手元のマシン | 手元のマシン |
+| アプリと保存された記録 | 手元のマシン | GitHub クラウド上の Codespace | 手元のマシン |
 | モデルで処理する文書と質問 | モデル提供元に送信（提供元の規約に従う） | モデル提供元に送信（提供元の規約に従う） | 手元のマシンに留まる |
-| 名称からコード、単位から UCUM へ（**② 標準化**） | Codespace 内で、同梱の語彙から | 手元のマシンで、ネットワークなし | 手元のマシンで、ネットワークなし |
+| 名称からコード、単位から UCUM へ（**② 標準化**） | 手元のマシンで、ネットワークなし | Codespace 内で、同梱の語彙から | 手元のマシンで、ネットワークなし |
 | モデルの重み | モデル提供元が管理 | モデル提供元が管理 | Hugging Face から一度だけダウンロード |
 
 コマンドラインのリゾルバも、最初のダウンロードが済めば、モデルもネットワークも使わずに手元で動きます。
 
 デバイスのベンダーがデータを受け取るのは、あなたがそのデバイスを連携したあとだけです。自分で管理していないネットワークに公開する前に、[SECURITY.md](SECURITY.md)（英語）を読んでください。サーバーが通信しうる宛先をすべて列挙しています。
+
+## Mirobody と Theta
+
+Mirobody はオープンソースであり、Theta Health が Web とモバイルで提供する個人向け健康アプリ [Theta](https://www.thetahealth.ai/) の健康データエンジンでもあります。どちらも1人に1つ、標準化され出典をたどれる記録を持ちます。違うのは、誰が動かすかと、どの指標体系が付いてくるかです：
+
+| | **Mirobody オープンソース版** | **Theta** | **組織向けの Theta** |
+| --- | --- | --- | --- |
+| 何か | このリポジトリ：エンジンと、自分で動かす Web アプリ | Web と Theta モバイルアプリの中にある、あなたの Mirobody | 自組織のインフラで動かす Theta、または API で提供する標準化 |
+| 誰が動かすか | あなた自身（自分のマシンやサーバー） | Theta Health | あなたの組織（自前のクラウドやデータセンター）。API は Theta Health が運用 |
+| 指標と標準化 | 公開元がリリースしたままの LOINC・UCUM・ICPC-3 と、コミュニティがレビューを経て1行ずつ加えた報告の書き方 | Theta Health が自社で構築した指標体系：600,000 以上の生の指標名を 1,000 以上の標準指標に対応付け、それぞれに単位・基準範囲・換算規則を持たせています。身体年齢や骨折リスクなどの高度な指標もあります | Theta と同じ自社構築の指標体系 |
+| プロフェッショナル向けシステム | — | — | 付属（チーム向け） |
+| 費用 | 無料（Apache 2.0） | 無料で開始、有料の Pro プラン | 契約による |
+| 始め方 | [クイックスタート](#クイックスタートdocker-と-api-キー1つ) | [Theta Web](https://dr.thetahealth.ai/?utm_source=mirobody&utm_medium=github&utm_campaign=mirobody-to-theta&utm_content=readme_theta) · [Theta アプリ](https://thetaai.onelink.me/RvwS?pid=mirobody&c=mirobody-to-theta&af_channel=github&af_sub1=readme_theta) | [support@thetahealth.ai](mailto:support@thetahealth.ai?subject=Theta%20for%20organizations) |
+
+Theta のアプリと Web は、社内のクローズドソースの Mirobody 機能によって、オープンソース版を超える高度な指標と、より広い標準化を提供しています。
+
+### 組織向け
+
+多くの人の健康データを扱うクリニック、健診センター、保険会社、健康アプリは、次の2つの形で Theta Health と連携できます：
+
+- **Theta のプライベートデプロイ。** プラットフォーム全体を自組織のクラウドやデータセンターで動かし、記録は自分たちが管理するインフラに保存されます。自社構築の指標体系と、チーム向けのプロフェッショナル向けシステムが付属します。
+- **標準化 API。** 手元のシステムにある指標名・値・単位を、どの検査機関・デバイス・言語のものでも送ると、Theta と同じ指標体系に沿った標準指標として、単位をそろえて返します。
+
+ご相談は [support@thetahealth.ai](mailto:support@thetahealth.ai?subject=Theta%20for%20organizations) までメールでどうぞ。オープンソース版は、組織を含めて誰でも無料で使えます。
 
 ## Mirobody を使って開発する
 
@@ -214,8 +276,6 @@ resolve("血脂").resolved                                     # False    1つ�
 | 23andMe、AncestryDNA、WeGene、MyHeritage、FamilyTreeDNA のエクスポートと GRCh37/GRCh38 の VCF から、**同じ 13 サイト（12 遺伝子）**の判定が得られます。テストデータはパッケージ同梱の 1000 Genomes 公開サンプルです | [`test_packaged_examples.py`](benchmarks/genomics/test_packaged_examples.py) · [公開遺伝子サンプル](mirobody/testing/genomics/README.md)（英語） |
 | パッケージは自分の語彙を名乗ります：`mirobody.BUNDLE_VERSION` は `loinc-2.83+2026.10.27-126ecba69782` | `python -c "import mirobody; print(mirobody.BUNDLE_VERSION)"` |
 | 公開している健康エージェントのベンチマーク：[ESL-Bench](https://huggingface.co/datasets/mirobody/ESL-Bench)、[MedHall-Bench](https://huggingface.co/datasets/mirobody/MedHall-Bench)、[MedHarm-Bench](https://huggingface.co/datasets/mirobody/MedHarm-Bench) | [`mirobody-eval`](https://github.com/thetahealth/mirobody-eval) · [`benchmarks/`](benchmarks/README.md) |
-
-Mirobody は、Web とモバイルで提供中の個人向け健康アプリ [Theta](https://www.thetahealth.ai/) のエンジンでもあります。
 
 ## コントリビューション
 

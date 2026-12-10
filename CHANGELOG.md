@@ -36,6 +36,23 @@
   `.env`, run `docker compose up -d`, then `docker compose exec mirobody
   mirobody doctor --probe`.
 
+### Changed
+
+- **The READMEs start where most people start: Docker and one model API
+  key.** "Choose where to start" offered Codespaces, the 100% local stack
+  and a source install, but not the route most issues describe, `./deploy.sh`
+  with a single cloud key; no README said what LOINC, UCUM or ICPC-3 are; and
+  the only word on Theta was one closing line. The English, Chinese, Japanese
+  and Russian READMEs now open that table with Docker and one API key and
+  give it a section of its own, "Quick start: Docker and one API key" (the
+  key, the demo sign-in, a first upload, `mirobody doctor`). A new section,
+  "One test, many names", shows each code on one example and links the docs
+  site's new "Medical codes in plain words" page. "Mirobody and Theta" sets
+  this repository beside the Theta app and Theta for organizations (Theta
+  privately deployed, or a standardization API) and says what each includes.
+  How to tell: in every README the first row of "Choose where to start" is
+  Docker with one API key, and its link lands on the quick-start section.
+
 ### Fixed
 
 - **Uploading a file with 401 in its name signed the person out**
