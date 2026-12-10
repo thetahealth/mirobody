@@ -38,23 +38,34 @@
 
 ### Changed
 
-- **The READMEs start where most people start: Docker and one model API
-  key.** "Choose where to start" offered Codespaces, the 100% local stack
-  and a source install, but not the route most issues describe, `./deploy.sh`
-  with a single cloud key; no README said what LOINC, UCUM or ICPC-3 are; and
-  the only word on Theta was one closing line. The English, Chinese, Japanese
-  and Russian READMEs now open that table with Docker and one API key and
-  give it a section of its own, "Quick start: Docker and one API key" (the
-  key, the demo sign-in, a first upload, `mirobody doctor`). A new section,
-  "One test, many names", shows each code on one example and links the docs
-  site's new "Medical codes in plain words" page. A short "Mirobody and
-  Theta" section names the three places a record can live: this repository,
-  the Theta app, or an organization (Theta privately deployed, or a
-  standardization API); the side-by-side table is on the docs site's home
-  page. Codespaces, which no issue and no traffic snapshot shows in use,
-  drops from a section, a table row and a column to one line under the quick
-  start; its steps stay in the docs site's quickstart. How to tell: in every README the first row of "Choose where to start" is
-  Docker with one API key, and its link lands on the quick-start section.
+- **The READMEs are about half as long and start where most people start:
+  Docker and one model API key.** The English README ran to 281 lines and
+  about 3,100 words, a third of them on how to run it: a table to choose a
+  route, then three install sections. Nearly all of the repository's traffic
+  lands on the README, much of it from social links, and a reader there met
+  a table of six routes before the first command. The route most issues
+  describe, `./deploy.sh` with a single cloud key, was not among the
+  choices; no README said what LOINC, UCUM or ICPC-3 are; and the only word
+  on Theta was one closing line. The English, Chinese, Japanese and
+  Russian READMEs now run to about 180 lines (English: 1,800 words, from
+  3,100). After the first screen comes "Quick start: Docker and one API key"
+  (the key, the demo sign-in, a first upload, `mirobody doctor`), then "Other
+  ways to run it": one line each for local models, no Docker, Codespaces, the
+  engine alone and Theta. "Collect · Standardize · Agent" keeps its diagram
+  and table and now shows the three code systems on one example, one line
+  each, with a link to the docs site's new "Medical codes in plain words"
+  page. "Mirobody and Theta" names the three places a record can live: this
+  repository, the Theta app, or an organization (Theta privately deployed,
+  or a standardization API); the side-by-side table is on the docs site's
+  home page. What left the README is where each link points: the no-Docker
+  install is a new "Without Docker" section of docs/quickstart.md and its
+  Chinese and Japanese editions, the first-run recording sits in the same
+  guide under "Run it 100% locally", the care-circle diagram stays in the
+  walkthrough, and the table of what leaves the machine is on the docs
+  site's self-host page. The image index (docs/images/README.md) quotes the
+  new lines. How to tell: in every README the first `## ` heading is the
+  quick start and every in-page link lands on a heading; `wc -l README.md`
+  prints 179.
 
 ### Fixed
 

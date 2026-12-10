@@ -9,6 +9,7 @@
 | 在终端或 Python 中标准化数据 | [使用 Python 库](#a--the-library) | uv 或 Python 3.12+；无需 API Key |
 | 在浏览器中试用应用 | [Codespaces](#try-it-in-codespaces) | GitHub 账号和模型 API Key |
 | 在本机运行应用和模型 | [本地 Docker](#run-it-100-locally) | Docker Compose；16 GB 内存，其中至少 8 GB 分配给 Docker |
+| 不用 Docker，部署到服务器 | [不用 Docker](#without-docker) | Debian 13、Ubuntu 24.04 或 26.04；一个模型 API Key |
 | 开发和调试源码 | [源码安装](#c--a-checkout) | Python 3.12+、支持 pgvector 的 Postgres，以及模型 API Key 或本地模型服务 |
 
 安装前也可以先打开 [Mirobody 网页演示](https://chat.mirobody.cn/demo?ref=github-quickstart&lang=zh-cn)，查看合成健康档案和问答效果。
@@ -89,6 +90,10 @@ COMPOSE_PROFILES=local-cpu ./deploy.sh
 
 脚本会生成密钥并写入 `.env`，自动选择本地模型，最后输出应用链接。预构建镜像已包含 LOINC 词表，因此 Docker 部署不需要 Git LFS。
 
+<p align="center">
+  <img src="images/setup-demo.zh-CN.gif" alt="首次设置页：在 OpenRouter 的 Key 旁边修改模型名；再选择 100% 在本机运行：页面找到 llama.cpp 服务，列出它提供的模型，两个模型都已就绪" width="880">
+</p>
+
 **如需使用云端模型，** 直接执行 `./deploy.sh`，不启用本地 profile。打开 `http://localhost:18060` 的设置链接，输入模型 API Key。记录保存在本机，需要模型处理的文档和问题发送给所选服务商。
 
 <a id="docker-only"></a>
@@ -108,6 +113,28 @@ docker compose up -d
 `init` 会写入 `compose.yaml`、它挂载的 `docker/` 下的文件、可选的 `compose-python.yaml`（见 [Python 分析](python-analysis.zh-CN.md)），以及一份为本次安装新生成密钥的 `.env`，最后输出设置链接。请保留 `.env`：数据库要靠其中的密钥解密，所以已有的 `.env` 不会被 `init` 改动。新生成的 `.env` 还会给这次安装一个独立的 Compose 项目名（`COMPOSE_PROJECT_NAME=mirobody-…`），容器和数据卷都以它命名，因此另一个文件夹不会接管前一个的数据库。`--user` 让这些文件归你所有；不加它时，Linux 上的 Docker 会以镜像内的用户（uid 10001）写入，而这个用户无权写你的文件夹。在 PowerShell 中请去掉 `--user`。
 
 如需本地模型，在 `docker compose up -d` 之前向 `.env` 加入 `COMPOSE_PROFILES=local-cpu`，然后在设置页选择「100% 在本机运行」。升级时先执行 `docker pull thetahealth4mirobody/mirobody`，再运行同一条 `init`：它会替换上述文件并保留 `.env`，之后执行 `docker compose up -d`。
+
+<a id="without-docker"></a>
+
+### 不用 Docker
+
+不起容器，也不从镜像仓库拉取任何东西。在 Debian 13、Ubuntu 24.04 或 26.04 上，PostgreSQL 加 pgvector 直接来自发行版自己的仓库，版本随发行版（Ubuntu 24.04 为 16，Debian 13 为 17，Ubuntu 26.04 为 18），应用从检出目录运行。GitHub Codespaces 用的也是这同一套安装。
+
+```bash
+git clone --depth 1 https://github.com/thetahealth/mirobody.git && cd mirobody
+scripts/install_native.sh   # PostgreSQL、pgvector、Python 包、一份 .env
+scripts/start_native.sh     # worker 和应用，端口 18060
+```
+
+打开脚本打印的链接：示例记录已经备好，在打印的设置链接里填一个模型 Key，就能做文档抽取和问答。`install_native.sh` 会用 `sudo` 安装系统包，并为 `postgres` 账号写一条 sudoers 规则，过程中会说明。
+
+`install_native.sh` 里的 `pip install` 走 PyPI。如果 PyPI 在你的网络里不可达，把镜像地址交给它就行，pip 自己会读这个环境变量：
+
+```bash
+PIP_INDEX_URL=https://<镜像站>/simple scripts/install_native.sh
+```
+
+本地模型属于 Docker 那条路，所以这条路通过模型服务来回答。记录存在你刚装好的 PostgreSQL 里，名称到编码的转换从不离开本机。
 
 ### 登录并上传示例
 
@@ -158,7 +185,7 @@ curl -fsS http://127.0.0.1:18090/api/health
 
 `dev` 默认生成临时密钥。如需重启后保留会话和加密配置，请设置固定的 `JWT_KEY` 和 `CONFIG_ENCRYPTION_KEY`。同时请设置 `PG_ENCRYPTION_KEY` 和 `DATABASE_DECRYPTION_KEY`：不设置时，数据库中加密存储的记录字段与设备凭据会使用随包附带的占位密钥（见 SECURITY.md）。正式部署使用 `serve`，它读取随包配置和 `config.{ENV}.yaml`，并要求使用持久化密钥。
 
-Debian 或 Ubuntu 也可直接运行 `scripts/install_native.sh`，安装 PostgreSQL、pgvector 和 Python 环境，无需 Docker；然后通过 `scripts/start_native.sh` 启动 worker 和端口 18060 上的服务端。
+不用 Docker、也不想自己准备 PostgreSQL，直接从检出目录运行应用，见[不用 Docker](#without-docker)。
 
 <a id="when-it-does-not-come-up"></a>
 

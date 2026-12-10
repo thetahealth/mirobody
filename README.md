@@ -20,7 +20,7 @@ This repository is the open-source edition: run it on your own machine with one 
 [![GitHub stars](https://badgen.net/github/stars/thetahealth/mirobody?icon=github&label=stars)](https://github.com/thetahealth/mirobody/stargazers)
 [![Glama](https://glama.ai/mcp/servers/thetahealth/mirobody/badges/score.svg)](https://glama.ai/mcp/servers/thetahealth/mirobody)
 
-**[▶ Live demo](https://chat.mirobody.ai/demo?ref=github-readme&lang=en)** · **[Quick start](#quick-start-docker-and-one-api-key)** · **[100% local](#run-everything-100-locally)** · **[Mirobody and Theta](#mirobody-and-theta)**
+**[▶ Live demo](https://chat.mirobody.ai/demo?ref=github-readme&lang=en)** · **[Quick start](#quick-start-docker-and-one-api-key)** · **[Other ways to run it](#other-ways-to-run-it)** · **[Mirobody and Theta](#mirobody-and-theta)**
 
 </div>
 
@@ -29,98 +29,39 @@ This repository is the open-source edition: run it on your own machine with one 
 </p>
 <p align="center"><em>Three reports, three names for the same test. One trend, with the file behind every number.</em></p>
 
-## Choose where to start
-
-| You want to | Start here | What you need |
-| --- | --- | --- |
-| **Run the full app on your machine, with a cloud model** (where most people start) | **[Docker + one API key](#quick-start-docker-and-one-api-key)** | Docker with Compose; one model API key |
-| Keep the models on your machine too | [100% local with Docker](#run-everything-100-locally) | Docker with Compose; 16 GB memory; no API key |
-| Run on a server without Docker | [No Docker](#run-without-docker) | Debian 13, Ubuntu 24.04 or 26.04; the distribution's PostgreSQL; Python 3.12; one model API key |
-| Standardize names and units only, in a terminal or inside your AI agent | [One command](#try-the-engine-with-one-command) | uv; no model or API key |
-| Use it on your own records with nothing to run | Try Mirobody in [Theta Web](https://dr.thetahealth.ai/?utm_source=mirobody&utm_medium=github&utm_campaign=mirobody-to-theta&utm_content=readme), or in the [Theta mobile app](https://thetaai.onelink.me/RvwS?pid=mirobody&c=mirobody-to-theta&af_channel=github&af_sub1=readme) | An account |
-| Run it for a clinic, an insurer or a health app | [Theta Health](#mirobody-and-theta): private deployment or a standardization API | [support@thetahealth.ai](mailto:support@thetahealth.ai?subject=Theta%20for%20organizations) |
-
 ## Quick start: Docker and one API key
 
-The app and your records run on your machine; a cloud model reads your documents and writes the answers. Install Docker with Compose (on Windows, use a WSL 2 terminal), then:
+The app and your records run on your machine; a cloud model reads your documents and writes the answers. Install Docker with Compose (on Windows, in a WSL 2 terminal), then:
 
 ```bash
 git clone --depth 1 https://github.com/thetahealth/mirobody.git && cd mirobody
 ./deploy.sh
 ```
 
-1. **Paste one key.** Open the setup link the script prints and enter a key from [OpenRouter](https://openrouter.ai/keys), [OpenAI](https://platform.openai.com/api-keys), [Gemini](https://aistudio.google.com/apikey), [Anthropic](https://platform.claude.com/settings/keys), DeepSeek, DashScope, or any OpenAI-compatible gateway whose model reads images (report photos are images). The key is saved only after a real request through it succeeds; **Settings → Model** changes it later. To skip the page, give the key on the first run: `OPENROUTER_API_KEY=sk-or-... ./deploy.sh`.
-2. **Sign in and ask.** Open `http://localhost:18060` and sign in as `you@mirobody.ai`, code `111111`, on the Email code tab. Ask **"How has my cholesterol changed?"** The demo holds **2,022 readings** across your record and `mom@mirobody.ai`'s, shared with you view-only.
-3. **Add a report.** Upload a synthetic sample from [`demo/upload/`](demo/) on the Data page and watch it join the trend. Before you add real records, apply the [server settings](https://docs.mirobody.ai/en/deployment/production) on a fresh install.
+1. **Paste one key.** Open the setup link the script prints and enter a key from [OpenRouter](https://openrouter.ai/keys), [OpenAI](https://platform.openai.com/api-keys), [Gemini](https://aistudio.google.com/apikey), [Anthropic](https://platform.claude.com/settings/keys), DeepSeek, DashScope, or any OpenAI-compatible gateway whose model reads images. It is saved only after a real request through it succeeds. To skip the page: `OPENROUTER_API_KEY=sk-or-... ./deploy.sh`.
+2. **Sign in and ask.** Open `http://localhost:18060`, sign in as `you@mirobody.ai` with code `111111` on the Email code tab, and ask **"How has my cholesterol changed?"** The demo holds **2,022 readings**: yours, and `mom@mirobody.ai`'s, shared with you view-only.
+3. **Add a report.** Upload a synthetic sample from [`demo/upload/`](demo/) on the Data page and watch it join the trend. Before real records, apply the [server settings](https://docs.mirobody.ai/en/deployment/production).
 
-`docker compose exec mirobody mirobody doctor` names the model each part of the app uses; `--probe` sends each a real request. A key added to `.env` by hand takes `docker compose up -d`, not `restart`. Your documents and questions go to the vendor whose key you paste; names and units are standardized on your machine ([what stays where](#what-stays-on-your-machine)).
+`docker compose exec mirobody mirobody doctor` names the model each part of the app uses, and `--probe` sends each a real request. A key written into `.env` by hand takes `docker compose up -d`, not `restart`. → [Self-host guide](https://docs.mirobody.ai/en/self-host) · [Walkthrough](docs/walkthrough.md) · [Which model to choose](docs/model-choice.md)
 
-**No Docker here?** [Open the same app in GitHub Codespaces](https://codespaces.new/thetahealth/mirobody?quickstart=1) with the same key; the app and its records then run in GitHub's cloud ([steps](https://docs.mirobody.ai/en/quickstart#try-it-in-codespaces)).
+## Other ways to run it
 
-→ [Self-host guide](https://docs.mirobody.ai/en/self-host) · [Walkthrough](docs/walkthrough.md) · [Which model to choose](docs/model-choice.md)
-
-## Run everything 100% locally
-
-**The app, records and models all run on your own machine. No model API key needed.** Docker with Compose starts the stack and [llama.cpp](https://github.com/ggml-org/llama.cpp), with a small answering model and a document reader:
-
-```bash
-git clone --depth 1 https://github.com/thetahealth/mirobody.git && cd mirobody
-COMPOSE_PROFILES=local-cpu ./deploy.sh
-```
-
-Allow 16 GB of memory, at least 8 GB of it for Docker. No GPU is required; on Windows, run the commands in a WSL 2 terminal. The first start needs a network connection to download container images and model weights; if the registry is unreachable, see [the mirror option](docs/quickstart.md#when-it-does-not-come-up). After those downloads, document reading, standardization and answers run locally. CPU answers can take minutes; [Mac, NVIDIA and Windows options](docs/local-models.md) explain how to use your GPU.
-
-Open the app link the script prints. The local models are already selected; sign in with the same demo account above, ask a question or upload a sample. [Which model to choose](docs/model-choice.md) compares the local options.
-
-<p align="center">
-  <img src="docs/images/setup-demo.gif" alt="The first-run page: a model name edited beside an OpenRouter key, then 100% on this machine: the page finds the llama.cpp server, lists the models it serves, and both models are ready" width="880">
-</p>
-
-Chat calculations take the original queried data directly. A cloud model's
-code runs as JavaScript inside the app, with nothing to set up; a model on your
-own hardware computes in Python in a local Docker container when the app can
-reach a Docker daemon. [Setup and data flow](docs/python-analysis.md) cover
-both. Query views provide their built-in statistics without either.
-
-→ [Run models locally](https://docs.mirobody.ai/en/local-models) · [Deploy on a server](https://docs.mirobody.ai/en/deployment/production)
-
-## Run without Docker
-
-**No container, and nothing pulled from a registry.** On Debian or Ubuntu, PostgreSQL with pgvector comes from the distribution's own packages, in whichever major version the release ships (16 on Ubuntu 24.04, 17 on Debian 13, 18 on Ubuntu 26.04), and the app runs straight from the checkout. GitHub Codespaces runs the same install:
-
-```bash
-git clone --depth 1 https://github.com/thetahealth/mirobody.git && cd mirobody
-scripts/install_native.sh   # PostgreSQL, pgvector, the Python package, a .env
-scripts/start_native.sh     # the worker and the app on port 18060
-```
-
-Open the link it prints and sign in as `you@mirobody.ai`, code `111111`: the demo record is seeded already. A model key from the printed setup link adds document extraction and answers. `install_native.sh` installs system packages with `sudo` and writes one sudoers rule for the `postgres` account, and says so as it runs.
-
-The local models belong to the Docker path, so this one answers through a model service. Everything else matches the Docker + key column in [what stays on your machine](#what-stays-on-your-machine): the records live in the PostgreSQL you just installed, and a name to a code never leaves the machine.
+- **Models on your machine too:** `COMPOSE_PROFILES=local-cpu ./deploy.sh` needs 16 GB of memory, no GPU and no API key ([local models](https://docs.mirobody.ai/en/local-models)).
+- **No Docker:** `scripts/install_native.sh` on Debian 13 or Ubuntu 24.04/26.04 ([steps](docs/quickstart.md#without-docker)).
+- **In the browser:** the same app in [GitHub Codespaces](https://codespaces.new/thetahealth/mirobody?quickstart=1), with the same key ([steps](https://docs.mirobody.ai/en/quickstart#try-it-in-codespaces)).
+- **Only the engine:** [one command](#try-the-engine-with-one-command), no model and no key.
+- **Nothing to run:** your own records in [Theta Web](https://dr.thetahealth.ai/?utm_source=mirobody&utm_medium=github&utm_campaign=mirobody-to-theta&utm_content=readme) or the [Theta mobile app](https://thetaai.onelink.me/RvwS?pid=mirobody&c=mirobody-to-theta&af_channel=github&af_sub1=readme). For an organization, see [Mirobody and Theta](#mirobody-and-theta).
 
 ## What you can do
 
-- **Compare reports across labs.** PDFs, phone photos and spreadsheets, 23 file types in all, land in one history. Every reading links to the page it was read from.
+- **Compare reports across labs.** PDFs, phone photos and spreadsheets, 23 file types in all, land in one history; every reading links to the page it came from.
 - **Bring in everyday data.** Import an Apple Health export, or connect Garmin, Oura and Whoop.
-- **Look after your family.** Invite someone who shares their own record, or keep one for a parent who never signs in.
-- **Write a health journal.** `headache since last night, BP 150/95, no fever` becomes a coded complaint and two coded readings; "no fever" is not logged as a fever.
-- **Explore genetic data.** Upload a 23andMe, AncestryDNA or WeGene export, or a VCF, and ask by rsID, gene or region. Drug questions get the matching [CPIC](https://cpicpgx.org/) guideline coverage, never a change of medication.
+- **Look after your family.** Each member decides who may view or edit their record, and you can keep a parent's record until they sign in and claim it ([walkthrough](docs/walkthrough.md)).
+- **Write a health journal.** `headache since last night, BP 150/95, no fever` becomes one coded complaint and two coded readings; "no fever" is not logged as a fever.
+- **Explore genetic data.** Upload a 23andMe, AncestryDNA or WeGene export, or a VCF, and ask by rsID, gene or region; drug questions get [CPIC](https://cpicpgx.org/) guideline coverage, never a change of medication.
 - **Use your own agent.** Connect Claude Code, Codex or Cursor over MCP, or embed the offline engine in Python.
 
 Mirobody does not diagnose or prescribe, and its answers are not medical advice.
-
-## Care for your family
-
-<p align="center">
-  <picture>
-    <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="docs/images/care-circle-sharing-mobile-dark.svg">
-    <source media="(max-width: 640px)" srcset="docs/images/care-circle-sharing-mobile.svg">
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/care-circle-sharing-dark.svg">
-    <img src="docs/images/care-circle-sharing.svg" alt="Invite a family member; they choose whether you may view or edit their own record; ask about the record they share. A family member who does not sign in can be managed by you until they take over and choose your access" width="920">
-  </picture>
-</p>
-
-Joining a care circle shares nothing by itself. Each member decides whether others may view or edit their own record. A parent who never signs in can be managed by you until they claim the record and choose what you keep. [See it in the walkthrough](docs/walkthrough.md).
 
 ## Collect · Standardize · Agent
 
@@ -137,81 +78,31 @@ Joining a care circle shares nothing by itself. Each member decides whether othe
 | **② Standardize** | `A1c`, `HbA1c` and `Glycated Hemoglobin` resolve to one code, units to one standard, offline: readings from scattered sources land as clean rows in one table. A name it cannot place stays unresolved. | [`engine/`](mirobody/engine/) · [`standardize/`](mirobody/standardize/) |
 | **③ Agent** | Answers come from tools that query that table, not from the model's memory: trends, comparisons across labs and devices, a chart. Every number traces to its file, so you can check it instead of taking it on trust. | [`agent/`](mirobody/agent/) |
 
-The model reads documents and reasons; the codes and units come from vocabularies bundled with the package, never from the model. [How a reading is standardized, step by step](docs/site/standardization.md) · [How a reading moves through the pipeline](docs/pipeline.md).
+A 2019 checkup prints *Hemoglobin 13.5 g/dL*, a 2024 report from another hospital *血红蛋白 135 g/L*: two tests and a tenfold jump, to the eye, but one test with one value. Three public code systems say so, and the codes come from vocabularies bundled with the package, never from the model:
 
-## One test, many names
+- **[LOINC](https://loinc.org/)** codes lab tests: `Hemoglobin`, `HGB`, `血红蛋白` and `ヘモグロビン` are all `718-7`.
+- **[UCUM](https://ucum.org/)** codes units and converts between them: `13.5 g/dL` and `135 g/L` are the same amount.
+- **[ICPC-3](https://icpc-3.info/)** codes symptoms: a journal's `headache` becomes `NS01`.
 
-A 2019 checkup prints *Hemoglobin 13.5 g/dL*. A 2024 report from another hospital prints *血红蛋白 135 g/L*. Side by side they look like two different tests and a tenfold jump; they are the same test with the same value. Medicine has shared codes for exactly this problem, and most people have never heard of them. They are what lets Mirobody turn a decade of scattered reports into one trend:
-
-| Standard | What it gives a code to | In Mirobody | Maintained by |
-| --- | --- | --- | --- |
-| [LOINC](https://loinc.org/) | Every lab test and clinical measurement | `Hemoglobin`, `HGB`, `血红蛋白` and `ヘモグロビン` all become `718-7`, haemoglobin in blood | [Regenstrief Institute](https://www.regenstrief.org/), free to use |
-| [UCUM](https://ucum.org/) | Units of measure, and the arithmetic between them | `13.5 g/dL` and `135 g/L` are the same amount, converted by UCUM's own factors | Regenstrief Institute and the UCUM Organization |
-| [ICPC-3](https://icpc-3.info/) | Symptoms, complaints and reasons for a visit | A journal entry `headache` becomes `NS01`, and `high blood pressure` becomes `KD73`, in any of the languages the resolver reads | WONCA, the World Organization of Family Doctors |
-
-What that gives you:
-
-- **Reports from different labs line up.** One code per test means one trend, whatever each lab printed and in whatever language.
-- **A unit change is not a jump.** Values convert by the standard's factors, never by a model's guess.
-- **Your agent asks by code, not by spelling.** "HbA1c" and "糖化血红蛋白" are one question with one answer.
-- **Your record stays readable elsewhere.** Hospital and research systems that use these codes can read the same rows, and genotypes export as [FHIR](https://hl7.org/fhir/).
-- **A name it cannot place stays unresolved.** `血脂` (blood lipids) names a category, not one test, so it gets no code rather than a guess.
-
-→ [Medical codes in plain words](https://docs.mirobody.ai/en/concepts/standards) · [How a reading is standardized](docs/site/standardization.md)
+→ [Medical codes in plain words](https://docs.mirobody.ai/en/concepts/standards) · [How a reading is standardized](docs/site/standardization.md) · [The pipeline](docs/pipeline.md)
 
 ## Try the engine with one command
 
-See the codes for yourself. With [uv installed](https://docs.astral.sh/uv/getting-started/installation/), paste this into your terminal:
+No clone, Docker, model or key. With [uv](https://docs.astral.sh/uv/getting-started/installation/) installed:
 
 ```bash
 uvx --python 3.12 mirobody resolve "LDL cholesterol" 血红蛋白 ヘモグロビン "Total Kolesterol" 血脂
 ```
 
-No repository clone, Docker, model or API key. uv prepares Python and the package for you; the first run needs a network connection to download them. The resolver then works offline from the bundled vocabulary.
+`血红蛋白` and `ヘモグロビン` both resolve to `718-7`. `血脂` (blood lipids) stays unresolved: it names a category, not one test. The first run downloads the package; after that the resolver works offline.
 
-`血红蛋白` and `ヘモグロビン` both resolve to `718-7`. `血脂` stays unresolved: it names a category, not one test. The same engine standardizes names and units across the full app.
+<p align="center"><img src="docs/images/resolve-demo.gif" alt="mirobody resolve: Chinese and Japanese names for haemoglobin resolve to the same LOINC code, while a broad category stays unresolved" width="880"></p>
 
-<p align="center">
-  <img src="docs/images/resolve-demo.gif" alt="mirobody resolve: Chinese and Japanese names for haemoglobin resolve to the same LOINC code, while a broad category stays unresolved" width="880">
-</p>
-
-Give the same engine to your AI agent. In Claude Code:
+Give the same engine to your AI agent, still without a key. In Claude Code (`claude.cmd` in Windows PowerShell; [other MCP clients](https://docs.mirobody.ai/en/tools/mcp-integration#local-terminology-over-stdio)):
 
 ```bash
 claude mcp add mirobody -- uvx --python 3.12 mirobody mcp
 ```
-
-In a default Windows PowerShell window, run `claude.cmd` instead of `claude`
-([why](docs/quickstart.md#when-it-does-not-come-up)).
-
-Your agent can then standardize any name, reading, unit or complaint you paste, on your machine and without a key. Reading a whole report also needs `mirobody[parse]` and a model key. [Other MCP clients](https://docs.mirobody.ai/en/tools/mcp-integration#local-terminology-over-stdio) take the same command.
-
-→ [Use the engine from Python or MCP](docs/quickstart.md#a--the-library)
-
-## What stays on your machine
-
-Where the app runs and where the model runs are separate choices. Mirobody does not report usage anywhere.
-
-| | Docker + a model key | 100% on this machine |
-| --- | --- | --- |
-| App and stored records | on your machine | on your machine |
-| Documents and questions sent for model processing | sent to your model vendor, under its terms | stay on your machine |
-| A name to a code, a unit to UCUM (**② Standardize**) | on your machine, with no network | on your machine, with no network |
-| Model weights | managed by the model vendor | downloaded once from Hugging Face |
-
-The command-line resolver also runs on your machine without a model or network access after its initial download.
-
-Device vendors see data only after you link one. Before this reaches a network you do not control, read [SECURITY.md](SECURITY.md): it lists every address the server can call.
-
-## Mirobody and Theta
-
-Standardize enough of your data, for long enough, and something new appears: a complete, continuous account of one human body. We call it your Mirobody. It can live in three places:
-
-- **On your own machine, with this repository.** Free under Apache 2.0: you run it, and you hold the records.
-- **In [Theta](https://www.thetahealth.ai/), which keeps it for you.** Theta is Theta Health's personal health app, on the [web](https://dr.thetahealth.ai/?utm_source=mirobody&utm_medium=github&utm_campaign=mirobody-to-theta&utm_content=readme_theta) and on [mobile](https://thetaai.onelink.me/RvwS?pid=mirobody&c=mirobody-to-theta&af_channel=github&af_sub1=readme_theta); Mirobody is the health data engine behind it.
-- **At your organization.** Theta Health deploys Theta privately in your own cloud or data center, or offers its standardization as an API, both with Theta's in-house indicator system. Write to [support@thetahealth.ai](mailto:support@thetahealth.ai?subject=Theta%20for%20organizations).
-
-Theta's app and web offer advanced indicators and broader standardization through internal, closed-source Mirobody capabilities, beyond this open-source edition. → [The three side by side](https://docs.mirobody.ai/en#mirobody-and-theta)
 
 ## Build on Mirobody
 
@@ -219,17 +110,12 @@ Theta's app and web offer advanced indicators and broader standardization throug
 | --- | --- |
 | Your record in Claude Code, Codex, Cursor or Gemini CLI | In the running app, **Settings → MCP link** (valid for 10 days by default), then [one line per client](https://docs.mirobody.ai/en/tools/mcp-integration) |
 | The offline engine as tools in any MCP client, with no app | `uvx --python 3.12 mirobody mcp` over stdio ([client setup](https://docs.mirobody.ai/en/tools/mcp-integration#local-terminology-over-stdio)) |
-| Mirobody inside DeepSeek Harness | [dsh-plugin-mirobody](https://github.com/zwbao/dsh-plugin-mirobody), a community plugin by zwbao: the offline engine and your record's read-only tools, with a Mirobody tab |
+| Mirobody inside DeepSeek Harness | [dsh-plugin-mirobody](https://github.com/zwbao/dsh-plugin-mirobody), a community plugin by zwbao |
 | Names and units resolved in your own code | `pip install mirobody`: offline, no key, numpy the only dependency ([library guide](docs/quickstart.md#a--the-library)) |
 | Your coding agent taught the workflow | `npx skills add thetahealth/mirobody --skill standardize-health-data` ([skills](skills/README.md)) |
 | A new device provider or tool | Drop a file into `mirobody/collect/providers/` or `mirobody/agent/tools/` ([CONTRIBUTING](CONTRIBUTING.md)) |
-| Try the app without deploying | [Mirobody Web demo](https://chat.mirobody.ai/demo?ref=github-readme&lang=en), using the same [synthetic demo files](demo/README.md) |
 
-Over MCP the stack serves tools scoped to the signed-in person: four read your record (readings, medications, genotypes, pharmacogenomics), three resolve names and units, and two search medical reference material when the deployment has a knowledge source.
-
-The stdio server is published to the official MCP Registry as `ai.thetahealth/mirobody` with every release. Directories that read the registry list it too, such as [mcprush](https://mcprush.com/thetahealth/mirobody-mcp) and [AddonAudit](https://addonaudit.com/addon/ai-thetahealth-mirobody/), which runs it in a sandbox. Each picks up a new version on its own schedule, so take the install line from this README.
-
-After `pip install mirobody`, use the same engine from Python:
+Every MCP tool the app serves is scoped to the signed-in person. The stdio server is in the official MCP Registry as `ai.thetahealth/mirobody`; directories copy it on their own schedule, so take the install line from here.
 
 ```python
 from mirobody.engine import resolve, resolve_reading
@@ -246,17 +132,29 @@ resolve("血脂").resolved                                     # False    a cate
 | Claim | Check it |
 | --- | --- |
 | **803/803** on the tests an ordinary checkup prints, in English, Chinese, Japanese, Russian, Estonian and Turkish | [`test_engine_coverage.py`](mirobody/tests/test_engine_coverage.py) prints the score |
-| **63,416 LOINC 2.83 codes** cut by rule and **1,023,273 names** pointing at them, including LOINC's own 21 languages; report spellings the index misses are added one reviewed row at a time | [`fhir_loinc_bundle.NOTICE`](mirobody/res/loinc/fhir_loinc_bundle.NOTICE) · [`resolver_overrides.tsv`](mirobody/res/loinc/resolver_overrides.tsv) · [How a reading is standardized](docs/site/standardization.md) |
+| **63,416 LOINC 2.83 codes** and **1,023,273 names** pointing at them: LOINC's own 21 languages, plus report spellings added one reviewed row at a time | [`fhir_loinc_bundle.NOTICE`](mirobody/res/loinc/fhir_loinc_bundle.NOTICE) · [`resolver_overrides.tsv`](mirobody/res/loinc/resolver_overrides.tsv) |
 | **345 UCUM units** with dimensional analysis, and **902 catalogue members for device and laboratory indicators** | [Standardization](docs/standardization.md) · [Device crosswalk](docs/device-crosswalk.md) |
-| 23andMe, AncestryDNA, WeGene, MyHeritage and FamilyTreeDNA exports and VCF on GRCh37 and GRCh38 decode to **the same 13 calls across 12 genes**, tested on public 1000 Genomes samples shipped in the package | [`test_packaged_examples.py`](benchmarks/genomics/test_packaged_examples.py) · [Public genotype examples](mirobody/testing/genomics/README.md) |
+| 23andMe, AncestryDNA, WeGene, MyHeritage and FamilyTreeDNA exports and VCF (GRCh37 or GRCh38) give **the same 13 calls across 12 genes** on packaged public 1000 Genomes samples | [`test_packaged_examples.py`](benchmarks/genomics/test_packaged_examples.py) · [Public genotype examples](mirobody/testing/genomics/README.md) |
 | The package names its vocabulary: `mirobody.BUNDLE_VERSION` is `loinc-2.83+2026.10.27-126ecba69782` | `python -c "import mirobody; print(mirobody.BUNDLE_VERSION)"` |
 | Public health-agent benchmarks: [ESL-Bench](https://huggingface.co/datasets/mirobody/ESL-Bench), [MedHall-Bench](https://huggingface.co/datasets/mirobody/MedHall-Bench), [MedHarm-Bench](https://huggingface.co/datasets/mirobody/MedHarm-Bench) | [`mirobody-eval`](https://github.com/thetahealth/mirobody-eval) · [`benchmarks/`](benchmarks/README.md) |
 
+## What stays on your machine
+
+The app, your records and every name-to-code step always do; with a cloud key, the documents and questions a model must read go to that vendor under its terms, and with local models they stay too. A device vendor sees data only once you link it, and Mirobody reports no usage anywhere. → [What leaves the machine](https://docs.mirobody.ai/en/self-host#what-leaves-the-machine) · [Every address the server can call](SECURITY.md)
+
+## Mirobody and Theta
+
+Standardize enough of your data, for long enough, and something new appears: a complete, continuous account of one human body. We call it your Mirobody. It can live in three places:
+
+- **On your own machine, with this repository.** Free under Apache 2.0: you run it, and you hold the records.
+- **In [Theta](https://www.thetahealth.ai/), which keeps it for you.** Theta is Theta Health's personal health app, on the [web](https://dr.thetahealth.ai/?utm_source=mirobody&utm_medium=github&utm_campaign=mirobody-to-theta&utm_content=readme_theta) and on [mobile](https://thetaai.onelink.me/RvwS?pid=mirobody&c=mirobody-to-theta&af_channel=github&af_sub1=readme_theta); Mirobody is the health data engine behind it.
+- **At your organization.** Theta Health deploys Theta privately in your own cloud or data center, or offers its standardization as an API, both with Theta's in-house indicator system. Write to [support@thetahealth.ai](mailto:support@thetahealth.ai?subject=Theta%20for%20organizations).
+
+Theta's app and web offer advanced indicators and broader standardization through internal, closed-source Mirobody capabilities, beyond this open-source edition. → [The three side by side](https://docs.mirobody.ai/en#mirobody-and-theta)
+
 ## Contributing
 
-The most useful contribution is a term the resolver gets wrong. Run `mirobody resolve "<term>"`; if the answer is wrong or empty, [report it](https://github.com/thetahealth/mirobody/issues/new?template=wrong-term.yml) or send a fix with a test case. That is how the vocabulary grows into new languages: Russian panel and Estonian vitamin terms arrived in [#88](https://github.com/thetahealth/mirobody/pull/88) and Turkish lab-report spellings in [#140](https://github.com/thetahealth/mirobody/pull/140), each one row of [`resolver_overrides.tsv`](mirobody/res/loinc/resolver_overrides.tsv) and one test case per term. [CONTRIBUTING.md](CONTRIBUTING.md) has the setup and the checks.
-
-Writing about Mirobody? The recordings, diagrams and screenshots in [`docs/images`](./docs/images/README.md) ship under Apache-2.0 and are ready to use in an article or a post; the index says what each one shows.
+The most useful contribution is a term the resolver gets wrong. If `mirobody resolve "<term>"` answers wrong or not at all, [report it](https://github.com/thetahealth/mirobody/issues/new?template=wrong-term.yml), or send one row of [`resolver_overrides.tsv`](mirobody/res/loinc/resolver_overrides.tsv) with a test case: that is how Russian, Estonian ([#88](https://github.com/thetahealth/mirobody/pull/88)) and Turkish ([#140](https://github.com/thetahealth/mirobody/pull/140)) arrived. [CONTRIBUTING.md](CONTRIBUTING.md) has the setup and the checks. The recordings and diagrams in [`docs/images`](./docs/images/README.md) are Apache-2.0, free to use in a post.
 
 Built on [HL7 FHIR](https://hl7.org/fhir/), [LOINC](https://loinc.org/) from the [Regenstrief Institute](https://www.regenstrief.org/), [UCUM](https://ucum.org/), [ICPC-3](https://icpc-3.info/) (WONCA), [CPIC](https://cpicpgx.org/), [llama.cpp](https://github.com/ggml-org/llama.cpp) and [deepagents](https://github.com/langchain-ai/deepagents), with thanks. Terminology licences: [`LICENSE-3RD-PARTY`](LICENSE-3RD-PARTY).
 

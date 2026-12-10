@@ -9,6 +9,7 @@
 | ターミナルや Python でデータを標準化する | [ライブラリを使う](#a--the-library) | uv、または Python 3.12 以上。API キー不要 |
 | ブラウザでアプリを試す | [Codespaces](#try-it-in-codespaces) | GitHub アカウントとモデル API キー |
 | アプリとモデルを手元で動かす | [ローカル Docker](#run-it-100-locally) | Docker Compose。メモリ 16 GB（うち 8 GB を Docker に割り当て） |
+| Docker を使わずにサーバーで動かす | [Docker なし](#without-docker) | Debian 13、Ubuntu 24.04 または 26.04。モデル API キー1つ |
 | ソースから開発する | [ソースから開発](#c--a-checkout) | Python 3.12 以上、pgvector 付きの Postgres、モデル API キーまたはローカルモデルサーバー |
 
 インストール前に合成の健康記録を見るには、[Mirobody Web デモ](https://chat.mirobody.ai/demo?ref=github-quickstart&lang=ja)を開いてください。
@@ -83,6 +84,10 @@ COMPOSE_PROFILES=local-cpu ./deploy.sh
 
 このスクリプトは `.env` にシークレットを生成し、ローカルモデルを選んで、アプリのリンクを表示します。ビルド済みイメージには LOINC のバンドルが含まれているため、Docker でのデプロイに Git LFS は不要です。
 
+<p align="center">
+  <img src="images/setup-demo.ja.gif" alt="初回セットアップ画面：OpenRouter のキーの横でモデル名を編集し、次に 100% このマシンで実行を選んで「小」のサイズのまま進むと、ページが llama.cpp サーバーを見つけ、2つのモデルを読み込んで準備完了になる" width="880">
+</p>
+
 **クラウドのモデルを使うには、** ローカルプロファイルなしで `./deploy.sh` を実行します。`http://localhost:18060` のセットアップリンクを開き、モデル API キーを入力してください。記録は手元のマシンに残り、文書と質問はそのモデルサービスに送られます。
 
 <a id="docker-only"></a>
@@ -102,6 +107,22 @@ docker compose up -d
 `init` は `compose.yaml`、それがマウントする `docker/` 以下のファイル、任意で使う `compose-python.yaml`（[Python 分析](python-analysis.ja.md)）、このインストール用に新しく生成したシークレットを持つ `.env` を書き込み、セットアップリンクを表示します。`.env` は保管してください。データベースはその鍵で復号されるため、`init` は既存の `.env` を変更しません。新しい `.env` には、このインストール専用の Compose プロジェクト名（`COMPOSE_PROJECT_NAME=mirobody-…`）も入ります。コンテナとボリュームはその名前を持つため、別のフォルダーが先のデータベースを引き継ぐことはありません。`--user` を付けるとファイルの所有者があなたになります。付けないと、Linux の Docker はイメージ内のユーザー（uid 10001）として書き込もうとし、そのユーザーはあなたのフォルダに書き込めません。PowerShell では `--user` を外してください。
 
 ローカルモデルを使うには、`docker compose up -d` の前に `.env` へ `COMPOSE_PROFILES=local-cpu` を追加し、セットアップページで「100% このマシンで実行」を選びます。アップグレードするときは `docker pull thetahealth4mirobody/mirobody` を実行してから同じ `init` をもう一度実行します。上記のファイルは置き換えられ、`.env` はそのまま残ります。そのあと `docker compose up -d` を実行してください。
+
+<a id="without-docker"></a>
+
+### Docker なしで動かす
+
+コンテナを使わず、レジストリから何も取得しません。Debian 13、Ubuntu 24.04 または 26.04 では、pgvector 付きの PostgreSQL をディストリビューション自身のパッケージから、そのリリースのメジャーバージョン（Ubuntu 24.04 は 16、Debian 13 は 17、Ubuntu 26.04 は 18）で入れ、アプリはチェックアウトしたディレクトリから直接動きます。GitHub Codespaces も同じインストールを使います。
+
+```bash
+git clone --depth 1 https://github.com/thetahealth/mirobody.git && cd mirobody
+scripts/install_native.sh   # PostgreSQL、pgvector、Python パッケージ、.env
+scripts/start_native.sh     # ワーカーとアプリ（ポート 18060）
+```
+
+表示されたリンクを開きます。デモの記録はすでに入っており、表示されたセットアップリンクでモデルキーを入れると、文書からの抽出と回答が使えるようになります。`install_native.sh` は `sudo` でシステムパッケージを入れ、`postgres` アカウント用の sudoers ルールを1つ書き込みます。どちらも実行中に表示されます。
+
+ローカルモデルは Docker の手順にしかないため、こちらはモデルサービスを使って回答します。記録はいまインストールした PostgreSQL に保存され、名称からコードへの変換がマシンの外に出ることはありません。
 
 ### ログインしてアップロードを試す
 
@@ -150,7 +171,7 @@ curl -fsS http://127.0.0.1:18090/api/health
 
 `dev` は一時的なシークレットを生成します。再起動をまたいでセッションと暗号化された設定を保持するには、`JWT_KEY` と `CONFIG_ENCRYPTION_KEY` を設定してください。`PG_ENCRYPTION_KEY` と `DATABASE_DECRYPTION_KEY` も設定してください。設定しないと、保存される記録の項目やデバイスの認証情報は同梱のプレースホルダーの鍵で暗号化されます（SECURITY.md）。デプロイでは `serve` が同梱の設定と `config.{ENV}.yaml` を読み込み、永続的なシークレットを前提とします。
 
-Debian や Ubuntu では、Docker を使わずに `scripts/install_native.sh` が PostgreSQL、pgvector、Python 環境をインストールします。`scripts/start_native.sh` はワーカーとサーバーをポート 18060 で起動します。
+Docker を使わず、PostgreSQL を自分で用意することもなく、チェックアウトからアプリを動かすには、[Docker なしで動かす](#without-docker)を見てください。
 
 <a id="when-it-does-not-come-up"></a>
 
