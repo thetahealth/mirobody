@@ -113,6 +113,23 @@
   `file_key` (docs/file-processing.md) erases what the file stored and reads
   it again. `mirobody recode` codes stored readings with the new vocabulary;
   a reading with no side printed near it keeps the decision id it had.
+- A request id is read from `X-Request-Id` only; `X-Trace-Id` is ignored.
+
+### Added
+
+- **A test compares each private upstream method the agent overrides with
+  the signature the installed upstream has.** The agent subclasses deepagents
+  and langchain classes and overrides 14 methods whose names start with an
+  underscore. deepagents 0.7.48 began passing `create=` to one of them, and
+  nothing noticed until a long conversation needed a summary. The new
+  `mirobody/tests/test_upstream_seams.py` finds the overrides by walking
+  `mirobody/agent/` and fails, naming the method and the parameter, when
+  upstream passes something an override does not accept. Two fakes in
+  `benchmarks/genomics/test_review_regressions.py` had the same fixed
+  signature and kept CI red after the middleware was fixed; they pass the
+  rest through now. How to tell: `pytest -q
+  mirobody/tests/test_upstream_seams.py` runs 16 cases, under deepagents
+  0.7.23 and 0.7.48 alike.
 
 ### Changed
 
