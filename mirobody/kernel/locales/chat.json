@@ -19,5 +19,12 @@
     "fr": "Le modèle local est encore en cours de chargement (le premier démarrage le télécharge). Reposez votre question dans quelques minutes.",
     "ja": "ローカルモデルはまだ読み込み中です（初回の起動ではダウンロードから始まります）。数分後にもう一度お尋ねください。",
     "es": "El modelo local todavía se está cargando (el primer arranque lo descarga). Vuelve a preguntar dentro de unos minutos."
+  },
+  "model_declined": {
+    "zh": "模型拒绝回答这个请求。可以换一种问法，或换一个模型再试。",
+    "en": "The model declined to answer this request. Try asking it another way, or with another model.",
+    "fr": "Le modèle a refusé de répondre à cette demande. Reformulez-la, ou essayez avec un autre modèle.",
+    "ja": "モデルがこの依頼への回答を拒否しました。聞き方を変えるか、別のモデルでお試しください。",
+    "es": "El modelo se negó a responder a esta solicitud. Prueba a formularla de otra manera o con otro modelo."
   }
 }
