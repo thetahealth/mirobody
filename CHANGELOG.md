@@ -252,6 +252,21 @@
 
 ### Fixed
 
+- **A model that declines to answer is shown declining, not as a failure of
+  the service.** deepagents 0.7.48 puts langchain's `ModelRefusalMiddleware`
+  in its default stack (0.7.23 did not), and it raises `ModelRefusalError`
+  when a reply is a refusal block. The turn had one handler for every
+  unexpected exception, so the person read "The service hit an internal
+  error (ModelRefusalError). Please try again", for a reply that was no
+  error of the service and that a retry does not change. The turn now shows
+  the model's own words as its answer, or, when it gave none, one sentence
+  in the asker's language. How to tell: `pytest -q
+  mirobody/tests/test_model_refusal.py` builds the agent with a model that
+  answers with a refusal block and reads the words back as text.
+  `test_upstream_seams.py` also checks the four private upstream names the
+  agent imports, and that the model is offered neither `task` nor a native
+  tool the harness excludes.
+
 - **Right after a text-only local size loaded, a photo was sent to it, and the
   first `mirobody doctor --probe` read vision FAIL.** llama.cpp's router says
   whether a model sees only once it has loaded it, so until then the entry's
