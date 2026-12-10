@@ -214,6 +214,13 @@
   time(s) ...; a jury that reads every answer asks M" and records it under
   `calls` in `jury.json`, with `settled` and `not_sent` under `counts`;
   `pytest -q mirobody/tests/test_local_jury.py`.
+- **A request id is read from `X-Request-Id` only.** The server also took
+  the id from `X-Trace-Id`, a header kept for callers of another backend, and
+  a code comment named that backend. This repository serves no such callers,
+  so the second header is no longer read: a request that sends only
+  `X-Trace-Id` gets a fresh id, returned as `X-Request-Id` like any other.
+  How to tell: `curl -si -H 'X-Trace-Id: abc' localhost:18060/api/health`
+  answers with an `X-Request-Id` that is not `abc`.
 
 ### Fixed
 

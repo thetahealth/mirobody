@@ -43,16 +43,10 @@ TRACE_HEADER = "X-Request-Id"
 
 
 def _trace_id_from(headers) -> str:
-    """The caller's request id when it is a sane one, else a fresh one.
-
-    The two names theta-smart's services already propagate (`X-Request-Id`
-    from the iOS client, `X-Trace-Id` from older callers), so one id follows a
-    request across both backends' logs.
-    """
-    for key in (TRACE_HEADER, "X-Trace-Id"):
-        value = headers.get(key)
-        if value and _TRACE_ID.match(value):
-            return value
+    """The caller's request id when it is a sane one, else a fresh one."""
+    value = headers.get(TRACE_HEADER)
+    if value and _TRACE_ID.match(value):
+        return value
     return str(uuid.uuid4())
 
 

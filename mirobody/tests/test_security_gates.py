@@ -1048,6 +1048,13 @@ def test_an_unhandled_failure_answers_the_envelope_with_every_header(jwt_key):
         assert answer.headers[name] == value
 
 
+def test_a_request_id_is_read_from_one_header_only():
+    """`X-Request-Id` is the name a caller may use. `X-Trace-Id` was read too,
+    for callers of another backend; this server has no such callers."""
+    answer = _stacked_app("k" * 32).get("/api/ping", headers={"X-Trace-Id": "trace-2"})
+    assert answer.headers["X-Request-Id"] != "trace-2"
+
+
 def test_a_preflight_carries_the_headers_and_one_allowed_origin():
     client = _stacked_app("k" * 32)
     preflight = client.options("/api/ping", headers={"Origin": "http://localhost:18080",
