@@ -304,11 +304,9 @@ _preloading: set[asyncio.Task] = set()
 def _load_order(models: dict[str, str], base_url: str, ocr_base_url: str, key: str,
                 ocr_key: str) -> list[tuple[str, str, str]]:
     """The answering model, then the reader. With `fit-target` each keeps GPU
-    memory free for the other, so the order decides which one is short: on an
-    RTX 4090 the large size loaded first sat entirely on the GPU, and loaded
-    after GLM-OCR had 1.6 GB of its experts moved to system memory
-    (benchmarks/local_models/GPU.md, 2026-12-09). The two were a set, whose
-    order changes with every process."""
+    memory free for the other, so the second is squeezed: on an RTX 4090 the
+    large size sat whole on the GPU only when loaded first
+    (benchmarks/local_models/GPU.md)."""
     loads = [(base_url, models["agent"], key)] if models.get("agent") else []
     if models.get("ocr") and models["ocr"] != models.get("agent"):
         loads.append((ocr_base_url, models["ocr"], ocr_key))

@@ -18,9 +18,9 @@ pytest.importorskip("openai")
 from mirobody.utils.config import served
 
 LOCAL = SimpleNamespace(base_url_env="LOCAL_BASE_URL", base_url="http://llama:8080/v1", model="minicpm5-2b",
-                        alias="local-utils", llm_type="openai")
+                        alias="local-utils", llm_type="openai", supports_image=True, key="")
 CLOUD = SimpleNamespace(base_url_env="", base_url="https://api.example/v1", model="cloud-model",
-                        alias="cloud", llm_type="openai")
+                        alias="cloud", llm_type="openai", supports_image=True, key="")
 
 
 @pytest.fixture

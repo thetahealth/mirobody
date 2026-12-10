@@ -1,18 +1,13 @@
 """What this machine has to run the local models on, and which size it fits.
 
-A container cannot answer this. On a Mac, Docker's VM reports its own memory
-(by default half the Mac's) and no GPU, while llama-server runs on the Mac
-itself with Metal. On Linux, only the llama container sees the GPU. So
-deploy.sh runs this file on the host, with the host's own python3:
+A container cannot see this: on a Mac, Docker's VM reports its own memory and
+no GPU, and on Linux only the llama container sees the GPU. So deploy.sh runs
+this file on the host and writes the answer into .env as LOCAL_HARDWARE:
 
     python3 -I mirobody/utils/config/hardware.py --env
 
-It writes the answer into .env as LOCAL_HARDWARE, which the app reads. The app
-asks the machine directly only when it is not running in a container, that is
-when it was installed with pip and started by hand.
-
-Standard library only, because the host's python3 has none of the app's
-dependencies.
+The app probes the machine itself only when it runs outside a container.
+Standard library only: the host's python3 has none of the app's dependencies.
 """
 
 from __future__ import annotations
@@ -78,10 +73,9 @@ def _run(cmd: list[str]) -> str | None:
     if not exe:
         return None
     try:
-        # errors="replace": a decode error is a ValueError, which this does
-        # not catch, and powershell.exe answers WSL in the Windows code page
-        # (cp936 on a Chinese system). The values read here are numbers and
-        # GPU names, ASCII in every answer the sizes were measured from.
+        # errors="replace": powershell.exe answers WSL in the Windows code page
+        # (cp936), and a decode error would escape as ValueError. Only ASCII
+        # numbers and GPU names are read.
         done = subprocess.run([exe, *cmd[1:]], capture_output=True, encoding="utf-8", errors="replace",
                               timeout=_TIMEOUT_SEC, check=False)
     except (OSError, subprocess.SubprocessError):
@@ -269,9 +263,8 @@ def current() -> Machine | None:
 # Which size fits
 
 #: The share of an Apple-silicon Mac's memory the model server may take, the
-#: rest being macOS, Docker's VM and the app. The large size as ggml-org's
-#: Q4_K_M peaked at 26.8 GB on a 48 GB Mac running the whole stack
-#: (2026-12-09), which is 0.56 of it; the IQ3 build it ships as took 24.3.
+#: rest being macOS, Docker's VM and the app: the large size's Q4_K_M peaked
+#: at 0.56 of a 48 GB Mac running the whole stack (2026-12-09).
 MAC_SHARE = 0.6
 #: GPU memory the desktop and driver keep. The small size ran on an 8 GB
 #: RTX 5060 (benchmarks/windows), whose nvidia-smi says 7.96 GiB.

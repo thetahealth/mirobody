@@ -196,19 +196,15 @@
 ### Fixed
 
 - **Right after a text-only local size loaded, a photo was sent to it, and the
-  first `mirobody doctor --probe` read vision FAIL.** The vision route asks
-  the model server whether its model sees, and llama.cpp's router can say so
-  only once it has loaded the model; until then the entry's `supports_image:
-  true` stood, and an image that came just after the load went to MiniCPM5-2B
-  or MiniCPM5-15B-A2.5B, which answered HTTP 500 "image input is not
-  supported". On an RTX 4090 the first `doctor --probe` with either size read
-  vision FAIL and the second passed (2026-12-10); an upload's description of a
-  photo with no text failed the same way, logged an error and fell back to the
-  stored sentence. Once the model has loaded, the route now asks again and
-  sends the image unless the server says no; the doctor then reports that
-  photos go to the OCR entry. To check: `pytest -q
-  mirobody/tests/test_model_not_ready.py`, and with the small size the first
-  `mirobody doctor --probe` after a restart passes.
+  first `mirobody doctor --probe` read vision FAIL.** llama.cpp's router says
+  whether a model sees only once it has loaded it, so until then the entry's
+  `supports_image: true` stood and MiniCPM5-2B or -15B answered HTTP 500
+  "image input is not supported" (RTX 4090, 2026-12-10); an upload's photo
+  description fell back to its stored sentence. The vision route now asks
+  again once the model has loaded, and the doctor reports that photos go to
+  the OCR entry. To check: `pytest -q mirobody/tests/test_model_not_ready.py`,
+  and the first `mirobody doctor --probe` with the small size after a restart
+  passes.
 
 - **A long conversation failed at the point it needed a summary, in any
   install that resolved deepagents 0.7.48.** That release passes `create=` to

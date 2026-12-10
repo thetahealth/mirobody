@@ -1,23 +1,14 @@
 """A tool call written as answer text is never the answer.
 
-On the 2026-12-08 evaluation MiniCPM5-15B, asked for a sleep average, ran
-`code_exec` four times, had the same code refused as a repeat four more, and
-called it a ninth time, over its cap of eight. Five failed calls in a row make
-the turn's last call with tool calls switched off (`ModelCallBudgetMiddleware`),
-and the model wrote its next call into the answer instead:
-`<function name="code_exec"><param name="code">…`. The chat template still
-teaches that syntax and, with tool calls off, llama.cpp does not parse it, so
-after 522 s it was the answer the person saw and the one saved.
+With tool calls off for a turn's last call (`ModelCallBudgetMiddleware`), a
+local model can still write one in its template's syntax, which llama.cpp then
+does not parse: MiniCPM5-15B's `<function name="code_exec">…` was saved as the
+answer after 522 s (2026-12-08).
 
-Inside the model call, before the reply reaches the stream: in a reply that
-carries no parsed call, a written call to a declared tool is cut and the prose
-around it stays the answer. When nothing is left, the model is asked once
-more in the same call, with no tool declared, so the template does not teach
-the syntax again. A second reply of calls alone comes back empty, for
-`EmptyAnswerRepairMiddleware`.
-
-The repeat leaves the declared tools of the turn's next call unchanged: it is
-local to this call, and the reply it answers with is the one kept.
+In a reply with no parsed call, a written call to a declared tool is cut and
+the prose around it stays the answer. If nothing is left, the model is asked
+once more in the same call with no tools declared; a second reply of calls
+alone comes back empty, for `EmptyAnswerRepairMiddleware`.
 """
 
 from __future__ import annotations

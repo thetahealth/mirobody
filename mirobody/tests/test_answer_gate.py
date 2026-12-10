@@ -84,9 +84,10 @@ async def test_the_utility_paths_wait(monkeypatch):
 
     monkeypatch.setattr(utils, "wait_for_answers", wait)
     monkeypatch.setattr(dispatch, "wait_for_answers", wait)
-    spec = SimpleNamespace(**vars(LOCAL), llm_type="openai")
+    spec = SimpleNamespace(**vars(LOCAL), llm_type="openai", supports_image=True, key="")
     monkeypatch.setattr(utils, "_route", lambda *_: spec)
     monkeypatch.setattr(dispatch, "vision_route", lambda *_: spec)
+    monkeypatch.setattr(dispatch, "served_vision", lambda *_, **__: None)
 
     async def loaded(_spec):
         return None

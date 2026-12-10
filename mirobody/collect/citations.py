@@ -240,10 +240,8 @@ async def _medications(subject_id: str, keys: Sequence[str]) -> dict[str, dict[s
             out[f"d:{r['event_id']}"] = {"view": "log", "plan_id": r["plan_id"], "medication": r["concept_text"] or "",
                                          "state": r["status"], "date": r["date"]}
     if courses:
-        # Read as the history view read them, through the store and
-        # `meds.settle_courses`, so a cited course ends where the answer said
-        # it did. Matched against stored rows alone, the course of a plan that
-        # has none (an Apple import) resolved as gone.
+        # Through `meds.settle_courses`, as the history view reads them: against
+        # stored rows alone, an Apple import's course resolved as gone.
         store = PostgresMedicationStore()
         today = datetime.now().astimezone(zone(await user_tz(uid))).date()
         starts: dict[str, set[str]] = {}

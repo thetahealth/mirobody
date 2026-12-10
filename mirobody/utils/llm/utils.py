@@ -116,11 +116,9 @@ def _ms(start: float) -> int:
 
 
 def _worth_asking_again(spec: RouteSpec, exc: BaseException) -> bool:
-    """A dropped connection or a server error, which the same request may not
-    meet twice: llama.cpp's router closed one extraction after 377 s ("Failed
-    to read connection", HTTP 500) and its 15 rows were lost (2026-12-08). Not
-    a timeout, which has already spent the whole wait, and not a model the
-    router failed to load, which fails the same way again."""
+    """A dropped connection or a server error, which may not recur (llama.cpp's
+    router dropped one 377 s extraction, 2026-12-08). Not a timeout, which has
+    spent the whole wait, nor a model the router failed to load."""
     import openai
 
     from mirobody.utils.config.served import failed_to_load
@@ -145,9 +143,8 @@ async def async_get_structured_output(
     overriding its model).
 
     `attempts`: how many requests a dropped connection or a server error may
-    cost (`_worth_asking_again`), on the same route. It is the caller's,
-    not the entry's `max_retries`, because the SDK would also repeat a
-    timeout from nothing: the local entries set 0 for that reason.
+    cost (`_worth_asking_again`). Not the entry's `max_retries`, which would
+    also repeat a timeout; the local entries set that to 0.
 
     Returns the parsed dict, or None: for "no route is configured" (logged at
     ERROR with the sentence that fixes it), for a failed call, and for a

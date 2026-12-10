@@ -262,13 +262,11 @@ if [[ -n "${COMPOSE_PROFILES:-}" ]] && ! has_setting COMPOSE_PROFILES; then
     add_setting COMPOSE_PROFILES "$COMPOSE_PROFILES"
 fi
 
-# What the local models would run on (mirobody/utils/config/hardware.py). The
-# app's container sees neither a Mac's GPU nor its memory, only Docker's VM, so
-# the host is asked here and the setup page reads the answer from .env to say
-# which size suits this machine. Asked on every run, so a new GPU is found.
-# It takes the host's python3, standard library only; without one the page
-# offers the sizes with no suggestion. macOS ships /usr/bin/python3 as a stub
-# that opens an installer until the Command Line Tools are there.
+# What the local models would run on (mirobody/utils/config/hardware.py): the
+# app's container sees only Docker's VM, so the host is asked, on every run, and
+# the setup page reads the answer from .env. Without a host python3 the page
+# suggests no size; macOS's /usr/bin/python3 is an installer stub until the
+# Command Line Tools are there.
 host_python=""
 if command -v python3 >/dev/null 2>&1 \
     && { [[ "$(uname -s)" != Darwin || "$(command -v python3)" != /usr/bin/python3 ]] || xcode-select -p >/dev/null 2>&1; }; then

@@ -1,23 +1,14 @@
 """A side request to a local model waits while that model writes an answer.
 
-llama.cpp's router serves each model with two slots sharing one batch
-(docker/local-models.ini: `np = 2`, `kv-unified`), and the `local-utils`
-entry is the agent's own model with thinking off. So a conversation title,
-a document's page extraction, a file summary or a report-date probe sent
-while a person waits on an answer takes half of that model, and the answer
-slows to match: on 2026-12-08 the large size read prompts at about 75
-tokens/s alone (a benchmark prompt is about 11,000), and half that beside a
-side request, so it did not finish its questions in time.
+llama.cpp serves each model with two slots sharing one batch
+(docker/local-models.ini: `np = 2`), so a title, page extraction or summary
+sent mid-answer halves the answer's speed: the large size read prompts at
+about 75 tokens/s alone and half that beside one (2026-12-08).
 
-The turn registers the model it answers with (`answering`), and a side
-request to that same local model (same address, same model id) waits until
-no answer is being written (`wait_for_answers`), up to `ANSWER_WAIT_SEC`,
-then goes anyway: waiting must not starve an upload while one conversation
-follows another. A request made inside the turn (an image `read_file` sends
-to the same model) is part of the answer and never waits. A cloud route is
-never held: its provider runs the two requests apart.
-
-Per process: the profile's scenario, written by the worker, is not held.
+A side request to the model a turn registered (`answering`: same address and
+model id) waits in `wait_for_answers` up to `ANSWER_WAIT_SEC`, then goes
+anyway, so uploads are not starved. Requests made inside the turn and cloud
+routes never wait. Per process: the worker's profile scenario is not held.
 """
 
 from __future__ import annotations

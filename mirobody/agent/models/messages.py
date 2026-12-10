@@ -74,11 +74,9 @@ def message_text(msg) -> str:
     return raw
 
 
-#: A tool call written into the answer text instead of the call channel: the
-#: syntax the chat templates teach (MiniCPM5's `<function name="…"><param …>`,
-#: Qwen's `<function=…>`, Hermes' `<tool_call>{…}</tool_call>`), cut short or
-#: closed. On 2026-12-08 MiniCPM5-15B, its tool calls switched off for the
-#: turn's last call, wrote `<function name="code_exec">` as its answer.
+#: A tool call written into the answer text in a chat template's syntax
+#: (MiniCPM5's `<function name="…">`, Qwen's `<function=…>`, Hermes'
+#: `<tool_call>`), closed or cut short (`WrittenCallMiddleware`).
 _WRITTEN_CALL = re.compile(
     r"<tool_call>.*?(?:</tool_call>|\Z)"
     r"|<function(?:=|\s+name\s*=\s*[\"']?)([\w.-]+).*?(?:</function>|\Z)",

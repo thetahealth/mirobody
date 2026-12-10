@@ -10,13 +10,11 @@ experts' experts, and how fast it reads and writes.
     python3 benchmarks/local_models/gpu_check.py --variants pin,no-mtp,newest,cpu --sizes large
                                                                   # the large size's MTP draft and thinking budget
 
-Needs Docker with the NVIDIA Container Toolkit and python3; nothing from the
-app (standard library only). The models download once into the Docker volume
-`--volume` names, by default the one the `local` profile of this checkout
-uses (`mirobody_mirobody_models` for a checkout called mirobody), so the stack
-finds them. HF_ENDPOINT in the environment is passed on. Writes one directory under --out with a JSON per variant, the router's log
-and the machine, and a .tar.gz of it next to it. The prompts are synthetic;
-nothing in the output is about a person.
+Needs Docker with the NVIDIA Container Toolkit and python3 (standard library
+only). The models download once into the volume `--volume` names, by default
+the one this checkout's `local` profile uses, so the stack finds them;
+HF_ENDPOINT is passed on. Writes a directory under --out (a JSON per variant,
+the router's log, the machine) and a .tar.gz of it. The prompts are synthetic.
 """
 
 from __future__ import annotations
@@ -285,12 +283,10 @@ def chat(model: str, msgs: list[dict], max_tokens: int, extra: dict | None = Non
     t = r.get("timings") or {}
     message = (r.get("choices") or [{}])[0].get("message") or {}
     text, thought = message.get("content") or "", message.get("reasoning_content") or ""
-    # The digest compares whole replies across variants and load orders. A
-    # draft (MTP) keeps only tokens the model would choose, and on Metal no
-    # greedy reply changed (2026-12-09); on an RTX 4090 four of five did, in a
-    # digit or a bold mark, between runs that also had different numbers of
-    # layers' experts on the CPU (2026-12-10). The same request in both load
-    # orders of one variant says whether placement alone changes a reply.
+    # The digest compares whole replies across variants and load orders: on an
+    # RTX 4090 the draft changed four of five greedy replies, but the runs also
+    # placed experts differently (2026-12-10). Both orders of one variant say
+    # whether placement alone changes a reply.
     return {"wall_s": round(time.monotonic() - t0, 2), "prompt_tokens": t.get("prompt_n"),
             "prompt_tok_s": round(t.get("prompt_per_second") or 0, 1), "generated_tokens": t.get("predicted_n"),
             "gen_tok_s": round(t.get("predicted_per_second") or 0, 1), "chars": len(text),
@@ -340,12 +336,9 @@ def check_size(size: str, variant: dict) -> dict:
     r["overflowing"] = overflowing(r["placement"])
     if not variant["gpu"]:
         return r
-    # The other order, the one the setup page loads in: the answering model
-    # first, then a document's reader, which with --fit is where fit-target has
-    # to have left it room. The same requests again, since only in this order
-    # does the large size sit whole on a 24 GB GPU with or without its draft:
-    # in the order above the draft's 0.9 GB moved two more layers' experts to
-    # the CPU, so its speed there is not the draft's alone (2026-12-10).
+    # The setup page's order, answering model first: only here does the large
+    # size sit whole on a 24 GB GPU with or without its draft, so only here is
+    # the draft's speed its own (2026-12-10).
     unload_all()
     since = len(log_lines())
     first: dict = {"load": {agent: load(agent), OCR: load(OCR)}}
@@ -378,11 +371,9 @@ def measure(agent: str, size: str, variant: dict) -> dict:
     if size == "large":
         r["agent_photo"] = photo(agent, no_think)
     if size == "large" and variant["gpu"]:
-        # Thinking on: at low effort, as the app asks (config.llm.yaml,
-        # `local`), and at high effort, to reach the preset's reasoning-budget
-        # of 2,048 tokens: at the template's own effort the reply on an RTX 4090
-        # was 1,257 tokens in all and never got there (2026-12-10). A template
-        # that refuses the request answers HTTP 500.
+        # Thinking at low effort, as the app asks, and at high, to reach the
+        # preset's 2,048-token budget, which a default-effort reply never did
+        # on an RTX 4090 (2026-12-10).
         r["thinking_low"] = chat(agent, messages(10), 6144,
                                  {"chat_template_kwargs": {"enable_thinking": True, "reasoning_effort": "low"}})
         r["thinking_high"] = chat(agent, messages(11), 6144,

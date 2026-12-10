@@ -341,18 +341,12 @@ class PostgresMedicationStore:
 
     async def put(self, plan: meds.MedicationPlan) -> None:
         """An import's write: insert one plan and no course, or rewrite it
-        while it is still as an import wrote it. The natural key is `plan_id`,
-        which `meds.plan_id_for` derives from `(subject, source record,
-        concept_key)`, so a re-import of the same record updates rather than
-        duplicates. A plan with no course reads as the one its dates imply
-        (`meds.settle_courses`), so the course follows the dates a re-import
-        rewrites.
+        while nobody has changed it. `plan_id` comes from `meds.plan_id_for`
+        (subject, source record, concept), so a re-import updates rather than
+        duplicates, and the course follows its dates (`meds.settle_courses`).
 
         Once the person has corrected, confirmed, stopped, resumed or removed
-        the plan (`person_changed_at`), it is theirs and this writes nothing:
-        the stop, the correction and the removal were made against the plan
-        as it then read, and rewriting it put the plan back as the record
-        says on every import of the same document."""
+        the plan (`person_changed_at`), it is theirs and this writes nothing."""
         await execute_query(_PUT_PLAN, _plan_params(plan), log_sql=False)
 
     async def create(self, plan: meds.MedicationPlan) -> bool:

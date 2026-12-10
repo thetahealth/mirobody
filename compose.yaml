@@ -130,16 +130,11 @@ services:
   # host (docs/local-models.md). The first-run page finds either one.
   llama: &llama
     profiles: [local]
-    # llama.cpp v1.1.1 (b12977): the medium size, MiniCPM5-15B-A2.5B, needs
-    # b12847 or later. benchmarks/local_models measured the small and medium
-    # sizes on b12974 (2026-12-04), and b12975-b12977 change only the Hexagon
-    # backend and version numbers. The small size answered as it had on b11429
-    # (88 of 100 questions after review, 88-89 in October) and, one request
-    # shape on the same machine, read a prompt at 761 tokens/s against 555
-    # and wrote at 43 against 34 (speed.py, 2026-12-07). It is also the build
-    # Homebrew installs on a Mac. A floating tag would change the server
-    # under the preset. LLAMA_IMAGE (and LLAMA_CPU_IMAGE below) in .env name
-    # another build, or the same one on a registry that mirrors ghcr.io.
+    # llama.cpp v1.1.1 (b12977), pinned so the server cannot change under the
+    # preset: the medium size needs b12847 or later and the large b12977, and
+    # the small size answered as on b11429, faster (benchmarks/local_models,
+    # 2026-12-07). LLAMA_IMAGE (and LLAMA_CPU_IMAGE below) in .env name another
+    # build, or the same one on a mirror of ghcr.io.
     image: ${LLAMA_IMAGE:-ghcr.io/ggml-org/llama.cpp:server-cuda-v1.1.1}
     restart: unless-stopped
     command: ["--models-preset", "/presets/local-models.ini", "--models-max", "2", "--host", "0.0.0.0", "--port", "8080"]

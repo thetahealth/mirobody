@@ -162,9 +162,7 @@ async def _vision() -> tuple[bool, str]:
         text = await vision_extract(text_image("Glucose 5.4 mmol/L"), "image/png",
                                     "Transcribe the text in this image exactly.")
     except NoProviderError:
-        # The route was read before the router said its model cannot see, and
-        # vision_extract asked again once it had loaded. With an OCR entry
-        # routed, photos go there, as probe_surfaces decides when it knows.
+        # The loaded model said it cannot see; photos go to the OCR entry.
         if resolve_route("ocr") is None:
             raise
         return True, f"{spec.alias} runs {spec.model}, which cannot read images: photos go to the OCR entry"

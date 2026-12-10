@@ -369,43 +369,25 @@ LOCAL_SETUP:
     - http://llama:8080/v1
     - http://127.0.0.1:8080/v1
   # The three sizes the page offers, small first: the model that answers
-  # (`agent`) beside the document reader (`ocr`), both sections of the preset.
-  # download_gb adds up the GGUF files the preset fetches (Hugging Face,
-  # 2026-12-07); memory_gb is the peak llama-server held with both loaded
-  # while answering, and answer_s the median seconds per answer, on the
-  # machine `measured_on` names (benchmarks/local_models has the evaluation),
-  # where llama.cpp runs on the GPU: with no GPU a first answer took 2-3
-  # minutes on an Apple-silicon laptop's cores and up to about 15 on a 4-vCPU x86 server
-  # (docs/local-models.md, Without a GPU). Small and medium come from one run
-  # of the 100 questions on llama.cpp b12974 (2026-12-04), so they compare
-  # with each other, not across runs: the same questions in October (b11429)
-  # timed the small size at a median 14.3 s. Large from 30 of those questions
-  # (--smoke) on llama.cpp b12977 as docker/local-models.ini serves it, MTP
-  # draft and thinking budget included, with low effort and side requests held
-  # while it answers (2026-12-09); on those questions the medium size held
-  # 10.7 GB and answered in a median 47 s. `sees`:
-  # whether the answering model reads a photo itself (else its OCR text). MiniCPM5-1B and
-  # Qwen3.5-9B were evaluated and dropped: the 1B graded 109 of 248 to the
-  # 2B's 225-229 (2026-10-10), the 9B did not fit beside the stack on 16 GB.
+  # (`agent`) beside the document reader (`ocr`), both sections of the preset;
+  # `sees`, whether the answering model reads a photo itself (else its OCR
+  # text). download_gb adds up the GGUF files the preset fetches; memory_gb is
+  # the peak llama-server held with both loaded while answering, and answer_s
+  # the median seconds per answer, on the GPU of the machine `measured_on`
+  # names (benchmarks/local_models). Small and medium come from one run of the
+  # 100 questions (2026-12-04), large from 30 of them with its MTP draft and
+  # thinking budget (2026-12-09), so compare them within a run only. With no
+  # GPU a first answer takes minutes (docs/local-models.md, Without a GPU).
+  # MiniCPM5-1B and Qwen3.5-9B were evaluated and dropped (2026-10-10).
   #
-  # Which size suits the machine (utils/config/hardware.py) reads, besides
-  # memory_gb for a Mac: gpu_gb, the GPU memory both models take on an NVIDIA
-  # or AMD GPU; ram_gb, the system memory beside it (the large size keeps its
-  # 10.7 GB n-gram table there on any machine); experts_gb, how much of gpu_gb
-  # is a mixture of experts' expert weights, which llama.cpp can keep in system
-  # memory instead, slower; cpu_gb, the peak with no GPU (local-models-cpu.ini).
-  # experts_gb is read from the GGUF files. gpu_gb and cpu_gb were measured
-  # on an RTX 4090 (24 GB) with a 32-thread CPU, llama.cpp v1.1.1, 2026-12-09
-  # (benchmarks/local_models/GPU.md). gpu_gb: both models just loaded, the
-  # answering model first, since llama.cpp copies the weights in and reserves
-  # its buffers at load; a photo then added 0.5-0.8 GB, which the GPUs these
-  # figures pick (24 GB for large, 16 for medium) leave room for. The large
-  # size's two are from a second run, 2026-12-10, of the build it ships, with
-  # its MTP draft: 22.1 GB, the 21.2 measured without the draft plus the 0.9 it
-  # took on the Mac. cpu_gb: the peak resident memory, which fills as pages of
-  # the files are read. Beside a GPU every size held 1.3-1.5 GB of system
-  # memory once loaded; ram_gb is the estimate from the files, the large
-  # size's allowing for its n-gram table.
+  # hardware.py picks a size from memory_gb on a Mac, and elsewhere from:
+  # gpu_gb, both models on the GPU, answering model loaded first (a photo adds
+  # 0.5-0.8 GB, which the GPUs these figures pick leave room for); ram_gb, the
+  # system memory beside it, estimated from the files (the large size's n-gram
+  # table stays there); experts_gb, the part of gpu_gb llama.cpp can keep in
+  # system memory instead, read from the GGUF files; cpu_gb, the peak with no
+  # GPU (local-models-cpu.ini). gpu_gb and cpu_gb were measured on an RTX 4090
+  # (benchmarks/local_models/GPU.md: 2026-12-09, the large size 2026-12-10).
   tiers:
     - id: small
       sees: false
