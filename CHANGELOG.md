@@ -250,6 +250,20 @@
   redis, sentry_sdk, tqdm, zhconv); they are off the list. How to tell:
   `git grep -w` for any of these names finds nothing outside this file.
 
+- **Oura and WHOOP format a pulled package through one method.** Each
+  provider had its own `format_data`, the same thirty lines with the
+  vendor's name swapped in, and the copies had drifted: WHOOP dropped a
+  package that named no account, while Oura decoded it and handed on records
+  with an empty user id, which the platform then counted as a failed post.
+  Both now call `BasePullProvider.format_pulled(fmt_input, vendor)`. For a
+  package with an account the records are the same as before: checked on
+  every shipped sample of both vendors, 40 cases. What changes is Oura's
+  package with no account, now dropped with an error log as WHOOP's and
+  Garmin's are, and the processing note, which carries the same keys for
+  both. The three vendor decoders also shared a two-line identity converter
+  under a private name; it is `same` in `kernel/decoders/_common.py`. How to
+  tell: `pytest -q mirobody/tests/test_pulled_package_format.py`.
+
 ### Fixed
 
 - **Right after a text-only local size loaded, a photo was sent to it, and the

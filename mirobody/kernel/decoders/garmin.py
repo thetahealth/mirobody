@@ -30,33 +30,29 @@ from __future__ import annotations
 from typing import Any
 
 from mirobody.kernel.series import Fact
-from ._common import MS, epoch_to_ms, fact, number, parse_ts_smart
+from ._common import MS, epoch_to_ms, fact, number, parse_ts_smart, same
 
 _S_TO_MIN = 1 / 60
 _S_TO_MS = MS
 _G_TO_KG = 1 / 1000
 
 
-def _same(x: float) -> float:
-    return x
-
-
 CONFIG: dict[str, dict[str, Any]] = {
     "dailies": {
         "time": "calendarDate",
         "fields": {
-            "steps": ("dailySteps", _same),
-            "distanceInMeters": ("dailyDistance", _same),
-            "activeKilocalories": ("dailyCaloriesActive", _same),
-            "bmrKilocalories": ("dailyCaloriesBasal", _same),
-            "floorsClimbed": ("dailyFloors", _same),
+            "steps": ("dailySteps", same),
+            "distanceInMeters": ("dailyDistance", same),
+            "activeKilocalories": ("dailyCaloriesActive", same),
+            "bmrKilocalories": ("dailyCaloriesBasal", same),
+            "floorsClimbed": ("dailyFloors", same),
             "activeTimeInSeconds": ("exerciseMinutes", lambda x: x * _S_TO_MIN),
             "moderateIntensityDurationInSeconds": ("dailyActivityIntensityMedium", lambda x: x * _S_TO_MIN),
             "vigorousIntensityDurationInSeconds": ("dailyActivityIntensityHigh", lambda x: x * _S_TO_MIN),
-            "minHeartRateInBeatsPerMinute": ("dailyHeartRateMin", _same),
-            "maxHeartRateInBeatsPerMinute": ("dailyHeartRateMax", _same),
-            "averageHeartRateInBeatsPerMinute": ("dailyAvgHeartRate", _same),
-            "restingHeartRateInBeatsPerMinute": ("dailyRestingHeartRates", _same),
+            "minHeartRateInBeatsPerMinute": ("dailyHeartRateMin", same),
+            "maxHeartRateInBeatsPerMinute": ("dailyHeartRateMax", same),
+            "averageHeartRateInBeatsPerMinute": ("dailyAvgHeartRate", same),
+            "restingHeartRateInBeatsPerMinute": ("dailyRestingHeartRates", same),
         },
         "series": {
             "timeOffsetHeartRateSamples": (
@@ -82,7 +78,7 @@ CONFIG: dict[str, dict[str, Any]] = {
     "hrv": {
         # hrvValues are offsets from the night's start, not from calendarDate.
         "time": "startTimeInSeconds",
-        "day_fields": {"lastNightAvg": ("dailySleepAvgHrv", _same)},
+        "day_fields": {"lastNightAvg": ("dailySleepAvgHrv", same)},
         "series": {"hrvValues": ("hrvDatas", "dict", None, None, False)},
     },
     "allDayRespiration": {
@@ -99,9 +95,9 @@ CONFIG: dict[str, dict[str, Any]] = {
         "time": "measurementTimeInSeconds",
         "fields": {
             "weightInGrams": ("bodyMasss", lambda x: x * _G_TO_KG),
-            "bodyMassIndex": ("bmis", _same),
-            "bodyFatInPercent": ("bodyFatPercentages", _same),
-            "bodyWaterInPercent": ("bodyWater", _same),
+            "bodyMassIndex": ("bmis", same),
+            "bodyFatInPercent": ("bodyFatPercentages", same),
+            "bodyWaterInPercent": ("bodyWater", same),
             "boneMassInGrams": ("bodyBone", lambda x: x * _G_TO_KG),
             # muscleMassInGrams is a mass; the catalogue's muscle metric is a
             # percentage. Mapping grams to a percent is the silent wrong
@@ -111,36 +107,36 @@ CONFIG: dict[str, dict[str, Any]] = {
     },
     "userMetrics": {
         "time": "calendarDate",
-        "fields": {"vo2Max": ("vo2Maxs", _same)},
+        "fields": {"vo2Max": ("vo2Maxs", same)},
     },
     "pulseox": {
         "time": "startTimeInSeconds",
-        "fields": {"singleReadingSpO2": ("oxygenSaturations", _same)},
+        "fields": {"singleReadingSpO2": ("oxygenSaturations", same)},
         "series": {"timeOffsetSpo2Values": ("oxygenSaturations", "dict", None, None, True)},
     },
     "bloodPressures": {
         "time": "startTimeInSeconds",
         "fields": {
-            "systolicPressure": ("systolicPressures", _same),
-            "diastolicPressure": ("diastolicPressures", _same),
+            "systolicPressure": ("systolicPressures", same),
+            "diastolicPressure": ("diastolicPressures", same),
         },
         "panel": "blood_pressure",
     },
     "skinTemp": {
         "time": "calendarDate",
-        "fields": {"nightlyValue": ("skinTemperature", _same)},
+        "fields": {"nightlyValue": ("skinTemperature", same)},
     },
     "activities": {
         "time": "startTimeInSeconds",
         "fields": {
-            "averageHeartRateInBeatsPerMinute": ("heartRates", _same),
-            "maxHeartRateInBeatsPerMinute": ("heartRateMax", _same),
-            "activeKilocalories": ("activeCalories", _same),
-            "steps": ("steps", _same),
-            "distanceInMeters": ("walkingRunningDistances", _same),
+            "averageHeartRateInBeatsPerMinute": ("heartRates", same),
+            "maxHeartRateInBeatsPerMinute": ("heartRateMax", same),
+            "activeKilocalories": ("activeCalories", same),
+            "steps": ("steps", same),
+            "distanceInMeters": ("walkingRunningDistances", same),
             "durationInSeconds": ("workoutDuration", lambda x: x * _S_TO_MIN),
-            "totalElevationGainInMeters": ("altitudeGain", _same),
-            "averageSpeedInMetersPerSecond": ("speeds", _same),
+            "totalElevationGainInMeters": ("altitudeGain", same),
+            "averageSpeedInMetersPerSecond": ("speeds", same),
         },
     },
 }
