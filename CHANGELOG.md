@@ -250,6 +250,21 @@
   redis, sentry_sdk, tqdm, zhconv); they are off the list. How to tell:
   `git grep -w` for any of these names finds nothing outside this file.
 
+- **What makes two rows the same reading is written once.** In
+  `collect/observations.py` four lookups each spelled out the same
+  comparison (name, start, end, source, vendor record, panel), the chain
+  count and the account merge spelled it out row against row, and the
+  insert named the same columns again as its conflict target. Six copies of
+  the most load-bearing rule of the write path, any five of which could be
+  edited without the sixth. The columns now live in `_READING_KEY` and
+  `_READING_KEY_NULLABLE`; `_same_reading()` builds every comparison from
+  them and `_CONFLICT_TARGET` builds the insert's. The SQL sent to the
+  database is the same text as before, whitespace aside. How to tell:
+  `pytest -q mirobody/tests/test_observation_identity.py` checks that the
+  conflict target is the column list of the unique index in
+  `schema/30_observations.sql`, and that each statement uses the one
+  comparison.
+
 ### Fixed
 
 - **Right after a text-only local size loaded, a photo was sent to it, and the
