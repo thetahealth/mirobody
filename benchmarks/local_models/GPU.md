@@ -78,6 +78,25 @@ Each script writes a directory under `~/mirobody-gpu-check/` and a `.tar.gz`
 of it. The prompts and the photo are synthetic; the files describe the
 machine (GPU, CPU, memory, driver) and the checkout, nothing about a person.
 
+### RTX 4090, 2026-12-10, third run: the large size whole in either order
+
+The same machine on `f537f62c`, which leaves the large size llama.cpp's
+default 1 GiB `fit-target` and unloads the other models when the size
+changes: `pin`, large only, timed in both orders, then `gpu_stack_check.sh`.
+
+- **Whole in either order:** loaded after GLM-OCR, llama.cpp estimated
+  17,894 MiB for the large size against 20,632 free, and no layer's experts
+  went to system memory. Both orders held 22,579 MiB with GLM-OCR (19,514 for
+  the large size, 3,050 for GLM-OCR) and 23,475 after the requests, read
+  prompts at 3,948 and 4,021 tokens a second and wrote at 185 and 192. All
+  seven replies were the same byte for byte in both orders.
+- **`gpu_stack_check.sh`:** each size loaded first and GLM-OCR after it, no
+  load printed `tensor overrides to CPU`, and the large size held 22,723 MiB
+  after its doctor run, against 19.7 GB in the second run. `doctor --probe`
+  passed every check. The two text-only sizes no longer print a vision line:
+  loaded before the doctor runs, the router says they cannot see, so photos
+  route to the OCR entry and its probe covers them.
+
 ### RTX 4090, 2026-12-10, second run: the draft with the large size whole
 
 The same machine on `7d4aacf2`: `pin,no-mtp`, large only, timed in both
@@ -98,8 +117,8 @@ whole on the GPU with or without the draft:
 - **Greedy replies:** the draft changed two of three short replies and both
   thinking replies, in wording and bold marks; the figures they open with are
   the same. Each variant also changed two replies between the two load
-  orders, so on CUDA a greedy reply is not fixed byte for byte from one load
-  to the next, draft or not.
+  orders, which placed the experts differently; with the same placement in
+  both orders the third run's replies were the same byte for byte.
 - **Thinking:** at high effort the model thought about twice as long as at
   low (1,402 against 718 characters) and wrote 1,257 tokens in all, under the
   2,048 budget, so the stop was again not reached; no request failed.
@@ -112,8 +131,8 @@ whole on the GPU with or without the draft:
   against 20,632 free, with a 5,205 MiB target (the 4,096 and 1,109 more, the
   same without the draft). With llama.cpp's default 1 GiB the target would be
   2,133, and the model fits whole with 605 MiB to spare by the same estimate;
-  loaded first it fits with either. The large section now leaves the default;
-  the next run checks it.
+  loaded first it fits with either. The large section now leaves the default,
+  and the third run loaded it whole in this order.
 - **`gpu_stack_check.sh`:** `doctor --probe` passed every check for every
   size on both runs, and vision on the two text-only sizes reads `cannot read
   images: photos go to the OCR entry`. But the large size loaded while GLM-OCR

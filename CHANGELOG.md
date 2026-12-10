@@ -26,11 +26,10 @@
   `unknown pre-tokenizer type: 'qwen4'`. The guides (docs/local-models.md,
   docs/model-choice.md, each in English, Chinese and Japanese), the roadmap
   and the four READMEs name it. On an RTX 4090 (24 GB, 2026-12-10) it sits
-  whole on the GPU beside GLM-OCR when it loads first, as the setup page loads
-  it, at 22.0 GB; there the draft wrote 30% faster and took a third off
-  thinking replies, for prompts read 6% slower. On CUDA greedy replies
-  differed in wording from one load to the next, with or without the draft
-  (`benchmarks/local_models/GPU.md`). To check: with
+  whole on the GPU beside GLM-OCR, loaded before or after it, at 22.0 GB;
+  there the draft wrote 30% faster and took a third off thinking replies, for
+  prompts read 6% slower, and changed the wording of some greedy replies but
+  not their figures (`benchmarks/local_models/GPU.md`). To check: with
   `LOCAL_MODEL=qwen4-35b-a3b`, `mirobody doctor --probe` passes chat, text,
   vision and OCR, and the model server's log says `creating MTP draft
   context`.
@@ -86,7 +85,8 @@
   `offloaded 42/42 layers to GPU` does not say. A third run timed the large
   size loaded first with and without its draft; `gpu_stack_check.sh` now
   switches sizes as the setup page does and lists any load that `--fit` could
-  not place whole on the GPU.
+  not place whole on the GPU. A fourth run loaded the large size whole in
+  either order and after every change of size.
 
 - **A medium local size, MiniCPM5-15B-A2.5B, between the 2B and
   Qwen3.8-27B.** The setup page offered two local sizes: MiniCPM5-2B, which
@@ -284,9 +284,10 @@
   loads GLM-OCR once the router reports it loaded, in the background, since a
   first load downloads the model. The large size's preset also leaves
   llama.cpp's default 1 GiB of GPU memory free instead of 4 GiB, which counted
-  GLM-OCR a second time when it was already loaded: by llama.cpp's estimate
-  the large size then fits whole beside it, as on a model server started
-  again and asked to read a document first. To check: `pytest -q
+  GLM-OCR a second time when it was already loaded. Loaded after GLM-OCR, as
+  on a model server started again and asked to read a document first, the
+  large size now sits whole on the GPU too: 22.0 GB and prompts read at 3,948
+  tokens a second on the same RTX 4090. To check: `pytest -q
   mirobody/tests/test_setup_preload_order.py`; on a GPU, `gpu_stack_check.sh`
   lists no `tensor overrides to CPU`.
 

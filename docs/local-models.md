@@ -49,8 +49,8 @@ own multi-token-prediction head, which on the Mac took 12% off the answer
 time, and its thinking is kept to low effort and 2,048 tokens. Its answers
 were measured on a 48 GB Mac. On an RTX 4090 with 24 GB, all three sizes load
 on the GPU beside GLM-OCR. The large size, draft included, sits whole on the
-GPU when it loads before GLM-OCR, the order the setup page loads them in (it
-unloads the others first when the size changes): 22 GB with GLM-OCR. There
+GPU whether it loads before or after GLM-OCR (choosing a size on the setup
+page unloads the others first): 22 GB with GLM-OCR. There
 the draft wrote 30% faster and thinking replies took a third less time, for
 prompts read 6% slower ([GPU.md](../benchmarks/local_models/GPU.md)). See
 [model-choice.md](model-choice.md) for model comparisons and the
