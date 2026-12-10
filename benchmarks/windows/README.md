@@ -10,6 +10,12 @@ The measurements use the same synthetic cases and corpus as that directory.
 They are historical RC results; the current runners have regression tests, but
 these scores are not a fresh Windows 1.5.7 hardware pass.
 
+A later pass — install, the five gates, the CLI and MCP surfaces, Compose, this
+harness and the full speed matrix on Windows 11 with an RTX 5060 — is recorded
+in [`results/verification-2026-12-09.md`](results/verification-2026-12-09.md).
+It re-measured every configuration below and found nine defects, two of them in
+this branch and one in the CUDA capability probe used here.
+
 | | |
 | --- | --- |
 | Machine | `i5-14400F` (10 cores / 16 threads), 32 GB, Windows 11 Pro 26200 |
