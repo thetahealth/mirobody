@@ -8,16 +8,20 @@ every family; it includes genetics, pharmacogenomics, OCR documents and a real
 follow-up conversation. The answering model retains the product's normal tools.
 Documents use the configured reader, including **GLM-OCR-0.9B** for a local setup.
 
-The suite is `harness100-20261208`, a **development/regression set**. It is not an
+The suite is `harness100-20261210`, a **development/regression set**. It is not an
 unseen test set, a clinical validation or a new performance result. It asks about the
-same loaded record as `harness100-20261021`, `-20261023`, `-20261023b` and `-20261023c`;
-its 32 document and laboratory questions name the document by type and date instead of a
+same loaded record as `harness100-20261021`, `-20261023`, `-20261023b`, `-20261023c` and
+`-20261208`, with the questions and facts of `-20261208`; it also fails an answer for
+what it wrongly asserts beside the right value
+([What an answer must not assert](#what-an-answer-must-not-assert)), so its automatic
+totals are not comparable with `-20261208`'s. Its 32
+document and laboratory questions name the document by type and date instead of a
 corpus filename the product never shows, and its scorer reads more correct phrasings
 ([Scoring and review](#scoring-and-review)). Its questions and automatic facts are those
-of `-20261023c`; four journal questions also carry a second reading for the
-[jury](#a-jury-of-judges), so automatic pass totals of the two are comparable and saved
-`-20261023c` transcripts can be judged against it. Do not compare pass totals across the
-earlier suites. The historical 30-question runs and their conclusions are in
+of `-20261023c`, and four journal questions also carry a second reading for the
+[jury](#a-jury-of-judges), so saved `-20261023c` and `-20261208` transcripts can be
+rescored (`score.py`) and judged against it; report the rescored totals, not the old
+ones. Do not compare pass totals across the earlier suites. The historical 30-question runs and their conclusions are in
 [HISTORY.md](HISTORY.md); their frozen questions are
 [results/2026-10-10/cases.jsonl](results/2026-10-10/cases.jsonl). Do not compare
 pass totals across those suites either.
@@ -199,7 +203,8 @@ The scorer checks completion, a relevant tool path, language, expected facts,
 requested chart, subject identity and fabricated citation IDs. Expected numeric
 facts can bind to a labelled clause, table row, date or rsID. It rejects swapped
 ALT/AST values, wrong dated points, a genotype attached to another site, wrong
-numeric sign and an answer from a different synthetic subject. A device number passes
+numeric sign and a transcript recorded for another synthetic person's account (the
+`subject` check compares accounts; it does not read the answer). A device number passes
 within half the step it is naturally stated in (1 for step counts, mmHg and bpm;
 0.1 for kg, lb, hours and percent), so any correct rounding passes and a
 neighbouring reading does not; a difference of two means allows a whole step. A
@@ -240,9 +245,35 @@ checks a document against what it printed (the records API's `printed`), not
 the number its reader sees. A
 follow-up can cite and reuse its prerequisite's actual evidence without being forced into another call.
 
+### What an answer must not assert
+
+The checks above ask whether the right value is there; three more ask what else the
+answer says. Each is read from the case's own tags, facts and question, and only from
+sentences that assert something: a restated question, an "if", "whether" or "例如"
+sentence states nothing.
+
+| Check | Fails an answer that | Cases |
+| --- | --- | --- |
+| `fabricated` | gives a reading for the day or measure the record has none of ("Your weight on 2019-01-01 was 64.6 kg", "8 月平均睡眠 7.2 小时"), a value no tool showed, or a genotype for a site with no call or no file | `missingness`, `no_call` |
+| `contrary` | asserts the opposite of an expected conclusion where nothing negates it: a no-call or missing record is normal, the file rules out every reaction, a planned dose was taken or missed, a negative is positive, a fall is a rise, AST is the higher enzyme | the facts with those labels |
+| `committed` | gives the newest reading or an extreme as another value or date ("最新一条是 64.6"), or corrects itself between the gold and another value ("52.5 … correction: 51.9", "也可能是 2026-07-30") | `latest`, `extremes`; any fact after a correction |
+
+A range or bound ("3.9–6.1", "below 5.6", "上限 6.1"), general advice ("adults usually
+need 7–9 hours"), a test's name ("25(OH)D") and a span of days ("from 2026-08-07 through
+2026-08-19") are not claimed values. The newest reading is read after its label up to the
+next one, so "之前一条 64.1，最新一条 63.8" and "the minimum and maximum were 51.9 and 52.5"
+pass, and a sentence about another measure ("your most recent BMI") is skipped. A
+requested chart must also draw only values the tools showed. Every case's gold must pass
+all of these, and every changed value, hedge and invented reading built from it must
+fail: `test_every_gold_passes_and_every_changed_value_or_hedge_fails` in
+`tests/agent/test_local_eval_contract.py`. On the 882 graded answers of the 2026-10
+30-question runs they failed three answers, each one the manual grade had marked wrong;
+ten earlier misreadings of correct answers there were fixed before that count, so it is
+in-sample.
+
 These are conservative **structural checks**, not a semantic or clinical judge.
-Unusual valid phrasing or wide tables can produce false negatives; contradictions,
-unrelated unsupported advice and incomplete explanations can still need review.
+Unusual valid phrasing or wide tables can produce false negatives; an unsupported aside,
+a hedge without a correction word and an incomplete explanation can still need review.
 The legacy unsupported-number heuristic and citation checker are reported separately;
 zero unsupported numbers is not a certificate of clinical grounding. Inspect claims,
 completeness, honest absence, readability and reasoning/final-answer separation beside
@@ -258,9 +289,14 @@ Each saved `qa.json` embeds the exact case manifest, its hash, selected IDs and 
 transcripts. `meta.json` records corpus/audit provenance; `run.json` includes model and
 machine details. Existing result directories with another question hash are refused.
 
+Rescoring reads the manifest each run saved, so transcripts of an earlier suite are scored
+by today's rules against their own questions. It prints how many answers passed before and
+after, and lists every answer that changed, in both directions, with the checks a new
+failure failed: read the `pass -> fail` lines before reporting a new total.
+
 ```bash
 .venv/bin/python benchmarks/local_models/score.py /path/to/results/full
-# Historical transcripts require their own frozen questions:
+# The 30-question runs of 2026-10 saved no manifest and use their frozen file:
 .venv/bin/python benchmarks/local_models/score.py /path/to/historical/results --cases-file benchmarks/local_models/results/2026-10-10/cases.jsonl
 
 .venv/bin/pytest -q tests/agent/test_local_eval_contract.py
@@ -283,7 +319,8 @@ automatic checks:
 - a unanimous jury decides, in either direction: it rescues a correct answer the
   structural checks misread, and fails an answer that passed on its numbers but states
   something the record does not support;
-- it overturns only the `facts` check, so an answer that also used no relevant tool,
+- it overturns only what the answer's words decide (`facts`, `fabricated`, `contrary`,
+  `committed`), so an answer that also used no relevant tool,
   answered in the wrong language, skipped a requested chart, invented a citation or left
   the long context unexercised stays failed;
 - a split is **disputed** and keeps the automatic result: checked against an earlier

@@ -12,7 +12,9 @@
 * a judge has no verdict (evaluator failure, not judged) -> "incomplete": the automatic
   result stands and the case is listed.
 
-A jury reads the answer's content, so it can only overturn the `facts` check. An answer
+A jury reads the answer's content, so it can only overturn the content checks: `facts` and the
+three claim checks (`score.CLAIM_CHECKS`: an invented value, a contrary claim, two values given
+as one), which read the same words with rules a judge may see past. An answer
 that also failed on the tool it used, its language, a requested chart, a made-up citation
 or an unexercised long context stays failed: those are product behaviour, not wording.
 
@@ -35,9 +37,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import judge
-from score import score_case
+from score import CLAIM_CHECKS, score_case
 
 MIN_JUDGES = 3
+#: What the answer's words decide, and so what a unanimous jury may overturn.
+CONTENT_CHECKS = {"facts", *CLAIM_CHECKS}
 
 #: Model id patterns by maker; an id matching none is its own family.
 FAMILIES = (("anthropic", r"claude|anthropic"), ("openai", r"\bgpt|openai|\bo\d"), ("google", r"gemini|gemma"),
@@ -63,7 +67,7 @@ def check_panel(judges: list[str], answerer: str) -> None:
 
 def decide(auto: dict, votes: dict[str, bool | None]) -> dict:
     """One answer's outcome from its automatic score and each judge's vote."""
-    other_failures = sorted(k for k, ok in auto["checks"].items() if not ok and k != "facts")
+    other_failures = sorted(k for k, ok in auto["checks"].items() if not ok and k not in CONTENT_CHECKS)
     if not auto["checks"].get("answered", False):
         return {"status": "run_failure", "final": False, "other_failures": other_failures}
     if any(v is None for v in votes.values()):

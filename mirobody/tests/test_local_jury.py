@@ -1,8 +1,9 @@
 """How several judges' verdicts and the automatic checks become one outcome.
 
 A jury is trusted only as far as its rules: it must be unanimous to overturn the automatic
-result, it may overturn only the `facts` check (not the tool, language, chart, citation or
-long-context checks), a split goes to a person and never counts as a pass, and no judge may
+result, it may overturn only the checks the answer's words decide (`facts`, an invented value,
+a contrary claim, two values given as one), not the tool, language, chart, citation or
+long-context checks, a split goes to a person and never counts as a pass, and no judge may
 share a model family with the model that answered.
 """
 from __future__ import annotations
@@ -57,6 +58,12 @@ def test_a_split_keeps_the_automatic_result(passed):
 def test_a_missing_verdict_keeps_the_automatic_result():
     outcome = _jury.decide(auto(False, facts=1), {JUDGES[0]: True, JUDGES[1]: True, JUDGES[2]: None})
     assert outcome["status"] == "incomplete" and outcome["final"] is False
+
+
+@pytest.mark.parametrize("check", ["fabricated", "contrary", "committed"])
+def test_a_unanimous_jury_overturns_a_claim_check(check):
+    outcome = _jury.decide(auto(False, **{check: 1}), dict.fromkeys(JUDGES, True))
+    assert outcome["final"] is True and outcome["overturned"] and outcome["other_failures"] == []
 
 
 @pytest.mark.parametrize("check", ["tool", "language", "chart", "citation_ids", "context"])
