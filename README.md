@@ -20,7 +20,7 @@ This repository is the open-source edition: run it on your own machine with one 
 [![GitHub stars](https://badgen.net/github/stars/thetahealth/mirobody?icon=github&label=stars)](https://github.com/thetahealth/mirobody/stargazers)
 [![Glama](https://glama.ai/mcp/servers/thetahealth/mirobody/badges/score.svg)](https://glama.ai/mcp/servers/thetahealth/mirobody)
 
-**[▶ Live demo](https://chat.mirobody.ai/demo?ref=github-readme&lang=en)** · **[Quick start](#quick-start-docker-and-one-api-key)** · **[100% local](#run-everything-100-locally)** · **[Theta app](#mirobody-and-theta)** · **[For organizations](#for-organizations)**
+**[▶ Live demo](https://chat.mirobody.ai/demo?ref=github-readme&lang=en)** · **[Quick start](#quick-start-docker-and-one-api-key)** · **[100% local](#run-everything-100-locally)** · **[Mirobody and Theta](#mirobody-and-theta)**
 
 </div>
 
@@ -34,12 +34,11 @@ This repository is the open-source edition: run it on your own machine with one 
 | You want to | Start here | What you need |
 | --- | --- | --- |
 | **Run the full app on your machine, with a cloud model** (where most people start) | **[Docker + one API key](#quick-start-docker-and-one-api-key)** | Docker with Compose; one model API key |
-| Try the full app in your browser, with nothing installed | [GitHub Codespaces](#try-the-full-app-in-codespaces) | A GitHub account; one model API key |
 | Keep the models on your machine too | [100% local with Docker](#run-everything-100-locally) | Docker with Compose; 16 GB memory; no API key |
 | Run on a server without Docker | [No Docker](#run-without-docker) | Debian 13, Ubuntu 24.04 or 26.04; the distribution's PostgreSQL; Python 3.12; one model API key |
 | Standardize names and units only, in a terminal or inside your AI agent | [One command](#try-the-engine-with-one-command) | uv; no model or API key |
 | Use it on your own records with nothing to run | Try Mirobody in [Theta Web](https://dr.thetahealth.ai/?utm_source=mirobody&utm_medium=github&utm_campaign=mirobody-to-theta&utm_content=readme), or in the [Theta mobile app](https://thetaai.onelink.me/RvwS?pid=mirobody&c=mirobody-to-theta&af_channel=github&af_sub1=readme) | An account |
-| Run it for a clinic, an insurer or a health app | [Theta for organizations](#for-organizations): private deployment or a standardization API | [support@thetahealth.ai](mailto:support@thetahealth.ai?subject=Theta%20for%20organizations) |
+| Run it for a clinic, an insurer or a health app | [Theta Health](#mirobody-and-theta): private deployment or a standardization API | [support@thetahealth.ai](mailto:support@thetahealth.ai?subject=Theta%20for%20organizations) |
 
 ## Quick start: Docker and one API key
 
@@ -56,20 +55,9 @@ git clone --depth 1 https://github.com/thetahealth/mirobody.git && cd mirobody
 
 `docker compose exec mirobody mirobody doctor` names the model each part of the app uses; `--probe` sends each a real request. A key added to `.env` by hand takes `docker compose up -d`, not `restart`. Your documents and questions go to the vendor whose key you paste; names and units are standardized on your machine ([what stays where](#what-stays-on-your-machine)).
 
+**No Docker here?** [Open the same app in GitHub Codespaces](https://codespaces.new/thetahealth/mirobody?quickstart=1) with the same key; the app and its records then run in GitHub's cloud ([steps](https://docs.mirobody.ai/en/quickstart#try-it-in-codespaces)).
+
 → [Self-host guide](https://docs.mirobody.ai/en/self-host) · [Walkthrough](docs/walkthrough.md) · [Which model to choose](docs/model-choice.md)
-
-## Try the full app in Codespaces
-
-Run the web app in your browser with your own model API key. GitHub prepares the environment; you do not need to install Docker or Python on your computer.
-
-[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/thetahealth/mirobody?quickstart=1)
-
-1. **Create the codespace** and wait for the automatic setup to finish in its terminal. It starts the app, Postgres, the worker and the synthetic demo data.
-2. **Open the setup link printed in the terminal** and enter your own model API key, as in the [quick start](#quick-start-docker-and-one-api-key). The forwarded app port is private by default.
-3. **Sign in** as `you@mirobody.ai`, code `111111`, on the Email code tab, and ask **"How has my cholesterol changed?"**
-4. **Upload a synthetic sample** from [`demo/upload/`](demo/) on the Data page, or switch to mom's record and ask again.
-
-The app and its records run in GitHub's cloud; the model service receives the documents and questions it processes. Use the included synthetic data to explore. Codespaces has [usage limits and billing](https://docs.github.com/en/billing/concepts/product-billing/github-codespaces); model usage is billed by your model provider. Stop the codespace when you finish.
 
 ## Run everything 100% locally
 
@@ -98,7 +86,7 @@ both. Query views provide their built-in statistics without either.
 
 ## Run without Docker
 
-**No container, and nothing pulled from a registry.** On Debian or Ubuntu, PostgreSQL with pgvector comes from the distribution's own packages, in whichever major version the release ships (16 on Ubuntu 24.04, 17 on Debian 13, 18 on Ubuntu 26.04), and the app runs straight from the checkout. It is the same install the Codespaces path performs:
+**No container, and nothing pulled from a registry.** On Debian or Ubuntu, PostgreSQL with pgvector comes from the distribution's own packages, in whichever major version the release ships (16 on Ubuntu 24.04, 17 on Debian 13, 18 on Ubuntu 26.04), and the app runs straight from the checkout. GitHub Codespaces runs the same install:
 
 ```bash
 git clone --depth 1 https://github.com/thetahealth/mirobody.git && cd mirobody
@@ -204,12 +192,12 @@ Your agent can then standardize any name, reading, unit or complaint you paste, 
 
 Where the app runs and where the model runs are separate choices. Mirobody does not report usage anywhere.
 
-| | Docker + a model key | Codespaces + a model key | 100% on this machine |
-| --- | --- | --- | --- |
-| App and stored records | on your machine | in your codespace on GitHub's cloud | on your machine |
-| Documents and questions sent for model processing | sent to your model vendor, under its terms | sent to your model vendor, under its terms | stay on your machine |
-| A name to a code, a unit to UCUM (**② Standardize**) | on your machine, with no network | in the codespace, from the bundled vocabulary | on your machine, with no network |
-| Model weights | managed by the model vendor | managed by the model vendor | downloaded once from Hugging Face |
+| | Docker + a model key | 100% on this machine |
+| --- | --- | --- |
+| App and stored records | on your machine | on your machine |
+| Documents and questions sent for model processing | sent to your model vendor, under its terms | stay on your machine |
+| A name to a code, a unit to UCUM (**② Standardize**) | on your machine, with no network | on your machine, with no network |
+| Model weights | managed by the model vendor | downloaded once from Hugging Face |
 
 The command-line resolver also runs on your machine without a model or network access after its initial download.
 
@@ -217,27 +205,13 @@ Device vendors see data only after you link one. Before this reaches a network y
 
 ## Mirobody and Theta
 
-Mirobody is open source, and it is also the health data engine behind [Theta](https://www.thetahealth.ai/), Theta Health's personal health app on the web and mobile. Each keeps one standardized, traceable record per person. They differ in who runs it and in which indicator system comes with it:
+Standardize enough of your data, for long enough, and something new appears: a complete, continuous account of one human body. We call it your Mirobody. It can live in three places:
 
-| | **Mirobody, open source** | **Theta** | **Theta for organizations** |
-| --- | --- | --- | --- |
-| What it is | This repository: the engine and a web app you run yourself | Your Mirobody on the web and in the Theta mobile app | Theta on your own infrastructure, or its standardization as an API |
-| Who runs it | You, on your machine or server | Theta Health | Your organization, in its own cloud or data center; Theta Health runs the API |
-| Indicators and standardization | LOINC, UCUM and ICPC-3 as their publishers release them, plus report spellings the community adds one reviewed row at a time | Theta Health's in-house indicator system: 600,000+ raw indicator names mapped to 1,000+ standard indicators, each with its unit, reference ranges and conversion rules; advanced indicators such as Body Age and Fracture Risk | The same in-house indicator system |
-| Professional system | — | — | Included, for your team |
-| Cost | Free, under Apache 2.0 | Free to start; paid Pro plan | By agreement |
-| Start | [Quick start](#quick-start-docker-and-one-api-key) | [Theta Web](https://dr.thetahealth.ai/?utm_source=mirobody&utm_medium=github&utm_campaign=mirobody-to-theta&utm_content=readme_theta) · [Theta app](https://thetaai.onelink.me/RvwS?pid=mirobody&c=mirobody-to-theta&af_channel=github&af_sub1=readme_theta) | [support@thetahealth.ai](mailto:support@thetahealth.ai?subject=Theta%20for%20organizations) |
+- **On your own machine, with this repository.** Free under Apache 2.0: you run it, and you hold the records.
+- **In [Theta](https://www.thetahealth.ai/), which keeps it for you.** Theta is Theta Health's personal health app, on the [web](https://dr.thetahealth.ai/?utm_source=mirobody&utm_medium=github&utm_campaign=mirobody-to-theta&utm_content=readme_theta) and on [mobile](https://thetaai.onelink.me/RvwS?pid=mirobody&c=mirobody-to-theta&af_channel=github&af_sub1=readme_theta); Mirobody is the health data engine behind it.
+- **At your organization.** Theta Health deploys Theta privately in your own cloud or data center, or offers its standardization as an API, both with Theta's in-house indicator system. Write to [support@thetahealth.ai](mailto:support@thetahealth.ai?subject=Theta%20for%20organizations).
 
-Theta's app and web offer advanced indicators and broader standardization through internal, closed-source Mirobody capabilities, beyond this open-source edition.
-
-### For organizations
-
-Clinics, checkup centers, insurers and health apps that keep health data for many people can work with Theta Health in two ways:
-
-- **Theta, privately deployed.** The whole platform runs in your own cloud or data center, so the records are stored on infrastructure you control. It comes with the in-house indicator system and a professional system for your team.
-- **A standardization API.** Send the indicator names, values and units your systems already hold, from any lab, device or language, and get them back as standard indicators, one unit each, from the same indicator system Theta uses.
-
-Write to [support@thetahealth.ai](mailto:support@thetahealth.ai?subject=Theta%20for%20organizations) with what you need. The open-source edition stays free for anyone to run, organizations included.
+Theta's app and web offer advanced indicators and broader standardization through internal, closed-source Mirobody capabilities, beyond this open-source edition. → [The three side by side](https://docs.mirobody.ai/en#mirobody-and-theta)
 
 ## Build on Mirobody
 

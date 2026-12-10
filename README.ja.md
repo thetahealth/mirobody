@@ -20,7 +20,7 @@ Mirobody は、検査報告・ウェアラブル・写真・遺伝子ファイ�
 [![GitHub stars](https://badgen.net/github/stars/thetahealth/mirobody?icon=github&label=stars)](https://github.com/thetahealth/mirobody/stargazers)
 [![Glama](https://glama.ai/mcp/servers/thetahealth/mirobody/badges/score.svg)](https://glama.ai/mcp/servers/thetahealth/mirobody)
 
-**[▶ ライブデモ](https://chat.mirobody.ai/demo?ref=github-readme&lang=ja)** · **[クイックスタート](#クイックスタートdocker-と-api-キー1つ)** · **[100% ローカル](#すべてを-100-ローカルで動かす)** · **[Theta アプリ](#mirobody-と-theta)** · **[組織向け](#組織向け)**
+**[▶ ライブデモ](https://chat.mirobody.ai/demo?ref=github-readme&lang=ja)** · **[クイックスタート](#クイックスタートdocker-と-api-キー1つ)** · **[100% ローカル](#すべてを-100-ローカルで動かす)** · **[Mirobody と Theta](#mirobody-と-theta)**
 
 </div>
 
@@ -34,12 +34,11 @@ Mirobody は、検査報告・ウェアラブル・写真・遺伝子ファイ�
 | やりたいこと | ここから | 必要なもの |
 | --- | --- | --- |
 | **自分のマシンでアプリ全体を動かし、クラウドのモデルを使う**（多くの人はここから） | **[Docker + API キー1つ](#クイックスタートdocker-と-api-キー1つ)** | Compose 付きの Docker、モデル API キー1つ |
-| 何もインストールせず、ブラウザでアプリ全体を試す | [GitHub Codespaces](#codespaces-でアプリ全体を試す) | GitHub アカウント、モデル API キー1つ |
 | モデルも手元に置く | [Docker で 100% ローカル](#すべてを-100-ローカルで動かす) | Compose 付きの Docker、メモリ 16 GB。API キー不要 |
 | Docker を使わずにサーバーで動かす | [Docker なし](#docker-なしで動かす) | Debian 13、Ubuntu 24.04 または 26.04、ディストリビューションの PostgreSQL、Python 3.12、モデル API キー1つ |
 | 名称と単位の標準化だけを使う（ターミナルでも、AI エージェントの中でも） | [コマンド1つ](#コマンド1つでエンジンを試す) | uv。モデルも API キーも不要 |
 | 何も動かさずに、自分の記録で使う | [Theta Web](https://dr.thetahealth.ai/?utm_source=mirobody&utm_medium=github&utm_campaign=mirobody-to-theta&utm_content=readme) で Mirobody を試す（[Theta のモバイルアプリ](https://thetaai.onelink.me/RvwS?pid=mirobody&c=mirobody-to-theta&af_channel=github&af_sub1=readme)でも利用可） | アカウント |
-| クリニック、保険会社、健康アプリのために運用する | [組織向けの Theta](#組織向け)：プライベートデプロイまたは標準化 API | [support@thetahealth.ai](mailto:support@thetahealth.ai?subject=Theta%20for%20organizations) |
+| クリニック、保険会社、健康アプリのために運用する | [Theta Health](#mirobody-と-theta)：プライベートデプロイまたは標準化 API | [support@thetahealth.ai](mailto:support@thetahealth.ai?subject=Theta%20for%20organizations) |
 
 ## クイックスタート：Docker と API キー1つ
 
@@ -56,20 +55,9 @@ git clone --depth 1 https://github.com/thetahealth/mirobody.git && cd mirobody
 
 `docker compose exec mirobody mirobody doctor` は、アプリの各部分が使うモデルを表示します。`--probe` を付けると、それぞれに実際のリクエストを送ります。`.env` に手で書いたキーは `docker compose up -d` で反映されます（`restart` では読み直しません）。文書と質問はキーを入れた提供元に送られ、名称と単位の標準化は手元のマシンで行われます（[手元のマシンに残るもの](#手元のマシンに残るもの)）。
 
+**このマシンに Docker がない場合は、** 同じキーで [GitHub Codespaces で同じアプリを開けます](https://codespaces.new/thetahealth/mirobody?quickstart=1)。その場合、アプリと記録は GitHub のクラウドで動きます（[手順](https://docs.mirobody.ai/ja/quickstart#try-it-in-codespaces)）。
+
 → [セルフホストガイド](https://docs.mirobody.ai/ja/self-host) · [ウォークスルー](docs/walkthrough.ja.md) · [モデルの選び方](docs/model-choice.ja.md)
-
-## Codespaces でアプリ全体を試す
-
-自分のモデル API キーを使って、ブラウザで Web アプリを動かします。環境は GitHub が用意するので、手元のコンピューターに Docker や Python を入れる必要はありません。
-
-[![GitHub Codespaces で開く](https://github.com/codespaces/badge.svg)](https://codespaces.new/thetahealth/mirobody?quickstart=1)
-
-1. **Codespace を作成し、** ターミナルで自動セットアップが終わるのを待ちます。アプリ、Postgres、ワーカー、合成デモデータが起動します。
-2. **ターミナルに表示されたセットアップリンクを開き、** [クイックスタート](#クイックスタートdocker-と-api-キー1つ)と同じように、自分のモデル API キーを入力します。転送されたアプリのポートは、既定で非公開です。
-3. **ログインします。** 「メールコード」タブで `you@mirobody.ai`、コード `111111` を使い、**「コレステロールはどう変化した？」** と聞いてみてください。
-4. **合成サンプルをアップロードします。** 「データ」ページで [`demo/upload/`](demo/) のファイルをアップロードすると、新しい報告が記録に加わる様子を確認できます。お母さんの記録に切り替えて、もう一度聞くこともできます。
-
-アプリと記録は GitHub のクラウドで動き、処理する文書と質問はモデルサービスに送られます。試すときは同梱の合成データを使ってください。Codespaces には[利用上限と課金](https://docs.github.com/en/billing/concepts/product-billing/github-codespaces)があり、モデルの利用料は各モデル提供元から請求されます。終わったら Codespace を停止してください。
 
 ## すべてを 100% ローカルで動かす
 
@@ -98,7 +86,7 @@ COMPOSE_PROFILES=local-cpu ./deploy.sh
 
 ## Docker なしで動かす
 
-**コンテナを使わず、レジストリから何も取得しません。** Debian または Ubuntu では、pgvector 付きの PostgreSQL をディストリビューション自身のパッケージから、そのリリースのメジャーバージョン（Ubuntu 24.04 は 16、Debian 13 は 17、Ubuntu 26.04 は 18）で入れ、アプリはチェックアウトしたディレクトリから直接動きます。Codespaces の手順と同じインストールです：
+**コンテナを使わず、レジストリから何も取得しません。** Debian または Ubuntu では、pgvector 付きの PostgreSQL をディストリビューション自身のパッケージから、そのリリースのメジャーバージョン（Ubuntu 24.04 は 16、Debian 13 は 17、Ubuntu 26.04 は 18）で入れ、アプリはチェックアウトしたディレクトリから直接動きます。GitHub Codespaces も同じインストールを使います：
 
 ```bash
 git clone --depth 1 https://github.com/thetahealth/mirobody.git && cd mirobody
@@ -203,12 +191,12 @@ Windows の既定の PowerShell ウィンドウでは、`claude` の代わりに
 
 アプリをどこで動かすかと、モデルをどこで動かすかは、別々に選べます。Mirobody が利用状況をどこかへ送信することはありません。
 
-| | ローカル Docker + モデルキー | Codespaces + モデルキー | 100% このマシン |
-| --- | --- | --- | --- |
-| アプリと保存された記録 | 手元のマシン | GitHub クラウド上の Codespace | 手元のマシン |
-| モデルで処理する文書と質問 | モデル提供元に送信（提供元の規約に従う） | モデル提供元に送信（提供元の規約に従う） | 手元のマシンに留まる |
-| 名称からコード、単位から UCUM へ（**② 標準化**） | 手元のマシンで、ネットワークなし | Codespace 内で、同梱の語彙から | 手元のマシンで、ネットワークなし |
-| モデルの重み | モデル提供元が管理 | モデル提供元が管理 | Hugging Face から一度だけダウンロード |
+| | ローカル Docker + モデルキー | 100% このマシン |
+| --- | --- | --- |
+| アプリと保存された記録 | 手元のマシン | 手元のマシン |
+| モデルで処理する文書と質問 | モデル提供元に送信（提供元の規約に従う） | 手元のマシンに留まる |
+| 名称からコード、単位から UCUM へ（**② 標準化**） | 手元のマシンで、ネットワークなし | 手元のマシンで、ネットワークなし |
+| モデルの重み | モデル提供元が管理 | Hugging Face から一度だけダウンロード |
 
 コマンドラインのリゾルバも、最初のダウンロードが済めば、モデルもネットワークも使わずに手元で動きます。
 
@@ -216,27 +204,13 @@ Windows の既定の PowerShell ウィンドウでは、`claude` の代わりに
 
 ## Mirobody と Theta
 
-Mirobody はオープンソースであり、Theta Health が Web とモバイルで提供する個人向け健康アプリ [Theta](https://www.thetahealth.ai/) の健康データエンジンでもあります。どちらも1人に1つ、標準化され出典をたどれる記録を持ちます。違うのは、誰が動かすかと、どの指標体系が付いてくるかです：
+十分な量のデータを十分な期間にわたって標準化すると、新しいものが現れます。ひとりの身体についての、完全で連続した記録です。私たちはそれを「あなたの Mirobody」と呼びます。置き場所は3つあります：
 
-| | **Mirobody オープンソース版** | **Theta** | **組織向けの Theta** |
-| --- | --- | --- | --- |
-| 何か | このリポジトリ：エンジンと、自分で動かす Web アプリ | Web と Theta モバイルアプリの中にある、あなたの Mirobody | 自組織のインフラで動かす Theta、または API で提供する標準化 |
-| 誰が動かすか | あなた自身（自分のマシンやサーバー） | Theta Health | あなたの組織（自前のクラウドやデータセンター）。API は Theta Health が運用 |
-| 指標と標準化 | 公開元がリリースしたままの LOINC・UCUM・ICPC-3 と、コミュニティがレビューを経て1行ずつ加えた報告の書き方 | Theta Health が自社で構築した指標体系：600,000 以上の生の指標名を 1,000 以上の標準指標に対応付け、それぞれに単位・基準範囲・換算規則を持たせています。身体年齢や骨折リスクなどの高度な指標もあります | Theta と同じ自社構築の指標体系 |
-| プロフェッショナル向けシステム | — | — | 付属（チーム向け） |
-| 費用 | 無料（Apache 2.0） | 無料で開始、有料の Pro プラン | 契約による |
-| 始め方 | [クイックスタート](#クイックスタートdocker-と-api-キー1つ) | [Theta Web](https://dr.thetahealth.ai/?utm_source=mirobody&utm_medium=github&utm_campaign=mirobody-to-theta&utm_content=readme_theta) · [Theta アプリ](https://thetaai.onelink.me/RvwS?pid=mirobody&c=mirobody-to-theta&af_channel=github&af_sub1=readme_theta) | [support@thetahealth.ai](mailto:support@thetahealth.ai?subject=Theta%20for%20organizations) |
+- **自分のマシンに、このリポジトリで。** Apache 2.0 で無料。自分で動かし、記録は自分で持ちます。
+- **[Theta](https://www.thetahealth.ai/) に預ける。** Theta は Theta Health の個人向け健康アプリで、[Web](https://dr.thetahealth.ai/?utm_source=mirobody&utm_medium=github&utm_campaign=mirobody-to-theta&utm_content=readme_theta) と[モバイル](https://thetaai.onelink.me/RvwS?pid=mirobody&c=mirobody-to-theta&af_channel=github&af_sub1=readme_theta)で使えます。Mirobody はその背後にある健康データエンジンです。
+- **組織の中に。** Theta Health は、Theta を自組織のクラウドやデータセンターにプライベートデプロイする形と、その標準化を API で提供する形を用意しています。どちらも Theta 独自の指標体系を使います。[support@thetahealth.ai](mailto:support@thetahealth.ai?subject=Theta%20for%20organizations) までご連絡ください。
 
-Theta のアプリと Web は、社内のクローズドソースの Mirobody 機能によって、オープンソース版を超える高度な指標と、より広い標準化を提供しています。
-
-### 組織向け
-
-多くの人の健康データを扱うクリニック、健診センター、保険会社、健康アプリは、次の2つの形で Theta Health と連携できます：
-
-- **Theta のプライベートデプロイ。** プラットフォーム全体を自組織のクラウドやデータセンターで動かし、記録は自分たちが管理するインフラに保存されます。自社構築の指標体系と、チーム向けのプロフェッショナル向けシステムが付属します。
-- **標準化 API。** 手元のシステムにある指標名・値・単位を、どの検査機関・デバイス・言語のものでも送ると、Theta と同じ指標体系に沿った標準指標として、単位をそろえて返します。
-
-ご相談は [support@thetahealth.ai](mailto:support@thetahealth.ai?subject=Theta%20for%20organizations) までメールでどうぞ。オープンソース版は、組織を含めて誰でも無料で使えます。
+Theta のアプリと Web は、社内のクローズドソースの Mirobody 機能によって、オープンソース版を超える高度な指標と、より広い標準化を提供しています。→ [3つの比較](https://docs.mirobody.ai/ja#mirobody-and-theta)
 
 ## Mirobody を使って開発する
 

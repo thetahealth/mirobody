@@ -20,7 +20,7 @@ Mirobody 汇集你的全部健康数据——体检报告、穿戴设备、照�
 [![GitHub stars](https://badgen.net/github/stars/thetahealth/mirobody?icon=github&label=stars)](https://github.com/thetahealth/mirobody/stargazers)
 [![Glama](https://glama.ai/mcp/servers/thetahealth/mirobody/badges/score.svg)](https://glama.ai/mcp/servers/thetahealth/mirobody)
 
-**[▶ 在线体验](https://chat.mirobody.cn/demo?ref=github-readme&lang=zh-cn)** · **[快速开始](#快速开始用-docker-和一个-api-key)** · **[100% 本地部署](#100-本地部署应用数据和模型)** · **[Theta App](#mirobody-与-theta)** · **[面向机构](#面向机构)**
+**[▶ 在线体验](https://chat.mirobody.cn/demo?ref=github-readme&lang=zh-cn)** · **[快速开始](#快速开始用-docker-和一个-api-key)** · **[100% 本地部署](#100-本地部署应用数据和模型)** · **[Mirobody 与 Theta](#mirobody-与-theta)**
 
 </div>
 
@@ -34,12 +34,11 @@ Mirobody 汇集你的全部健康数据——体检报告、穿戴设备、照�
 | 你想要 | 从这里开始 | 需要什么 |
 | --- | --- | --- |
 | **在自己机器上运行完整应用，用云端模型**（大多数人从这里开始） | **[Docker + 一个 API Key](#快速开始用-docker-和一个-api-key)** | 带 Compose 的 Docker；一个模型 API Key |
-| 什么都不装，在浏览器里体验完整应用 | [GitHub Codespaces](#在-codespaces-体验完整应用) | GitHub 账号；一个模型 API Key |
 | 模型也留在自己机器上 | [Docker 100% 本地部署](#100-本地部署应用数据和模型) | 带 Compose 的 Docker；16 GB 内存；无需 API Key |
 | 不用 Docker，部署到服务器 | [不用 Docker 运行](#不用-docker-运行) | Debian 13、Ubuntu 24.04 或 26.04；发行版自带的 PostgreSQL；Python 3.12；一个模型 API Key |
 | 只统一指标名称和单位，在终端里或在你的 AI agent 里 | [一条命令](#一条命令体验标准化引擎) | uv；不需要模型或 API Key |
 | 什么都不部署，直接用自己的记录 | 中国大陆：在微信中搜索「Mirobody」小程序。其他地区：在 [Theta Web](https://dr.thetahealth.ai/?utm_source=mirobody&utm_medium=github&utm_campaign=mirobody-to-theta&utm_content=readme&lang=zh-cn) 体验 Mirobody，也可以用 [Theta 移动 App](https://thetaai.onelink.me/RvwS?pid=mirobody&c=mirobody-to-theta&af_channel=github&af_sub1=readme) | 注册账号 |
-| 为诊所、保险公司或健康类应用部署 | [Theta 机构版](#面向机构)：私有化部署或标准化 API | [support@thetahealth.ai](mailto:support@thetahealth.ai?subject=Theta%20for%20organizations) |
+| 为诊所、保险公司或健康类应用部署 | [Theta Health](#mirobody-与-theta)：私有化部署或标准化 API | [support@thetahealth.ai](mailto:support@thetahealth.ai?subject=Theta%20for%20organizations) |
 
 ## 快速开始：用 Docker 和一个 API Key
 
@@ -58,20 +57,9 @@ git clone --depth 1 https://github.com/thetahealth/mirobody.git && cd mirobody
 手动写进 `.env` 的 Key 要运行 `docker compose up -d` 才生效，`restart` 不会重新读取。
 文档和提问会发给你所填 Key 的服务商；名称和单位的标准化在本机完成（[什么留在你的机器上](#什么留在你的机器上)）。
 
+**这台电脑没有 Docker？** 可以用同一个 Key [在 GitHub Codespaces 里打开同一个应用](https://codespaces.new/thetahealth/mirobody?quickstart=1)，这时应用和记录运行在 GitHub 云端（[步骤](https://docs.mirobody.ai/zh/quickstart#try-it-in-codespaces)）。
+
 → [自部署指南](https://docs.mirobody.ai/zh/self-host) · [完整演示](docs/walkthrough.zh-CN.md) · [如何选择模型](docs/model-choice.zh-CN.md)
-
-## 在 Codespaces 体验完整应用
-
-带上你自己的模型 API Key，在浏览器里运行网页应用。GitHub 自动准备环境，你的电脑不需要安装 Docker 或 Python。
-
-[![在 GitHub Codespaces 中打开](https://github.com/codespaces/badge.svg)](https://codespaces.new/thetahealth/mirobody?quickstart=1)
-
-1. **创建 Codespace，** 等待终端中的自动设置完成。应用、Postgres、后台任务和合成示例数据会一起启动。
-2. **打开终端打印的设置链接，** 填入你自己的模型 API Key，方法同[快速开始](#快速开始用-docker-和一个-api-key)。应用的转发端口默认仅自己可访问。
-3. **登录并提问。** 在「邮箱验证码」标签使用 `you@mirobody.ai`，验证码 `111111`，问**「我的胆固醇有什么变化？」**
-4. **上传合成样例。** 在「数据」页上传 [`demo/upload/`](demo/) 里的一份样例，看新报告如何汇入记录；也可以切换到妈妈的档案再问一次。
-
-应用和记录运行在 GitHub 云端，需要模型处理的文档和问题会发送给模型服务商。体验时可使用随仓库提供的合成数据。Codespaces 有[使用额度和计费规则](https://docs.github.com/en/billing/concepts/product-billing/github-codespaces)，模型调用由你选择的服务商计费；体验结束后请停止 Codespace。
 
 ## 100% 本地部署：应用、数据和模型
 
@@ -100,7 +88,7 @@ COMPOSE_PROFILES=local-cpu ./deploy.sh
 
 ## 不用 Docker 运行
 
-**不起容器，也不从镜像仓库拉取任何东西。** 在 Debian 或 Ubuntu 上，PostgreSQL 加 pgvector 直接来自发行版自己的仓库，版本随发行版（Ubuntu 24.04 为 16，Debian 13 为 17，Ubuntu 26.04 为 18），应用从检出目录运行。这和 Codespaces 那条路用的是同一套安装：
+**不起容器，也不从镜像仓库拉取任何东西。** 在 Debian 或 Ubuntu 上，PostgreSQL 加 pgvector 直接来自发行版自己的仓库，版本随发行版（Ubuntu 24.04 为 16，Debian 13 为 17，Ubuntu 26.04 为 18），应用从检出目录运行。GitHub Codespaces 用的也是这同一套安装：
 
 ```bash
 git clone --depth 1 https://github.com/thetahealth/mirobody.git && cd mirobody
@@ -216,12 +204,12 @@ claude mcp add mirobody -- uvx --python 3.12 mirobody mcp
 
 应用运行在哪里、模型运行在哪里，可以分别选择。Mirobody 不会上报使用情况。
 
-| | 本地 Docker + 模型 Key | Codespaces + 模型 Key | 100% 在本机运行 |
-| --- | --- | --- | --- |
-| 应用和存储的记录 | 自己的机器上 | GitHub 云端的 Codespace 中 | 自己的机器上 |
-| 需要模型处理的文档和提问 | 发给模型服务商，受其条款约束 | 发给模型服务商，受其条款约束 | 留在本机 |
-| 名称到编码、单位到 UCUM（**② 标准化**） | 本机，不联网 | Codespace 内，查随包词表 | 本机，不联网 |
-| 模型权重 | 由模型服务商管理 | 由模型服务商管理 | 从 Hugging Face 下载一次 |
+| | 本地 Docker + 模型 Key | 100% 在本机运行 |
+| --- | --- | --- |
+| 应用和存储的记录 | 自己的机器上 | 自己的机器上 |
+| 需要模型处理的文档和提问 | 发给模型服务商，受其条款约束 | 留在本机 |
+| 名称到编码、单位到 UCUM（**② 标准化**） | 本机，不联网 | 本机，不联网 |
+| 模型权重 | 由模型服务商管理 | 从 Hugging Face 下载一次 |
 
 命令行解析器也在自己的机器上运行，首次下载完成后不需要模型或网络连接。
 
@@ -229,29 +217,13 @@ claude mcp add mirobody -- uvx --python 3.12 mirobody mcp
 
 ## Mirobody 与 Theta
 
-Mirobody 是开源项目，也是 [Theta](https://www.thetahealth.ai/) 背后的健康数据引擎。Theta 是 Theta Health 推出的个人健康应用，有网页版和移动 App。
-两者都为每个人保存一份标准化、可追溯的记录；区别在于由谁来运行，以及附带哪一套指标体系：
+把足够多的数据、标准化足够久，一样新东西便会浮现：一份关于同一个人体的、完整而连续的记述。我们称之为你的 Mirobody。它可以放在三个地方：
 
-| | **Mirobody 开源版** | **Theta** | **Theta 机构版** |
-| --- | --- | --- | --- |
-| 是什么 | 本仓库：引擎和一个自己运行的网页应用 | 你的 Mirobody，在网页和 Theta 移动 App 里 | 部署在你自己基础设施上的 Theta，或以 API 提供的标准化能力 |
-| 谁来运行 | 你自己，在自己的电脑或服务器上 | Theta Health | 你的机构，在自己的云或机房里；API 由 Theta Health 运行 |
-| 指标与标准化 | LOINC、UCUM、ICPC-3 的官方发布版本，加上社区逐行审核补充的报告写法 | Theta Health 自建的指标体系：600,000+ 个原始指标名称，映射到 1,000+ 项标准指标，每项都带单位、参考范围和换算规则；另有身体年龄、骨折风险等高阶指标 | 与 Theta 相同的自建指标体系 |
-| 专业系统 | — | — | 附带，供你的团队使用 |
-| 费用 | 免费，Apache 2.0 | 免费起步；付费 Pro 方案 | 按合作协议 |
-| 从这里开始 | [快速开始](#快速开始用-docker-和一个-api-key) | [Theta Web](https://dr.thetahealth.ai/?utm_source=mirobody&utm_medium=github&utm_campaign=mirobody-to-theta&utm_content=readme_theta&lang=zh-cn) · [Theta App](https://thetaai.onelink.me/RvwS?pid=mirobody&c=mirobody-to-theta&af_channel=github&af_sub1=readme_theta) | [support@thetahealth.ai](mailto:support@thetahealth.ai?subject=Theta%20for%20organizations) |
+- **放在自己的机器上，用这个仓库。** Apache 2.0 免费：你自己运行，记录由你自己掌握。
+- **交给 [Theta](https://www.thetahealth.ai/) 保管。** Theta 是 Theta Health 的个人健康应用，有[网页版](https://dr.thetahealth.ai/?utm_source=mirobody&utm_medium=github&utm_campaign=mirobody-to-theta&utm_content=readme_theta&lang=zh-cn)和[移动 App](https://thetaai.onelink.me/RvwS?pid=mirobody&c=mirobody-to-theta&af_channel=github&af_sub1=readme_theta)，Mirobody 是它背后的健康数据引擎。中国大陆用户可以在微信中搜索「Mirobody」小程序。
+- **放在你的机构里。** Theta Health 可以把 Theta 私有化部署在你自己的云或机房里，也可以用 API 提供它的标准化能力，两种方式都用 Theta 自建的指标体系。请发邮件到 [support@thetahealth.ai](mailto:support@thetahealth.ai?subject=Theta%20for%20organizations)。
 
-Theta 的 App 与 Web 通过内部闭源 Mirobody 能力，提供开源版之外的高阶指标和更广的标准化覆盖。
-中国大陆用户可以在微信中搜索「Mirobody」小程序。
-
-### 面向机构
-
-诊所、体检中心、保险公司和健康类应用，如果要为很多人保存健康数据，可以通过两种方式与 Theta Health 合作：
-
-- **Theta 私有化部署。** 整个平台运行在你自己的云或机房里，记录保存在你掌控的基础设施上；附带自建指标体系，以及供团队使用的专业系统。
-- **标准化 API。** 把你的系统里已有的指标名称、数值和单位发过来，无论来自哪家化验室、哪种设备、哪种语言，都按 Theta 使用的同一套指标体系返回标准指标，每项统一一个单位。
-
-需求请发邮件到 [support@thetahealth.ai](mailto:support@thetahealth.ai?subject=Theta%20for%20organizations)。开源版对任何人免费，机构也一样。
+Theta 的 App 与 Web 通过内部闭源 Mirobody 能力，提供开源版之外的高阶指标和更广的标准化覆盖。→ [三者对照](https://docs.mirobody.ai/zh#mirobody-and-theta)
 
 ## 接入你自己的应用和 agent
 

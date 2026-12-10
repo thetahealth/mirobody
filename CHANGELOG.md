@@ -47,10 +47,13 @@
   give it a section of its own, "Quick start: Docker and one API key" (the
   key, the demo sign-in, a first upload, `mirobody doctor`). A new section,
   "One test, many names", shows each code on one example and links the docs
-  site's new "Medical codes in plain words" page. "Mirobody and Theta" sets
-  this repository beside the Theta app and Theta for organizations (Theta
-  privately deployed, or a standardization API) and says what each includes.
-  How to tell: in every README the first row of "Choose where to start" is
+  site's new "Medical codes in plain words" page. A short "Mirobody and
+  Theta" section names the three places a record can live: this repository,
+  the Theta app, or an organization (Theta privately deployed, or a
+  standardization API); the side-by-side table is on the docs site's home
+  page. Codespaces, which no issue and no traffic snapshot shows in use,
+  drops from a section, a table row and a column to one line under the quick
+  start; its steps stay in the docs site's quickstart. How to tell: in every README the first row of "Choose where to start" is
   Docker with one API key, and its link lands on the quick-start section.
 
 ### Fixed
