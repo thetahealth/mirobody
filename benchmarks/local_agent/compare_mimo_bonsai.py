@@ -298,7 +298,7 @@ def main() -> None:
                                   ROOT / "demo/upload/mom_physical_2026-06.jpg", system))
     args.output.write_text(json.dumps({"model": args.model, "prompt_sha256": prompt_sha256,
                                        "mock": "query-shape-aware-v2", "max_rounds": args.max_rounds,
-                                       "results": results}, ensure_ascii=False, indent=2))
+                                       "results": results}, ensure_ascii=False, indent=2), encoding="utf-8")
     for result in results:
         print(result["case"], "calls", len(result.get("calls", [])),
               "latency", round(sum(result["latencies_s"]), 1),

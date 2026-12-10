@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import socketserver
 import tempfile
 import threading
@@ -222,7 +223,8 @@ class _FakeDaemon(BaseHTTPRequestHandler):
 @pytest.fixture
 def socket_dir():
     # Under /tmp, not tmp_path: macOS caps a Unix socket path at 104 bytes.
-    with tempfile.TemporaryDirectory(dir="/tmp") as directory:
+    # Windows has no /tmp (FileNotFoundError at setup there), nor that cap.
+    with tempfile.TemporaryDirectory(dir="/tmp" if os.name == "posix" else None) as directory:
         yield Path(directory)
 
 
@@ -354,7 +356,7 @@ def test_the_startup_hook_probes_only_for_a_local_model(monkeypatch, local, disa
                                            (None, None)])
 async def test_the_prompt_names_the_calculator_and_its_language_only_when_offered(engine, write):
     from mirobody.agent.prompt import build_system_prompt
-    template = (Path(__file__).resolve().parents[1] / "mirobody" / "agent" / "prompts" / "mirobody.jinja").read_text()
+    template = (Path(__file__).resolve().parents[1] / "mirobody" / "agent" / "prompts" / "mirobody.jinja").read_text(encoding="utf-8")
     prompt = await build_system_prompt(template, [engine] if engine else [], "Mirobody")
     assert ("code_exec" in prompt) is bool(engine)
     assert ("# Computation" in prompt) is bool(engine)

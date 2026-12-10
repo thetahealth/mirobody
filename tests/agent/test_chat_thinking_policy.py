@@ -28,7 +28,7 @@ def _model(entry, **kwargs):
 def test_doctor_recognizes_shipped_responses_settings_and_still_reports_typos(monkeypatch):
     from mirobody.utils.config import llm
 
-    entries = yaml.safe_load((ROOT / "config.llm.yaml").read_text())["MODELS"]
+    entries = yaml.safe_load((ROOT / "config.llm.yaml").read_text(encoding="utf-8"))["MODELS"]
     monkeypatch.setattr(llm, "model_entries", lambda: entries)
     assert llm.unread_entry_keys() == {}
     entries["openai"]["use_response_api"] = True
@@ -117,7 +117,7 @@ def test_explicit_legacy_tool_transport_is_not_broken_by_a_thinking_hint(caplog)
 
 
 def test_shipped_openai_responses_calls_tools_and_replays_encrypted_reasoning_without_storage():
-    config = yaml.safe_load((ROOT / "config.llm.yaml").read_text())
+    config = yaml.safe_load((ROOT / "config.llm.yaml").read_text(encoding="utf-8"))
     entry = config["MODELS"]["openai"]
     model = clients.build_chat_model(entry, alias="openai", resolve=lambda n: "test-key" if n == "OPENAI_API_KEY" else None,
                                     require_thinking=True)
@@ -295,7 +295,7 @@ def test_a_thinking_level_for_the_template_is_sent_only_with_thinking_on():
 
 
 def test_the_shipped_local_entry_never_pairs_a_level_with_thinking_off():
-    entries = yaml.safe_load((ROOT / "config.llm.yaml").read_text())["MODELS"]
+    entries = yaml.safe_load((ROOT / "config.llm.yaml").read_text(encoding="utf-8"))["MODELS"]
     assert entries["local"]["extra_body"]["chat_template_kwargs"]["reasoning_effort"] == "low"
     utilities = [name for name, e in entries.items() if (e.get("extra_body") or {}).get("chat_template_kwargs", {})
                  .get("enable_thinking") is False]

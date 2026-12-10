@@ -21,6 +21,7 @@ import glob
 import json
 import os
 import platform
+import posixpath
 import re
 import shutil
 import subprocess
@@ -77,7 +78,12 @@ def _run(cmd: list[str]) -> str | None:
     if not exe:
         return None
     try:
-        done = subprocess.run([exe, *cmd[1:]], capture_output=True, text=True, timeout=_TIMEOUT_SEC, check=False)
+        # errors="replace": a decode error is a ValueError, which this does
+        # not catch, and powershell.exe answers WSL in the Windows code page
+        # (cp936 on a Chinese system). The values read here are numbers and
+        # GPU names, ASCII in every answer the sizes were measured from.
+        done = subprocess.run([exe, *cmd[1:]], capture_output=True, encoding="utf-8", errors="replace",
+                              timeout=_TIMEOUT_SEC, check=False)
     except (OSError, subprocess.SubprocessError):
         return None
     return done.stdout if done.returncode == 0 else None
@@ -118,19 +124,22 @@ def amd_sysfs(read: Read = _read, cards: Iterable[str] | None = None, run: Run =
     if cards is None:
         cards = sorted(glob.glob("/sys/class/drm/card*"))
     gpus = []
+    # sysfs paths are POSIX paths on every host that has them; os.path on
+    # Windows joined them with backslashes, so the test of this Linux-only
+    # code found no card there (Windows verification, 2026-12-09).
     for card in cards:
-        if not re.fullmatch(r"card\d+", os.path.basename(card)):
+        if not re.fullmatch(r"card\d+", posixpath.basename(card)):
             continue
-        device = os.path.join(card, "device")
-        if (read(os.path.join(device, "vendor")) or "").strip().lower() != "0x1002":
+        device = posixpath.join(card, "device")
+        if (read(posixpath.join(device, "vendor")) or "").strip().lower() != "0x1002":
             continue
         try:
-            total = int((read(os.path.join(device, "mem_info_vram_total")) or "").strip())
+            total = int((read(posixpath.join(device, "mem_info_vram_total")) or "").strip())
         except ValueError:
             continue
-        name = (read(os.path.join(device, "product_name")) or "").strip()
+        name = (read(posixpath.join(device, "product_name")) or "").strip()
         if not name:
-            slot = os.path.basename(os.path.realpath(device))
+            slot = posixpath.basename(posixpath.realpath(device))
             name = _lspci_name(run(["lspci", "-s", slot]) or "") or "AMD GPU"
         gpus.append(Gpu("amd", name, _gib(total)))
     return gpus

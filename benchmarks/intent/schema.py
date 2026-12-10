@@ -153,7 +153,7 @@ def answer_packet(case: dict) -> dict:
 
 
 def verify_bundle(directory: Path) -> dict:
-    manifest = json.loads((directory / "manifest.json").read_text())
+    manifest = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
     combined = []
     for name, expected in manifest["datasets"].items():
         path = directory / name

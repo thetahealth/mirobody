@@ -188,12 +188,12 @@ def test_dry_run_pins_sources_and_explains_saturation_without_network(source, tm
     hashes = {}
     for name, rows in payloads.items():
         path = tmp_path / f"{name}.jsonl"
-        path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+        path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
         hashes[path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
     import provenance
     plan = {"qa_people": {"p001": config}, "provenance": {"suite_id": provenance.SUITE_ID, "sha256": hashes}}
     plan_path, output = tmp_path / "plan.json", tmp_path / "probes.json"
-    plan_path.write_text(json.dumps(plan))
+    plan_path.write_text(json.dumps(plan), encoding="utf-8")
     monkeypatch.setattr("sys.argv", ["probes.py", "--corpus", str(tmp_path), "--plan", str(plan_path),
                         "--person", "p001", "--email", "synthetic@example.invalid", "--out", str(output), "--dry-run"])
     import common
@@ -201,7 +201,7 @@ def test_dry_run_pins_sources_and_explains_saturation_without_network(source, tm
         raise AssertionError("dry run must not access an account")
     monkeypatch.setattr(common, "sign_in", no_sign_in)
     assert probes.main() == (2 if flat else 0)
-    packet = json.loads(output.read_text())
+    packet = json.loads(output.read_text(encoding="utf-8"))
     assert packet["source_sha256"] == hashes and packet["results"] == []
     assert packet["cases_sha256"] == probes.digest_json(packet["case_manifest"])
     if flat:
@@ -225,7 +225,7 @@ def test_session_creation_failure_is_saved_with_the_full_selected_denominator(so
     monkeypatch.setattr("sys.argv", ["probes.py", "--corpus", "synthetic", "--plan", "plan.json", "--person", "p001",
                                     "--email", "synthetic@example.invalid", "--out", str(output)])
     assert probes.main() == 1
-    packet = json.loads(output.read_text())
+    packet = json.loads(output.read_text(encoding="utf-8"))
     assert packet["complete"] and packet["results"][0]["status"] == "run_failure"
     assert all(r["status"] == "not_attempted" for r in packet["results"][1:])
     for capability in packet["capabilities"].values():

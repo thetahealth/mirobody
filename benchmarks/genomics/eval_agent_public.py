@@ -149,7 +149,7 @@ async def run(base: str, corpus: Path, output: Path, *, limit: int, start: int,
     if not 1 <= start <= len(questions):
         raise ValueError("start must select a question in this run")
     output.parent.mkdir(parents=True, exist_ok=True)
-    previous = [json.loads(line) for line in output.read_text().splitlines()] if start > 1 else []
+    previous = [json.loads(line) for line in output.read_text(encoding="utf-8").splitlines()] if start > 1 else []
     if [row["number"] for row in previous] != list(range(1, start)):
         raise ValueError("saved results must contain exactly the preceding questions")
     async with httpx.AsyncClient(timeout=30) as client:

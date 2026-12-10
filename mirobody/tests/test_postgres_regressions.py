@@ -168,9 +168,9 @@ async def database(monkeypatch):
         root = Path(__file__).resolve().parents[1]
         for file in ("10_accounts.sql", "20_files.sql", "30_observations.sql", "31_medications.sql", "32_genomics.sql",
                      "40_devices.sql", "41_device_rules.sql", "62_personal_mcp.sql"):
-            await connection.execute((root / "schema" / file).read_text())
+            await connection.execute((root / "schema" / file).read_text(encoding="utf-8"))
         await connection.execute("INSERT INTO health_app_user(is_del,email,tz) VALUES (false,'synthetic@example.invalid','UTC')")
-        chat = (root / "schema" / "50_chat.sql").read_text()
+        chat = (root / "schema" / "50_chat.sql").read_text(encoding="utf-8")
         await connection.execute(chat[chat.index("CREATE TABLE IF NOT EXISTS th_chat_citation ("):])
         engine = create_async_engine(make_url(DSN).set(drivername="postgresql+psycopg"),
                                      connect_args={"options": f"-c search_path={schema} -c timezone=UTC"})
@@ -1117,7 +1117,7 @@ async def test_apple_import_selects_one_device_before_cumulative_aggregation(dat
         records.append(f'<Record type="HKQuantityTypeIdentifierStepCount" sourceName="{source}" unit="count" '
                        f'startDate="2026-01-01 10:00:0{second} +0000" endDate="2026-01-01 10:10:0{second} +0000" value="{number}"/>')
     export = tmp_path / "synthetic-export.xml"
-    export.write_text("<HealthData>" + "".join(records) + "</HealthData>")
+    export.write_text("<HealthData>" + "".join(records) + "</HealthData>", encoding="utf-8")
     monkeypatch.setattr(Config, "init", AsyncMock())
     args = argparse.Namespace(file=str(export), into="1", config=[], tz="UTC")
     first = await cli._store_export(args)
@@ -1147,7 +1147,7 @@ def _hrv_export(tmp_path):
         f'<Record type="HKQuantityTypeIdentifierHeartRateVariabilitySDNN" sourceName="Apple Watch" unit="ms" '
         f'startDate="{at} +0800" endDate="{at} +0800" value="{value}"/>' for at, value in _SHANGHAI_HRV)
     export = tmp_path / "synthetic-export.xml"
-    export.write_text(f"<HealthData>{records}</HealthData>")
+    export.write_text(f"<HealthData>{records}</HealthData>", encoding="utf-8")
     return export
 
 
@@ -1297,7 +1297,7 @@ async def test_apple_import_and_reimport_cover_every_day_across_chunks(database,
         records.append('<Record type="HKQuantityTypeIdentifierHeartRateVariabilitySDNN" sourceName="Apple Watch" '
                        f'unit="ms" startDate="{at} +0000" endDate="{at} +0000" value="50"/>')
     export = tmp_path / "synthetic-export.xml"
-    export.write_text("<HealthData>" + "".join(records) + "</HealthData>")
+    export.write_text("<HealthData>" + "".join(records) + "</HealthData>", encoding="utf-8")
     monkeypatch.setattr(Config, "init", AsyncMock())
     await cli._store_export(_import_args(export))
     days, rows = await _hrv_days(database)
@@ -1345,7 +1345,7 @@ async def test_vcf_loc_and_rsid_citations_resolve_with_ownership_and_upload_life
 
     vcf = '##fileformat=VCFv4.2\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tSYNTHETIC\n1\t123456\t.\tA\tG\t.\tPASS\t.\tGT\t0/1\n'
     file = tmp_path / "synthetic.vcf"
-    file.write_text(vcf)
+    file.write_text(vcf, encoding="utf-8")
     record = next(GeneticDataLoader().parse_genetic_file(str(file), genotype_format.sniff(vcf)))
     call = normalize(rsid=record["rsid"], chrom=record["chromosome"], position=record["position"],
                      genotype=record["genotype"], strand=record["strand"], vcf_gt=record["gt"],

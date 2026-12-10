@@ -191,8 +191,8 @@ def test_the_file_runs_alone_on_the_hosts_python():
     ImportError on the host and no LOCAL_HARDWARE."""
     path = ROOT / "mirobody" / "utils" / "config" / "hardware.py"
     machine = Machine("linux", 64, (Gpu("nvidia", "NVIDIA GeForce RTX 4090", 24.0),))
-    done = subprocess.run([sys.executable, "-I", str(path), "--describe", machine.to_env(), "local-cpu"],
-                          capture_output=True, text=True, check=True, timeout=60)
+    done = subprocess.run([sys.executable, "-I", "-X", "utf8", str(path), "--describe", machine.to_env(), "local-cpu"],
+                          capture_output=True, encoding="utf-8", check=True, timeout=60)
     assert "NVIDIA GeForce RTX 4090 (24 GB)" in done.stdout
 
 

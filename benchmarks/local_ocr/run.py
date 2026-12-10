@@ -230,7 +230,7 @@ class Server:
         args += self.spec.get("server_args", [])
         t0 = time.monotonic()
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
-        handle = open(self.log_path, "a")
+        handle = open(self.log_path, "a", encoding="utf-8")
         handle.write(f"\n# {dt.datetime.now().isoformat()} {' '.join(args)}\n")
         handle.flush()
         self.proc = subprocess.Popen(args, stdout=handle, stderr=subprocess.STDOUT, start_new_session=True)
@@ -613,7 +613,7 @@ def git_head(path: Path) -> str:
     so a branch that moves during a long run cannot change the code under it
     records the commit it was copied at in `.commit`."""
     if (path / ".commit").exists():
-        return (path / ".commit").read_text().strip()
+        return (path / ".commit").read_text(encoding="utf-8").strip()
     return subprocess.run(["git", "-C", str(path), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
 
 
@@ -672,7 +672,7 @@ def main() -> None:
     raw_dir = out_dir / "pages"
 
     meta_path = out_dir / "meta.json"
-    meta = json.loads(meta_path.read_text()) if meta_path.exists() else {}
+    meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
     if not args.rescore:
         paths = model_paths(spec, Path(args.models_dir))
         server = Server(spec, paths, args.port, out_dir / "server.log")
@@ -734,7 +734,7 @@ def main() -> None:
     write_json(out_dir / f"summary-{commit}.json", summary)
 
     run_path = RESULTS / "run.json"
-    run = json.loads(run_path.read_text()) if run_path.exists() else {}
+    run = json.loads(run_path.read_text(encoding="utf-8")) if run_path.exists() else {}
     if "corpus" in run:                    # the layout before there was more than one sample
         run = {"printed": run}
     entry = run.setdefault(args.set or "printed", {})

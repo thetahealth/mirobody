@@ -25,8 +25,8 @@ reporter = importlib.import_module("report")
 
 @pytest.fixture
 def manifest():
-    cases = [json.loads(line) for line in (BENCH / "cases.jsonl").read_text().splitlines()]
-    plan = json.loads((BENCH / "plan.json").read_text())
+    cases = [json.loads(line) for line in (BENCH / "cases.jsonl").read_text(encoding="utf-8").splitlines()]
+    plan = json.loads((BENCH / "plan.json").read_text(encoding="utf-8"))
     return cases, plan
 
 
@@ -63,12 +63,12 @@ def test_manifest_hash_detects_changed_gold(manifest):
 def test_source_hashes_are_fail_closed_but_location_independent(tmp_path):
     source = tmp_path / "moved corpus"
     source.mkdir()
-    (source / "devices.jsonl").write_text('{"synthetic":true}\n')
+    (source / "devices.jsonl").write_text('{"synthetic":true}\n', encoding="utf-8")
     corpus = SimpleNamespace(path=lambda rel: source / rel)
     plan = {"provenance": {"suite_id": provenance.SUITE_ID, "sha256": {
         "devices.jsonl": provenance.sha256(source / "devices.jsonl")}}}
     provenance.validate_corpus(corpus, plan)
-    (source / "devices.jsonl").write_text('{"synthetic":false}\n')
+    (source / "devices.jsonl").write_text('{"synthetic":false}\n', encoding="utf-8")
     with pytest.raises(ValueError, match="Corpus hash mismatch"):
         provenance.validate_corpus(corpus, plan)
     (source / "devices.jsonl").unlink()
@@ -301,16 +301,16 @@ def test_report_rejects_cross_manifest_and_cross_selection_comparisons(tmp_path,
     b.mkdir()
     data = {"runs": [], "case_manifest": cases, "cases_sha256": plan["cases_sha256"],
             "selected_ids": [c["id"] for c in cases]}
-    (a / "qa.json").write_text(json.dumps(data))
+    (a / "qa.json").write_text(json.dumps(data), encoding="utf-8")
     other = copy.deepcopy(data)
     other["selected_ids"] = other["selected_ids"][:30]
-    (b / "qa.json").write_text(json.dumps(other))
+    (b / "qa.json").write_text(json.dumps(other), encoding="utf-8")
     with pytest.raises(ValueError, match="Cannot compare"):
         reporter.comparison_cases([a, b])
     other = copy.deepcopy(data)
     other["case_manifest"][0]["facts"][0]["value"] += 1
     other["cases_sha256"] = provenance.digest_json(other["case_manifest"])
-    (b / "qa.json").write_text(json.dumps(other))
+    (b / "qa.json").write_text(json.dumps(other), encoding="utf-8")
     with pytest.raises(ValueError, match="Cannot compare"):
         reporter.comparison_cases([a, b])
 
@@ -323,7 +323,7 @@ def test_unattempted_rows_remain_missing_in_latency_denominator(tmp_path, manife
     result["score"] = scorer.score_case(case, result)
     data = {"runs": [result], "case_manifest": cases, "cases_sha256": plan["cases_sha256"],
             "suite_id": provenance.SUITE_ID, "selected_ids": [c["id"] for c in cases]}
-    (tmp_path / "qa.json").write_text(json.dumps(data))
+    (tmp_path / "qa.json").write_text(json.dumps(data), encoding="utf-8")
     summary = runner.summarize(tmp_path)
     assert summary["requested_n"] == 100
     assert summary["unattempted_n"] == 99
@@ -746,7 +746,7 @@ def test_shared_chinese_characters_do_not_imply_wrong_script():
 def test_sleep_oracle_uses_source_interval_and_evening_date(tmp_path):
     payload = {"indicator": "sleep", "time": "2026-07-02T00:20:00+00:00", "value": 480,
                "end_time": "2026-07-02T08:20:30+00:00"}
-    (tmp_path / "batch.json").write_text(json.dumps({"records": [payload]}))
+    (tmp_path / "batch.json").write_text(json.dumps({"records": [payload]}), encoding="utf-8")
     corpus = SimpleNamespace(devices={"fixture": {"files": ["batch.json"],
                                  "records": [{**payload, "metric": "sleep"}]}}, path=lambda rel: tmp_path / rel)
     values = cases_module.device_series(corpus, "fixture", "sleep", "UTC")
@@ -845,7 +845,7 @@ def test_extra_cases_use_account_days_first_person_and_journal_language(tmp_path
     files = {"files.jsonl": [], "people.jsonl": [{"person_id": "p901"}], "genomics.jsonl": [], "medications.jsonl": [],
              "devices.jsonl": [{"person_id": "p901", "files": [], "records": steps}], "journal.jsonl": journal}
     for name, rows in files.items():
-        (tmp_path / name).write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
+        (tmp_path / name).write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
     plan = {"qa_people": {"p901": {"tz": "UTC", "lang": "zh-CN", "documents": []}}}
     extra = expand.build(expand.Corpus(tmp_path), plan, 1, expand.AS_OF)
     chart = next(c for c in extra if c["id"] == "x-chart-steps-p901-en")

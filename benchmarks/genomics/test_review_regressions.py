@@ -69,7 +69,7 @@ class ChatClassificationTests(unittest.TestCase):
         # header removed, those rows read as a spreadsheet and went to a model.
         examples = files("mirobody.testing").joinpath("genomics")
         for name in ("hg00096-myheritage.csv", "hg00096-ftdna.csv"):
-            lines = examples.joinpath(name).read_text().splitlines()
+            lines = examples.joinpath(name).read_text(encoding="utf-8").splitlines()
             rows = [ln for ln in lines if ln and not ln.startswith("#")][1:]
             body = "\n".join('"' + '","'.join(next(csv.reader([r]))) + '"' for r in rows).encode()
             with self.subTest(name=name):
@@ -140,7 +140,7 @@ class PublicCatalogNormalizationTests(unittest.TestCase):
         }), ())
 
     def test_public_hg00096_vcf_alt_subset_of_multiallelic_dbsnp_site(self) -> None:
-        row = next(line.split("\t") for line in PUBLIC_VCF.read_text().splitlines()
+        row = next(line.split("\t") for line in PUBLIC_VCF.read_text(encoding="utf-8").splitlines()
                    if line.startswith("10\t96541616\t"))
         with SiteCatalog() as catalog:
             self.assertEqual(catalog.version, "dbsnp-b155-common-pgx-candidate")
@@ -524,7 +524,7 @@ class GenotypeRowGuardTests(unittest.TestCase):
 class LegacyGenotypeReadTests(unittest.TestCase):
     def test_mislabelled_long_header_and_bgzf_are_not_mounted(self) -> None:
         backend = ThFilesBackend(user_id="public-test", scope="uploads", file_keys=["public-file"])
-        public = PUBLIC_VCF.read_text()
+        public = PUBLIC_VCF.read_text(encoding="utf-8")
         header, calls = public.split("#CHROM", 1)
         long_text = header + "##source=1000Genomes public HG00096\n" * 5000 + "#CHROM" + calls
         rows = [

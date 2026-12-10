@@ -183,6 +183,55 @@
 
 ### Fixed
 
+- **On a Chinese-language Windows, a prompt template with Chinese text became
+  its own path.** Files named in `PROMPTS` were read in the locale's code page
+  (cp936), the read failed on the first Chinese sentence, and the fallback
+  used the path as the prompt, so the model's instructions read
+  `C:\...\zh.jinja`. They are read as UTF-8 now, as the packaged templates
+  are. In the same pass, `mirobody init` into a folder it may not write raised
+  `AttributeError` on Windows (its message printed a uid, which Windows does
+  not have) and now says to choose a writable folder, and the hardware probe
+  behind the setup page's suggested size no longer raises on output it cannot
+  decode (powershell.exe answers WSL in the Windows code page).
+  `mirobody/tests/test_text_encoding_named.py` now fails on any text read or
+  write in the package that does not name its encoding. Found by the Windows
+  11 verification of 2026-12-09 (#423). To check: `pytest -q
+  mirobody/tests/test_text_encoding_named.py mirobody/tests/test_stack_init.py`.
+
+- **On a Windows clone the UCUM table failed its own check.** Git for Windows
+  checks text out with CRLF endings by default (`core.autocrlf=true`), which
+  changed the SHA-256 of `mirobody/res/ucum/ucum-essence.xml` that
+  `units/essence.py` pins, so three unit gates failed and the MCP resource
+  `mirobody://bundle` raised. The unit tools themselves were unaffected, as
+  was any installed wheel. `.gitattributes` now checks the XML and TSV files
+  under `mirobody/res/` out with LF. A clone made before this keeps its CRLF
+  copy until the file is deleted and checked out again (`git checkout --
+  mirobody/res/ucum/ucum-essence.xml`). To check: `git ls-files --eol
+  mirobody/res/ucum/ucum-essence.xml` shows `w/lf`.
+
+- **The Windows speed benchmark picked the CUDA build that cannot run on an RTX
+  50-series card.** `speed_windows.ps1` piped `nvidia-smi` into `Select-Object
+  -First 1`, and Windows PowerShell 5.1 stops a command piped that way and
+  sets `$LASTEXITCODE` to -1, so the compute capability was never read: with
+  both builds installed the CUDA 12.4 one without `sm_120` kernels was chosen,
+  and every VRAM column read `n/a`. `nvidia-smi` now runs to completion before
+  its first line is taken (`Get-NvidiaSmiLine` in `native-common.ps1`). To
+  check: `benchmarks\windows\test-native.ps1`, which runs it against a
+  stand-in `nvidia-smi`.
+
+- **The shipped tests failed on a default Windows install, and CI's minimal
+  install stopped at collection.** Tests read and wrote UTF-8 files in the
+  locale's code page (75 errors under cp936), created symlinks a default
+  Windows account may not make (WinError 1314), and made a socket directory
+  in `/tmp`. They name UTF-8 now, in `tests/` and `benchmarks/` as well, a
+  symlink test skips with the reason where the system refuses one, and `/tmp`
+  is used only on POSIX. Two test modules added in this release imported
+  `openai` and `langchain_core`, which `pip install -e '.[test]'` does not
+  install; `conftest.py` now lists them with their extras, and the jury test
+  skips without `requests`, which CI's minimal job had only because twine
+  brings it. To check: `pip install -e '.[test]' && pytest -q` collects and
+  passes.
+
 - **On a 24 GB GPU the large size loaded partly on the CPU about half the
   time.** Choosing local on the setup page preloaded the answering model and
   GLM-OCR in the order of a Python set, which changes with every process. Each

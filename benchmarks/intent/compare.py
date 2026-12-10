@@ -69,7 +69,7 @@ def main() -> None:
         parser.error("Keep calibration results outside the frozen fixtures")
     result = compare(read_jsonl(args.data / "development.jsonl"), read_jsonl(args.left), read_jsonl(args.right))
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n")
+    args.out.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(result["groups"], ensure_ascii=False, indent=2))
 
 

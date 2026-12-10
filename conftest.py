@@ -42,7 +42,10 @@ package, under `mirobody/tests/`, need no extra.
 from __future__ import annotations
 
 import importlib.util
+import os
 import pathlib
+
+import pytest
 
 def _installed(*modules: str) -> bool:
     """All of `modules` importable? `find_spec` raises for a missing PARENT
@@ -77,6 +80,7 @@ _AGENT_ONLY = [
     "tests/test_code_tool_capability.py",
     "tests/test_plugin_entry_points.py",
     "tests/server/test_htdoc.py",
+    "mirobody/tests/test_written_call.py",
 ]
 
 # Tests that import the server layer, directly or through their parent package.
@@ -118,6 +122,8 @@ _PARSE_ONLY = [
     # python3, which this file also tests), but importing it as a module goes
     # through `mirobody/utils/config/__init__`, which needs `dotenv`.
     "mirobody/tests/test_local_hardware.py",
+    # The answer gate sits in the model-client layer, which imports openai.
+    "mirobody/tests/test_answer_gate.py",
 ]
 
 collect_ignore_glob: list[str] = []
@@ -131,6 +137,23 @@ if not _HAS_SERVER:
     collect_ignore_glob += _SERVER_ONLY
 if not _HAS_PARSE:
     collect_ignore_glob += _PARSE_ONLY
+
+
+@pytest.fixture
+def make_symlink():
+    """`make_symlink(link, target)`, as `Path(link).symlink_to(target)`, or a
+    skip where the OS will not make one. A default Windows install refuses
+    without Developer Mode or an elevated token (WinError 1314), and 21 tests
+    failed on it there (Windows verification, 2026-12-09); a symlink test
+    skipped says so, where a failure read as a defect in the code."""
+    def make(link, target, *, target_is_directory: bool = False) -> None:
+        try:
+            os.symlink(target, link, target_is_directory=target_is_directory)
+        except OSError as exc:
+            if getattr(exc, "winerror", None) == 1314:
+                pytest.skip("this Windows account may not create symlinks (Developer Mode is off)")
+            raise
+    return make
 
 
 def pytest_report_header(config) -> str:
