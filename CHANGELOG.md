@@ -488,6 +488,41 @@
   every saved run turned no pass into a failure.
   `tests/agent/test_local_eval_contract.py` pins each reading beside a wrong
   answer that still fails.
+- **The benchmark read a reading shown in its reader's unit as missing.**
+  Since #390 an English account sees a report's 62 µmol/L creatinine as
+  0.701 mg/dL and its 6.24 mmol/L glucose as 112 mg/dL. `load.py --verify`
+  still compared the printed rows with the shown numbers, so on a 2026-12-08
+  run it found 376 of the 13 documents' 429 rows, with 107 "extra"; read by
+  what they printed, the same stored rows are 425 found and 58 extra. An
+  answer giving the 112 mg/dL the tool showed failed a 6.24 fact. A document is now checked against the
+  records API's `printed` number, unit, range and code, and a number fact
+  also passes as a value the tools showed for a coded reading when that value
+  converts back to the fact (`standardize.display_unit` for each reader,
+  `units.convert_value`) within its tolerance and the shown rounding; the
+  answer still has to bind it to the fact's label. Rescoring all 1,540 saved
+  answers changed one verdict, that glucose answer.
+- **The benchmark failed five more kinds of correct answer.** The
+  2026-12-08 runs of the three local sizes and two candidates repeated them:
+  a genotype written under its own heading after a list naming the locus
+  ("- rsID: rs671", then "- 生のコール値は **GA**"); a mean on a line of its
+  own with no label before the colon ("**所有已记录数值的平均值：77.7 mmHg**");
+  a difference written with its sign ("差值约 −554 步/天"); a change worked
+  out in the reader's unit (131 − 112 = 19 mg/dL for a 1.01 mmol/L glucose
+  change) and "the ratio of AST to ALT is 0.838"; and absence said another
+  way ("I do not have a weight reading recorded", "does not necessarily
+  mean", "在參考上限的下方"). A genotype is now the locus's when the answer
+  names that locus and no other; an unlabelled line that opens with an
+  attribute word continues the last subject while no other test has been
+  named since; a difference, magnitude or excess may carry its direction's
+  sign, while a "change" and a "signed change" keep theirs; a difference may
+  be worked out from two readings of one test the answer quoted in the unit
+  the tools showed, within both readings' rounding; "A to B" names `A/B`;
+  and the phrasings are read. Rescoring all 1,673 saved answers turned 27
+  failures into passes and no pass into a failure; each of the 27 was read
+  and is correct, though one is a sleep total that passes on its rounded
+  "≈ 47.6 hours", a question review already sets aside because the tool
+  gives whole minutes. `tests/agent/test_local_eval_contract.py` pins each
+  reading beside a wrong answer that still fails.
 
 - **Names Indian lab reports print now resolve, and a capital `RATIO` no
   longer answers the dialysis ratio** (#416). Thyrocare prints names in

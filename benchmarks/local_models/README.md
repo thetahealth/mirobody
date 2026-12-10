@@ -215,17 +215,29 @@ each value is read against the labels of its own part. For a fact with no rival
 label (no ALT/AST pair), a line that names the subject and no other test is read
 whole, a prose line introduces a list with the last subject it named, and a
 clause that repeats one of the subject's values or opens with "this"/"これ"
-continues it ("147 g/L は 14.7 g/dL です"). A count may be a word before a counted
+continues it ("147 g/L は 14.7 g/dL です"), as does a line that names no subject
+and opens with an attribute word ("平均值：77.7") while no other test has been
+named since. A genotype is the locus's when the answer names that locus and no
+other, wherever it writes it. "Ratio of AST to ALT" names `AST/ALT`. A count may be a word before a counted
 noun ("Five recorded entries"); a direction may be "down" or "a drop", or, when
 the question asks for the signed change rather than the direction, the signed
-value itself ("−3 bpm"); "1 次" is "1次" and "µg" is "ug".
+value itself ("−3 bpm"); a difference may carry its direction's sign ("差值
+−554 步"); "1 次" is "1次" and "µg" is "ug".
 Absence, "this does not establish" and assay coverage are matched as phrases, so
-"There is no genotype file" passes, while a reported value does not, nor does a
+"There is no genotype file", "I do not have a weight reading recorded" and
+"does not necessarily mean" pass, while a reported value does not, nor does a
 "no" followed by a determiner, a possessive or "other" ("no other tests were
 abnormal"). A document
 question may be answered from that file's stored readings as well as by reading
 it. A month and day without a year take the year of the full date, or the year
-and month, before them. A
+and month, before them. A reading is shown in its reader's unit (an English
+account sees a printed 6.24 mmol/L glucose as 112 mg/dL), so a number fact also
+passes as a value the tools showed for a coded reading when that value converts
+back to the fact within its tolerance and the shown rounding, and a difference
+may be worked out from two readings of one test the answer quoted in that unit
+(131 − 112 = 19 mg/dL for a 1.01 mmol/L change); `load.py --verify`
+checks a document against what it printed (the records API's `printed`), not
+the number its reader sees. A
 follow-up can cite and reuse its prerequisite's actual evidence without being forced into another call.
 
 These are conservative **structural checks**, not a semantic or clinical judge.

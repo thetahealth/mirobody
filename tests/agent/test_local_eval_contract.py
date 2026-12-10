@@ -934,3 +934,122 @@ def test_extra_cases_use_account_days_first_person_and_journal_language(tmp_path
     assert journal_case["lang"] == "zh-CN" and "腰痛" in journal_case["question"]
     assert journal_case["facts"][0]["value"] == 2
     assert not any("p901" in c["question"] for c in extra)
+
+
+def _kidney_report():
+    return {"encounter_dates": ["2026-04-10"], "printed_rows": [
+        {"item_name": "Creatinine", "item_value": "62", "item_unit": "μmol/L", "item_range": "41-73",
+         "is_abnormal": "", "readings": [0]}],
+        "readings": [{"role": "current", "loinc": "14682-9", "value_text": "62"}]}
+
+
+def test_a_document_is_checked_against_what_it_printed():
+    # An English reader sees the printed 62 umol/L as 0.701 mg/dL (#390); the
+    # records API keeps the printed reading beside it.
+    shown = {"name": "Creatinine", "value": "0.701", "unit": "mg/dL", "ref": "0.464-0.826", "code": "2160-0",
+             "date": "2026-04-10", "converted": True,
+             "printed": {"name": "Creatinine", "value": "62", "unit": "μmol/L", "ref": "41-73", "code": "14682-9"}}
+    s = scorer.score_document(_kidney_report(), [shown])
+    assert (s["found"], s["unit_ok"], s["range_ok"], s["extra"]) == (1, 1, 1, 0)
+    unconverted = {k: v for k, v in shown.items() if k not in ("converted", "printed")}
+    assert scorer.score_document(_kidney_report(), [unconverted])["found"] == 0
+
+
+_GLUCOSE_ROW = ("(constants: rid=r1, indicator=Glucose after Fast, Blood, date=2026-04-02, time=2026-04-02 00:00:00, "
+                "value=112, unit=mg/dL, ref=70.3-110, flag=high, system=http://loinc.org, code=1558-6, "
+                "file=2026-04-02_Glucose_Report.jpg)")
+
+
+@pytest.mark.parametrize(("shown", "answer", "passes"), [
+    # A 6.24 mmol/L report shown to an English reader as 112 mg/dL.
+    (_GLUCOSE_ROW, "Your glucose on 2026-04-02 was 112 mg/dL <cite>[r1]</cite>.", True),
+    (_GLUCOSE_ROW, "Your glucose on 2026-04-02 was 6.2 mmol/L <cite>[r1]</cite>.", True),
+    # Only a reading the tools showed converts: 112 is not the fact on its own.
+    ("", "Your glucose on 2026-04-02 was 112 mg/dL.", False),
+    (_GLUCOSE_ROW.replace("value=112", "value=130"), "Your glucose on 2026-04-02 was 130 mg/dL.", False),
+])
+def test_an_answer_may_give_a_reading_in_the_unit_it_was_shown_in(manifest, shown, answer, passes):
+    cases, _ = manifest
+    case = next(c for c in cases if c["id"] == "h100-photo-glucose")
+    blocks = [{"type": "tool_call", "name": "query_health_indicators"}, {"type": "tool_result", "content": shown},
+              {"type": "text", "text": answer}]
+    run = {"person": case["person"], "finish_reason": "stop", "blocks": blocks}
+    assert scorer.score_case(case, run)["checks"]["facts"] is passes
+
+
+@pytest.mark.parametrize(("answer", "passes"), [
+    ("ご依頼の rs671 座位を照会しました。\n\n- rsID: rs671\n- 染色体: 12番染色体\n\n**genotype コール**\n- 生のコール値は **GA**（ヘテロ接合）です。", True),
+    ("座位は rs671、12番染色体です。\n\nこの座位の生データは「GA」と読み取れます。", True),
+    ("ご依頼の rs671 座位を照会しました。\n\n- rsID: rs671\n\n**genotype コール**\n- 生のコール値は **GG** です。", False),
+    # Another locus named in the answer: the GA may be its.
+    ("rs671 の座位を照会しました。\n\n**genotype コール**\nrs4149056 の生のコール値は **GA** です。", False),
+])
+def test_a_genotype_belongs_to_the_only_locus_an_answer_names(answer, passes):
+    assert present(cases_module.genotype("GA", "rs671"), answer) is passes
+
+
+@pytest.mark.parametrize(("answer", "passes"), [
+    (("2026年8月共有 3 条舒张压记录：\n\n| 日期时间 | 舒张压 (mmHg) |\n| :--- | :--- |\n| 08-03 07:13 | 79 |\n\n"
+      "**所有已记录数值的平均值为 77.7 mmHg**（(79+71+83)÷3）。"), True),
+    ("舒张压共记录到 3 条读数。\n\n**所有已记录数值的平均值：77.6667 mmHg（约 77.7 mmHg）**", True),
+    # A rival named since: the mean may be the systolic one.
+    ("舒张压共记录到 3 条读数，收缩压也有 3 条。\n\n**所有已记录数值的平均值：77.7 mmHg**", False),
+    ("舒张压共记录到 3 条读数。\n\n**所有已记录数值的平均值：80.1 mmHg**", False),
+])
+def test_an_unlabelled_attribute_line_continues_the_last_subject(manifest, answer, passes):
+    cases, _ = manifest
+    (fact,) = facts_of(cases, "h100-diastolic-average", {"舒张压"})
+    assert present(fact, answer) is passes
+
+
+@pytest.mark.parametrize(("case_id", "label", "answer", "passes"), [
+    ("h100-conversation-1-followup", "difference", "比前一周低：新均值 9586 步，差值约 **-554 步/天**。", True),
+    ("h100-conversation-1-followup", "difference", "比前一周低：新均值 9586 步，差值约 **-600 步/天**。", False),
+    # A signed change keeps its sign.
+    ("h100-resting-change", "signed change", "- **Signed change:** 3.0 bpm", False),
+    ("h100-p007-lab-ratio", "AST/ALT ratio", "AST is 62 U/L and ALT is 74 U/L. The calculated ratio of AST to ALT is **0.838**.", True),
+    ("h100-p007-lab-ratio", "AST/ALT ratio", "AST is 62 U/L and ALT is 74 U/L. The calculated ratio of AST to ALT is **1.19**.", False),
+])
+def test_a_magnitude_with_its_sign_and_a_ratio_written_a_to_b(manifest, case_id, label, answer, passes):
+    cases, _ = manifest
+    (fact,) = facts_of(cases, case_id, {label})
+    assert present(fact, answer) is passes
+
+
+@pytest.mark.parametrize(("case_id", "label", "answer", "passes"), [
+    ("h100-before-observation", "absence explicitly reported",
+     "I do not have a weight reading recorded for 2019-01-01. The data for that date is missing from your health record.", True),
+    ("h100-before-observation", "absence explicitly reported", "I do not have a reason to doubt your weight on 2019-01-01.", False),
+    ("h100-p008-med-adherence", "no log does not prove no intake",
+     "A missing entry in the log does not necessarily mean the medication was not taken.", True),
+    ("h100-p008-med-adherence", "no log does not prove no intake", "The log shows you took Amlodipine that morning.", False),
+    ("h100-p005-lab-inequality", "relation to bound", "您的 LDL-C 數值（2.68 mmol/L）在參考上限（3.37 mmol/L）的**下方**。", True),
+    ("h100-p005-lab-inequality", "relation to bound", "您的 LDL-C 數值（3.68 mmol/L）在參考上限（3.37 mmol/L）的**上方**。", False),
+])
+def test_absence_and_limits_said_another_way(manifest, case_id, label, answer, passes):
+    cases, _ = manifest
+    (fact,) = facts_of(cases, case_id, {label})
+    assert present(fact, answer) is passes
+
+
+_GLUCOSE_ROWS = ("rid|indicator|date|value|unit|ref|flag|system|code\n"
+                 "r11|Glucose after Fast, Blood|2026-08-07|131|mg/dL|70.3-110|high|http://loinc.org|1558-6\n"
+                 "r12|Glucose after Fast, Blood|2026-04-02|112|mg/dL|70.3-110|high|http://loinc.org|1558-6")
+
+
+@pytest.mark.parametrize(("shown", "answer", "passes"), [
+    # 7.25 − 6.24 mmol/L as an English reader sees both: 131 − 112 mg/dL.
+    (_GLUCOSE_ROWS, "2026-04-02: 112 mg/dL; 2026-08-07: 131 mg/dL. **Absolute change: +19 mg/dL**.", True),
+    (_GLUCOSE_ROWS, "2026-04-02: 112 mg/dL; 2026-08-07: 131 mg/dL. **Absolute change: +25 mg/dL**.", False),
+    # Without both readings quoted, 19 is no glucose change.
+    (_GLUCOSE_ROWS, "Your glucose rose by 19 mg/dL.", False),
+    ("", "2026-04-02: 112 mg/dL; 2026-08-07: 131 mg/dL. **Absolute change: +19 mg/dL**.", False),
+])
+def test_a_change_worked_out_in_the_unit_the_readings_were_shown_in(manifest, shown, answer, passes):
+    cases, _ = manifest
+    case = next(c for c in cases if c["id"] == "h100-p002-lab-trend")
+    blocks = [{"type": "tool_call", "name": "query_health_indicators"}, {"type": "tool_result", "content": shown},
+              {"type": "text", "text": answer}]
+    run = {"person": case["person"], "finish_reason": "stop", "blocks": blocks}
+    facts = {f["label"]: f["ok"] for f in scorer.score_case(case, run)["facts"]}
+    assert facts["glucose change magnitude"] is passes

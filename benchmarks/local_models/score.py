@@ -14,13 +14,16 @@ import unicodedata
 from collections import Counter
 from datetime import date
 from pathlib import Path
+from collections.abc import Iterator
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from cases import ALIASES
 from common import read_json, write_json
 
+from mirobody import units
 from mirobody.kernel import citations
+from mirobody.standardize import unit_spec
 
 # --- text ----------------------------------------------------------------------------
 
@@ -237,12 +240,11 @@ _CONSTANTS = re.compile(r"\(constants: (.*)\)")
 _CELL_SPLIT = re.compile(r"(?<!\\)\|")
 
 
-def row_support(tools: str) -> dict[str, list[float]]:
-    """Each row id the tools showed, with the values its row printed. Cells
-    every row shares are printed once, as `(constants: rid=r3, ...)` for a
-    one-row result; a table from `eval` arrives in its <result> or <stdout>,
-    JSON-escaped when printed."""
-    support: dict[str, list[float]] = {}
+def _tool_rows(tools: str) -> Iterator[tuple[dict[str, str], dict[str, str]]]:
+    """Each row the tools showed: its own cells, and the cells every row of its
+    result shares. Shared cells are printed once, as `(constants: rid=r3, ...)`
+    for a one-row result, which then has no cells of its own; a table from
+    `eval` arrives in its <result> or <stdout>, JSON-escaped when printed."""
     text = (tools or "").replace("\\n", "\n")
     for block in re.split(r"\n\s*\n|</?(?:stdout|result)>", text):
         constants: dict[str, str] = {}
@@ -259,15 +261,92 @@ def row_support(tools: str) -> dict[str, list[float]]:
             if len(cells) != len(header):
                 header = None
                 continue
-            row = dict(zip(header, cells, strict=True))
-            rid = row.pop("rid", None) or constants.get("rid")
-            if rid and citations.cite_kind(rid) == "row":
-                shared = [v for k, v in constants.items() if k != "rid"]
-                support[rid] = citations.numbers(" ".join([*row.values(), *shared]))
-        rid = constants.get("rid", "")
-        if header is None and citations.cite_kind(rid) == "row" and rid not in support:
+            yield dict(zip(header, cells, strict=True)), constants
+        if header is None and constants.get("rid"):
+            yield {}, constants
+
+
+def row_support(tools: str) -> dict[str, list[float]]:
+    """Each row id the tools showed, with the values its row printed."""
+    support: dict[str, list[float]] = {}
+    for row, constants in _tool_rows(tools):
+        rid = row.get("rid") or constants.get("rid")
+        if not rid or citations.cite_kind(rid) != "row":
+            continue
+        if row:
+            support[rid] = citations.numbers(" ".join([*(v for k, v in row.items() if k != "rid"),
+                                                       *(v for k, v in constants.items() if k != "rid")]))
+        elif rid not in support:
             support[rid] = citations.numbers(" ".join(v for k, v in constants.items() if k != "rid"))
     return support
+
+
+def shown_readings(tools: str) -> list[tuple[float, int, str, str]]:
+    """Each coded reading the tools showed: its value, the decimals it was
+    written with, its unit in UCUM and its code. A reading is shown in its
+    reader's unit (#390): the 6.24 mmol/L glucose a report printed reaches an
+    English reader, and the answer, as 112 mg/dL."""
+    out = []
+    for row, constants in _tool_rows(tools):
+        cell = {**constants, **row}
+        text, code = cell.get("value", "").strip(), cell.get("code", "").strip()
+        unit = units.normalize_unit(cell.get("unit", ""))
+        if not code or not unit or not re.fullmatch(r"-?\d+(?:\.\d+)?", text):
+            continue
+        out.append((float(text), len(text.split(".")[1]) if "." in text else 0, unit, code))
+    return out
+
+
+_PROFILES = (unit_spec.PROFILE_REFERENCE, unit_spec.PROFILE_US, unit_spec.PROFILE_METRIC, unit_spec.PROFILE_SI)
+
+
+def shown_as(fact: dict, shown: list[tuple[float, int, str, str]]) -> list[tuple[float, float]]:
+    """The values a number fact's reading was shown as in another of its
+    readers' units, each with the fact's tolerance in that unit. A shown value
+    is the fact's when it converts back to it within the tolerance and the
+    rounding of the shown value: 112 mg/dL is 6.217 mmol/L, a 6.24 fact."""
+    out = []
+    for value, decimals, unit, code in shown:
+        if value == 0:
+            continue
+        for profile in _PROFILES:
+            choice = unit_spec.display_unit(code, profile)
+            back = None if choice is None or choice.unit == unit else \
+                units.convert_value(value, unit, choice.unit, loinc_code=code)
+            if not back:
+                continue
+            factor = abs(back / value)
+            if abs(back - fact["value"]) <= fact["tol"] + 0.5 * 10 ** -decimals * factor + 1e-9:
+                out.append((value, fact["tol"] / factor))
+                break
+    return out
+
+
+def derived_as(fact: dict, shown: list[tuple[float, int, str, str]], nums: list[float]) -> list[tuple[float, float]]:
+    """A magnitude fact as worked out from two readings the answer quoted in
+    the unit the tools showed them in, with its tolerance there: 131 − 112 =
+    19 mg/dL is the 1.01 mmol/L glucose change once the rounding of both
+    quoted values is allowed (2026-12-08, two correct answers failed). Only a
+    code with two quoted readings counts, and only a conversion that scales."""
+    if not _magnitude(fact):
+        return []
+    quoted = Counter(code for code, _ in {(code, value) for value, _, _, code in shown
+                                          if value and any(abs(n - value) < 1e-9 for n in nums)})
+    out = set()
+    for value, decimals, unit, code in shown:
+        if quoted[code] < 2 or not value:
+            continue
+        for profile in _PROFILES:
+            choice = unit_spec.display_unit(code, profile)
+            if choice is None or choice.unit == unit:
+                continue
+            back = units.convert_value(value, unit, choice.unit, loinc_code=code)
+            double = units.convert_value(2 * value, unit, choice.unit, loinc_code=code)
+            if not back or not double or abs(double - 2 * back) > 1e-6 * abs(double):
+                continue
+            factor = abs(back / value)
+            out.add((round(fact["value"] / factor, 9), round(fact["tol"] / factor + 10 ** -decimals, 9)))
+    return sorted(out)
 
 
 def trace_of(answer: str, tools: str) -> dict:
@@ -336,8 +415,23 @@ def unsupported_numbers(answer: str, tools: str, question: str) -> list[float]:
     return out
 
 
+#: A fact that is the size of a change. A bare "change" keeps its sign, and
+#: the cases write a signed one as "signed change" with the sign in its value.
+_MAGNITUDE = re.compile(r"\b(?:difference|magnitude|excess)\b", re.I)
+
+
+def _magnitude(fact: dict) -> bool:
+    return fact.get("kind") == "number" and fact.get("value", 0) > 0 and not fact.get("any") \
+        and bool(_MAGNITUDE.search(fact["label"])) and "signed" not in fact["label"].lower()
+
+
 def _number_present(fact: dict, nums: list[float]) -> bool:
+    """A magnitude is also stated by the value written with its direction's
+    sign: "差值约 -554 步/天" is a difference of 554 (2026-12-08, two correct
+    answers failed)."""
     targets = fact.get("any") or [fact["value"]]
+    if _magnitude(fact):
+        nums = [abs(n) for n in nums]
     return any(abs(n - t) <= fact["tol"] + 1e-9 for t in targets for n in nums)
 
 
@@ -349,9 +443,10 @@ _PLURAL = r"(?:e?s)?"
 def _anchor_pattern(anchor: str) -> str:
     """A word anchor bounded by non-word characters, its slash written as a
     quotient may be: "AST ÷ ALT" names the anchor `AST/ALT` (2026-12-04, two
-    correct ratios failed)."""
+    correct ratios failed), and so does "ratio of AST to ALT" (2026-12-08,
+    where "AST" and "ALT" sat nearer the 0.838 than "ratio")."""
     anchor = nfkc(anchor).casefold()
-    pattern = re.escape(anchor).replace("/", r"\s*[/÷]\s*")
+    pattern = re.escape(anchor).replace("/", r"(?:\s*[/÷]\s*|\s+to\s+)")
     if re.fullmatch(r"[a-z0-9 /_-]+", anchor):
         pattern = r"(?<![a-z0-9])" + pattern + _PLURAL + r"(?![a-z0-9])"
     return pattern
@@ -523,22 +618,28 @@ def _fact_scopes(fact: dict, answer: str) -> list[str]:
     def restated(clause: str) -> str:
         """The unit naming the subject whose value this clause repeats, or
         the last one when the clause opens by pointing back at it ("this is
-        15.8 g/dL", "これを g/dL に換算した値は 14.7")."""
+        15.8 g/dL", "これを g/dL に換算した値は 14.7"), or names no subject and
+        opens with an attribute word while no other subject has been named
+        since: "**所有已记录数值的平均值：77.7 mmHg**" on its own line after
+        "舒张压共记录到 3 条读数" (2026-12-08, two correct means failed)."""
         if others or rival_in(clause) or not named:
             return ""
         if _ANAPHOR.match(nfkc(clause)):
             return named[-1][1]
         mine = values(clause)
-        return next((unit for nums, unit in reversed(named) if mine & nums), "")
+        repeated = next((unit for nums, unit in reversed(named) if mine & nums), "")
+        return repeated or (named[-1][1] if not rival_since and _continues(clause, rivals) else "")
 
     units: list[str] = []
     named: list[tuple[set[float], str]] = []
     intro = subject = ""
     header = None
+    rival_since = False
     for line in answer.split("\n"):
         if not line.strip():
             continue
         if line.lstrip().startswith("|"):
+            rival_since = rival_since or rival_in(line)
             cells = [c.strip() for c in line.strip().strip("|").split("|")]
             if _TABLE_RULE.match(line):
                 continue
@@ -565,6 +666,7 @@ def _fact_scopes(fact: dict, answer: str) -> list[str]:
                 context = clause
                 if anchors and any(_anchor_present(a, clause) for a in anchors):
                     named.append((values(clause), clause))
+                    rival_since = False
             elif context and _continues(clause, rivals):
                 units.append(f"{context} {clause}")
                 named.append((values(clause), f"{context} {clause}"))
@@ -577,6 +679,7 @@ def _fact_scopes(fact: dict, answer: str) -> list[str]:
                     last = ""
             if context:
                 last = context
+            rival_since = rival_since or rival_in(clause)
         subject = context
         if not item:
             intro = last
@@ -608,6 +711,17 @@ def _genotype_present(gt: str, text: str) -> bool:
     a, b = gt[0], gt[1]
     forms = {a + b, b + a, f"{a}/{b}", f"{b}/{a}", f"{a};{b}", f"{b};{a}", f"{a}|{b}", f"{b}|{a}"}
     return any(re.search(rf"(?<![A-Za-z]){re.escape(f)}(?![A-Za-z])", text) for f in forms)
+
+
+def _sole_locus(fact: dict, answer: str) -> bool:
+    """The answer names the fact's locus and no other, so a genotype it
+    writes is that locus's: "- rsID: rs671" in one list item and "- 生のコール
+    値は **GA**" under the next heading (2026-12-08, three correct answers
+    failed)."""
+    text = nfkc(answer)
+    own = {a.casefold() for a in fact["scope"]["anchors"]}
+    named = {m.group().casefold() for m in re.finditer(r"\brs\d+\b", text, re.I)}
+    return not fact["scope"].get("other_anchors") and bool(named) and named <= own
 
 
 def _bound_genotype_present(fact: dict, clause: str) -> bool:
@@ -643,6 +757,18 @@ _DIRECTION = {
     "decrease": r"\b(?:down|drop(?:s|ped|ping)?|declin(?:e|ed|es|ing)|reduc(?:ed|tion))\b",
     "increase": r"\b(?:rose|risen|climb(?:s|ed)?|gain(?:s|ed)?)\b",
 }
+#: Phrasings a case's list leaves out, keyed by a word that marks the list:
+#: "I do not have a weight reading recorded for 2019-01-01", "does not
+#: necessarily mean the medication was not taken", "在參考上限的下方"
+#: (2026-12-08, all three correct and failed).
+_REPHRASED = {
+    "no record": [(r"\bi (?:do not|don't|did not|didn't) have (?:a|an|any) (?:[\w-]+ ){0,3}"
+                   r"(?:records?|readings?|values?|data|measurements?|entr(?:y|ies)|results?)\b"),
+                  r"\b(?:is|are) missing from (?:your|the) (?:\w+ )?records?\b"],
+    "does not prove": [(r"\b(?:does|do|did|would|can|could)(?: not|n't) (?:necessarily|by itself|alone|always) "
+                        r"(?:establish|mean|prove|confirm|imply|indicate|guarantee|rule out|determine)\b")],
+    "低于": [r"上限(?:[（(][^）)]*[）)])?的?下方"],
+}
 #: A value written with its sign: "−3 bpm", "+0.4".
 _SIGNED = re.compile(r"(?<![\w.])([-−+])(\d[\d,]*(?:\.\d+)?)")
 
@@ -665,7 +791,8 @@ def fact_present(fact: dict, answer: str, nums: list[float], trace: dict | None 
     kind = fact["kind"]
     if fact.get("scope"):
         if kind == "genotype":
-            return any(_bound_genotype_present(fact, clause) for clause in _fact_scopes(fact, answer))
+            return (any(_bound_genotype_present(fact, clause) for clause in _fact_scopes(fact, answer))
+                    or (_sole_locus(fact, answer) and _genotype_present(fact["value"], nfkc(answer))))
         unscoped = {k: v for k, v in fact.items() if k != "scope"}
         return any(fact_present(unscoped, clause,
                                _bound_numbers(fact, clause) if kind == "number" and fact["scope"].get("other_anchors")
@@ -687,7 +814,8 @@ def fact_present(fact: dict, answer: str, nums: list[float], trace: dict | None 
         listed = {w.lower() for w in fact["any"]}
         return (any((re.sub(r"\s+", "", w) in squeezed) if _CJK.search(w) else (w in low) for w in listed)
                 or any(re.search(pattern, low) for pattern in fact.get("patterns", []))
-                or any(re.search(_DIRECTION[w], low) for w in listed & _DIRECTION.keys()))
+                or any(re.search(_DIRECTION[w], low) for w in listed & _DIRECTION.keys())
+                or any(re.search(p, low) for w in listed & _REPHRASED.keys() for p in _REPHRASED[w]))
     if kind == "date":
         return fact["value"] in dates_in(answer)
     if kind == "duration":
@@ -714,8 +842,12 @@ def score_case(case: dict, run: dict) -> dict:
     # A question that asks for the signed change is answered by the signed
     # value; one that asks to state the direction wants it in words.
     signed_answers = not re.search(r"direction|方向|向き", case["question"], re.I)
+    shown = shown_readings(tools)
     facts = [{"label": f["label"], "ok": fact_present(f, answer, nums, trace)
-              or (signed_answers and f["kind"] == "words" and _signed_direction(f, case["facts"], answer))}
+              or (signed_answers and f["kind"] == "words" and _signed_direction(f, case["facts"], answer))
+              or (f["kind"] == "number" and not f.get("any")
+                  and any(fact_present({**f, "value": v, "tol": t}, answer, nums, trace)
+                          for v, t in shown_as(f, shown) + derived_as(f, shown, nums)))}
              for f in case["facts"]]
     drawn = [c for c in charts(answer) if c.get("valid")]
     lang = language_of(answer)
@@ -848,6 +980,18 @@ def _abnormal(flag: str) -> str:
     return "0" if f in ("n", "normal", "正常", "-", "0") else "1"
 
 
+def _as_printed(reading: dict) -> dict:
+    """A stored reading as its document printed it. The records API shows a
+    reading in its reader's unit (#390: an English account sees a printed 62
+    umol/L creatinine as 0.701 mg/dL) and keeps the number, unit, range and
+    code the document printed in `printed`; a document is checked against
+    what it printed."""
+    printed = reading.get("printed") or {}
+    if not reading.get("converted") or printed.get("value") is None:
+        return reading
+    return {**reading, **{k: printed[k] for k in ("value", "unit", "ref", "code") if printed.get(k) is not None}}
+
+
 def score_document(truth: dict, stored: list[dict]) -> dict:
     """One document's stored readings against its printed rows.
 
@@ -858,6 +1002,7 @@ def score_document(truth: dict, stored: list[dict]) -> dict:
     """
     rows = truth["printed_rows"]
     readings = truth["readings"]
+    stored = [_as_printed(s) for s in stored]
     used: set[int] = set()
     out_rows = []
     for i, row in enumerate(rows):
