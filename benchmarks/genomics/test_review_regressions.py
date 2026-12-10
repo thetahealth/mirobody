@@ -203,7 +203,7 @@ class ParCoordinateTests(unittest.TestCase):
         self.assertIsNone(pseudoautosomal_status("X", None, None))
 
     def test_public_1000g_x_calls_respect_par_and_inferred_sex(self) -> None:
-        with PUBLIC_X.open() as source:
+        with PUBLIC_X.open(encoding="utf-8") as source:
             rows = list(csv.DictReader((line for line in source if not line.startswith("#")), delimiter="\t"))
         calls = {}
         for row in rows:

@@ -263,11 +263,11 @@ class Server:
             return {}
         pid = self.proc.pid
         out: dict[str, Any] = {}
-        ps = subprocess.run(["ps", "-o", "rss=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
+        ps = subprocess.run(["ps", "-o", "rss=", "-p", str(pid)], capture_output=True, encoding="utf-8").stdout.strip()
         if ps:
             out["rss_mib"] = round(int(ps) / 1024, 1)
         if Path("/usr/bin/footprint").exists():
-            fp = subprocess.run(["/usr/bin/footprint", "-f", "bytes", str(pid)], capture_output=True, text=True,
+            fp = subprocess.run(["/usr/bin/footprint", "-f", "bytes", str(pid)], capture_output=True, encoding="utf-8",
                                 timeout=60).stdout
             for key in ("phys_footprint", "phys_footprint_peak"):
                 m = re.search(rf"{key}:\s*([\d,]+)\s*B", fp)
@@ -302,7 +302,7 @@ class Server:
 def memory_free_percent() -> float | None:
     """macOS `memory_pressure`'s system-wide free percentage; None elsewhere."""
     try:
-        out = subprocess.run(["memory_pressure"], capture_output=True, text=True, timeout=60).stdout
+        out = subprocess.run(["memory_pressure"], capture_output=True, encoding="utf-8", timeout=60).stdout
     except (OSError, subprocess.TimeoutExpired):
         return None
     m = re.search(r"free percentage:\s*(\d+)%", out)
@@ -614,21 +614,21 @@ def git_head(path: Path) -> str:
     records the commit it was copied at in `.commit`."""
     if (path / ".commit").exists():
         return (path / ".commit").read_text(encoding="utf-8").strip()
-    return subprocess.run(["git", "-C", str(path), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    return subprocess.run(["git", "-C", str(path), "rev-parse", "HEAD"], capture_output=True, encoding="utf-8").stdout.strip()
 
 
 def git_dirty(path: Path) -> bool | None:
     if (path / ".commit").exists():
         return None
     out = subprocess.run(["git", "-C", str(path), "status", "--porcelain", "--untracked-files=no"],
-                         capture_output=True, text=True).stdout
+                         capture_output=True, encoding="utf-8").stdout
     return bool(out.strip())
 
 
 def environment(args) -> dict[str, Any]:
-    llama = subprocess.run(["llama-server", "--version"], capture_output=True, text=True)
-    chip = subprocess.run(["sysctl", "-n", "machdep.cpu.brand_string"], capture_output=True, text=True).stdout.strip()
-    mem = subprocess.run(["sysctl", "-n", "hw.memsize"], capture_output=True, text=True).stdout.strip()
+    llama = subprocess.run(["llama-server", "--version"], capture_output=True, encoding="utf-8")
+    chip = subprocess.run(["sysctl", "-n", "machdep.cpu.brand_string"], capture_output=True, encoding="utf-8").stdout.strip()
+    mem = subprocess.run(["sysctl", "-n", "hw.memsize"], capture_output=True, encoding="utf-8").stdout.strip()
     return {
         "llama_cpp": " ".join((llama.stdout + llama.stderr).strip().splitlines()[:2]),
         "mirobody_src": str(ROOT), "mirobody_commit": git_head(ROOT), "mirobody_dirty": git_dirty(ROOT),

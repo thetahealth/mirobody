@@ -978,8 +978,8 @@ def main() -> None:
     else:
         if not args.generator:
             ap.error("--generator is required to pin the actual source revision")
-        commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=args.generator, text=True).strip()
-        dirty = subprocess.check_output(["git", "status", "--porcelain", "--untracked-files=no"], cwd=args.generator, text=True).strip()
+        commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=args.generator, encoding="utf-8").strip()
+        dirty = subprocess.check_output(["git", "status", "--porcelain", "--untracked-files=no"], cwd=args.generator, encoding="utf-8").strip()
         if not commit.startswith(GENERATOR_COMMIT) or dirty:
             ap.error(f"Use a clean mirobody-gen checkout at {GENERATOR_COMMIT}; found {commit[:12]}, dirty={bool(dirty)}")
         cases, plan = build(corpus, generator_commit=commit)

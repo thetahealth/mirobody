@@ -27,11 +27,19 @@ def test_packaged_tool_schema_is_independent_of_cwd_and_path_spelling(monkeypatc
     cwd = REPO if location == "repo" else tmp_path / location
     cwd.mkdir(exist_ok=True)
     monkeypatch.chdir(cwd)
-    paths = {"absolute": str(TOOLS), "trailing": str(TOOLS) + os.sep,
-             "dotdot": str(TOOLS / "../tools"), "relative": os.path.relpath(TOOLS, cwd)}
+    # Only the spelling under test is built. relpath raises ValueError across
+    # Windows drives, so with the checkout on D: and tmp_path on C: building
+    # all four failed every outside/nested case: the Windows verification of
+    # 2026-12-09 counted 9 failures in this module, 1 of them a symlink.
+    if spelling == "relative":
+        if os.path.splitdrive(TOOLS)[0].lower() != os.path.splitdrive(cwd)[0].lower():
+            pytest.skip("no relative path leads from one Windows drive to another")
+        configured = os.path.relpath(TOOLS, cwd)
+    else:
+        configured = {"absolute": str(TOOLS), "trailing": str(TOOLS) + os.sep, "dotdot": str(TOOLS / "../tools")}[spelling]
     canonical, expected = load_tools_from_directory("mirobody.agent.tools")
-    actual, descriptions = load_tools_from_directory(paths[spelling])
-    assert resolve_plugin_dir(paths[spelling])[1] == "mirobody.agent.tools"
+    actual, descriptions = load_tools_from_directory(configured)
+    assert resolve_plugin_dir(configured)[1] == "mirobody.agent.tools"
     assert actual.keys() == canonical.keys()
     assert descriptions == expected
     assert all(info["instance"].__module__.startswith("mirobody.agent.tools.") for info in actual.values())

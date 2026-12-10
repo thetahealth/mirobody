@@ -41,7 +41,7 @@ def generate(source: Path, target: Path, *, limit: int) -> dict:
     seen: set[str] = set()
     count = 0
     sample = ""
-    with gzip.open(source, "rt") as rows, target.open("w", encoding="utf-8") as output:
+    with gzip.open(source, "rt", encoding="utf-8") as rows, target.open("w", encoding="utf-8") as output:
         output.write("##fileformat=VCFv4.2\n##reference=GRCh37\n")
         for line in rows:
             if line.startswith("#CHROM"):

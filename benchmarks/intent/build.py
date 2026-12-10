@@ -532,7 +532,7 @@ def main() -> None:
     corpus = Corpus(args.corpus)
     dev, held, pairs = build(corpus)
     commit = subprocess.run(["git", "-C", str(args.generator), "rev-parse", "HEAD"],
-                            capture_output=True, text=True, check=True).stdout.strip()
+                            capture_output=True, encoding="utf-8", check=True).stdout.strip()
     manifest = {"suite_id": SUITE_ID, "seed": SEED, "as_of": AS_OF, "generator_commit": commit,
                 "split_policy": "seeded patient shuffle, 20/10, with one within-archetype swap to cover independent PRN plans",
                 "recipe": "python -m mirobody_gen build --seed 20261025 --people 30 --clinical --out <corpus>",

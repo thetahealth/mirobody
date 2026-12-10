@@ -66,7 +66,7 @@ def _pharmcat(path: Path) -> dict[str, tuple[int, str, str]]:
 def _truth(path: Path, sample: str) -> dict[str, tuple[int, str, str, str]]:
     index = None
     found = {}
-    with gzip.open(path, "rt") as source:
+    with gzip.open(path, "rt", encoding="utf-8") as source:
         for line in source:
             if line.startswith("#CHROM"):
                 samples = line.rstrip("\n").split("\t")[9:]

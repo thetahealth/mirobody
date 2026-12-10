@@ -76,7 +76,7 @@ def build_fixture() -> dict:
     encoded = json.dumps(fixture, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     fixture["dataDigest"] = hashlib.sha256(encoded.encode()).hexdigest()
     fixture["sourceCommit"] = subprocess.check_output(
-        ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True,
+        ["git", "rev-parse", "HEAD"], cwd=ROOT, encoding="utf-8",
     ).strip()
     return fixture
 

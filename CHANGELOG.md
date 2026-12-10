@@ -183,6 +183,15 @@
 
 ### Fixed
 
+- **A long conversation failed at the point it needed a summary, in any
+  install that resolved deepagents 0.7.48.** That release passes `create=` to
+  the history offload the genotype-safe summarization overrides, and the
+  override's fixed signature raised `TypeError` on that turn.
+  `deepagents>=0.7.19` admits 0.7.48, so a fresh 1.6.4 install has it too; an
+  install that kept an older deepagents does not. The override now passes the
+  rest of the arguments through. To check, with deepagents 0.7.48 installed:
+  `pytest -q tests/agent/test_long_context.py`.
+
 - **On a Chinese-language Windows, a prompt template with Chinese text became
   its own path.** Files named in `PROMPTS` were read in the locale's code page
   (cp936), the read failed on the first Chinese sentence, and the fallback
@@ -204,9 +213,11 @@
   `units/essence.py` pins, so three unit gates failed and the MCP resource
   `mirobody://bundle` raised. The unit tools themselves were unaffected, as
   was any installed wheel. `.gitattributes` now checks the XML and TSV files
-  under `mirobody/res/` out with LF. A clone made before this keeps its CRLF
-  copy until the file is deleted and checked out again (`git checkout --
-  mirobody/res/ucum/ucum-essence.xml`). To check: `git ls-files --eol
+  under `mirobody/res/` out with LF, and `docker/*.jinja` as well:
+  llama-server reads that chat template as it is, so a CRLF copy could put a
+  `\r` in the prompt. A clone made before this keeps its CRLF copies until
+  they are deleted and checked out again (`git checkout -- mirobody/res
+  docker` restores what was deleted). To check: `git ls-files --eol
   mirobody/res/ucum/ucum-essence.xml` shows `w/lf`.
 
 - **The Windows speed benchmark picked the CUDA build that cannot run on an RTX
@@ -222,15 +233,18 @@
 - **The shipped tests failed on a default Windows install, and CI's minimal
   install stopped at collection.** Tests read and wrote UTF-8 files in the
   locale's code page (75 errors under cp936), created symlinks a default
-  Windows account may not make (WinError 1314), and made a socket directory
-  in `/tmp`. They name UTF-8 now, in `tests/` and `benchmarks/` as well, a
-  symlink test skips with the reason where the system refuses one, and `/tmp`
-  is used only on POSIX. Two test modules added in this release imported
-  `openai` and `langchain_core`, which `pip install -e '.[test]'` does not
-  install; `conftest.py` now lists them with their extras, and the jury test
-  skips without `requests`, which CI's minimal job had only because twine
-  brings it. To check: `pip install -e '.[test]' && pytest -q` collects and
-  passes.
+  Windows account may not make (WinError 1314), made a socket directory in
+  `/tmp`, and built a relative path from the checkout to the temporary folder,
+  which Windows cannot do when they are on different drives (eight cases with
+  the checkout on D:). They name UTF-8 now, in `tests/` and `benchmarks/` as
+  well, a symlink test skips with the reason where the system refuses one,
+  `/tmp` is used only on POSIX, and the relative path is built only for the
+  case that tests it, which skips across drives. Two test modules added in
+  this release imported `openai` and `langchain_core`, which `pip install -e
+  '.[test]'` does not install; `conftest.py` now lists them with their extras,
+  and the jury test skips without `requests`, which CI's minimal job had only
+  because twine brings it. To check: `pip install -e '.[test]' && pytest -q`
+  collects and passes.
 
 - **On a 24 GB GPU the large size loaded partly on the CPU about half the
   time.** Choosing local on the setup page preloaded the answering model and

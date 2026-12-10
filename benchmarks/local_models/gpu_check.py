@@ -58,7 +58,7 @@ def log(msg: str) -> None:
 
 def sh(cmd: list[str], timeout: float = 120, check: bool = False) -> str:
     try:
-        done = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
+        done = subprocess.run(cmd, capture_output=True, encoding="utf-8", timeout=timeout, check=False)
     except FileNotFoundError:
         if check:
             raise
@@ -239,7 +239,7 @@ def placement(logtext: str, since: int) -> dict[str, list[str]]:
 
 
 def log_lines() -> list[str]:
-    done = subprocess.run(["docker", "logs", CONTAINER], capture_output=True, text=True, timeout=300)
+    done = subprocess.run(["docker", "logs", CONTAINER], capture_output=True, encoding="utf-8", timeout=300)
     return (done.stdout + done.stderr).splitlines()
 
 
@@ -406,9 +406,9 @@ def main(argv: list[str]) -> int:
             start(variant, preset, args.volume, out / f"{name}.router.log")
             result["version"] = sh(["docker", "exec", CONTAINER, "/app/llama-server", "--version"]).strip() or \
                 subprocess.run(["docker", "exec", CONTAINER, "/app/llama-server", "--version"],
-                               capture_output=True, text=True).stderr.strip()
+                               capture_output=True, encoding="utf-8").stderr.strip()
             result["devices"] = subprocess.run(["docker", "exec", CONTAINER, "/app/llama-server", "--list-devices"],
-                                               capture_output=True, text=True).stdout.strip()
+                                               capture_output=True, encoding="utf-8").stdout.strip()
             for size in sizes:
                 log(f"{name}: {size}")
                 result["sizes"][size] = check_size(size, variant)

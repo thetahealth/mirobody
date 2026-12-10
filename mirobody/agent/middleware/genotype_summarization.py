@@ -152,11 +152,15 @@ class GenotypeSafeSummarizationMiddleware(DeepSummarizationMiddleware):
     async def _aoffload_inline_media(self, backend: Any, messages: list[Any]) -> tuple[list[Any], int]:
         return await super()._aoffload_inline_media(backend, redact_genotype_history(messages))
 
-    def _offload_to_backend(self, backend: Any, messages: list[Any], session_id: str) -> str | None:
-        return super()._offload_to_backend(backend, redact_genotype_history(messages), session_id)
+    # The rest is passed through: deepagents 0.7.48 added `create=` to these
+    # calls, and a fixed signature here raised TypeError on every summary of a
+    # long conversation in a fresh install (CI, 2026-12-10).
+    def _offload_to_backend(self, backend: Any, messages: list[Any], session_id: str, **kwargs: Any) -> str | None:
+        return super()._offload_to_backend(backend, redact_genotype_history(messages), session_id, **kwargs)
 
-    async def _aoffload_to_backend(self, backend: Any, messages: list[Any], session_id: str) -> str | None:
-        return await super()._aoffload_to_backend(backend, redact_genotype_history(messages), session_id)
+    async def _aoffload_to_backend(self, backend: Any, messages: list[Any], session_id: str,
+                                   **kwargs: Any) -> str | None:
+        return await super()._aoffload_to_backend(backend, redact_genotype_history(messages), session_id, **kwargs)
 
     def _checked_summary_prompt(self, messages: list[Any]) -> str:
         prompt = self._lc_helper._format_summary_prompt(redact_genotype_history(messages))
