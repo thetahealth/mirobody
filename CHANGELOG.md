@@ -1,5 +1,9 @@
 ## Unreleased
 
+### Upgrade notes
+
+- A request id is read from `X-Request-Id` only; `X-Trace-Id` is ignored.
+
 ### Added
 
 - **The large local size is Qwen4-35B-A3B, which reads photos itself.** On
@@ -147,6 +151,20 @@
   start `llama-server … --api-key <key>`, put `LOCAL_API_KEY=<key>` in
   `.env`, run `docker compose up -d`, then `docker compose exec mirobody
   mirobody doctor --probe`.
+
+- **A test compares each private upstream method the agent overrides with
+  the signature the installed upstream has.** The agent subclasses deepagents
+  and langchain classes and overrides 14 methods whose names start with an
+  underscore. deepagents 0.7.48 began passing `create=` to one of them, and
+  nothing noticed until a long conversation needed a summary. The new
+  `mirobody/tests/test_upstream_seams.py` finds the overrides by walking
+  `mirobody/agent/` and fails, naming the method and the parameter, when
+  upstream passes something an override does not accept. Two fakes in
+  `benchmarks/genomics/test_review_regressions.py` had the same fixed
+  signature and kept CI red after the middleware was fixed; they pass the
+  rest through now. How to tell: `pytest -q
+  mirobody/tests/test_upstream_seams.py` runs 16 cases, under deepagents
+  0.7.23 and 0.7.48 alike.
 
 ### Changed
 
