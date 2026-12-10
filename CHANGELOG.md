@@ -27,10 +27,9 @@
   docs/model-choice.md, each in English, Chinese and Japanese), the roadmap
   and the four READMEs name it. On an RTX 4090 (24 GB, 2026-12-10) it sits
   whole on the GPU beside GLM-OCR when it loads first, as the setup page loads
-  it; loaded after GLM-OCR it keeps 8 of its 42 layers' experts in system
-  memory, and there the draft wrote thinking replies 16-17% faster but read
-  prompts at 550 tokens a second against 1,000, and four of five greedy
-  replies differed in a detail from the draftless run's
+  it, at 22.0 GB; there the draft wrote 30% faster and took a third off
+  thinking replies, for prompts read 6% slower. On CUDA greedy replies
+  differed in wording from one load to the next, with or without the draft
   (`benchmarks/local_models/GPU.md`). To check: with
   `LOCAL_MODEL=qwen4-35b-a3b`, `mirobody doctor --probe` passes chat, text,
   vision and OCR, and the model server's log says `creating MTP draft
@@ -84,7 +83,10 @@
   lists it as running on the CPU. `gpu_check.py` now times the requests in
   both load orders, asks at high effort to reach the thinking budget, and
   counts the layers whose experts `--fit` left in system memory, which
-  `offloaded 42/42 layers to GPU` does not say.
+  `offloaded 42/42 layers to GPU` does not say. A third run timed the large
+  size loaded first with and without its draft; `gpu_stack_check.sh` now
+  switches sizes as the setup page does and lists any load that `--fit` could
+  not place whole on the GPU.
 
 - **A medium local size, MiniCPM5-15B-A2.5B, between the 2B and
   Qwen3.8-27B.** The setup page offered two local sizes: MiniCPM5-2B, which
@@ -176,9 +178,10 @@
   (`common/fit.cpp`, v1.1.1: "n_gpu_layers already set by user"); with it
   set, a model that does not fit fails to load. The preset now leaves `ngl`
   to llama.cpp's default, which puts every layer on the GPU whenever the
-  model fits, as before. The medium and large sections set `fit-target =
-  4096`, so that when one of them has to give up GPU memory it leaves room
-  for GLM-OCR to load beside it.
+  model fits, as before. The medium section sets `fit-target = 4096`, so that
+  when it has to give up GPU memory it leaves room for GLM-OCR to load beside
+  it; the large section leaves llama.cpp's 1 GiB (the 24 GB GPU entry under
+  Fixed says why).
 
 - **The Compose model images run llama.cpp v1.1.1 instead of b11429.**
   b11429 cannot load the medium size: MiniCPM5-15B-A2.5B needs b12847 or
@@ -269,17 +272,23 @@
   because twine brings it. To check: `pip install -e '.[test]' && pytest -q`
   collects and passes.
 
-- **On a 24 GB GPU the large size loaded partly on the CPU about half the
-  time.** Choosing local on the setup page preloaded the answering model and
-  GLM-OCR in the order of a Python set, which changes with every process. Each
-  keeps GPU memory free for the other (`fit-target`), so the one loaded second
-  is squeezed: on an RTX 4090 the large size loaded first sat entirely on the
-  GPU, and loaded after GLM-OCR had 1.6 GB of its experts moved to system
-  memory (`benchmarks/local_models/GPU.md`). The page now loads the answering
-  model first and GLM-OCR once the router reports it loaded, in the
-  background, since a first load downloads the model. A model server started
-  again later still loads each model on its first use. To check: `pytest -q
-  mirobody/tests/test_setup_preload_order.py`.
+- **On a 24 GB GPU the large size often loaded partly on the CPU.** llama.cpp's
+  `--fit` sizes a model to the GPU memory free when it loads. The setup page
+  preloaded the answering model and GLM-OCR in the order of a Python set,
+  which changes with every process, and choosing another size loaded the new
+  one beside GLM-OCR or, with `--models-max 2`, beside the size before. On an
+  RTX 4090 the large size loaded after GLM-OCR kept 8 layers' experts in
+  system memory, read prompts at 555 tokens a second against 4,033 and wrote
+  at 116 against 176 (`benchmarks/local_models/GPU.md`, 2026-12-10). The page
+  now unloads what the model server holds, loads the answering model, and
+  loads GLM-OCR once the router reports it loaded, in the background, since a
+  first load downloads the model. The large size's preset also leaves
+  llama.cpp's default 1 GiB of GPU memory free instead of 4 GiB, which counted
+  GLM-OCR a second time when it was already loaded: by llama.cpp's estimate
+  the large size then fits whole beside it, as on a model server started
+  again and asked to read a document first. To check: `pytest -q
+  mirobody/tests/test_setup_preload_order.py`; on a GPU, `gpu_stack_check.sh`
+  lists no `tensor overrides to CPU`.
 
 - **Uploading a file with 401 in its name signed the person out**
   (thetahealth/mirobody-web#44). The web client read every upload message

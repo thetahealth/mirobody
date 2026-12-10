@@ -47,10 +47,31 @@ for size_model in small:minicpm5-2b medium:minicpm5-15b-a2.5b large:qwen4-35b-a3
     size="${size_model%%:*}"
     model="${size_model#*:}"
     say "doctor --probe with ${size} (${model}) answering"
-    # Twice: the first run includes the model's load. On 2026-12-10 its vision
-    # line read FAIL for both text-only sizes, an image sent before the router
-    # said the model cannot see (fixed in dispatch.vision_extract); both runs
-    # should now pass.
+    # Switched as the setup page switches (`setup_router._preload`): on
+    # 2026-12-10 doctor alone loaded the large size beside GLM-OCR, which
+    # left experts in system memory.
+    docker compose exec -T mirobody python - "$model" <<'EOF' 2>&1 | tee -a "$out/steps.txt" || true
+import asyncio, importlib, sys
+from mirobody.utils.config import Config, settings
+from mirobody.utils.config.llm import endpoint_value
+setup = importlib.import_module("mirobody.server.routers.setup_router")
+
+async def switch(model):
+    await Config.init(yaml_filenames=[])
+    try:
+        await asyncio.wait_for(settings.apply(), timeout=5)
+    except Exception:
+        pass
+    base = endpoint_value("LOCAL_BASE_URL").strip()
+    loads = setup._load_order(setup._local_models() | {"agent": model}, base,
+                              endpoint_value("LOCAL_OCR_BASE_URL").strip() or base,
+                              setup._server_key("local")[1], setup._server_key("local-ocr")[1])
+    await setup._preload(loads)
+    print("loaded in order:", [m for _, m, _ in loads])
+
+asyncio.run(switch(sys.argv[1]))
+EOF
+    # Twice: the first run includes the model's load.
     for attempt in 1 2; do
         docker compose exec -T -e LOCAL_MODEL="$model" mirobody mirobody doctor --probe \
             > "$out/doctor-${size}-${attempt}.txt" 2>&1 || true
@@ -60,6 +81,9 @@ for size_model in small:minicpm5-2b medium:minicpm5-15b-a2.5b large:qwen4-35b-a3
 done
 
 docker compose logs --no-color --tail 2000 llama > "$out/llama.log" 2>&1 || true
+# Each load, and `tensor overrides to CPU` from any that --fit could not place
+# whole on the GPU.
+grep -E "loading model '|tensor overrides to CPU" "$out/llama.log" | tee -a "$out/steps.txt" || true
 docker compose ps > "$out/compose-ps.txt" 2>&1 || true
 tar -czf "${out}.tar.gz" -C "$(dirname "$out")" "$(basename "$out")"
 say "done: ${out}.tar.gz"

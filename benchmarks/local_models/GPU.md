@@ -67,7 +67,9 @@ python3 benchmarks/local_models/gpu_check.py --variants pin,no-mtp,newest,cpu --
 `gpu_stack_check.sh` runs `./deploy.sh` with `COMPOSE_PROFILES=local`,
 building the app image from this checkout, then records the `This machine:`
 line deploy.sh prints, `LOCAL_HARDWARE` in `.env`, what `GET /api/setup`
-suggests, and `mirobody doctor --probe` with each size answering. It uses the
+suggests, and `mirobody doctor --probe` with each size answering, switching
+sizes as the setup page does; it lists each model the router loaded and any
+that `--fit` could not place whole (`tensor overrides to CPU`). It uses the
 checkout's `.env`: run it on a checkout made for the test.
 
 ## Results
@@ -75,6 +77,52 @@ checkout's `.env`: run it on a checkout made for the test.
 Each script writes a directory under `~/mirobody-gpu-check/` and a `.tar.gz`
 of it. The prompts and the photo are synthetic; the files describe the
 machine (GPU, CPU, memory, driver) and the checkout, nothing about a person.
+
+### RTX 4090, 2026-12-10, second run: the draft with the large size whole
+
+The same machine on `7d4aacf2`: `pin,no-mtp`, large only, timed in both
+orders, then `gpu_stack_check.sh`. Answering model loaded first, so it sits
+whole on the GPU with or without the draft:
+
+| Large size, loaded before GLM-OCR | Draft (`pin`) | No draft |
+| --- | ---: | ---: |
+| GPU memory with GLM-OCR, at load / after the requests | 22.0 / 22.9 GB | 21.2 / 22.0 GB |
+| Writes: short / thinking replies | 176 / 205 tok/s | 135 / 129 tok/s |
+| Reads a prompt | 4,030 tok/s | 4,300 tok/s |
+| Thinking at low / high effort | 3.9 / 6.6 s | 5.9 / 10.1 s |
+| The photo, read by the large size | 3.9 s | 5.3 s |
+
+- **The draft pays on this GPU too:** 30% faster on short replies, a third
+  less time on thinking replies and a quarter on the photo, for prompts read
+  6% slower and 0.9 GB. The preset keeps it.
+- **Greedy replies:** the draft changed two of three short replies and both
+  thinking replies, in wording and bold marks; the figures they open with are
+  the same. Each variant also changed two replies between the two load
+  orders, so on CUDA a greedy reply is not fixed byte for byte from one load
+  to the next, draft or not.
+- **Thinking:** at high effort the model thought about twice as long as at
+  low (1,402 against 718 characters) and wrote 1,257 tokens in all, under the
+  2,048 budget, so the stop was again not reached; no request failed.
+- **Load order matters more than the draft.** With GLM-OCR loaded first the
+  large size kept 8 layers' experts in system memory (6 without the draft) and
+  read prompts at 555 tokens a second against 4,030, wrote at 116 against 176.
+  `--fit` sizes a model to the GPU memory free when it loads, and the
+  preset's `fit-target = 4096`, meant to leave room for GLM-OCR, counted it a
+  second time once it was loaded: llama.cpp estimated 17,894 MiB for the model
+  against 20,632 free, with a 5,205 MiB target (the 4,096 and 1,109 more, the
+  same without the draft). With llama.cpp's default 1 GiB the target would be
+  2,133, and the model fits whole with 605 MiB to spare by the same estimate;
+  loaded first it fits with either. The large section now leaves the default;
+  the next run checks it.
+- **`gpu_stack_check.sh`:** `doctor --probe` passed every check for every
+  size on both runs, and vision on the two text-only sizes reads `cannot read
+  images: photos go to the OCR entry`. But the large size loaded while GLM-OCR
+  was still loaded from the medium size's turn, and its log says `tensor
+  overrides to CPU`, which only a load that left experts in system memory
+  prints: 19.7 GB on the GPU, against 22.0 loaded first. Choosing a size on
+  the setup page did the same: the new size loaded beside GLM-OCR, or, with
+  `--models-max 2`, beside the size before. The page now unloads both first,
+  and `gpu_stack_check.sh` switches sizes that way.
 
 ### RTX 4090, 2026-12-10: the large size as it ships
 

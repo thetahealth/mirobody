@@ -1,5 +1,5 @@
-"""The setup page loads the answering model before the reader, so the reader
-fits beside it rather than pushing its experts to system memory."""
+"""The setup page loads the answering model alone and then the reader, so the
+reader fits beside it rather than pushing its experts to system memory."""
 
 from __future__ import annotations
 
@@ -25,9 +25,10 @@ def test_the_answering_model_is_loaded_first_and_once():
     assert setup._load_order({"agent": "", "ocr": "glm-ocr"}, "a", "o", "k", "ko") == [("o", "glm-ocr", "ko")]
 
 
-def _preload(monkeypatch, statuses, *, accepted=True):
+def _preload(monkeypatch, statuses, *, accepted=True, held=()):
     events: list[tuple[str, object]] = []
     replies = iter(statuses)
+    listings = list(held)
 
     def load(address, model, key):
         events.append(("load", model))
@@ -38,6 +39,8 @@ def _preload(monkeypatch, statuses, *, accepted=True):
         return reply
 
     monkeypatch.setattr(setup, "_load", load)
+    monkeypatch.setattr(setup, "_unload", lambda address, model, key: events.append(("unload", model)))
+    monkeypatch.setattr(setup, "_served", lambda address, key, refused=None: listings.pop(0) if listings else {})
     monkeypatch.setattr(served, "served_status", status)
     monkeypatch.setattr(setup, "_PRELOAD_POLL_SEC", 0)
     asyncio.run(setup._preload([AGENT, OCR]))
@@ -48,6 +51,31 @@ def test_the_reader_waits_until_the_answering_model_has_loaded(monkeypatch):
     events = _preload(monkeypatch, ["unloaded", "loading", "loading", "loaded"])
     assert events == [("load", "qwen4-35b-a3b"), ("status", "unloaded"), ("status", "loading"),
                       ("status", "loading"), ("status", "loaded"), ("load", "glm-ocr")]
+
+
+def test_a_new_size_loads_alone(monkeypatch):
+    # On 2026-12-10 the large size loaded beside GLM-OCR and the size before:
+    # 8 layers' experts went to system memory.
+    held = [{"minicpm5-15b-a2.5b": "loaded", "glm-ocr": "loaded", "qwen4-35b-a3b": "unloaded"},
+            {"minicpm5-15b-a2.5b": "unloading", "glm-ocr": "unloaded", "qwen4-35b-a3b": "unloaded"},
+            {"minicpm5-15b-a2.5b": "unloaded", "glm-ocr": "unloaded", "qwen4-35b-a3b": "unloaded"}]
+    events = _preload(monkeypatch, ["loaded"], held=held)
+    assert events == [("unload", "minicpm5-15b-a2.5b"), ("unload", "glm-ocr"), ("load", "qwen4-35b-a3b"),
+                      ("status", "loaded"), ("load", "glm-ocr")]
+
+
+@pytest.mark.parametrize("held", [{"qwen4-35b-a3b": "loaded", "glm-ocr": "loaded"},  # this size already in
+                                  {"glm-ocr": "ready"},  # a server with no router: nothing says loaded
+                                  {}])
+def test_nothing_is_unloaded_otherwise(monkeypatch, held):
+    events = _preload(monkeypatch, ["loaded"], held=[held])
+    assert not [e for e in events if e[0] == "unload"]
+
+
+def test_the_wait_for_an_unload_has_an_end(monkeypatch):
+    monkeypatch.setattr(setup, "_UNLOAD_WAIT_SEC", 0.0)
+    events = _preload(monkeypatch, ["loaded"], held=[{"glm-ocr": "loaded"}] + [{"glm-ocr": "unloading"}] * 99)
+    assert events[:2] == [("unload", "glm-ocr"), ("load", "qwen4-35b-a3b")]
 
 
 @pytest.mark.parametrize("statuses", [["loading", "unloaded"], ["failed"], [None]])
