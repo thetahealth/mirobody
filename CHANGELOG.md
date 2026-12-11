@@ -59,8 +59,7 @@
   or a standardization API), and then "One engine, two standards": the
   open-source edition maps to public standards (LOINC, ICPC-3, UCUM)
   offline, by rules; Theta to a proprietary standard of 1,000+ indicators
-  curated by its medical team. mirobody.ai shows the same two side by
-  side, under its six standardization steps. The side-by-side table is on the docs
+  curated by its medical team. The side-by-side table is on the docs
   site's home page. What left the README is where each link points: the no-Docker
   install is a new "Without Docker" section of docs/quickstart.md and its
   Chinese and Japanese editions, the first-run recording sits in the same
