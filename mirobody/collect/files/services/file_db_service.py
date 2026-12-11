@@ -384,56 +384,9 @@ class FileDbService:
             from mirobody.utils.config import get_default_timezone
             timezone = request_timezone(get_default_timezone())
 
-            # Build WHERE clause. The listing answers "which files are attached
-            # to the TARGET's record" (query_user_id = whose record), matching
-            # the endpoint's docstring and what the agent's VFS serves. It used
-            # to also require user_id = viewer ("files the VIEWER uploaded for
-            # the target") which made a shared member's file tab permanently
-            # empty while the agent quoted her documents. Authorization is the
-            # router's job (resolve_subject), not this query's.
-            where_conditions = [
-                "is_del = false",
-                "(file_type IS NULL OR file_type NOT LIKE 'audio/%')"  # Exclude audio files
-            ]
-            params: dict[str, Any] = {
-                "limit": limit,
-                "offset": offset,
-            }
-
-            # If query_user_id is specified, filter by it; otherwise query the
-            # caller's own record.
             target_user_id = query_user_id or user_id
-            where_conditions.append("query_user_id = :query_user_id")
-            params["query_user_id"] = str(target_user_id)
-            
-            if scene:
-                if isinstance(scene, list):
-                    # Multiple scenes - use IN clause
-                    scene_placeholders = ", ".join([f":scene_{i}" for i in range(len(scene))])
-                    where_conditions.append(f"scene IN ({scene_placeholders})")
-                    for i, s in enumerate(scene):
-                        params[f"scene_{i}"] = s
-                else:
-                    # Single scene
-                    where_conditions.append("scene = :scene")
-                    params["scene"] = scene
-            
-            if created_source:
-                if isinstance(created_source, list):
-                    # Multiple sources - use IN clause
-                    source_placeholders = ", ".join([f":source_{i}" for i in range(len(created_source))])
-                    where_conditions.append(f"created_source IN ({source_placeholders})")
-                    for i, s in enumerate(created_source):
-                        params[f"source_{i}"] = s
-                else:
-                    # Single source
-                    where_conditions.append("created_source = :created_source")
-                    params["created_source"] = created_source
-            
-            where_clause = " AND ".join(where_conditions)
-            
-            # Query files
-            list_sql = f"""
+            where_clause, params = _listing_filter(str(target_user_id), scene, created_source)
+            list_result = await execute_query(query=f"""
                 SELECT id, user_id, query_user_id,
                        decrypt_content(file_name) as file_name, file_type, file_key,
                        decrypt_content(file_content) as file_content,
@@ -443,126 +396,26 @@ class FileDbService:
                 WHERE {where_clause}
                 ORDER BY created_at DESC
                 LIMIT :limit OFFSET :offset
-            """
-            
-            # Count total
-            count_sql = f"""
+            """, params={**params, "limit": limit, "offset": offset})
+            count_result = await execute_query(query=f"""
                 SELECT COUNT(1) as total
                 FROM th_files
                 WHERE {where_clause}
-            """
-            
-            # Execute queries
-            list_result = await execute_query(query=list_sql, params=params)
-            # Build count params (same as list params but without limit/offset)
-            count_params = {k: v for k, v in params.items() if k not in ("limit", "offset")}
-            count_result = await execute_query(query=count_sql, params=count_params)
-            
-            # Process results
-            files = []
-            for row in list_result or []:
-                file_content = safe_json_loads(row.get("file_content", "{}"))
-                created_at = row.get("created_at")
-                
-                # Convert to user timezone
-                if created_at:
-                    try:
-                        if created_at.tzinfo is None:
-                            created_at = created_at.replace(tzinfo=ZoneInfo("UTC"))
-                        local_time = created_at.astimezone(ZoneInfo(timezone))
-                        create_time = local_time.isoformat()
-                    except Exception:
-                        create_time = created_at.isoformat() if created_at else None
-                else:
-                    create_time = None
-                
-                # Get original filename from file_content or fallback to file_name
-                original_filename = file_content.get("original_filename", row.get("file_name", ""))
-                
-                # Get content_type from file_content or derive from filename
-                stored_content_type = file_content.get("content_type", "")
-                content_type = stored_content_type if stored_content_type else guess_mime(row.get("file_name", ""))
-                
-                # Determine upload_status from status field
-                if processing_abandoned(file_content, row.get("updated_at")):
-                    file_content = {**file_content, "status": "failed", "error": "",
-                                    "error_phrases": [{"key": "processing_interrupted"}]}
-                status = file_content.get("status", "completed")
-                if status == "completed":
-                    upload_status = "complete"
-                elif status == "failed":
-                    upload_status = "failed"
-                elif status == "processing":
-                    upload_status = "processing"
-                else:
-                    upload_status = "complete" if file_content.get("processed", True) else "processing"
-                
-                file_info = {
-                    "id": row.get("id"),
-                    "user_id": row.get("user_id"),
-                    "query_user_id": row.get("query_user_id"),
-                    "file_name": row.get("file_name", ""),
-                    "original_name": original_filename,
-                    "file_type": row.get("file_type", ""),
-                    "type": simple_file_type(row.get("file_type", "")),
-                    "file_key": row.get("file_key", ""),
-                    "file_size": file_content.get("file_size", 0),
-                    "url_full": file_content.get("url_full", ""),
-                    "url_thumb": file_content.get("url_thumb", ""),
-                    "scene": row.get("scene", ""),
-                    "created_source": row.get("created_source", ""),
-                    "created_source_id": row.get("created_source_id", ""),
-                    "create_time": create_time,
-                    "upload_time": create_time,
-                    "upload_status": upload_status,
-                    "contentType": content_type,
-                    "is_uploaded_for_others": query_user_id and query_user_id != user_id,
-                    "indicators_count": file_content.get("indicators_count", 0),
-                    "processed": file_content.get("processed", False),
-                    "file_abstract": file_content.get("file_abstract", ""),
-                    "session_id": file_content.get("session_id", ""),
-                    # Where the readings' date came from (#53): "extracted" |
-                    # "upload_time" | "manual"; empty for files extracted before
-                    # the label existed. `date_confirmed` is the user saying the
-                    # upload time is right, so the page stops asking.
-                    "report_date": file_content.get("report_date", ""),
-                    "date_source": file_content.get("date_source", ""),
-                    "date_confirmed": bool(file_content.get("date_confirmed", False)),
-                    # Why a file is `upload_status: "failed"`, when it is. The row
-                    # has carried this since the status did; it was withheld from
-                    # the API "for backward compatibility", so a client could show
-                    # the failure and never its cause: a report photo uploaded
-                    # to a zero-key deployment read "processing failed" with the
-                    # one-sentence fix sitting in the database (#68). Empty
-                    # otherwise. `status`/`progress` stay internal.
-                    "error": stored_reason(file_content, request_language()) if upload_status == "failed" else "",
-                    # A file read through to the end that left no reading:
-                    # it read 已处理 like one whose readings were stored, and
-                    # the count alone also reads 0 for a genotype file, which
-                    # loads variants, not readings (#338). `notice` is why,
-                    # when the extraction knew.
-                    "no_readings": upload_status == "complete" and not file_content.get("indicators_count")
-                    and row.get("scene") != "genetic",
-                    "notice": stored_notice(file_content, request_language()) if upload_status == "complete" else "",
-                }
-                files.append(file_info)
-            
-            # Get total count
-            total = 0
-            if count_result:
-                first_row = extract_first_record(count_result)
-                if first_row:
-                    total = first_row.get("total", 0)
-            
+            """, params=params)
+
+            uploaded_for_others = query_user_id and query_user_id != user_id
+            files = [_listed_file(row, timezone, uploaded_for_others) for row in list_result or []]
+            first_row = extract_first_record(count_result) if count_result else None
+            total = first_row.get("total", 0) if first_row else 0
+
             logger.info("files listed: user_id=%s total=%s returned=%d", target_user_id, total, len(files))
-            
             return {
                 "files": files,
                 "total": total,
                 "limit": limit,
                 "offset": offset,
             }
-            
+
         except Exception as e:
             # A fixed sentence up: the caller may show it, and a driver's
             # message quotes the statement.
@@ -570,7 +423,7 @@ class FileDbService:
             logger.error("listing files failed: user_id=%s error_type=%s", owner_id, type(e).__name__,
                          exc_info=not is_driver_exception(e))
             raise RuntimeError("Failed to get uploaded files") from e
-    
+
     @staticmethod
     async def get_files_by_source(user_id: str, created_source_id: str) -> list[dict[str, Any]]:
         """The caller's live files attached to one message.
@@ -815,3 +668,112 @@ class FileDbService:
             logger.error("deleting a file row failed: file_key=%s error_type=%s", file_key, type(e).__name__,
                          exc_info=not is_driver_exception(e))
             return False
+
+
+def _listing_filter(target_user_id: str, scene: str | list[str] | None,
+                    created_source: str | list[str] | None) -> tuple[str, dict[str, Any]]:
+    """The WHERE clause of the file listing and its parameters.
+
+    The listing answers "which files are attached to the TARGET's record"
+    (query_user_id = whose record), matching the endpoint's docstring and what
+    the agent's VFS serves. It used to also require user_id = viewer ("files
+    the VIEWER uploaded for the target") which made a shared member's file tab
+    permanently empty while the agent quoted her documents. Authorization is
+    the router's job (resolve_subject), not this query's.
+    """
+    conditions = [
+        "is_del = false",
+        "(file_type IS NULL OR file_type NOT LIKE 'audio/%')",  # Exclude audio files
+        "query_user_id = :query_user_id",
+    ]
+    params: dict[str, Any] = {"query_user_id": target_user_id}
+    for column, value, list_prefix in (("scene", scene, "scene"), ("created_source", created_source, "source")):
+        if not value:
+            continue
+        if isinstance(value, list):
+            names = [f"{list_prefix}_{i}" for i in range(len(value))]
+            conditions.append(f"{column} IN ({', '.join(':' + name for name in names)})")
+            params.update(zip(names, value, strict=True))
+        else:
+            conditions.append(f"{column} = :{column}")
+            params[column] = value
+    return " AND ".join(conditions), params
+
+
+def _local_time(created_at: datetime | None, timezone: str) -> str | None:
+    """`created_at` on the reader's clock; a naive stamp is UTC."""
+    if not created_at:
+        return None
+    try:
+        if created_at.tzinfo is None:
+            created_at = created_at.replace(tzinfo=ZoneInfo("UTC"))
+        return created_at.astimezone(ZoneInfo(timezone)).isoformat()
+    except Exception:
+        return created_at.isoformat()
+
+
+def _upload_status(file_content: dict[str, Any]) -> str:
+    status = file_content.get("status", "completed")
+    if status == "completed":
+        return "complete"
+    if status in ("failed", "processing"):
+        return status
+    return "complete" if file_content.get("processed", True) else "processing"
+
+
+def _listed_file(row: dict[str, Any], timezone: str, uploaded_for_others: Any) -> dict[str, Any]:
+    """One row of `th_files` as the file listing shows it."""
+    file_content = safe_json_loads(row.get("file_content", "{}"))
+    create_time = _local_time(row.get("created_at"), timezone)
+    original_filename = file_content.get("original_filename", row.get("file_name", ""))
+    content_type = file_content.get("content_type", "") or guess_mime(row.get("file_name", ""))
+    if processing_abandoned(file_content, row.get("updated_at")):
+        file_content = {**file_content, "status": "failed", "error": "",
+                        "error_phrases": [{"key": "processing_interrupted"}]}
+    upload_status = _upload_status(file_content)
+    return {
+        "id": row.get("id"),
+        "user_id": row.get("user_id"),
+        "query_user_id": row.get("query_user_id"),
+        "file_name": row.get("file_name", ""),
+        "original_name": original_filename,
+        "file_type": row.get("file_type", ""),
+        "type": simple_file_type(row.get("file_type", "")),
+        "file_key": row.get("file_key", ""),
+        "file_size": file_content.get("file_size", 0),
+        "url_full": file_content.get("url_full", ""),
+        "url_thumb": file_content.get("url_thumb", ""),
+        "scene": row.get("scene", ""),
+        "created_source": row.get("created_source", ""),
+        "created_source_id": row.get("created_source_id", ""),
+        "create_time": create_time,
+        "upload_time": create_time,
+        "upload_status": upload_status,
+        "contentType": content_type,
+        "is_uploaded_for_others": uploaded_for_others,
+        "indicators_count": file_content.get("indicators_count", 0),
+        "processed": file_content.get("processed", False),
+        "file_abstract": file_content.get("file_abstract", ""),
+        "session_id": file_content.get("session_id", ""),
+        # Where the readings' date came from (#53): "extracted" |
+        # "upload_time" | "manual"; empty for files extracted before the label
+        # existed. `date_confirmed` is the user saying the upload time is
+        # right, so the page stops asking.
+        "report_date": file_content.get("report_date", ""),
+        "date_source": file_content.get("date_source", ""),
+        "date_confirmed": bool(file_content.get("date_confirmed", False)),
+        # Why a file is `upload_status: "failed"`, when it is. The row has
+        # carried this since the status did; it was withheld from the API "for
+        # backward compatibility", so a client could show the failure and
+        # never its cause: a report photo uploaded to a zero-key deployment
+        # read "processing failed" with the one-sentence fix sitting in the
+        # database (#68). Empty otherwise. `status`/`progress` stay internal.
+        "error": stored_reason(file_content, request_language()) if upload_status == "failed" else "",
+        # A file read through to the end that left no reading: it read 已处理
+        # like one whose readings were stored, and the count alone also reads
+        # 0 for a genotype file, which loads variants, not readings (#338).
+        # `notice` is why, when the extraction knew.
+        "no_readings": upload_status == "complete" and not file_content.get("indicators_count")
+        and row.get("scene") != "genetic",
+        "notice": stored_notice(file_content, request_language()) if upload_status == "complete" else "",
+    }
