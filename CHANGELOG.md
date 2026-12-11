@@ -58,7 +58,7 @@
   repository, the Theta app, or an organization (Theta privately deployed,
   or a standardization API), and says where the open-source edition and
   Theta differ: at Standardize, public standards (LOINC, UCUM, ICPC-3)
-  matched offline by rules here, Theta's in-house system of about 2,000
+  matched offline by rules here, Theta's in-house system of 1,000+
   indicators curated by its medical team there. That paragraph is the one
   mirobody.ai carries, word for word. The side-by-side table is on the docs
   site's home page. What left the README is where each link points: the no-Docker
