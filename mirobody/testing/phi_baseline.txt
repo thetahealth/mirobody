@@ -1,7 +1,6 @@
 mirobody/agent/chat/message.py	interpolation	role
 mirobody/agent/chat/message.py	interpolation	scene
 mirobody/agent/filesystem/files_backend.py	interpolation	self._scope
-mirobody/agent/middleware/prompt_caching.py	interpolation	msg
 mirobody/agent/middleware/tool_faults.py	interpolation	repairs
 mirobody/collect/files/file_upload_manager.py	interpolation	mapped_progress
 mirobody/collect/files/file_upload_manager.py	interpolation	progress

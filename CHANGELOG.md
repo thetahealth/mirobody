@@ -2,6 +2,11 @@
 
 ### Upgrade notes
 
+- **deepagents 0.7.31 and langchain 1.4.9 are the oldest supported.** An
+  existing environment needs `pip install -U deepagents langchain` (the
+  Docker image already has both). Code that imported
+  `UniversalPromptCachingMiddleware` from `mirobody.agent.middleware` imports
+  `OpenRouterPromptCachingMiddleware` instead; it takes `ttl` only.
 - Removed names, for code that imports Mirobody: `MedicationConcept.same_drug`
   (`mirobody.kernel.meds`), `rare_variant_gate`, `compare_reported_diplotype`,
   `RareVariantGate` and `PhenotypeChange` (`mirobody.standardize.pgx`),
@@ -263,17 +268,49 @@
   the `ruff` line in AGENTS.md is the one in
   `.github/workflows/test-build.yml`.
 
+- **The agent does three things through deepagents and langchain that it
+  used to do itself.** The supported range was `deepagents>=0.7.19`; it is
+  `deepagents>=0.7.31` and `langchain>=1.4.9`, the first releases with the
+  public pieces used here.
+  - *Filesystem permissions.* The harness passed its mount permissions to
+    `FilesystemMiddleware` through a private argument, `_permissions`, which
+    deepagents deprecated in 0.7.31 and removes in 0.9.0; every summary of a
+    long conversation logged the warning. It passes `permissions`.
+  - *A refusal.* langchain's `ModelRefusalMiddleware` is in deepagents'
+    default stack from some release on (0.7.48 has it, 0.7.31 does not), so a
+    model's refusal ended a turn two ways depending on the installed version.
+    `harness.standard_middleware` names it, and the entry under Fixed says
+    what the person sees.
+  - *Prompt caching.* A 440-line middleware picked a caching strategy for
+    every kind of client. For a direct Anthropic model it set the cache
+    control that deepagents' own middleware already sets; for Claude on
+    Vertex it set the one the client already carries, and so overrode an
+    entry's `prompt_cache: false`. What nothing else does is the breakpoints
+    for Claude and Gemini reached through OpenRouter; that is what is left,
+    as `OpenRouterPromptCachingMiddleware`, about 110 lines.
+  Requests are unchanged for every route but two: checked on 48 combinations
+  of client and conversation, 40 identical, and the 8 that differ are the
+  direct Anthropic and the Vertex client, which no longer get a second cache
+  control from this middleware. `harness.provider_key` also asked deepagents
+  for the provider key and then worked it out again as a fallback; it asks
+  once. How to tell: `pytest -q
+  mirobody/tests/test_prompt_cache_breakpoints.py`, which also builds an
+  agent on a direct Anthropic client with none of this repository's caching
+  and finds the cache control on the request. The suite gives the same
+  result under deepagents 0.7.31 with langchain 1.4.9 and under 0.7.48.
+
 ### Fixed
 
 - **A model that declines to answer is shown declining, not as a failure of
   the service.** deepagents 0.7.48 puts langchain's `ModelRefusalMiddleware`
-  in its default stack (0.7.23 did not), and it raises `ModelRefusalError`
-  when a reply is a refusal block. The turn had one handler for every
-  unexpected exception, so the person read "The service hit an internal
-  error (ModelRefusalError). Please try again", for a reply that was no
-  error of the service and that a retry does not change. The turn now shows
-  the model's own words as its answer, or, when it gave none, one sentence
-  in the asker's language. How to tell: `pytest -q
+  in its default stack, and it raises `ModelRefusalError` when a reply is a
+  refusal block. The turn had one handler for every unexpected exception, so
+  the person read "The service hit an internal error (ModelRefusalError).
+  Please try again", for a reply that was no error of the service and that
+  a retry does not change. On deepagents 0.7.31, which lacks the middleware,
+  the same reply ended the turn with no answer. The harness now adds the
+  middleware on every version, and the turn shows the model's own words as
+  its answer, or, when it gave none, one sentence in the asker's language. How to tell: `pytest -q
   mirobody/tests/test_model_refusal.py` builds the agent with a model that
   answers with a refusal block and reads the words back as text.
   `test_upstream_seams.py` also checks the four private upstream names the
