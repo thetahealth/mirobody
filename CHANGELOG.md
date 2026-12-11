@@ -407,6 +407,20 @@
   the answer, `test_finding_verbatim.py` and `test_extraction_regressions.py`,
   pass unchanged.
 
+- **The genotype normalizer reads as its two paths.** `normalize`, which
+  decides whether a raw genotype call becomes a GT against its dbSNP site,
+  was 114 lines with 82 branch points, the VCF and the microarray decoding
+  interleaved and the same "unresolved" call written out fifteen times. It
+  is now a 27-line function over `_basis` (the site's identity and
+  coordinates), `_vcf_call`, `_array_call`, `_ploidy` and `_uncalled`.
+  `NORMALIZER_VERSION` is unchanged because no call changes: the old and the
+  new function, called on the same 200,000 generated calls (every chromosome
+  kind, sex, strand, VCF GT and allele shape, with and without a site),
+  return equal results every time, and every one of the 17 outcomes
+  (`called` by each strand check, `no_call`, `not_applicable`, each reason
+  for `unresolved`) is among them. How to tell: the genomics benchmark suite
+  and `test_postgres_regressions.py`'s genotype cases pass unchanged.
+
 ### Fixed
 
 - **A model that declines to answer is shown declining, not as a failure of
