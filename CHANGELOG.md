@@ -1,3 +1,55 @@
+## Unreleased
+
+### Changed
+
+- **The READMEs are about half as long and start where most people start:
+  Docker and one model API key.** The English README ran to 281 lines and
+  about 3,100 words, a third of them on how to run it: a table to choose a
+  route, then three install sections. Nearly all of the repository's traffic
+  lands on the README, much of it from social links, and a reader there met
+  a table of six routes before the first command. The route most issues
+  describe, `./deploy.sh` with a single cloud key, was not among the
+  choices; no README said what LOINC, UCUM or ICPC-3 are; and the only word
+  on Theta was one closing line. The English, Chinese, Japanese and
+  Russian READMEs now run to about 180 lines (English: 1,900 words, from
+  3,100). After the first screen comes "Quick start: Docker and one API key"
+  (the key, the demo sign-in, a first upload, `mirobody doctor`), then "Other
+  ways to run it": one line each for local models, no Docker, Codespaces, the
+  engine alone and Theta. "Collect · Standardize · Agent" keeps its diagram
+  and table and now shows the three code systems on one example, one line
+  each, with a link to the docs site's new "Medical codes in plain words"
+  page. "Mirobody and Theta" names the three places a record can live: this
+  repository, the Theta app, or an organization (Theta privately deployed,
+  or a standardization API), and then "One engine, two standards": the
+  open-source edition maps to public standards (LOINC, ICPC-3, UCUM)
+  offline, by rules; Theta to a proprietary standard of 1,000+ indicators
+  curated by its medical team. The side-by-side table is on the docs
+  site's home page. What left the README is where each link points: the no-Docker
+  install is a new "Without Docker" section of docs/quickstart.md and its
+  Chinese and Japanese editions, the first-run recording sits in the same
+  guide under "Run it 100% locally", the care-circle diagram stays in the
+  walkthrough, and the table of what leaves the machine is on the docs
+  site's self-host page. The image index (docs/images/README.md) quotes the
+  new lines. How to tell: in every README the first `## ` heading is the
+  quick start and every in-page link lands on a heading; `wc -l README.md`
+  prints 184.
+
+### Fixed
+
+- **The first-run recording still showed Qwen3.8-27B as the large local
+  size.** `docs/images/setup-demo.gif` and its Chinese, Japanese and Russian
+  editions were recorded on 1.5.4 to 1.5.10: two local sizes, Qwen3.8-27B as
+  the large one, and `deploy.sh` starting image 1.5.4. 1.6.5 made the large
+  size Qwen4-35B-A3B, added the medium size and has the setup page suggest
+  the size that suits the machine. All four are recorded again on 1.6.5:
+  what `deploy.sh` prints, with its `This machine:` line, then the page on a
+  48 GB Mac suggesting the large size, finding llama.cpp on the host and
+  loading Qwen4-35B-A3B and GLM-OCR. The README's line on local models and
+  the quickstart's "Run it 100% locally" name the three sizes, and the
+  roadmap no longer calls the large size 27B. How to tell: the recording's
+  size cards read Small, Medium and Large, the last marked "Suits this
+  computer".
+
 ## 1.6.5
 
 ### Upgrade notes

@@ -10,7 +10,8 @@
 **你的健康数字分身。**
 
 同一套标准，汇聚每一个来源，映出完整的你——让长期记录成为理解健康走向的依据。<br>
-开源版把这份记录留在你自己的机器上：体检报告、穿戴设备和基因数据都汇入其中，你的 AI 助手也能通过 MCP 直接查询。
+Mirobody 汇集你的全部健康数据——体检报告、穿戴设备、照片和基因文件，把名称和单位统一到同一套标准，再让 AI 智能体基于这份记录回答，每个数字都附带来源。<br>
+本仓库是开源版：用一个模型 API Key 或本地模型，在你自己的机器上运行。
 
 **[English](README.md)** · **中文** · **[日本語](README.ja.md)** · **[Русский](README.ru.md)**
 
@@ -19,7 +20,7 @@
 [![GitHub stars](https://badgen.net/github/stars/thetahealth/mirobody?icon=github&label=stars)](https://github.com/thetahealth/mirobody/stargazers)
 [![Glama](https://glama.ai/mcp/servers/thetahealth/mirobody/badges/score.svg)](https://glama.ai/mcp/servers/thetahealth/mirobody)
 
-**[▶ 在线体验](https://chat.mirobody.cn/demo?ref=github-readme&lang=zh-cn)** · **[一条命令体验](#一条命令体验标准化引擎)** · **[在 Codespaces 中打开](#在-codespaces-体验完整应用)** · **[100% 本地部署](#100-本地部署应用数据和模型)**
+**[▶ 在线体验](https://chat.mirobody.cn/demo?ref=github-readme&lang=zh-cn)** · **[快速开始](#快速开始用-docker-和一个-api-key)** · **[其他运行方式](#其他运行方式)** · **[Mirobody 与 Theta](#mirobody-与-theta)**
 
 </div>
 
@@ -28,113 +29,36 @@
 </p>
 <p align="center"><em>不同医院，不同写法。放进同一条趋势，回看每个数值的来源。</em></p>
 
-## 选一个适合你的入口
+## 快速开始：用 Docker 和一个 API Key
 
-| 你想要 | 从这里开始 | 需要什么 |
-| --- | --- | --- |
-| 统一健康指标名称和单位，在终端里或在你的 AI agent 里 | [一条命令](#一条命令体验标准化引擎) | uv；不需要模型或 API Key |
-| 在浏览器里体验完整应用 | [GitHub Codespaces](#在-codespaces-体验完整应用) | GitHub 账号和你自己的模型 API Key |
-| 应用、模型和记录都留在自己机器上 | [Docker 100% 本地部署](#100-本地部署应用数据和模型) | 带 Compose 的 Docker；16 GB 内存；无需 API Key |
-| 应用和记录留在自己机器上，且不用 Docker | [不用 Docker 运行](#不用-docker-运行) | Debian 13、Ubuntu 24.04 或 26.04；发行版自带的 PostgreSQL；Python 3.12；你自己的模型 API Key |
-| 什么都不部署，直接用自己的记录 | 中国大陆：在微信中搜索「Mirobody」小程序。其他地区：在 [Theta Web](https://dr.thetahealth.ai/?utm_source=mirobody&utm_medium=github&utm_campaign=mirobody-to-theta&utm_content=readme&lang=zh-cn) 体验 Mirobody，也可以用 Theta 移动 App | 注册账号 |
-
-## 一条命令体验标准化引擎
-
-[安装 uv](https://docs.astral.sh/uv/getting-started/installation/) 后，把这条命令粘贴到终端：
-
-```bash
-uvx --python 3.12 mirobody resolve "LDL cholesterol" 血红蛋白 ヘモグロビン "Total Kolesterol" 血脂
-```
-
-不用克隆仓库，也不需要 Docker、模型或 API Key。uv 会自动准备 Python 和依赖包，首次运行需要联网下载；之后解析器使用随包词表，离线即可工作。
-
-`血红蛋白` 和 `ヘモグロビン` 都得到 `718-7`。`血脂` 保持未解析，因为它是一个类别，不是一项具体检查。完整应用也使用同一个引擎统一名称和单位。
-
-<p align="center">
-  <img src="docs/images/resolve-demo.zh-CN.gif" alt="mirobody resolve：血红蛋白与ヘモグロビン得到同一个 LOINC 编码，宽泛的类别保持未解析" width="880">
-</p>
-
-也可以把同一个引擎交给你的 AI agent。在 Claude Code 里运行：
-
-```bash
-claude mcp add mirobody -- uvx --python 3.12 mirobody mcp
-```
-
-在 Windows 默认的 PowerShell 窗口里，把 `claude` 换成 `claude.cmd`（[原因](docs/quickstart.zh-CN.md#when-it-does-not-come-up)）。
-
-之后，你贴给 agent 的指标名称、读数、单位或症状，它都能在本机标准化，不需要 Key。
-读取整份报告还需要 `mirobody[parse]` 和一个模型 Key。
-[其他 MCP 客户端](https://docs.mirobody.ai/zh/tools/mcp-integration#通过-stdio-使用本地术语工具)使用同一条命令。
-
-→ [在 Python 或 MCP 中使用引擎](docs/quickstart.zh-CN.md#a--the-library)
-
-## 在 Codespaces 体验完整应用
-
-带上你自己的模型 API Key，在浏览器里运行网页应用。GitHub 自动准备环境，你的电脑不需要安装 Docker 或 Python。
-
-[![在 GitHub Codespaces 中打开](https://github.com/codespaces/badge.svg)](https://codespaces.new/thetahealth/mirobody?quickstart=1)
-
-1. **创建 Codespace，** 等待终端中的自动设置完成。应用、Postgres、后台任务和合成示例数据会一起启动。
-2. **打开终端打印的设置链接，** 填入你自己的模型 API Key：[OpenRouter](https://openrouter.ai/keys)、[OpenAI](https://platform.openai.com/api-keys)、[Gemini](https://aistudio.google.com/apikey)、[Anthropic](https://platform.claude.com/settings/keys)、DeepSeek、DashScope，或任何 OpenAI 兼容网关均可。Key 经一次真实请求验证通过后才会保存。应用的转发端口默认仅自己可访问。
-3. **登录并提问。** 在「邮箱验证码」标签使用 `you@mirobody.ai`，验证码 `111111`，问**「我的胆固醇有什么变化？」**示例包含 **2,022 条读数**：你自己的档案，以及 `mom@mirobody.ai` 以只读方式共享给你的档案。
-4. **上传合成样例。** 在「数据」页上传 [`demo/upload/`](demo/) 里的一份样例，看新报告如何汇入记录；也可以切换到妈妈的档案再问一次。
-
-应用和记录运行在 GitHub 云端，需要模型处理的文档和问题会发送给模型服务商。体验时可使用随仓库提供的合成数据。Codespaces 有[使用额度和计费规则](https://docs.github.com/en/billing/concepts/product-billing/github-codespaces)，模型调用由你选择的服务商计费；体验结束后请停止 Codespace。希望所有内容都留在自己机器上，可以选择下面的本地部署。
-
-## 100% 本地部署：应用、数据和模型
-
-**应用、记录和模型都在自己的机器上运行，无需模型 API Key。** 带 Compose 的 Docker 会启动整套服务和 [llama.cpp](https://github.com/ggml-org/llama.cpp)，由 OpenBMB 的 [MiniCPM5-2B](https://huggingface.co/openbmb/MiniCPM5-2B) 回答问题、[GLM-OCR](https://huggingface.co/zai-org/GLM-OCR) 识别文档：
+应用和你的记录运行在自己的机器上，云端模型负责读文档、写回答。安装带 Compose 的 Docker（Windows 请在 WSL 2 终端里执行），然后运行：
 
 ```bash
 git clone --depth 1 https://github.com/thetahealth/mirobody.git && cd mirobody
-COMPOSE_PROFILES=local-cpu ./deploy.sh
+./deploy.sh
 ```
 
-建议主机有 16 GB 内存，至少分配 8 GB 给 Docker。不需要显卡；Windows 请在 WSL 2 终端里执行。首次启动需要联网下载容器镜像和模型权重；镜像仓库不可达时的处理方法见[排查说明](docs/quickstart.zh-CN.md#when-it-does-not-come-up)。下载完成后，文档识别、标准化和回答都在本机完成。CPU 回答可能需要几分钟；[Mac、NVIDIA 与 Windows 的配置方法](docs/local-models.zh-CN.md) 介绍了如何使用 GPU。
+1. **填一个 Key。** 打开脚本打印的设置链接，填入 [OpenRouter](https://openrouter.ai/keys)、[OpenAI](https://platform.openai.com/api-keys)、[Gemini](https://aistudio.google.com/apikey)、[Anthropic](https://platform.claude.com/settings/keys)、DeepSeek、DashScope 的 Key，或任何 OpenAI 兼容网关的 Key（网关背后的模型要能读图）。Key 经一次真实请求验证通过后才会保存。想跳过设置页，首次运行时直接带上 Key：`OPENROUTER_API_KEY=sk-or-... ./deploy.sh`。
+2. **登录并提问。** 打开 `http://localhost:18060`，在「邮箱验证码」标签用 `you@mirobody.ai` 和验证码 `111111` 登录，问**「我的胆固醇有什么变化？」**示例包含 **2,022 条读数**：你自己的档案，以及 `mom@mirobody.ai` 以只读方式共享给你的档案。
+3. **加一份报告。** 在「数据」页上传 [`demo/upload/`](demo/) 里的一份合成样例，看它汇入同一条趋势。放真实记录之前，请先按[服务器部署设置](https://docs.mirobody.ai/zh/deployment/production)配置好。
 
-打开脚本打印的应用链接，本地模型已自动选好。使用上面的示例账号登录、提问，或上传一份样例。内存更宽裕时（GPU 约 12 GB，CPU 下 Docker 约 18 GB），可在设置页选择中档，改用 [MiniCPM5-15B-A2.5B](https://huggingface.co/openbmb/MiniCPM5-15B-A2.5B)：100 道评测题答对 95 道，2B 为 88 道，回答时间约为 1.7 倍。llama.cpp 能提供的任何模型都可以替换它们，[如何选择模型](docs/model-choice.zh-CN.md) 对比了不同选项。
+`docker compose exec mirobody mirobody doctor` 会列出应用各部分选用的模型，加 `--probe` 会对每个模型发一次真实请求。手动写进 `.env` 的 Key 要运行 `docker compose up -d` 才生效，`restart` 不会重新读取。→ [自部署指南](https://docs.mirobody.ai/zh/self-host) · [完整演示](docs/walkthrough.zh-CN.md) · [如何选择模型](docs/model-choice.zh-CN.md)
 
-<p align="center">
-  <img src="docs/images/setup-demo.zh-CN.gif" alt="首次设置页：在 OpenRouter 的 Key 旁边修改模型名；再选择 100% 在本机运行：页面找到 llama.cpp 服务，列出它提供的模型，两个模型都已就绪" width="880">
-</p>
+## 其他运行方式
 
-**也可以在 Docker 中使用云端模型。** 不启用本地模型 profile，直接运行 `./deploy.sh`，再在打印的设置链接中填写自己的模型 Key。应用和记录保存在你自己的主机上，文档和问题交给模型服务商处理。
-
-聊天计算直接接收查询工具返回的原始数据。
-云端模型的代码在应用内以 JavaScript 执行，无需配置；
-本地模型在应用能连接 Docker 服务时，在本地容器中用 Python 计算。
-[配置与数据流程](docs/python-analysis.zh-CN.md)说明了这两种方式。
-查询工具已有的统计视图不依赖计算工具。
-
-→ [自部署指南](https://docs.mirobody.ai/zh/self-host) · [完整演示](docs/walkthrough.zh-CN.md) · [部署到服务器](https://docs.mirobody.ai/zh/deployment/production)
-
-## 不用 Docker 运行
-
-**不起容器，也不从镜像仓库拉取任何东西。** 在 Debian 或 Ubuntu 上，PostgreSQL 加 pgvector 直接来自发行版自己的仓库，版本随发行版（Ubuntu 24.04 为 16，Debian 13 为 17，Ubuntu 26.04 为 18），应用从检出目录运行。这和 Codespaces 那条路用的是同一套安装：
-
-```bash
-git clone --depth 1 https://github.com/thetahealth/mirobody.git && cd mirobody
-scripts/install_native.sh   # PostgreSQL、pgvector、Python 包、一份 .env
-scripts/start_native.sh     # worker 和应用，端口 18060
-```
-
-打开脚本打印的链接，用 `you@mirobody.ai`、验证码 `111111` 登录：示例记录已经备好。在打印的设置链接里填一个模型 Key，就能做文档抽取和问答。`install_native.sh` 会用 `sudo` 安装系统包，并为 `postgres` 账号写一条 sudoers 规则，过程中会说明。
-
-`install_native.sh` 里的 `pip install` 走 PyPI。如果 PyPI 在你的网络里也不可达，把镜像地址交给它就行，pip 自己会读这个环境变量：
-
-```bash
-PIP_INDEX_URL=https://<镜像站>/simple scripts/install_native.sh
-```
-
-本地模型属于 Docker 那条路，所以这条路通过模型服务来回答。其余部分与上一节在 [什么留在你的机器上](#什么留在你的机器上) 里是同一行：记录存在你刚装好的 PostgreSQL 里，名称到代码的转换从不离开本机。
+- **模型也留在自己机器上：** `COMPOSE_PROFILES=local-cpu ./deploy.sh` 运行 MiniCPM5-2B 和 GLM-OCR，16 GB 内存即可，不需要显卡和 API Key。设置页还提供 MiniCPM5-15B-A2.5B 和 Qwen4-35B-A3B，并标出适合这台机器的大小（[本地运行模型](https://docs.mirobody.ai/zh/local-models)）。
+- **不用 Docker：** 在 Debian 13、Ubuntu 24.04 或 26.04 上运行 `scripts/install_native.sh`（[步骤](docs/quickstart.zh-CN.md#without-docker)）。
+- **在浏览器里：** 用同一个 Key，在 [GitHub Codespaces](https://codespaces.new/thetahealth/mirobody?quickstart=1) 里打开同一个应用（[步骤](https://docs.mirobody.ai/zh/quickstart#try-it-in-codespaces)）。
+- **只用引擎：** [一条命令](#一条命令体验标准化引擎)，不需要模型和 Key。
+- **什么都不运行：** 中国大陆用户在微信中搜索「Mirobody」小程序；其他地区用 [Theta Web](https://dr.thetahealth.ai/?utm_source=mirobody&utm_medium=github&utm_campaign=mirobody-to-theta&utm_content=readme&lang=zh-cn) 或 [Theta 移动 App](https://thetaai.onelink.me/RvwS?pid=mirobody&c=mirobody-to-theta&af_channel=github&af_sub1=readme) 管理自己的记录。机构请看 [Mirobody 与 Theta](#mirobody-与-theta)。
 
 ## 你可以做什么
 
 - **跨医院比较报告。** PDF、手机照片、表格等 23 种文件类型汇入同一份记录，每条读数都能回到它所在的那一页。
 - **汇入日常数据。** 导入 Apple Health 导出包，或连接 Garmin、Oura、Whoop。
-- **照顾家人。** 邀请家人共享他们自己的档案，或替不登录的长辈代管一份档案。
+- **照顾家人。** 每位成员自己决定谁能查看或编辑自己的档案；不登录的长辈可以先由你代管，等本人登录后接管（[完整演示](docs/walkthrough.zh-CN.md)）。
 - **记健康日记。** 一句 `昨晚开始头疼，血压150/95，没发烧` 会变成一条带编码的症状和两条带编码的读数，「没发烧」不会被记成发烧。
-- **查询基因数据。** 上传 23andMe、AncestryDNA、WeGene 的原始数据或 VCF，按 rsID、基因或区间查询。用药相关问题只给出 [CPIC](https://cpicpgx.org/) 指南的覆盖情况，不建议调整用药。
+- **查询基因数据。** 上传 23andMe、AncestryDNA、WeGene 的原始数据或 VCF，按 rsID、基因或区间查询；用药相关问题只给出 [CPIC](https://cpicpgx.org/) 指南的覆盖情况，不建议调整用药。
 - **接入你自己的 agent。** 通过 MCP 连接 Claude Code、Codex 或 Cursor，或在 Python 里直接调用离线引擎。
 
 Mirobody 不做诊断、不开处方，回答不构成医疗建议。
@@ -154,35 +78,31 @@ Mirobody 不做诊断、不开处方，回答不构成医疗建议。
 | **② 标准化 Standardize** | `A1c`、`HbA1c`、`糖化血红蛋白` 解析为同一个编码，单位统一到同一标准，全程离线：来源各异、写法杂乱的指标，清晰统一地落进同一张表。无法确定的名称保持未解析。 | [`engine/`](mirobody/engine/) · [`standardize/`](mirobody/standardize/) |
 | **③ 智能体 Agent** | 智能体调用工具查这张表来回答，而不是凭模型记忆：看趋势、跨医院和设备比较、画图。每个数字都能追溯到原始文件，可以核对，不必盲信。 | [`agent/`](mirobody/agent/) |
 
-模型负责读取文档和推理；编码和单位来自随包发布的词表，不由模型生成。[一条读数怎样一步步被标准化](docs/site/standardization.zh-CN.md) · [一条读数如何走完整个流程](docs/pipeline.md)（英文）。
+2019 年的体检报告写着 *Hemoglobin 13.5 g/dL*，2024 年另一家医院的报告写着 *血红蛋白 135 g/L*：看上去是两项检查、数值差了十倍，其实是同一项检查、同一个数值。三套公开的医学编码能把这一点说清楚；编码来自随包发布的词表，不由模型生成：
 
-## 照顾家人
+- **[LOINC](https://loinc.org/)** 给化验项目编码：`Hemoglobin`、`HGB`、`血红蛋白`、`ヘモグロビン` 都是 `718-7`。
+- **[UCUM](https://ucum.org/)** 给单位编码，并负责单位之间的换算：`13.5 g/dL` 和 `135 g/L` 是同一个量。
+- **[ICPC-3](https://icpc-3.info/)** 给症状编码：日记里的 `头疼` 记为 `NS01`。
 
-<p align="center">
-  <picture>
-    <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="docs/images/care-circle-sharing-mobile-dark.zh-CN.svg">
-    <source media="(max-width: 640px)" srcset="docs/images/care-circle-sharing-mobile.zh-CN.svg">
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/care-circle-sharing-dark.zh-CN.svg">
-    <img src="docs/images/care-circle-sharing.zh-CN.svg" alt="邀请家人，由本人决定是否允许查看或编辑自己的档案，再查询获准的档案；不自行登录的家人可先由你代管，接管后由本人重新决定你的权限" width="920">
-  </picture>
-</p>
+→ [医学编码简明介绍](https://docs.mirobody.ai/zh/concepts/standards) · [一条读数怎样被标准化](docs/site/standardization.zh-CN.md) · [完整流程](docs/pipeline.md)（英文）
 
-加入关爱圈本身不会共享任何健康数据。每位成员自己决定，是否允许别人查看或编辑自己的档案。不自行登录的长辈可以先由你代管，本人接管后再决定保留你的哪种权限。[在完整演示中查看](docs/walkthrough.zh-CN.md)。
+## 一条命令体验标准化引擎
 
-## 什么留在你的机器上
+不用克隆仓库，也不需要 Docker、模型或 Key。[安装 uv](https://docs.astral.sh/uv/getting-started/installation/) 后运行：
 
-应用运行在哪里、模型运行在哪里，可以分别选择。Mirobody 不会上报使用情况。
+```bash
+uvx --python 3.12 mirobody resolve "LDL cholesterol" 血红蛋白 ヘモグロビン "Total Kolesterol" 血脂
+```
 
-| | Codespaces + 模型 Key | 本地 Docker + 模型 Key | 100% 在本机运行 |
-| --- | --- | --- | --- |
-| 应用和存储的记录 | GitHub 云端的 Codespace 中 | 自己的机器上 | 自己的机器上 |
-| 需要模型处理的文档和提问 | 发给模型服务商，受其条款约束 | 发给模型服务商，受其条款约束 | 留在本机 |
-| 名称到编码、单位到 UCUM（**② 标准化**） | Codespace 内，查随包词表 | 本机，不联网 | 本机，不联网 |
-| 模型权重 | 由模型服务商管理 | 由模型服务商管理 | 从 Hugging Face 下载一次 |
+`血红蛋白` 和 `ヘモグロビン` 都得到 `718-7`。`血脂` 保持未解析，因为它是一个类别，不是一项具体检查。首次运行会下载安装包，之后解析器离线工作。
 
-命令行解析器也在自己的机器上运行，首次下载完成后不需要模型或网络连接。
+<p align="center"><img src="docs/images/resolve-demo.zh-CN.gif" alt="mirobody resolve：血红蛋白与ヘモグロビン得到同一个 LOINC 编码，宽泛的类别保持未解析" width="880"></p>
 
-只有在你连接设备厂商之后，厂商才会收到相应数据。部署到你无法控制的网络之前，请先阅读 [SECURITY.md](SECURITY.md)（英文），其中列出了服务端会访问的所有地址。
+把同一个引擎交给你的 AI agent，同样不需要 Key。在 Claude Code 里运行（Windows PowerShell 里用 `claude.cmd`；[其他 MCP 客户端](https://docs.mirobody.ai/zh/tools/mcp-integration#通过-stdio-使用本地术语工具)用同一条命令）：
+
+```bash
+claude mcp add mirobody -- uvx --python 3.12 mirobody mcp
+```
 
 ## 接入你自己的应用和 agent
 
@@ -190,17 +110,12 @@ Mirobody 不做诊断、不开处方，回答不构成医疗建议。
 | --- | --- |
 | 在 Claude Code、Codex、Cursor 或 Gemini CLI 里查询你的记录 | 在运行中的应用里打开**设置 → MCP 链接**（默认 10 天有效），再按[各客户端的一行配置](https://docs.mirobody.ai/zh/tools/mcp-integration) |
 | 不运行应用，把离线引擎作为工具交给任意 MCP 客户端 | 通过 stdio 运行 `uvx --python 3.12 mirobody mcp`（[客户端配置](https://docs.mirobody.ai/zh/tools/mcp-integration#通过-stdio-使用本地术语工具)） |
-| 在 DeepSeek Harness 里使用 Mirobody | 社区插件 [dsh-plugin-mirobody](https://github.com/zwbao/dsh-plugin-mirobody)（作者 zwbao）：离线引擎和你记录的只读工具，外加一个 Mirobody 标签页 |
+| 在 DeepSeek Harness 里使用 Mirobody | 社区插件 [dsh-plugin-mirobody](https://github.com/zwbao/dsh-plugin-mirobody)（作者 zwbao） |
 | 在自己的代码里解析名称和单位 | `pip install mirobody`：离线、无需 Key，只依赖 numpy（[库的用法](docs/quickstart.zh-CN.md#a--the-library)） |
 | 让你的编码 agent 学会这套流程 | `npx skills add thetahealth/mirobody --skill standardize-health-data`（[skills](skills/README.md)） |
 | 新增设备 provider 或工具 | 把文件放进 `mirobody/collect/providers/` 或 `mirobody/agent/tools/`（[CONTRIBUTING](CONTRIBUTING.md)） |
-| 不部署，先体验应用 | [Mirobody 网页演示](https://chat.mirobody.cn/demo?ref=github-readme&lang=zh-cn)，使用同一套[合成演示文件](demo/README.md) |
 
-通过 MCP，整套服务提供的工具都限定在当前登录者的范围内：四个读取你的记录（读数、用药、基因型、药物基因组），三个解析名称和单位；部署配置了医学资料来源时，另有两个查医学资料的工具。
-
-每次发版，stdio 服务都会以 `ai.thetahealth/mirobody` 发布到官方 MCP Registry。读取这个注册表的目录也会收录它，例如 [mcprush](https://mcprush.com/thetahealth/mirobody-mcp)，以及在沙箱里实际运行它的 [AddonAudit](https://addonaudit.com/addon/ai-thetahealth-mirobody/)。各个目录按自己的节奏同步新版本，安装命令请以本 README 为准。
-
-运行 `pip install mirobody` 后，在 Python 中调用同一个引擎：
+应用通过 MCP 提供的每个工具，都限定在当前登录者的范围内。stdio 服务以 `ai.thetahealth/mirobody` 收录在官方 MCP Registry；各个目录按自己的节奏同步，安装命令请以这里为准。
 
 ```python
 from mirobody.engine import resolve, resolve_reading
@@ -217,19 +132,34 @@ resolve("血脂").resolved                                     # False    一个
 | 说法 | 怎么验证 |
 | --- | --- |
 | **803/803**：常规体检会打印的项目，覆盖英文、中文、日文、俄文、爱沙尼亚文和土耳其文 | 运行 [`test_engine_coverage.py`](mirobody/tests/test_engine_coverage.py) 会打印分数 |
-| 按规则从 LOINC 2.83 切出 **63,416 个编码**，指向它们的名称共 **1,023,273 条**，含 LOINC 自带的 21 种语言；索引认不出的报告写法，经审核一行行补充 | [`fhir_loinc_bundle.NOTICE`](mirobody/res/loinc/fhir_loinc_bundle.NOTICE)（英文） · [`resolver_overrides.tsv`](mirobody/res/loinc/resolver_overrides.tsv) · [一条读数怎样被标准化](docs/site/standardization.zh-CN.md) |
+| LOINC 2.83 的 **63,416 个编码**，指向它们的名称共 **1,023,273 条**：LOINC 自带的 21 种语言，加上经审核一行行补充的报告写法 | [`fhir_loinc_bundle.NOTICE`](mirobody/res/loinc/fhir_loinc_bundle.NOTICE)（英文） · [`resolver_overrides.tsv`](mirobody/res/loinc/resolver_overrides.tsv) |
 | **345 个 UCUM 单位**，带量纲分析；**902 个设备与实验室指标目录条目** | [标准化详解](docs/standardization.zh-CN.md) · [设备对照表](docs/device-crosswalk.md)（英文） |
-| 23andMe、AncestryDNA、WeGene、MyHeritage、FamilyTreeDNA 的导出和 GRCh37/GRCh38 的 VCF，解析出**同样的 13 个位点（12 个基因）**；测试数据是随包附带的 1000 Genomes 公开样本 | [`test_packaged_examples.py`](benchmarks/genomics/test_packaged_examples.py) · [公开基因样本说明](mirobody/testing/genomics/README.md)（英文） |
+| 23andMe、AncestryDNA、WeGene、MyHeritage、FamilyTreeDNA 的导出和 GRCh37/GRCh38 的 VCF，在随包附带的 1000 Genomes 公开样本上解析出**同样的 13 个位点（12 个基因）** | [`test_packaged_examples.py`](benchmarks/genomics/test_packaged_examples.py) · [公开基因样本说明](mirobody/testing/genomics/README.md)（英文） |
 | 包会说明是哪份词表在回答：`mirobody.BUNDLE_VERSION` 是 `loinc-2.83+2026.10.27-126ecba69782` | `python -c "import mirobody; print(mirobody.BUNDLE_VERSION)"` |
 | 公开的健康 agent 评测集：[ESL-Bench](https://huggingface.co/datasets/mirobody/ESL-Bench)、[MedHall-Bench](https://huggingface.co/datasets/mirobody/MedHall-Bench)、[MedHarm-Bench](https://huggingface.co/datasets/mirobody/MedHarm-Bench) | [`mirobody-eval`](https://github.com/thetahealth/mirobody-eval) · [`benchmarks/`](benchmarks/README.md)（英文） |
 
-Mirobody 也是 [Theta](https://www.thetahealth.ai/) 背后的健康数据引擎。Theta 是一款已上线的个人健康应用，有网页版和移动 App。
+## 什么留在你的机器上
+
+应用、你的记录，以及名称到编码的每一步转换，始终留在本机。用云端 Key 时，需要模型读的文档和提问会发给该服务商，受其条款约束；用本地模型时，这些也不离开本机。只有在你连接设备之后，设备厂商才会收到数据；Mirobody 不上报任何使用情况。→ [离开这台机器的数据](https://docs.mirobody.ai/zh/self-host#what-leaves-the-machine) · [服务端会访问的所有地址](SECURITY.md)（英文）
+
+## Mirobody 与 Theta
+
+把足够多的数据、标准化足够久，一样新东西便会浮现：一份关于同一个人体的、完整而连续的记述。我们称之为你的 Mirobody。它可以放在三个地方：
+
+- **放在自己的机器上，用这个仓库。** Apache 2.0 免费：你自己运行，记录由你自己掌握。
+- **交给 [Theta](https://www.thetahealth.ai/) 保管。** Theta 是 Theta Health 的个人健康应用，有[网页版](https://dr.thetahealth.ai/?utm_source=mirobody&utm_medium=github&utm_campaign=mirobody-to-theta&utm_content=readme_theta&lang=zh-cn)和[移动 App](https://thetaai.onelink.me/RvwS?pid=mirobody&c=mirobody-to-theta&af_channel=github&af_sub1=readme_theta)，Mirobody 是它背后的健康数据引擎。中国大陆用户可以在微信中搜索「Mirobody」小程序。
+- **放在你的机构里。** Theta Health 可以把 Theta 私有化部署在你自己的云或机房里，也可以用 API 提供它的标准化能力，两种方式都用 Theta 自建的指标体系。请发邮件到 [support@thetahealth.ai](mailto:support@thetahealth.ai?subject=Theta%20for%20organizations)。
+
+**同一个引擎，两套标准。** 开源版与 Theta 的区别在标准化这一步：
+
+- **开源版 · 公开标准。** 化验用 LOINC，症状用 ICPC-3，单位用 UCUM。离线按规则匹配，每个代码人人可查。
+- **Theta · 闭源标准。** 医学团队整理的 1,000+ 项指标体系，更精细，聚焦核心指标。由模型匹配，经医生审核、用户确认。Theta 的高阶指标建立在这套体系之上，属于内部闭源的 Mirobody 能力，开源版不包含。
+
+→ [三者对照](https://docs.mirobody.ai/zh#mirobody-and-theta)
 
 ## 参与贡献
 
-最有价值的贡献，是找出解析器答错的术语。运行 `mirobody resolve "<术语>"`，结果错误或为空时，[提交 issue](https://github.com/thetahealth/mirobody/issues/new?template=wrong-term.yml)，或附上测试用例直接提交修复。词表就是这样扩展到新语言的：俄文的检验项目和爱沙尼亚文的维生素写法来自 [#88](https://github.com/thetahealth/mirobody/pull/88)，土耳其文化验单的写法来自 [#140](https://github.com/thetahealth/mirobody/pull/140)，每个术语都只是 [`resolver_overrides.tsv`](mirobody/res/loinc/resolver_overrides.tsv) 里的一行，加一个测试用例。环境搭建和检查命令见 [CONTRIBUTING.md](CONTRIBUTING.md)（英文）。
-
-想写文章或发帖介绍 Mirobody？[`docs/images`](./docs/images/README.zh-CN.md) 里的动图、示意图和截图随仓库以 Apache-2.0 提供，可以直接使用；索引页写明了每个文件展示的内容。
+最有价值的贡献，是找出解析器答错的术语。`mirobody resolve "<术语>"` 答错或答不出时，[提交 issue](https://github.com/thetahealth/mirobody/issues/new?template=wrong-term.yml)，或给 [`resolver_overrides.tsv`](mirobody/res/loinc/resolver_overrides.tsv) 加一行并附上测试用例：俄文、爱沙尼亚文（[#88](https://github.com/thetahealth/mirobody/pull/88)）和土耳其文（[#140](https://github.com/thetahealth/mirobody/pull/140)）就是这样加进来的。环境搭建和检查命令见 [CONTRIBUTING.md](CONTRIBUTING.md)（英文）。[`docs/images`](./docs/images/README.zh-CN.md) 里的动图和示意图以 Apache-2.0 提供，写文章、发帖可以直接用。
 
 本项目基于 [HL7 FHIR](https://hl7.org/fhir/)、[Regenstrief Institute](https://www.regenstrief.org/) 的 [LOINC](https://loinc.org/)、[UCUM](https://ucum.org/)、[ICPC-3](https://icpc-3.info/)（WONCA）、[CPIC](https://cpicpgx.org/)、[llama.cpp](https://github.com/ggml-org/llama.cpp)、[deepagents](https://github.com/langchain-ai/deepagents)，以及本地模型 [MiniCPM](https://github.com/OpenBMB/MiniCPM)（OpenBMB）、[GLM-OCR](https://huggingface.co/zai-org/GLM-OCR)（Z.ai）与 [Qwen](https://huggingface.co/Qwen/Qwen4-35B-A3B)，在此致谢。术语许可见 [`LICENSE-3RD-PARTY`](LICENSE-3RD-PARTY)。
 
