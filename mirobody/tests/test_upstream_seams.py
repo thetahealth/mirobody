@@ -114,3 +114,46 @@ def test_the_check_refuses_the_signature_that_broke():
     assert refused(fixed_signature, upstream) == ["create"]
     assert refused(passes_the_rest, upstream) == []
     assert refused(renamed_positional, upstream) == []
+
+
+#: Private upstream names imported by name. An import at module top fails
+#: loudly; `get_model_provider` is imported inside a try, and losing it would
+#: only log a warning while the harness profile went to the wrong key.
+PRIVATE_IMPORTS = (
+    ("deepagents._models", "get_model_provider"),
+    ("deepagents.backends.utils", "_EXTENSION_TO_FILE_TYPE"),
+    ("deepagents.backends.utils", "_VIDEO_EXTRA_EXTENSIONS"),
+    ("langchain.agents.middleware.summarization", "_summary_config"),
+)
+
+
+@pytest.mark.parametrize(("module", "name"), PRIVATE_IMPORTS)
+def test_a_private_upstream_name_is_still_there(module, name):
+    assert hasattr(importlib.import_module(module), name), f"{module}.{name} is gone; find what replaced it"
+
+
+def test_the_model_is_not_offered_delegation():
+    """Both halves of the no-subagent configuration took effect: the profile
+    went to the key deepagents resolves for this model, so the model is never
+    offered `task`, nor a native tool the harness excluded. With the profile
+    under another key both come back, and nothing else says so."""
+    from deepagents.backends import StateBackend
+    from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
+    from langchain_core.messages import AIMessage
+
+    from mirobody.agent import harness
+
+    offered: set[str] = set()
+
+    class _Model(GenericFakeChatModel):
+        def bind_tools(self, tools, **kwargs):
+            offered.update(getattr(tool, "name", None) or tool["name"] for tool in tools)
+            return self
+
+    model = _Model(messages=iter([AIMessage(content="done")]))
+    assert harness.provider_key(model), "no key to register the harness profile under"
+    graph = harness.assemble(model=model, tools=[], system_prompt="x", backend=StateBackend(),
+                             excluded_native_tools=("execute",))
+    graph.invoke({"messages": [{"role": "user", "content": "hi"}]})
+    assert "read_file" in offered, offered
+    assert not {"task", "execute"} & offered, offered
