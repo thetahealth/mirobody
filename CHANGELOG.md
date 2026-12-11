@@ -435,6 +435,19 @@
   How to tell: `test_postgres_regressions.py` and `test_upload_no_readings.py`
   pass unchanged against PostgreSQL 17.
 
+- **Storing a batch of uploads is a loop over storing one.**
+  `upload_files_to_storage`, behind `POST /files/upload`, was 165 lines,
+  most of them one file's steps inside the batch loop, and it kept a list of
+  each refused file's reason that nothing read. It is now a loop over
+  `_store_one`, 76 lines fewer, and the PHI log baseline loses the line the
+  old count's name needed. The answer is unchanged: the
+  old and the new function, given the same 20,000 generated batches (empty
+  files, refused extensions, an invalid folder, a store that refuses, half
+  answers or raises, a file that cannot be read), put the same objects in
+  the store and returned the same answer every time, reaching every
+  statement of the new functions. How to tell: `POST /files/upload` answers
+  as before.
+
 ### Fixed
 
 - **A model that declines to answer is shown declining, not as a failure of
