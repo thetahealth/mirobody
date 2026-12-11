@@ -15,6 +15,8 @@ from typing import Any
 from mirobody.kernel.ops import is_driver_exception
 from mirobody.utils.config.llm import RouteSpec, no_provider_message, resolve_named, resolve_route
 
+from .answering import wait_for_answers
+
 logger = logging.getLogger(__name__)
 
 
@@ -113,16 +115,36 @@ def _ms(start: float) -> int:
     return int((time.monotonic() - start) * 1000)
 
 
+def _worth_asking_again(spec: RouteSpec, exc: BaseException) -> bool:
+    """A dropped connection or a server error, which may not recur (llama.cpp's
+    router dropped one 377 s extraction, 2026-12-08). Not a timeout, which has
+    spent the whole wait, nor a model the router failed to load."""
+    import openai
+
+    from mirobody.utils.config.served import failed_to_load
+
+    if isinstance(exc, openai.APITimeoutError):
+        return False
+    if isinstance(exc, openai.APIConnectionError):
+        return True
+    return isinstance(exc, openai.APIStatusError) and exc.status_code >= 500 and not failed_to_load(spec, exc)
+
+
 async def async_get_structured_output(
     messages: list[dict],
     response_format: dict,
     model_name: str | None = None,
     provider: str | None = None,
+    attempts: int = 1,
     **kwargs: Any,
 ) -> dict | None:
     """One JSON answer from the `UTILS_TEXT_MODEL` route (or the named
     `provider`, an entry name or `provider/model`, with `model_name`
     overriding its model).
+
+    `attempts`: how many requests a dropped connection or a server error may
+    cost (`_worth_asking_again`). Not the entry's `max_retries`, which would
+    also repeat a timeout; the local entries set that to 0.
 
     Returns the parsed dict, or None: for "no route is configured" (logged at
     ERROR with the sentence that fixes it), for a failed call, and for a
@@ -147,6 +169,7 @@ async def async_get_structured_output(
     if (response_format or {}).get("type") == "json_schema":
         messages, response_format = _for_endpoint(spec, messages, response_format)
 
+    await wait_for_answers(spec)
     logger.info("structured output: model=%s", spec.model)
     try:
         client = client_manager.for_spec(spec)
@@ -155,11 +178,20 @@ async def async_get_structured_output(
             # Omitted, never `None`: the SDK sends an explicit null, and an
             # endpoint that validates the field 400s on it.
             params["response_format"] = response_format
-        response = await client.chat.completions.create(
-            model=spec.model,
-            messages=messages,
-            **params,
-        )
+        for attempt in range(1, attempts + 1):
+            try:
+                response = await client.chat.completions.create(
+                    model=spec.model,
+                    messages=messages,
+                    **params,
+                )
+                break
+            except Exception as e:
+                if attempt == attempts or not _worth_asking_again(spec, e):
+                    raise
+                duration_ms = _ms(start)
+                logger.warning("structured output failed, asking again: model=%s error_type=%s attempt=%d "
+                               "duration_ms=%d", spec.model, type(e).__name__, attempt, duration_ms)
         # The client returns None for a 200 whose body is `null` (`NoResponse`):
         # on 1.5.10 a 587 s call did, during a provider's 503 outage, and the
         # attribute access below raised AttributeError, which the log blamed
@@ -221,6 +253,7 @@ async def async_get_text_completion(
         from . import backends_anthropic
 
         return await backends_anthropic.text_completion(spec, messages, **kwargs)
+    await wait_for_answers(spec)
     logger.info("text completion: model=%s", spec.model)
     try:
         client = client_manager.for_spec(spec)

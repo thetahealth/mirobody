@@ -1,6 +1,185 @@
 ## Unreleased
 
+### Changed
+
+- **The READMEs are about half as long and start where most people start:
+  Docker and one model API key.** The English README ran to 281 lines and
+  about 3,100 words, a third of them on how to run it: a table to choose a
+  route, then three install sections. Nearly all of the repository's traffic
+  lands on the README, much of it from social links, and a reader there met
+  a table of six routes before the first command. The route most issues
+  describe, `./deploy.sh` with a single cloud key, was not among the
+  choices; no README said what LOINC, UCUM or ICPC-3 are; and the only word
+  on Theta was one closing line. The English, Chinese, Japanese and
+  Russian READMEs now run to about 180 lines (English: 1,800 words, from
+  3,100). After the first screen comes "Quick start: Docker and one API key"
+  (the key, the demo sign-in, a first upload, `mirobody doctor`), then "Other
+  ways to run it": one line each for local models, no Docker, Codespaces, the
+  engine alone and Theta. "Collect · Standardize · Agent" keeps its diagram
+  and table and now shows the three code systems on one example, one line
+  each, with a link to the docs site's new "Medical codes in plain words"
+  page. "Mirobody and Theta" names the three places a record can live: this
+  repository, the Theta app, or an organization (Theta privately deployed,
+  or a standardization API), and then "One engine, two standards": the
+  open-source edition maps to public standards (LOINC, ICPC-3, UCUM)
+  offline, by rules; Theta to a proprietary standard of 1,000+ indicators
+  curated by its medical team. The side-by-side table is on the docs
+  site's home page. What left the README is where each link points: the no-Docker
+  install is a new "Without Docker" section of docs/quickstart.md and its
+  Chinese and Japanese editions, the first-run recording sits in the same
+  guide under "Run it 100% locally", the care-circle diagram stays in the
+  walkthrough, and the table of what leaves the machine is on the docs
+  site's self-host page. The image index (docs/images/README.md) quotes the
+  new lines. How to tell: in every README the first `## ` heading is the
+  quick start and every in-page link lands on a heading; `wc -l README.md`
+  prints 179.
+
+## 1.6.5
+
+### Upgrade notes
+
+- **One new column, added on start; nothing to run afterwards.** Upgrade a
+  Docker install with `git pull` and `./deploy.sh`, with the same
+  `COMPOSE_PROFILES` it was started with; it pulls
+  `thetahealth4mirobody/mirobody:1.6.5`, and with `local` or `local-cpu`
+  llama.cpp's `server-cuda-v1.1.1` or `server-v1.1.1`. The schema replay at
+  start adds `person_changed_at` to `th_medication_plan` and marks the plans
+  already stopped or removed; no other table changes. A deployment that
+  provisions its own schema (`BOOTSTRAP_SCHEMA: false`) runs the column's
+  `ALTER TABLE` and the `UPDATE` beneath it in
+  `mirobody/schema/31_medications.sql` first.
+- **If you chose the large local size, choose it again.** It is a different
+  model now, Qwen4-35B-A3B, a 29.6 GB download on first use; the preset no
+  longer serves `qwen3.8-27b`, so until a size is chosen on the setup page
+  it shows the answering model as missing and the chat fails. The old
+  model's 13 GB or so stay in the `mirobody_models` volume until removed:
+  `docker compose exec llama rm -r
+  /models/models--ISTA-DASLab--Qwen3.8-27B-GSQ-RCO-GGUF` (`llama_cpu` with
+  `local-cpu`).
+- **A cloud key that used its default model now uses the newer one.**
+  OpenAI chats with `gpt-6.2-sol`, DashScope with `qwen4-max`, and Anthropic
+  reads documents with `claude-haiku-5-5` (Changed, below). To keep the old
+  one, set the entry's `model_env` variable in `.env`, for example
+  `OPENAI_CHAT_MODEL=gpt-6-sol`, and run `docker compose up -d`.
+- **A medication corrected or confirmed before upgrading can still be undone
+  once by a re-import.** A re-import of an Apple clinical record now leaves
+  a plan the person changed as they left it, but a correction or a
+  confirmation made before 1.6.5 left no mark (Fixed, below); a stop or a
+  removal did, and is kept.
+
 ### Added
+
+- **The large local size is Qwen4-35B-A3B, which reads photos itself.** On
+  llama.cpp v1.1.1 and a 48 GB Apple-silicon Mac, Qwen3.8-27B ran out of time
+  (600 s) on 13 of the 30 quick questions of `benchmarks/local_models`
+  (`run.py --smoke`), at a median 545 s an answer. Large is now the Qwen
+  team's Qwen4-35B-A3B (Apache-2.0), a mixture of experts that works about 3B
+  parameters per token, as unsloth's UD-IQ3_XXS (29.6 GB with its vision
+  projector). On the same 30 questions (`harness100-20261023c`, 2026-12-09)
+  ggml-org's Q4_K_M (33.5 GB) and this build each answered 29 correctly after
+  review and none wrongly, and stored the same 420 of 429 printed rows; this
+  one held 22.4 GB at peak beside GLM-OCR against 26.8. Its 11.5 GB n-gram
+  table is read from disk as rows are needed, so little of it stays in memory.
+  The GPU preset turns on the model's own multi-token-prediction head as a
+  draft (`spec-type = draft-mtp`, `spec-draft-n-max = 2`): on the Mac greedy
+  output was the same byte for byte, and the 30 questions took 12% less answer
+  time for the same output, at 23.3 GB peak; it writes copied numbers 40-50%
+  faster and prose 15-18%. The median answer was 69 s with the draft, 51 s
+  without and 58 s for Q4_K_M: with thinking on, a 30-question median moves
+  that much from run to run, and the total time is the steadier measure. Both
+  presets serve it (`docker/local-models.ini`, and
+  `docker/local-models-cpu.ini` without the draft, which was not measured on
+  CPU cores); it needs llama.cpp v1.1.1 or later, and an older server logs
+  `unknown pre-tokenizer type: 'qwen4'`. The guides (docs/local-models.md,
+  docs/model-choice.md, each in English, Chinese and Japanese), the roadmap
+  and the four READMEs name it. On an RTX 4090 (24 GB, 2026-12-10) it sits
+  whole on the GPU beside GLM-OCR, loaded before or after it, at 22.0 GB;
+  there the draft wrote 30% faster and took a third off thinking replies, for
+  prompts read 6% slower, and changed the wording of some greedy replies but
+  not their figures (`benchmarks/local_models/GPU.md`). To check: with
+  `LOCAL_MODEL=qwen4-35b-a3b`, `mirobody doctor --probe` passes chat, text,
+  vision and OCR, and the model server's log says `creating MTP draft
+  context`.
+
+- **The setup page can say which size suits the machine.** It offered three
+  sizes with fixed hints ("a Mac with 32 GB, or an NVIDIA GPU with 24 GB") and
+  left the person to know their GPU's memory, and the app could not tell: in
+  its container it sees Docker's VM, not the Mac or the GPU. `deploy.sh` now
+  asks the host with `mirobody/utils/config/hardware.py` (the host's
+  `python3`, standard library only): an Apple-silicon Mac's memory
+  (`sysctl`), NVIDIA GPUs (`nvidia-smi`), AMD GPUs (the amdgpu driver's sysfs
+  on Linux, the driver's registry value on Windows and under WSL) and the
+  system memory. It writes the answer to `.env` as `LOCAL_HARDWARE`, prints
+  `This machine: …`, and adds a line when the model profile does not suit
+  the machine (`local-cpu` beside an NVIDIA GPU or on a Mac, `local` with no
+  NVIDIA GPU, an AMD GPU the Compose service cannot use). `GET /api/setup`,
+  with the setup token, returns `local.machine`: the machine, the backend
+  llama.cpp would use, how each size runs there (`gpu`, `partial` with some
+  of a mixture of experts' experts in system memory, `cpu`, `no`, or
+  `unknown` where a figure is missing) and the size to suggest: the largest
+  that runs all on the GPU or the Mac, else the largest mixture of experts
+  that runs partly on the CPU, else the smallest that runs at all. The
+  figures are new `LOCAL_SETUP` tier fields, `gpu_gb`, `ram_gb`,
+  `experts_gb` and `cpu_gb`; `experts_gb` is read from the GGUF files, and
+  `gpu_gb` and `ram_gb` are estimates until measured on an NVIDIA GPU. The
+  AMD readers follow the drivers' documented formats and have not run on an
+  AMD machine. The setup page (mirobody-web, built into `frontend/`) opens
+  a new deployment on that size, badges it "Suits this computer", says what
+  the machine has and how each size runs there, in its five languages; its
+  large-size hint now says a 48 GB Mac (it said 32). To check: `python3 -I
+  mirobody/utils/config/hardware.py` prints the machine, and after
+  `./deploy.sh` `.env` holds `LOCAL_HARDWARE`.
+
+- **`benchmarks/local_models/gpu_check.py` and `gpu_stack_check.sh` measure
+  the sizes on an NVIDIA GPU** (`benchmarks/local_models/GPU.md`): each size
+  beside GLM-OCR in llama.cpp's own CUDA image, both load orders, GPU and
+  system memory per model, where the experts went, speed, a photo, and the
+  same on the CPU image; then the whole stack built from the checkout, with
+  `mirobody doctor --probe` for each size. First run, an RTX 4090 (24 GB) on
+  2026-12-09: every size loads beside GLM-OCR and passes `doctor --probe`; the
+  large size sits entirely on the GPU when it loads before GLM-OCR, and keeps
+  1.6 GB of its experts in system memory when it loads after. The setup page's
+  GPU and CPU figures (`gpu_gb`, `cpu_gb`) now come from that run instead of
+  estimates. No machine's suggested size changed; without a GPU the large size
+  is now judged instead of unknown, and a 24 GB machine no longer lists the
+  medium size, which peaked at 18.2 GB. A second run on 2026-12-10, of the
+  large size as it ships (MTP draft, thinking budget), measured it at 22.1 GB
+  on the GPU with GLM-OCR, as `gpu_gb` had estimated, and 23.0 GB with no GPU,
+  now its `cpu_gb` in place of Q4_K_M's 29.0, so a 32 GB machine without a GPU
+  lists it as running on the CPU. `gpu_check.py` now times the requests in
+  both load orders, asks at high effort to reach the thinking budget, and
+  counts the layers whose experts `--fit` left in system memory, which
+  `offloaded 42/42 layers to GPU` does not say. A third run timed the large
+  size loaded first with and without its draft; `gpu_stack_check.sh` now
+  switches sizes as the setup page does and lists any load that `--fit` could
+  not place whole on the GPU. A fourth run loaded the large size whole in
+  either order and after every change of size.
+
+- **A medium local size, MiniCPM5-15B-A2.5B, between the 2B and
+  Qwen3.8-27B.** The setup page offered two local sizes: MiniCPM5-2B, which
+  runs on 16 GB with no GPU, and Qwen3.8-27B, which needs about 20 GB. On the
+  100 questions of `benchmarks/local_models` the 2B answered 88 correctly
+  after review and stored none of 18 handwritten values. The page now offers
+  `medium`: OpenBMB's MiniCPM5-15B-A2.5B (Apache-2.0, Q4_K_M, 9.1 GB, text
+  only, beside GLM-OCR like the 2B). In one run of the same questions
+  (`harness100-20261023c`, a 48 GB Apple-silicon machine, llama.cpp b12974,
+  2026-12-04) it answered 95 correctly after review and stored 16 of the 18
+  handwritten values, at a median 53 s an answer against the 2B's 31.5 s and
+  12.3 GB at peak against 8.2. Its GGUF carries the 2B's chat template byte
+  for byte, so both presets serve it with `docker/minicpm5-2b.jinja`;
+  `template_check.py` renders its five cases as Hugging Face does once the
+  BOS is left to the tokenizer (`--bos ""`: llama.cpp adds it as a token).
+  The page's small-size figures now come from that run too (8.2 GB and 32 s,
+  were 7.6 GB and 18 s from October's 24 questions), so the two sizes
+  compare; the large size keeps its October figures. On CPU cores it held
+  15.7 GB at peak beside GLM-OCR, so Docker needs about 18 GB for it. The
+  web client names the size and its hardware in its five languages
+  (mirobody-web, built into `frontend/`). It needs llama.cpp v1.1.1 or later:
+  an older server logs `unknown model architecture: 'minicpm5_moe'`. The
+  guides (docs/local-models.md, docs/model-choice.md, each in English,
+  Chinese and Japanese) and the four READMEs name it. To check: with
+  `LOCAL_MODEL=minicpm5-15b-a2.5b`, `mirobody doctor --probe` passes chat,
+  text and OCR, and the setup page lists Small, Medium and Large.
 
 - **A model server on the host can require a key, `LOCAL_API_KEY` (#409).** The
   Mac and native Windows guides run `llama-server` on the host, where it
@@ -38,39 +217,171 @@
 
 ### Changed
 
-- **The READMEs are about half as long and start where most people start:
-  Docker and one model API key.** The English README ran to 281 lines and
-  about 3,100 words, a third of them on how to run it: a table to choose a
-  route, then three install sections. Nearly all of the repository's traffic
-  lands on the README, much of it from social links, and a reader there met
-  a table of six routes before the first command. The route most issues
-  describe, `./deploy.sh` with a single cloud key, was not among the
-  choices; no README said what LOINC, UCUM or ICPC-3 are; and the only word
-  on Theta was one closing line. The English, Chinese, Japanese and
-  Russian READMEs now run to about 180 lines (English: 1,800 words, from
-  3,100). After the first screen comes "Quick start: Docker and one API key"
-  (the key, the demo sign-in, a first upload, `mirobody doctor`), then "Other
-  ways to run it": one line each for local models, no Docker, Codespaces, the
-  engine alone and Theta. "Collect · Standardize · Agent" keeps its diagram
-  and table and now shows the three code systems on one example, one line
-  each, with a link to the docs site's new "Medical codes in plain words"
-  page. "Mirobody and Theta" names the three places a record can live: this
-  repository, the Theta app, or an organization (Theta privately deployed,
-  or a standardization API), and then "One engine, two standards": the
-  open-source edition maps to public standards (LOINC, ICPC-3, UCUM)
-  offline, by rules; Theta to a proprietary standard of 1,000+ indicators
-  curated by its medical team. The side-by-side table is on the docs
-  site's home page. What left the README is where each link points: the no-Docker
-  install is a new "Without Docker" section of docs/quickstart.md and its
-  Chinese and Japanese editions, the first-run recording sits in the same
-  guide under "Run it 100% locally", the care-circle diagram stays in the
-  walkthrough, and the table of what leaves the machine is on the docs
-  site's self-host page. The image index (docs/images/README.md) quotes the
-  new lines. How to tell: in every README the first `## ` heading is the
-  quick start and every in-page link lands on a heading; `wc -l README.md`
-  prints 179.
+- **Three cloud defaults move to their vendors' newer models.** The model
+  ids in `config.llm.yaml` were checked on 2026-10-06, and since then
+  OpenAI shipped GPT-6.2 Sol, Alibaba Qwen4-Max and Anthropic Claude
+  Haiku 5.5. An `OPENAI_API_KEY` now chats with `gpt-6.2-sol` (was
+  `gpt-6-sol`, same price); a `DASHSCOPE_API_KEY` chats with `qwen4-max`
+  (was `qwen3.8-flash`; DashScope serves no Qwen4 Flash, so `qwen-utils`
+  keeps `qwen3.8-flash`); an `ANTHROPIC_API_KEY` reads documents with
+  `claude-haiku-5-5` (was `claude-haiku-4-5-20251001`, at a tenth of its
+  price). `gpt-6.2-sol` and `qwen4-max` passed `mirobody doctor --probe`
+  (a tool round, a schema-bound answer, an image); Haiku 5.5 was not
+  reachable from the test machine, and the request it receives was checked
+  against Anthropic's documentation instead. Unchanged, because they are
+  still their vendor's newest of their tier: Claude Sonnet 5.5, GPT-6 Luna
+  and DeepSeek's `deepseek-flash`, which now serves V4.1 Flash's 1017
+  build. Gemini stays on 3.8 Flash for now: Gemini 4 Hydrogen is untested
+  on the native transport the chat entry uses, and on the compatibility
+  endpoint its schema-bound answers took 77-170 s to 3.8 Flash's 3-4 s.
+  `mirobody doctor` prints the model each surface selects; to keep an old
+  model, set the entry's `model_env` variable in `.env` (for example
+  `OPENAI_CHAT_MODEL=gpt-6-sol`).
+
+- **The GPU preset no longer fixes the number of layers on the GPU.**
+  `docker/local-models.ini` set `ngl = 99`. llama.cpp's `--fit`, on by
+  default, moves a mixture of experts' expert weights to system memory when
+  a model does not fit the GPU, but only when `ngl` is left unset
+  (`common/fit.cpp`, v1.1.1: "n_gpu_layers already set by user"); with it
+  set, a model that does not fit fails to load. The preset now leaves `ngl`
+  to llama.cpp's default, which puts every layer on the GPU whenever the
+  model fits, as before. The medium section sets `fit-target = 4096`, so that
+  when it has to give up GPU memory it leaves room for GLM-OCR to load beside
+  it; the large section leaves llama.cpp's 1 GiB (the 24 GB GPU entry under
+  Fixed says why).
+
+- **The Compose model images run llama.cpp v1.1.1 instead of b11429.**
+  b11429 cannot load the medium size: MiniCPM5-15B-A2.5B needs b12847 or
+  later. `llama` and `llama_cpu` now pull `server-cuda-v1.1.1` and
+  `server-v1.1.1`, the release Homebrew installs and three commits after
+  b12974, the build the small and medium sizes were measured on; those three
+  change only the Hexagon backend and version numbers. On one request shape
+  on the same machine (`speed.py`), the small size read a prompt at 761
+  tokens/s against 555 on b11429 and wrote at 43 against 34, and it answered
+  88 of the 100 questions after review against 88-89 on b11429 in October.
+  The large size passes `doctor --probe` (chat, text, vision, OCR) on b12974
+  as on b11429. `LLAMA_IMAGE` and `LLAMA_CPU_IMAGE` still name another build.
+  To check: `docker compose config | grep llama.cpp:server`.
 
 ### Fixed
+
+- **Right after a text-only local size loaded, a photo was sent to it, and the
+  first `mirobody doctor --probe` read vision FAIL.** llama.cpp's router says
+  whether a model sees only once it has loaded it, so until then the entry's
+  `supports_image: true` stood and MiniCPM5-2B or -15B answered HTTP 500
+  "image input is not supported" (RTX 4090, 2026-12-10); an upload's photo
+  description fell back to its stored sentence. The vision route now asks
+  again once the model has loaded, and the doctor reports that photos go to
+  the OCR entry. To check: `pytest -q mirobody/tests/test_model_not_ready.py`,
+  and the first `mirobody doctor --probe` with the small size after a restart
+  passes.
+
+- **A long conversation failed at the point it needed a summary, in any
+  install that resolved deepagents 0.7.48.** That release passes `create=` to
+  the history offload the genotype-safe summarization overrides, and the
+  override's fixed signature raised `TypeError` on that turn.
+  `deepagents>=0.7.19` admits 0.7.48, so a fresh 1.6.4 install has it too; an
+  install that kept an older deepagents does not. The override now passes the
+  rest of the arguments through. To check, with deepagents 0.7.48 installed:
+  `pytest -q tests/agent/test_long_context.py`.
+
+- **On a Chinese-language Windows, a prompt template with Chinese text became
+  its own path.** Files named in `PROMPTS` were read in the locale's code page
+  (cp936), the read failed on the first Chinese sentence, and the fallback
+  used the path as the prompt, so the model's instructions read
+  `C:\...\zh.jinja`. They are read as UTF-8 now, as the packaged templates
+  are. In the same pass, `mirobody init` into a folder it may not write raised
+  `AttributeError` on Windows (its message printed a uid, which Windows does
+  not have) and now says to choose a writable folder, and the hardware probe
+  behind the setup page's suggested size no longer raises on output it cannot
+  decode (powershell.exe answers WSL in the Windows code page).
+  `mirobody/tests/test_text_encoding_named.py` now fails on any text read or
+  write in the package that does not name its encoding. Found by the Windows
+  11 verification of 2026-12-09 (#423). To check: `pytest -q
+  mirobody/tests/test_text_encoding_named.py mirobody/tests/test_stack_init.py`.
+
+- **On a Windows clone the UCUM table failed its own check.** Git for Windows
+  checks text out with CRLF endings by default (`core.autocrlf=true`), which
+  changed the SHA-256 of `mirobody/res/ucum/ucum-essence.xml` that
+  `units/essence.py` pins, so three unit gates failed and the MCP resource
+  `mirobody://bundle` raised. The unit tools themselves were unaffected, as
+  was any installed wheel. `.gitattributes` now checks the XML and TSV files
+  under `mirobody/res/` out with LF, and `docker/*.jinja` as well:
+  llama-server reads that chat template as it is, so a CRLF copy could put a
+  `\r` in the prompt. A clone made before this keeps its CRLF copies until
+  they are deleted and checked out again (`git checkout -- mirobody/res
+  docker` restores what was deleted). To check: `git ls-files --eol
+  mirobody/res/ucum/ucum-essence.xml` shows `w/lf`.
+
+- **The Windows speed benchmark picked the CUDA build that cannot run on an RTX
+  50-series card.** `speed_windows.ps1` piped `nvidia-smi` into `Select-Object
+  -First 1`, and Windows PowerShell 5.1 stops a command piped that way and
+  sets `$LASTEXITCODE` to -1, so the compute capability was never read: with
+  both builds installed the CUDA 12.4 one without `sm_120` kernels was chosen,
+  and every VRAM column read `n/a`. `nvidia-smi` now runs to completion before
+  its first line is taken (`Get-NvidiaSmiLine` in `native-common.ps1`). To
+  check: `benchmarks\windows\test-native.ps1`, which runs it against a
+  stand-in `nvidia-smi`.
+
+- **The shipped tests failed on a default Windows install, and CI's minimal
+  install stopped at collection.** Tests read and wrote UTF-8 files in the
+  locale's code page (75 errors under cp936), created symlinks a default
+  Windows account may not make (WinError 1314), made a socket directory in
+  `/tmp`, and built a relative path from the checkout to the temporary folder,
+  which Windows cannot do when they are on different drives (eight cases with
+  the checkout on D:). They name UTF-8 now, in `tests/` and `benchmarks/` as
+  well, a symlink test skips with the reason where the system refuses one,
+  `/tmp` is used only on POSIX, and the relative path is built only for the
+  case that tests it, which skips across drives. Two test modules added in
+  this release imported `openai` and `langchain_core`, which `pip install -e
+  '.[test]'` does not install; `conftest.py` now lists them with their extras,
+  and the jury test skips without `requests`, which CI's minimal job had only
+  because twine brings it. To check: `pip install -e '.[test]' && pytest -q`
+  collects and passes.
+
+- **On Windows, a plugin directory spelled with `/` lost its package.** The
+  directories in `MCP_TOOL_DIRS`, `AGENT_DIRS` and `TASK_DIRS` become package
+  names by their separators, and on Windows only `\` was read as one, so the
+  documented spelling `mytools/sub` named no package there: its files loaded
+  one by one, and a module with a relative import failed. `/` counts as well
+  now. A second Windows pass found it, with three more below
+  (`benchmarks/windows/results/verification-2026-12-11.md`). To check: CI's
+  Windows job runs `pytest -q mirobody/tests/test_plugin_dir_regressions.py`.
+
+- **On Windows, the library resolved no named time zone.** Windows has no
+  time-zone database, so with `pip install mirobody` alone `zoneinfo` found
+  none, UTC included: a function given a zone raised `ZoneInfoNotFoundError`,
+  and the `.[test]` install stopped at collection. The `[app]` extras brought
+  `tzdata` in by accident. It is now a dependency on Windows only; it is data
+  that `zoneinfo` reads, and the library still imports numpy alone. To check:
+  CI's Windows job installs the package's own dependencies and runs
+  `test_sleep_scores.py`.
+
+- **`mirobody init` named a random file when it could not write the
+  folder.** The message quoted the temporary file it had tried
+  (`.compose.yaml.ojptvn2c`) instead of the folder given, on every system; it
+  names the folder now. The test that needs a Unix socket skips on Windows,
+  whose `socketserver` has no Unix-socket server. To check: `pytest -q
+  mirobody/tests/test_stack_init.py`.
+
+- **On a 24 GB GPU the large size often loaded partly on the CPU.** llama.cpp's
+  `--fit` sizes a model to the GPU memory free when it loads. The setup page
+  preloaded the answering model and GLM-OCR in the order of a Python set,
+  which changes with every process, and choosing another size loaded the new
+  one beside GLM-OCR or, with `--models-max 2`, beside the size before. On an
+  RTX 4090 the large size loaded after GLM-OCR kept 8 layers' experts in
+  system memory, read prompts at 555 tokens a second against 4,033 and wrote
+  at 116 against 176 (`benchmarks/local_models/GPU.md`, 2026-12-10). The page
+  now unloads what the model server holds, loads the answering model, and
+  loads GLM-OCR once the router reports it loaded, in the background, since a
+  first load downloads the model. The large size's preset also leaves
+  llama.cpp's default 1 GiB of GPU memory free instead of 4 GiB, which counted
+  GLM-OCR a second time when it was already loaded. Loaded after GLM-OCR, as
+  on a model server started again and asked to read a document first, the
+  large size now sits whole on the GPU too: 22.0 GB and prompts read at 3,948
+  tokens a second on the same RTX 4090. To check: `pytest -q
+  mirobody/tests/test_setup_preload_order.py`; on a GPU, `gpu_stack_check.sh`
+  lists no `tensor overrides to CPU`.
 
 - **Uploading a file with 401 in its name signed the person out**
   (thetahealth/mirobody-web#44). The web client read every upload message
@@ -139,6 +450,177 @@
   `harness100-20261208`; its automatic totals are comparable with
   `-20261023c`. To check: `pytest -q mirobody/tests/test_local_jury.py
   mirobody/tests/test_local_judge_prompt.py`, and `jury.py --help`.
+
+- **A part of a document the model server dropped was lost, and the upload
+  still said it was done.** On a local model llama.cpp's router closed one
+  page's extraction after 377 s ("Failed to read connection", HTTP 500): its
+  15 readings were never saved, nothing asked again, and the file showed as
+  completed. A page's request is now made a second time after a dropped
+  connection or a server error, but not after a timeout, which has already
+  waited its full time, and not for a model the router failed to load. A part
+  still unanswered leaves the file failed, with the readings of the other
+  parts saved and the reason "the model did not answer for N of the file's M
+  parts", so the file list offers Reprocess. To check: `pytest -q
+  mirobody/tests/test_extraction_part_lost.py`.
+
+- **A tool call the model wrote as text was shown and saved as the answer.**
+  MiniCPM5-15B, asked for a sleep average, ran `code_exec` four times, had
+  the same code refused four more, went over its cap, and in the turn's last
+  call, made with tool calls off, wrote `<function name="code_exec">…` into
+  the answer; after 522 s that markup was the reply. In a reply with no parsed
+  call, a call written to one of the turn's tools is now cut
+  (`WrittenCallMiddleware`); when nothing else is left, the model is asked
+  once more, with no tools, for the answer in words. The stream never shows a
+  reply that opens with such markup as the answer. To check: `pytest -q
+  mirobody/tests/test_written_call.py`.
+
+- **Importing an Apple clinical record again undid what the person had done
+  to its medications.** The import writes each plan with the store's `put`,
+  which rewrote every column of a plan already stored: a plan the person had
+  stopped read active again, a corrected dose, schedule or end went back to
+  the record's, a confirmation was withdrawn, and a removed plan came back on
+  the list. A plan from a `MedicationRequest` also started on the day of the
+  import, so every re-import moved its start to that day, and the order's own
+  dates were dropped. Now a stop, a resume, a removal, a correction or a
+  confirmation, from the web client, the API or the journal, stamps the plan
+  `person_changed_at`, and a re-import rewrites only a plan without it: one
+  nobody has changed still follows a record the clinic revised. An order's
+  plan starts and ends on its dosage bounds, then its dispense validity, then
+  the day it was written; only an order with none of them starts on the
+  import day. The schema replay at start adds the column and marks the plans
+  stopped or removed before it existed; a correction or a confirmation made
+  before then cannot be told from an import, and the next re-import still
+  undoes it. A deployment that provisions its own schema (`BOOTSTRAP_SCHEMA:
+  false`) runs the column's `ALTER TABLE` and the `UPDATE` beneath the course
+  table in `mirobody/schema/31_medications.sql` before upgrading. To check:
+  `pytest -q mirobody/tests/test_apple_medication_request.py`, and with a
+  database `pytest -q mirobody/tests/test_postgres_regressions.py -k
+  "reimport_keeps or marker_existed"`.
+
+- **A model citing a medication made up its row id.** `query_medications`
+  showed no ids, so DeepSeek cited a Metformin plan as `[r1]` (2026-12-04) and
+  the local models did the same. A plan, a recorded dose and a course now each
+  carry one, minted like a reading's, and `/api/citations` resolves it live
+  with `kind: medication`: a plan or dose since deleted is "gone". Before,
+  such an id fell through to the aggregate branch and resolved "ok" over no
+  readings. To check: `pytest -q mirobody/tests/test_medication_rids.py`.
+
+- **Titles, summaries and page extraction halved a local answer's speed.**
+  `local-utils` is the agent's own model with thinking off, and llama.cpp
+  serves it with two slots sharing one batch, so a side request sent while a
+  person waited took half the model: the large size read prompts at about 75
+  tokens/s alone and half that beside one, and did not finish its benchmark
+  questions in time. A side request to the same local model (same address and
+  model id) now waits while an answer is being written, for up to 600 s, then
+  goes anyway; a request the answer makes itself (an image `read_file` sends
+  to the model) never waits, and a cloud route is never held. The profile's
+  scenario, written by the worker process, is not held. To check: `pytest -q
+  mirobody/tests/test_answer_gate.py`.
+
+- **The large local size thought at its template's highest everyday level.**
+  The app tells a local model's template only whether to think, and Qwen4's
+  template then thinks at `high`: on 30 questions (IQ3, 2026-12-09) it wrote
+  197k characters of reasoning and the run took 63 minutes. The `local` entry
+  now asks for `low` (`chat_template_kwargs.reasoning_effort`), sent only
+  while thinking is on: Qwen4's template answers a level sent with thinking
+  off with HTTP 500, and every `local-utils` request has thinking off, so
+  the level cannot be set on the model server. At low the same questions took
+  38 minutes with a third of the reasoning, and 28 passed to 27. MiniCPM5's
+  templates do not read the key. One question, a sleep average, still
+  thought past 600 s at either level, so the large size's presets now also
+  stop thinking after 2,048 tokens (`reasoning-budget = 2048`; a request with
+  thinking off is unaffected). With low effort, the budget and side requests
+  held while an answer is written, the 30 questions took 24 minutes against
+  52 with the MTP draft alone, at a median 31 s against 69, and 29 passed;
+  the sleep question, cut off mid-thought at the budget, answered right in
+  242 s. To check: `pytest -q tests/agent/test_chat_thinking_policy.py
+  mirobody/tests/test_local_model_contract.py`.
+
+- **The medication history called every ended plan "open", and gave no dose.**
+  A plan entered with an end date keeps an open course, because that date can
+  still move, and the history view read the course as stored: a 25 ug plan
+  entered for 2024-07-25 to 2024-09-07 read `closed_by=open` with no end, as did
+  all 18 ended plans in a benchmark database (2026-12-09). Asked for the first
+  dose and when it ended, a model swept the view's end date one day at a time
+  over 49 calls and answered that it had no dose. An open course whose plan has
+  passed its end date now reads as `completed` on that date in the history view,
+  in `GET /api/v1/medications/{plan_id}` and `/courses`, and in a cited course
+  (`meds.settle_courses`); nothing is written back. Each history row also
+  carries its plan's dose, since a dose change is a new plan. To check:
+  `pytest -q mirobody/tests/test_medication_history.py`.
+
+- **Medications imported from Apple Health were missing from the medication
+  history.** The Apple import writes each plan with the store's `put`, which
+  stores no course, and `query_medications(view="history")`,
+  `GET /api/v1/medications/{plan_id}` and `/courses` listed stored courses
+  only, so every plan imported from a clinical record was left out of all
+  three. A plan with no course stored now reads as the course its dates imply
+  (`meds.courses`): open from its start, `completed` on an end that has
+  passed, or `stopped`, with its dose in the history view; a cited course
+  resolves the same way. Nothing is written, so plans already imported read
+  right without a migration or a re-import, and a re-import that moves a
+  plan's dates moves its course and adds no row. Stopping such a plan records
+  the course from the same start. To check: `pytest -q
+  mirobody/tests/test_medication_history.py`, and with a database
+  `pytest -q mirobody/tests/test_postgres_regressions.py -k apple_imported`.
+
+- **The 100-question benchmark still failed correct answers by where they
+  put the label.** Reviewing three runs by hand overturned 26 automatic
+  failures, and 25 were the scorer: a table row "Excess above the upper limit
+  | 24" bound 24 to "limit"; "ALT was 74 U/L and AST was 62 U/L" bound 74 to
+  AST; "AST ÷ ALT = 0.84" never named the `AST/ALT` ratio; "Your hemoglobin
+  was 158 g/L, which converts to 15.8 g/dL" and "これを換算すると、147 g/L は
+  14.7 g/dL" lost the subject after the first clause; "Five recorded
+  entries", "the direction is down", "每日 1 次" and "75 µg" were not read
+  as 5, a decrease, `1次` and `ug`. The scorer now reads the first value after
+  a colon with the label that opens the text before it, each part of an
+  "A … and B …" clause on its own, a slash in a label as `÷` too, and, for a
+  fact with no rival label, a line that names the subject and no other test
+  as a whole, a clause that repeats one of its values or opens with
+  "this"/"これ" as continuing it; it reads counts written as words before a
+  counted noun, "down"/"drop" as a decrease, and the signed value as the
+  direction when the question asks for the signed change. A year and month
+  ("2026 年 7 月") now give the days after them their year. The 26th was a
+  cite to a row id no tool showed, and still fails. Questions and expected
+  facts are unchanged, so saved results rescore with `score.py`; rescoring
+  every saved run turned no pass into a failure.
+  `tests/agent/test_local_eval_contract.py` pins each reading beside a wrong
+  answer that still fails.
+- **The benchmark read a reading shown in its reader's unit as missing.**
+  Since #390 an English account sees a report's 62 µmol/L creatinine as
+  0.701 mg/dL and its 6.24 mmol/L glucose as 112 mg/dL. `load.py --verify`
+  still compared the printed rows with the shown numbers, so on a 2026-12-08
+  run it found 376 of the 13 documents' 429 rows, with 107 "extra"; read by
+  what they printed, the same stored rows are 425 found and 58 extra. An
+  answer giving the 112 mg/dL the tool showed failed a 6.24 fact. A document is now checked against the
+  records API's `printed` number, unit, range and code, and a number fact
+  also passes as a value the tools showed for a coded reading when that value
+  converts back to the fact (`standardize.display_unit` for each reader,
+  `units.convert_value`) within its tolerance and the shown rounding; the
+  answer still has to bind it to the fact's label. Rescoring all 1,540 saved
+  answers changed one verdict, that glucose answer.
+- **The benchmark failed five more kinds of correct answer.** The
+  2026-12-08 runs of the three local sizes and two candidates repeated them:
+  a genotype written under its own heading after a list naming the locus
+  ("- rsID: rs671", then "- 生のコール値は **GA**"); a mean on a line of its
+  own with no label before the colon ("**所有已记录数值的平均值：77.7 mmHg**");
+  a difference written with its sign ("差值约 −554 步/天"); a change worked
+  out in the reader's unit (131 − 112 = 19 mg/dL for a 1.01 mmol/L glucose
+  change) and "the ratio of AST to ALT is 0.838"; and absence said another
+  way ("I do not have a weight reading recorded", "does not necessarily
+  mean", "在參考上限的下方"). A genotype is now the locus's when the answer
+  names that locus and no other; an unlabelled line that opens with an
+  attribute word continues the last subject while no other test has been
+  named since; a difference, magnitude or excess may carry its direction's
+  sign, while a "change" and a "signed change" keep theirs; a difference may
+  be worked out from two readings of one test the answer quoted in the unit
+  the tools showed, within both readings' rounding; "A to B" names `A/B`;
+  and the phrasings are read. Rescoring all 1,673 saved answers turned 27
+  failures into passes and no pass into a failure; each of the 27 was read
+  and is correct, though one is a sleep total that passes on its rounded
+  "≈ 47.6 hours", a question review already sets aside because the tool
+  gives whole minutes. `tests/agent/test_local_eval_contract.py` pins each
+  reading beside a wrong answer that still fails.
 
 - **Names Indian lab reports print now resolve, and a capital `RATIO` no
   longer answers the dialysis ratio** (#416). Thyrocare prints names in

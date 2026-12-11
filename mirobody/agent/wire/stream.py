@@ -31,7 +31,7 @@ from .events_bridge import (
     tool_call_events,
 )
 from mirobody.agent.models.usage import UsageAccumulator
-from mirobody.agent.models.messages import message_reasoning
+from mirobody.agent.models.messages import message_reasoning, without_written_calls
 
 from mirobody.kernel.ops import is_driver_exception
 
@@ -137,6 +137,10 @@ class TurnStream:
         self._observed_calls.update(call["id"] for call in
                                     [*(getattr(message, "tool_calls", None) or []),
                                      *(getattr(message, "invalid_tool_calls", None) or [])] if call.get("id"))
+        if not work and text.lstrip().startswith(("<function", "<tool_call>")):
+            # A reply opening with a written tool call is not an answer under
+            # any harness; `self._text` still holds what a cut reply streamed.
+            text, _ = without_written_calls(text)
         if text:
             yield {"type": REASONING, "reasoning": text} if work else {"type": TEXT, "text": text}
         self._inline = _InlineThinking()

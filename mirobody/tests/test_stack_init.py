@@ -214,6 +214,25 @@ def test_a_folder_it_may_not_write_names_the_user_flag(tmp_path: Path) -> None:
         folder.chmod(0o755)
 
 
+@posix_only
+@pytest.mark.skipif(hasattr(os, "geteuid") and os.geteuid() == 0, reason="root writes anywhere")
+def test_a_folder_it_may_not_write_on_a_system_without_uids(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Windows has no os.getuid; the read-only folder is how a POSIX run gets
+    # the same PermissionError there.
+    monkeypatch.delattr(os, "getuid")
+    folder = tmp_path / "theirs"
+    folder.mkdir()
+    folder.chmod(0o555)
+    try:
+        with pytest.raises(InitError, match="Choose a folder you can write to") as raised:
+            init_stack(folder, ROOT)
+        assert "--user" not in str(raised.value)
+        # Not mkstemp's random file inside it (Windows verification, 2026-12-11).
+        assert f"may not write or read {folder}. " in str(raised.value)
+    finally:
+        folder.chmod(0o755)
+
+
 def test_the_command(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     monkeypatch.setenv("MIROBODY_STACK_DIR", str(ROOT))
     main(["init", str(tmp_path)])

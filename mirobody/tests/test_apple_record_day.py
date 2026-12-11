@@ -85,7 +85,7 @@ def stored(monkeypatch):
 def test_import_without_tz_reads_each_record_in_its_own_offset(stored, tmp_path):
     cli, batches, ranges = stored
     export = tmp_path / "export.xml"
-    export.write_text(_EXPORT)
+    export.write_text(_EXPORT, encoding="utf-8")
     cli.main(["import", "apple", str(export), "--into", "1"])
     records = [r for batch in batches for r in batch.healthData]
     assert [r.timezone for r in records] == ["UTC+08:00", "UTC+05:30"]
@@ -101,7 +101,7 @@ def test_import_without_tz_reads_each_record_in_its_own_offset(stored, tmp_path)
 def test_import_keeps_a_named_zone_that_agrees(stored, tmp_path):
     cli, batches, _ranges = stored
     export = tmp_path / "export.xml"
-    export.write_text(_EXPORT)
+    export.write_text(_EXPORT, encoding="utf-8")
     cli.main(["import", "apple", str(export), "--into", "1", "--tz", "Asia/Shanghai"])
     assert [r.timezone for b in batches for r in b.healthData] == ["Asia/Shanghai", "UTC+05:30"]
 

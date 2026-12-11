@@ -23,7 +23,7 @@ CANDIDATE_SHA256 = "557fed0f94ff613a091be21a877ebc2b4f7dd2e5019ebfcb6d636afd8408
 def _run(manifest: Path, output: Path) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [sys.executable, str(SCRIPT), "--manifest", str(manifest), "--output", str(output)],
-        capture_output=True, text=True, check=False,
+        capture_output=True, encoding="utf-8", check=False,
     )
 
 
@@ -183,7 +183,7 @@ class SiteCatalogBuildTests(unittest.TestCase):
             result = subprocess.run(
                 [sys.executable, str(SCRIPT), "--manifest", str(manifest_path),
                  "--output", str(output), "--big-bed-to-bed", str(converter)],
-                capture_output=True, text=True, check=False,
+                capture_output=True, encoding="utf-8", check=False,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
             counts = json.loads(result.stdout)

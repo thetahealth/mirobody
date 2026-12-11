@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS th_medication_plan (
     stopped_on        date,
     create_time       timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
     update_time       timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
+    person_changed_at timestamp with time zone,
     deleted           integer NOT NULL DEFAULT 0
 );
 
@@ -37,6 +38,14 @@ CREATE TABLE IF NOT EXISTS th_medication_plan (
 -- in schedule order. `schedule` holds only structure, so the words a parser
 -- could not turn into structure had nowhere to go and were dropped.
 ALTER TABLE th_medication_plan ADD COLUMN IF NOT EXISTS instructions_text text;
+
+-- When the person, or a member they granted write access, last changed the
+-- plan: corrected, confirmed, stopped, resumed or removed it. NULL while the
+-- plan is as an import wrote it, and only then may a re-import of the same
+-- record rewrite it (`PostgresMedicationStore.put`). Without it a re-import
+-- of an Apple clinical record put back every plan the person had stopped,
+-- corrected or removed.
+ALTER TABLE th_medication_plan ADD COLUMN IF NOT EXISTS person_changed_at timestamp with time zone;
 
 CREATE INDEX IF NOT EXISTS idx_th_medication_plan_user
     ON th_medication_plan (user_id, status) WHERE deleted = 0;
@@ -59,6 +68,18 @@ CREATE TABLE IF NOT EXISTS th_medication_course (
 
 CREATE INDEX IF NOT EXISTS idx_th_medication_course_plan
     ON th_medication_course (plan_id, start_date);
+
+-- A plan stopped or removed before `person_changed_at` existed. Only a stop
+-- or a removal leaves a closed course or `entered_in_error`, and both set the
+-- column now, so after one start this updates nothing. `update_time` is the
+-- plan's last write, the nearest date the table holds. A correction or a
+-- confirmation made before the column existed left nothing that tells it
+-- from an import, and is not recovered.
+UPDATE th_medication_plan p SET person_changed_at = p.update_time
+WHERE p.person_changed_at IS NULL AND (
+    p.status = 'entered_in_error'
+    OR EXISTS (SELECT 1 FROM th_medication_course c WHERE c.plan_id = p.plan_id AND c.closed_by IS NOT NULL)
+);
 
 -- What actually happened. Only `taken` and `skipped` are ever stored — the
 -- other four states of a dose are derived from the clock.

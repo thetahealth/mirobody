@@ -15,7 +15,7 @@ pytest.importorskip("openai")
 from mirobody.agent.tools.health_indicators_service import _envelope_for
 from mirobody.collect import observations
 from mirobody.collect.files.services import indicator_store, table_indicators
-from mirobody.collect.files.services.indicator_extractor import IndicatorExtractor, names_a_reading
+from mirobody.collect.files.services.indicator_extractor import IndicatorExtractor, ModelRead, names_a_reading
 from mirobody.collect.query import _bucket_row, _catalog_row, _stats_row
 from mirobody.kernel import query
 
@@ -212,7 +212,7 @@ async def test_scanner_settings_and_record_headings_are_not_readings(monkeypatch
     rows += [_row(name, f"synthetic finding {i}", method="Imaging") for i, name in enumerate(_FINDINGS_235)]
     answer = {"content_type": "medical_report", "content_info": {"date_time": "2026-03-04 08:00:00"},
               "indicators": rows}
-    monkeypatch.setattr(IndicatorExtractor, "_llm_extract", AsyncMock(return_value=answer))
+    monkeypatch.setattr(IndicatorExtractor, "_llm_extract", AsyncMock(return_value=ModelRead(answer, 1, 0)))
 
     reading = await IndicatorExtractor.read_indicators("A synthetic check-up page with no table in it.")
 
@@ -274,7 +274,7 @@ async def test_the_table_rules_rows_pass_the_same_gate(monkeypatch):
         "| D | 16 | cm | |",
         "| Gn | 50 | | |",
     ])
-    model = AsyncMock(return_value=None)
+    model = AsyncMock(return_value=ModelRead(None, 1, 1))
     monkeypatch.setattr(IndicatorExtractor, "_llm_extract", model)
 
     reading = await IndicatorExtractor.read_indicators(text)
@@ -811,7 +811,7 @@ async def test_a_models_points_under_an_unmarked_tab_are_dropped(monkeypatch, ma
     model_rows = [_row("体重", "74.6", "kg"), _row("脂肪", "75.8", "kg"), _row("目标体重", "68.0", "kg"),
                   _row("初始体重", "81.0", "kg")]
     answer = {"content_type": "medical_report", "content_info": {"date_time": ""}, "indicators": model_rows}
-    monkeypatch.setattr(IndicatorExtractor, "_llm_extract", AsyncMock(return_value=answer))
+    monkeypatch.setattr(IndicatorExtractor, "_llm_extract", AsyncMock(return_value=ModelRead(answer, 1, 0)))
 
     reading = await IndicatorExtractor.read_indicators(text)
 

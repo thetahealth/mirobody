@@ -96,7 +96,7 @@ async def run(base: str, corpus: Path, *, agent: bool = False,
               export_path: Path | None = None,
               expected_site_version: str | None = None,
               guard_log: Path | None = None) -> None:
-    manifest = json.loads((corpus / "MANIFEST.json").read_text())
+    manifest = json.loads((corpus / "MANIFEST.json").read_text(encoding="utf-8"))
     truth = {call["rsid"]: call for call in manifest["calls"]}
     coverage = load_cpic().array_coverage("CYP2C19", dict.fromkeys(truth, "called"))
     guard_offset = guard_log.stat().st_size if guard_log else 0
@@ -163,7 +163,7 @@ async def run(base: str, corpus: Path, *, agent: bool = False,
             export.raise_for_status()
             if filename == "public.vcf" and export_path is not None:
                 export_path.parent.mkdir(parents=True, exist_ok=True)
-                export_path.write_text(export.text)
+                export_path.write_text(export.text, encoding="utf-8")
             assert "##reference=GRCh38" in export.text
             assert "##mirobody_normalizer_version=" in export.text
             assert "##mirobody_format_id=" in export.text

@@ -239,7 +239,7 @@ def saved_manifest(run_data: dict) -> list[dict]:
 def load_manifest(run_data: dict, cases_file: Path | None) -> tuple[list[dict], dict]:
     """The cases to judge against, and where they came from."""
     if cases_file:
-        manifest = [json.loads(line) for line in cases_file.read_text().splitlines() if line.strip()]
+        manifest = [json.loads(line) for line in cases_file.read_text(encoding="utf-8").splitlines() if line.strip()]
         return manifest, {"kind": "explicit_override", "file": cases_file.name,
                           "original_cases_sha256": run_data.get("cases_sha256")}
     return saved_manifest(run_data), {"kind": "frozen_manifest"}
@@ -265,7 +265,7 @@ def main() -> int:
 
     if args.limit < 0:
         ap.error("--limit must be nonnegative")
-    run_data = json.loads((args.results / "qa.json").read_text())
+    run_data = json.loads((args.results / "qa.json").read_text(encoding="utf-8"))
     manifest, source = load_manifest(run_data, args.cases_file)
     cases = {c["id"]: c for c in manifest}
     if len(cases) != len(manifest):
@@ -279,7 +279,7 @@ def main() -> int:
     if len(runs) != len(run_data.get("runs") or []):
         raise ValueError("Duplicate attempted case ids")
     cache_path, meta_path = verdict_paths(args.results, args.model)
-    cache ={} if args.force or not cache_path.exists() else json.loads(cache_path.read_text())
+    cache ={} if args.force or not cache_path.exists() else json.loads(cache_path.read_text(encoding="utf-8"))
     counts = {"selected": len(selected), "attempted": 0, "text_present": 0, "answered": 0,
               "judged": 0, "unknown_case": 0, "evaluator_failure": 0, "correct": 0,
               "run_failure": 0, "missing_run": 0}
@@ -328,11 +328,11 @@ def main() -> int:
         counts["judged"] += 1
         counts["correct"] += verdict["correct"]
         outcomes[case_id] = {"status": "judged", "correct": verdict["correct"]}
-        cache_path.write_text(json.dumps(cache, ensure_ascii=False, indent=1))
+        cache_path.write_text(json.dumps(cache, ensure_ascii=False, indent=1), encoding="utf-8")
     metadata = {"rubric": PROMPT_VERSION, "model": args.model, "endpoint": _base_url(),
                 "cases_sha256": manifest_sha256(manifest), "cases_source": source,
                 "selected_ids": selected, "counts": counts, "outcomes": outcomes}
-    meta_path.write_text(json.dumps(metadata, ensure_ascii=False, indent=2) + "\n")
+    meta_path.write_text(json.dumps(metadata, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(counts, ensure_ascii=False))
     print(f"judged {counts['judged']}/{counts['selected']} selected with {args.model}: "
           f"{counts['correct']} correct, {counts['evaluator_failure']} evaluator failures")

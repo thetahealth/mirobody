@@ -232,7 +232,7 @@ def test_nebula_uses_only_its_matching_key_and_keeps_reasoning_identity(case, tm
     monkeypatch.delenv("NEUBULA_API_KEY", raising=False)
     monkeypatch.setenv("OPENROUTER_API_KEY", "unrelated-key")
     env = tmp_path / "private.env"
-    env.write_text('NEUBULA_API_KEY="synthetic-nebula-key"\n')
+    env.write_text('NEUBULA_API_KEY="synthetic-nebula-key"\n', encoding="utf-8")
     seen = []
 
     class Opener:

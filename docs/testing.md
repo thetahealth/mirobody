@@ -12,30 +12,36 @@ long-lived venv:
 
 | install | packages | tests |
 | --- | --- | --- |
-| `'.[test]'` | 20 | 2753 passed, 347 skipped, 16 xfailed |
-| `'.[test,parse]'` | 69 | 2890 passed, 326 skipped, 16 xfailed |
-| `'.[test,app]'` | 147 | 3479 passed, 194 skipped, 16 xfailed |
+| `'.[test]'` | 20 | 2849 passed, 362 skipped, 16 xfailed |
+| `'.[test,parse]'` | 69 | 3069 passed, 344 skipped, 16 xfailed |
+| `'.[test,app]'` | 147 | 3701 passed, 199 skipped, 16 xfailed |
 
 The extras change less of what a clone can run than the package counts
-suggest. Seventy-five public modules are kept in `mirobody/tests`, described
+suggest. Eighty-seven public modules are kept in `mirobody/tests`, described
 below, and most need no extra, so every install runs them in a clone.
-`[parse]` adds 137 tests, most of them the capability probes (48), which
-import the parser's dependencies, the scanned-page OCR routing (24), which
-builds PDFs, the profile refresh (22), which imports the model client's, and
-the local model's readiness checks (12); sub-day bounds (8), configuration
-precedence (5), the absence semantics (4), a model that answers nothing (4),
-the value-range filter (4), the last-N-days window (3) and three single cases
-make up the rest. `[app]` adds 589 more, the ones that need FastAPI or the MCP
-SDK and skip without them (`pytest.importorskip`): the extraction (250),
-security-gate (89), collection (76) and plugin-directory (22) regressions,
-a finding's printed fields (43) and its word-for-word check (14), a
-journal's complaints (18), a file that leaves no reading (15), the Apple
-record day (11), the Files page's type words (11), the calculator's rows
-(8), the trend service (8), the Chinese names (6), the confirmation route
-checks (5), the citation endpoint (4), an upload while the model loads (4),
-the calculator saying why it has nothing to compute (3), the chat turn's
-citation repair (1) and the MCP tools' reference unit (1). The 194
-database cases (181 PostgreSQL regressions, 12 Apple transport election, one
+`[parse]` adds 220 tests, most of them the capability probes (48), which
+import the parser's dependencies, the machine's size suggestion (26), which
+imports the configuration package, the scanned-page OCR routing (24), which
+builds PDFs, the profile refresh (22), which imports the model client's, the
+local model's readiness checks (18) and the benchmark jury (17); the
+medication row ids (9), sub-day bounds (8), the answer gate (7), image
+downscaling (7), Apple medication orders (5), configuration precedence (5), a
+host model server's key (5), the absence semantics (4), a model that answers
+nothing (4), the value-range filter (4), the last-N-days window (3) and four
+single cases make up the rest. `[app]` adds 632 more, the ones that need
+FastAPI, the MCP SDK or a YAML reader and skip without them
+(`pytest.importorskip`): the extraction (250), security-gate (89), collection
+(76) and plugin-directory (22) regressions, a finding's printed fields (43)
+and its word-for-word check (14), a journal's complaints (18), a file that
+leaves no reading (15), the setup page's load order (14), the Apple record day
+(11), the Files page's type words (11), a dropped part of a document (9), a
+tool call written as text (9), the calculator's rows (8), the trend service
+(8), the Chinese names (6), the confirmation route checks (5), a host model
+server's key (5), the citation endpoint (4), the machine's size suggestion
+(4), an upload while the model loads (4), the calculator saying why it has
+nothing to compute (3), every setup size being a preset section (2), the chat
+turn's citation repair (1) and the MCP tools' reference unit (1). The 199
+database cases (186 PostgreSQL regressions, 12 Apple transport election, one
 Apple daily-figure catalogue) skip on every install until
 `MIROBODY_TEST_POSTGRES_DSN` names a database (see below); CI supplies one.
 The skills module also ships in the wheel as inspectable release evidence,
@@ -45,11 +51,11 @@ below, and five comma shapes the answer check still reads its own way
 (`test_printed_commas.py`). What the extras still decide is what the SERVER
 needs, which is what the package counts are for.
 
-<sub>Measured 2026-12-04 for 1.6.4 on a clone-shaped tree, each install in a
+<sub>Measured 2026-12-11 for 1.6.5 on a clone-shaped tree, each install in a
 fresh venv: packages are `uv pip freeze` lines, tests `pytest -q mirobody/tests`
-(3689 collected with `[app]`; plain `pytest -q`, which also collects the
-published modules under `tests/`, finds 3979: 3766 passed, 197 skipped,
-16 xfailed; with a database DSN 3960 pass and three skip, the Python-analysis
+(3916 collected with `[app]`; plain `pytest -q`, which also collects the
+published modules under `tests/`, finds 4265: 4047 passed, 202 skipped,
+16 xfailed; with a database DSN 4246 pass and three skip, the Python-analysis
 execution cases below, which need the local image). The table counts
 `mirobody/tests` only; the published Python-analysis checks below live in
 `tests/`. `pytest` in a checkout with the remaining maintainers' local

@@ -15,6 +15,12 @@ from pathlib import Path
 
 import pytest
 
+# The benchmark's common module imports requests, which arrives with [app]
+# (through requests-oauthlib), not with [test]. CI's minimal job had it only
+# because twine, installed for the package check, pulls it in; a plain
+# `pip install -e '.[test]'` aborted collection here.
+pytest.importorskip("requests")
+
 _HERE = Path(__file__).resolve().parents[2] / "benchmarks" / "local_models"
 sys.path.insert(0, str(_HERE))
 _spec = importlib.util.spec_from_file_location("local_jury", _HERE / "jury.py")
@@ -83,8 +89,8 @@ def _manifest_sha(cases):
 
 def test_a_judge_of_another_manifest_is_refused(tmp_path):
     cache, meta = _jury.judge.verdict_paths(tmp_path, JUDGES[0])
-    cache.write_text("{}")
-    meta.write_text(json.dumps({"model": JUDGES[0], "cases_sha256": "other", "outcomes": {}}))
+    cache.write_text("{}", encoding="utf-8")
+    meta.write_text(json.dumps({"model": JUDGES[0], "cases_sha256": "other", "outcomes": {}}), encoding="utf-8")
     with pytest.raises(SystemExit):
         _jury.load_votes(tmp_path, JUDGES[0], _manifest_sha([]))
 
@@ -94,9 +100,9 @@ def test_only_verdicts_for_this_manifest_and_rubric_count(tmp_path):
     cache, meta = _jury.judge.verdict_paths(tmp_path, JUDGES[0])
     cache.write_text(json.dumps({"a": {"correct": True, "cases_sha256": sha, "rubric": "r1"},
                                  "b": {"correct": True, "cases_sha256": "old", "rubric": "r1"},
-                                 "c": {"correct": False, "cases_sha256": sha, "rubric": "r0"}}))
+                                 "c": {"correct": False, "cases_sha256": sha, "rubric": "r0"}}), encoding="utf-8")
     meta.write_text(json.dumps({"model": JUDGES[0], "cases_sha256": sha, "rubric": "r1", "outcomes": {
         "a": {"status": "judged"}, "b": {"status": "judged"}, "c": {"status": "judged"},
-        "d": {"status": "evaluator_failure"}}}))
+        "d": {"status": "evaluator_failure"}}}), encoding="utf-8")
     votes, _ = _jury.load_votes(tmp_path, JUDGES[0], sha)
     assert votes["a"]["correct"] is True and votes["b"] is None and votes["c"] is None and votes["d"] is None

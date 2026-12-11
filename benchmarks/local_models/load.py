@@ -148,7 +148,7 @@ def wait_document(account: Account, key: str, name: str, *, since: str, t0: floa
 
 def _app_log(since: str) -> str:
     out = subprocess.run(["docker", "compose", "logs", "--no-log-prefix", "--since", since, "mirobody"],
-                         cwd=COMPOSE_DIR, capture_output=True, text=True, timeout=120)
+                         cwd=COMPOSE_DIR, capture_output=True, encoding="utf-8", timeout=120)
     return out.stdout
 
 

@@ -24,22 +24,22 @@ def generate(tmp_path):
                     "METHOD_TYP": "", "LONG_COMMON_NAME": "Creatinine [Mass/volume] in Body fluid",
                     "SHORTNAME": "Creat Fld-mCnc", "EXAMPLE_UCUM_UNITS": "mg/dL"}
         records = [{**defaults, **r} for r in records]
-        with (table / "Loinc.csv").open("w", newline="") as fh:
+        with (table / "Loinc.csv").open("w", newline="", encoding="utf-8") as fh:
             writer = csv.DictWriter(fh, fieldnames=["LOINC_NUM", *defaults])
             writer.writeheader()
             writer.writerows(records)
         (orders / "LoincUniversalLabOrdersValueSet.csv").write_text(
-            "LOINC_NUM\n" + "".join(r["LOINC_NUM"] + "\n" for r in records))
+            "LOINC_NUM\n" + "".join(r["LOINC_NUM"] + "\n" for r in records), encoding="utf-8")
         base = metrics._read_tsv("catalog/metrics.tsv")
         header = list(base[0])
         catalogue = tmp_path / "catalogue.tsv"
-        with catalogue.open("w", newline="") as fh:
+        with catalogue.open("w", newline="", encoding="utf-8") as fh:
             writer = csv.DictWriter(fh, fieldnames=header, delimiter="\t")
             writer.writeheader()
             writer.writerows(existing if existing is not None else base[:1])
         out = tmp_path / "proposed.tsv"
         assert main(["--loinc", str(root), "--catalog", str(catalogue), "--out", str(out)]) == 0
-        with out.open() as fh:
+        with out.open(encoding="utf-8") as fh:
             return list(csv.DictReader(fh, fieldnames=header, delimiter="\t"))
     return run
 

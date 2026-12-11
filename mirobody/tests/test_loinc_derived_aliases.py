@@ -92,13 +92,13 @@ def synthetic_release(tmp_path):
 
         directory = tmp_path / "release" / "LoincTable"
         directory.mkdir(parents=True, exist_ok=True)
-        with (directory / "Loinc.csv").open("w", newline="") as fh:
+        with (directory / "Loinc.csv").open("w", newline="", encoding="utf-8") as fh:
             writer = csv.DictWriter(fh, fieldnames=["LOINC_NUM", "STATUS", "CLASS", *ALIAS_FIELDS])
             writer.writeheader()
             for record in records:
                 writer.writerow({"STATUS": "ACTIVE", "CLASS": "CHEM", **record})
         catalogue = tmp_path / "catalogue.tsv"
-        catalogue.write_text("loinc\tdisplay\n" + "".join(f"{r['LOINC_NUM']}\tSynthetic\n" for r in records))
+        catalogue.write_text("loinc\tdisplay\n" + "".join(f"{r['LOINC_NUM']}\tSynthetic\n" for r in records), encoding="utf-8")
         return directory.parent, catalogue, tmp_path / "aliases.tsv", tmp_path / "manifest.tsv"
     return write
 
@@ -109,7 +109,7 @@ def _generate(paths):
     release, catalogue, out, manifest = paths
     assert main(["--loinc", str(release), "--catalog", str(catalogue), "--out", str(out),
                  "--manifest", str(manifest)]) == 0
-    return [tuple(line.split("\t")) for line in out.read_text().splitlines() if not line.startswith("#")]
+    return [tuple(line.split("\t")) for line in out.read_text(encoding="utf-8").splitlines() if not line.startswith("#")]
 
 
 def test_one_code_repeated_across_fields_is_not_ambiguous(synthetic_release):

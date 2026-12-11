@@ -153,10 +153,19 @@ async def _vision() -> tuple[bool, str]:
     from mirobody.utils.config.llm import resolve_route
     from mirobody.utils.llm import vision_extract
 
+    from mirobody.utils.config.llm import NoProviderError
+
     spec = resolve_route("vision")
     if spec is None:
         return False, "no vision entry is usable"
-    text = await vision_extract(text_image("Glucose 5.4 mmol/L"), "image/png", "Transcribe the text in this image exactly.")
+    try:
+        text = await vision_extract(text_image("Glucose 5.4 mmol/L"), "image/png",
+                                    "Transcribe the text in this image exactly.")
+    except NoProviderError:
+        # The loaded model said it cannot see; photos go to the OCR entry.
+        if resolve_route("ocr") is None:
+            raise
+        return True, f"{spec.alias} runs {spec.model}, which cannot read images: photos go to the OCR entry"
     return "5.4" in text, f"{spec.alias}: {text.strip()[:80]!r}"
 
 

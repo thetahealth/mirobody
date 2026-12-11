@@ -52,9 +52,10 @@ _local_without_proxy(APP, ROUTER)
 PASSWORD = os.environ.get("BENCH_PASSWORD", "local-models-bench")
 EMAIL_DOMAIN = "bench.mirobody.local"
 
-#: The sizes of 1.5.4 (config.llm.yaml LOCAL_SETUP) and the preset section
-#: each names. The document reader is the same for all of them.
-SIZES = {"tiny": "minicpm5-1b", "small": "minicpm5-2b", "large": "qwen3.8-27b"}
+#: The sizes config.llm.yaml's LOCAL_SETUP offers, with tiny (evaluated in
+#: 1.5.4, not offered), and the preset section each names. The document reader
+#: is the same for all of them.
+SIZES = {"tiny": "minicpm5-1b", "small": "minicpm5-2b", "medium": "minicpm5-15b-a2.5b", "large": "qwen4-35b-a3b"}
 OCR_MODEL = "glm-ocr"
 
 
@@ -313,7 +314,7 @@ def llama_processes() -> list[dict[str, Any]]:
     """The llama-server processes: the router and the one child per loaded
     model, with resident set size (`ps -o rss`) and, on macOS, the physical
     footprint (`footprint`), which counts Metal buffers that RSS does not."""
-    out = subprocess.run(["ps", "-axo", "pid=,ppid=,rss=,command="], capture_output=True, text=True).stdout
+    out = subprocess.run(["ps", "-axo", "pid=,ppid=,rss=,command="], capture_output=True, encoding="utf-8").stdout
     procs = []
     for line in out.splitlines():
         parts = line.split(None, 3)
@@ -337,7 +338,7 @@ def _footprint_mb(pid: int) -> float | None:
     if not Path("/usr/bin/footprint").exists():
         return None
     try:
-        out = subprocess.run(["/usr/bin/footprint", "-f", "bytes", str(pid)], capture_output=True, text=True,
+        out = subprocess.run(["/usr/bin/footprint", "-f", "bytes", str(pid)], capture_output=True, encoding="utf-8",
                              timeout=60).stdout
     except (OSError, subprocess.TimeoutExpired):
         return None
@@ -382,7 +383,7 @@ def resources() -> dict[str, Any]:
     free_gb = shutil.disk_usage(HERE).free / 2**30          # GiB, as df -h reports it
     pct = None
     try:
-        out = subprocess.run(["memory_pressure"], capture_output=True, text=True, timeout=30).stdout
+        out = subprocess.run(["memory_pressure"], capture_output=True, encoding="utf-8", timeout=30).stdout
         m = re.search(r"free percentage:\s*(\d+)%", out)
         pct = int(m.group(1)) if m else None
     except (OSError, subprocess.TimeoutExpired):
@@ -414,7 +415,7 @@ def swapouts() -> int | None:
     """macOS's count of pages swapped out since boot (`vm_stat`); a rise
     while a question is answered means the answer was timed under swapping."""
     try:
-        out = subprocess.run(["vm_stat"], capture_output=True, text=True, timeout=10).stdout
+        out = subprocess.run(["vm_stat"], capture_output=True, encoding="utf-8", timeout=10).stdout
     except OSError:
         return None
     m = re.search(r"Swapouts:\s*(\d+)", out)
@@ -424,7 +425,7 @@ def swapouts() -> int | None:
 def _swap_used_mb() -> float | None:
     """macOS swap in use, from `sysctl vm.swapusage`; None elsewhere."""
     try:
-        out = subprocess.run(["sysctl", "-n", "vm.swapusage"], capture_output=True, text=True, timeout=10).stdout
+        out = subprocess.run(["sysctl", "-n", "vm.swapusage"], capture_output=True, encoding="utf-8", timeout=10).stdout
     except OSError:
         return None
     m = re.search(r"used\s*=\s*([\d.]+)M", out)
@@ -440,7 +441,7 @@ def psql_json(sql: str) -> Any:
     cmd = ["docker", "compose", "exec", "-T", "pg", "psql", "-U", os.environ.get("PG_USER", "holistic_user"),
            "-d", os.environ.get("PG_DBNAME", "holistic_db"), "-At", "-v", "ON_ERROR_STOP=1",
            "-c", "set search_path=theta_ai,public", "-c", sql]
-    out = subprocess.run(cmd, cwd=COMPOSE_DIR, capture_output=True, text=True, timeout=120)
+    out = subprocess.run(cmd, cwd=COMPOSE_DIR, capture_output=True, encoding="utf-8", timeout=120)
     if out.returncode != 0:
         raise RuntimeError(f"psql failed: {out.stderr.strip()[:300]}")
     lines = [line for line in out.stdout.splitlines() if line.strip() and line.strip() != "SET"]
@@ -452,7 +453,7 @@ def psql_exec(sql: str) -> str:
     cmd = ["docker", "compose", "exec", "-T", "pg", "psql", "-U", os.environ.get("PG_USER", "holistic_user"),
            "-d", os.environ.get("PG_DBNAME", "holistic_db"), "-At", "-v", "ON_ERROR_STOP=1",
            "-c", "set search_path=theta_ai,public", "-c", sql]
-    out = subprocess.run(cmd, cwd=COMPOSE_DIR, capture_output=True, text=True, timeout=120)
+    out = subprocess.run(cmd, cwd=COMPOSE_DIR, capture_output=True, encoding="utf-8", timeout=120)
     if out.returncode != 0:
         raise RuntimeError(f"psql failed: {out.stderr.strip()[:300]}")
     return out.stdout.strip().splitlines()[-1] if out.stdout.strip() else ""
@@ -477,20 +478,20 @@ def wait_tasks_drained(timeout: float = 1800, log=print) -> float:
 
 
 def git_head(path: Path) -> str:
-    out = subprocess.run(["git", "-C", str(path), "rev-parse", "HEAD"], capture_output=True, text=True)
+    out = subprocess.run(["git", "-C", str(path), "rev-parse", "HEAD"], capture_output=True, encoding="utf-8")
     return out.stdout.strip()
 
 
 def git_dirty(path: Path) -> bool:
     out = subprocess.run(["git", "-C", str(path), "status", "--porcelain", "--untracked-files=no"],
-                         capture_output=True, text=True)
+                         capture_output=True, encoding="utf-8")
     return bool(out.stdout.strip())
 
 
 def llama_version() -> str:
     try:
         out = subprocess.run([os.environ.get("LLAMA_SERVER", "llama-server"), "--version"],
-                             capture_output=True, text=True, timeout=30)
+                             capture_output=True, encoding="utf-8", timeout=30)
     except OSError:
         return ""
     return " ".join((out.stdout + out.stderr).split("\n")[0:2]).strip()

@@ -221,6 +221,16 @@ class NothingStored(UploadError):
 
 
 @dataclass
+class ModelRead:
+    """The model's reading of a document's text: its answer, merged across the
+    parts it was asked in (`_pages`), and how many parts went unanswered."""
+
+    answer: dict[str, Any] | None
+    parts: int
+    unread: int
+
+
+@dataclass
 class Reading:
     """What one document's text was read as."""
 
@@ -233,6 +243,10 @@ class Reading:
     extractor: str
     #: The document's date as the answer gives it, else the latest a row prints.
     date: str
+    #: Parts of the text the model was asked about and did not answer, of
+    #: `parts`: their rows are missing although others were stored.
+    unread_parts: int = 0
+    parts: int = 0
 
 
 @dataclass
@@ -247,6 +261,9 @@ class Filed:
     #: `{"report_date", "date_source"}` the rows were filed under; None when
     #: there were none.
     report: dict[str, str] | None
+    #: As `Reading.unread_parts` and `Reading.parts`.
+    unread_parts: int = 0
+    parts: int = 0
 
 
 async def _filing_date(user_id: int, file_key: str, document_date: str,
@@ -305,11 +322,13 @@ class IndicatorExtractor:
         # Off the event loop: both are pure CPU over the whole text.
         rules, table_date, unread_count = await asyncio.to_thread(table_indicators, original_text)
         rest = await asyncio.to_thread(without_rows, original_text, rules) if rules else original_text
+        unread_part_count = part_count = 0
         if rules and not unread_count and not left_for_model(rest):
             answer: dict[str, Any] | None = {"indicators": rules, "content_info": {"date_time": table_date}}
             extractor = TABLE_EXTRACTOR
         else:
-            answer = await IndicatorExtractor._llm_extract(rest, request_language(), remainder=bool(rules))
+            model = await IndicatorExtractor._llm_extract(rest, request_language(), remainder=bool(rules))
+            answer, unread_part_count, part_count = model.answer, model.unread, model.parts
             if answer:
                 answer = {**answer, "indicators": [_as_printed(i) for i in answer.get("indicators") or []]}
             extractor = ""
@@ -318,7 +337,7 @@ class IndicatorExtractor:
                 answer = IndicatorExtractor._merge_rule_rows(rules, table_date, answer)
         if not answer:
             logger.warning("indicator extraction: no model answered: rule_row_count=%d", len(rules))
-            return Reading([], None, extractor, "")
+            return Reading([], None, extractor, "", unread_part_count, part_count)
         # Both readers' rows: the table rules read a scanner's `FR | 25 | Hz`
         # as they read `K | 4.1 | mmol/L`. The answer keeps them, as read.
         read = answer.get("indicators") or []
@@ -336,9 +355,9 @@ class IndicatorExtractor:
         rows = IndicatorExtractor._deduplicate_indicators(_row_dates_in_a_log_only(indicators))
         duration_ms = int((time.monotonic() - started) * 1000)
         logger.info("indicators read: row_count=%d rule_row_count=%d unread_row_count=%d not_a_reading_count=%d "
-                    "unattributed_count=%d duration_ms=%d", len(rows), len(rules), unread_count,
-                    not_a_reading_count, unattributed_count, duration_ms)
-        return Reading(rows, answer, extractor, date)
+                    "unattributed_count=%d unread_part_count=%d part_count=%d duration_ms=%d", len(rows), len(rules),
+                    unread_count, not_a_reading_count, unattributed_count, unread_part_count, part_count, duration_ms)
+        return Reading(rows, answer, extractor, date, unread_part_count, part_count)
 
     @staticmethod
     async def extract_indicators_from_text(
@@ -362,7 +381,7 @@ class IndicatorExtractor:
         """
         reading = await IndicatorExtractor.read_indicators(original_text)
         if not reading.rows:
-            return Filed([], reading.answer, 0, None)
+            return Filed([], reading.answer, 0, None, reading.unread_parts, reading.parts)
         start, source = await _filing_date(user_id, file_key, reading.date, report_date, message_id)
         report = await save_indicators_to_db(str(user_id), reading.rows, start, source, file_key, reading.extractor,
                                              text=original_text)
@@ -371,7 +390,8 @@ class IndicatorExtractor:
             rejected = ", ".join(f"{reason}={n}" for reason, n in sorted(report.rejected.items())) or "none written"
             raise NothingStored(f"none of the {len(reading.rows)} readings could be stored ({rejected})")
         return Filed(reading.rows, reading.answer, stored,
-                     {"report_date": start.strftime("%Y-%m-%d %H:%M:%S"), "date_source": source})
+                     {"report_date": start.strftime("%Y-%m-%d %H:%M:%S"), "date_source": source},
+                     reading.unread_parts, reading.parts)
 
     @staticmethod
     def _merge_rule_rows(rows: list[dict], table_date: str, llm_ret: dict | None) -> dict:
@@ -392,13 +412,15 @@ class IndicatorExtractor:
         return result
 
     @staticmethod
-    async def _llm_extract(original_text: str, language: str, *, remainder: bool = False) -> dict | None:
+    async def _llm_extract(original_text: str, language: str, *, remainder: bool = False) -> ModelRead:
         """The model's reading of a document: `indicators` and `content_info`,
-        or None. A long document is read a page at a time (`_pages`).
-        `remainder`: the text is what the table rules left (`REMAINDER_NOTE`)."""
+        or None, and the parts it went unanswered on. A long document is read
+        a page at a time (`_pages`). `remainder`: the text is what the table
+        rules left (`REMAINDER_NOTE`)."""
         pages = _pages(original_text)
         if len(pages) == 1:
-            return await IndicatorExtractor._llm_extract_one(original_text, language, remainder=remainder)
+            answer = await IndicatorExtractor._llm_extract_one(original_text, language, remainder=remainder)
+            return ModelRead(answer, 1, int(answer is None))
         gate = asyncio.Semaphore(PAGE_READ_CONCURRENCY)
 
         async def read(page: str) -> dict | None:
@@ -409,7 +431,7 @@ class IndicatorExtractor:
         unanswered_count = sum(1 for a in answers if not isinstance(a, dict))
         logger.info("indicator extraction read page by page: page_count=%d unanswered_count=%d", len(pages),
                     unanswered_count)
-        return _merge_pages(list(answers))
+        return ModelRead(_merge_pages(list(answers)), len(pages), unanswered_count)
 
     @staticmethod
     async def _llm_extract_one(original_text: str, language: str, *, remainder: bool = False) -> dict | None:
@@ -421,11 +443,15 @@ class IndicatorExtractor:
             {"role": "system", "content": get_extract_indicators_prompt(language=language)},
             {"role": "user", "content": f"{note}Please extract health indicators from the following document content:\n\n{original_text}"},
         ]
+        # Asked twice when the connection drops or the server errs: a part
+        # whose answer is lost is a part of the document whose readings are
+        # (`_worth_asking_again`).
         return await async_get_structured_output(
             messages=messages,
             response_format={"type": "json_schema", "json_schema": {"name": "indicators_response", "schema": RESPONSE_SCHEMA_EXTRACT_INDICATORS}},
             temperature=0.1,
             max_tokens=answer_budget(original_text),
+            attempts=2,
         )
 
     @staticmethod

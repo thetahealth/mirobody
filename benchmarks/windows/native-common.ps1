@@ -82,6 +82,18 @@ function Stop-Server([Diagnostics.Process]$Process) {
     }
 }
 
+# The first line nvidia-smi prints, or $null. The command runs to completion
+# before the line is taken: piped into `Select-Object -First 1`, Windows
+# PowerShell 5.1 stopped it early and left $LASTEXITCODE at -1, so an RTX 50
+# card's compute capability and every row's VRAM read as unknown and the
+# CUDA 12.4 build without sm_120 kernels was chosen (Windows verification,
+# 2026-12-09).
+function Get-NvidiaSmiLine([string[]]$Arguments) {
+    if (-not (Get-Command nvidia-smi -ErrorAction SilentlyContinue)) { return $null }
+    try { $lines = @(& nvidia-smi @Arguments 2>$null) } catch { return $null }
+    if ($LASTEXITCODE -ne 0 -or $lines.Count -eq 0) { return $null }
+    return [string]$lines[0]
+}
 function Require-File([string]$Path) {
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw "Missing file: $Path" }
 }

@@ -161,7 +161,7 @@ resolve("血脂").resolved                                     # False    1つ�
 
 いちばん役に立つのは、リゾルバが間違える用語を見つけることです。`mirobody resolve "<用語>"` の答えが間違っているか空なら、[報告する](https://github.com/thetahealth/mirobody/issues/new?template=wrong-term.yml)か、[`resolver_overrides.tsv`](mirobody/res/loinc/resolver_overrides.tsv) の1行にテストケースを添えて送ってください。ロシア語とエストニア語（[#88](https://github.com/thetahealth/mirobody/pull/88)）、トルコ語（[#140](https://github.com/thetahealth/mirobody/pull/140)）はこうして加わりました。環境の準備とチェックの手順は [CONTRIBUTING.md](CONTRIBUTING.md)（英語）にあります。[`docs/images`](./docs/images/README.md) の動画と図は Apache-2.0 で、記事や投稿にそのまま使えます。
 
-[HL7 FHIR](https://hl7.org/fhir/)、[Regenstrief Institute](https://www.regenstrief.org/) の [LOINC](https://loinc.org/)、[UCUM](https://ucum.org/)、[ICPC-3](https://icpc-3.info/)（WONCA）、[CPIC](https://cpicpgx.org/)、[llama.cpp](https://github.com/ggml-org/llama.cpp)、[deepagents](https://github.com/langchain-ai/deepagents) の上に作られています。感謝します。用語体系のライセンスは [`LICENSE-3RD-PARTY`](LICENSE-3RD-PARTY) を参照してください。
+[HL7 FHIR](https://hl7.org/fhir/)、[Regenstrief Institute](https://www.regenstrief.org/) の [LOINC](https://loinc.org/)、[UCUM](https://ucum.org/)、[ICPC-3](https://icpc-3.info/)（WONCA）、[CPIC](https://cpicpgx.org/)、[llama.cpp](https://github.com/ggml-org/llama.cpp)、[deepagents](https://github.com/langchain-ai/deepagents)、そしてローカルモデルの [MiniCPM](https://github.com/OpenBMB/MiniCPM)（OpenBMB）、[GLM-OCR](https://huggingface.co/zai-org/GLM-OCR)（Z.ai）、[Qwen](https://huggingface.co/Qwen/Qwen4-35B-A3B) の上に作られています。感謝します。用語体系のライセンスは [`LICENSE-3RD-PARTY`](LICENSE-3RD-PARTY) を参照してください。
 
 <div align="center">
 
