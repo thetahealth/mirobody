@@ -1,4 +1,35 @@
-## Unreleased
+## 1.6.5
+
+### Upgrade notes
+
+- **One new column, added on start; nothing to run afterwards.** Upgrade a
+  Docker install with `git pull` and `./deploy.sh`, with the same
+  `COMPOSE_PROFILES` it was started with; it pulls
+  `thetahealth4mirobody/mirobody:1.6.5`, and with `local` or `local-cpu`
+  llama.cpp's `server-cuda-v1.1.1` or `server-v1.1.1`. The schema replay at
+  start adds `person_changed_at` to `th_medication_plan` and marks the plans
+  already stopped or removed; no other table changes. A deployment that
+  provisions its own schema (`BOOTSTRAP_SCHEMA: false`) runs the column's
+  `ALTER TABLE` and the `UPDATE` beneath it in
+  `mirobody/schema/31_medications.sql` first.
+- **If you chose the large local size, choose it again.** It is a different
+  model now, Qwen4-35B-A3B, a 29.6 GB download on first use; the preset no
+  longer serves `qwen3.8-27b`, so until a size is chosen on the setup page
+  it shows the answering model as missing and the chat fails. The old
+  model's 13 GB or so stay in the `mirobody_models` volume until removed:
+  `docker compose exec llama rm -r
+  /models/models--ISTA-DASLab--Qwen3.8-27B-GSQ-RCO-GGUF` (`llama_cpu` with
+  `local-cpu`).
+- **A cloud key that used its default model now uses the newer one.**
+  OpenAI chats with `gpt-6.2-sol`, DashScope with `qwen4-max`, and Anthropic
+  reads documents with `claude-haiku-5-5` (Changed, below). To keep the old
+  one, set the entry's `model_env` variable in `.env`, for example
+  `OPENAI_CHAT_MODEL=gpt-6-sol`, and run `docker compose up -d`.
+- **A medication corrected or confirmed before upgrading can still be undone
+  once by a re-import.** A re-import of an Apple clinical record now leaves
+  a plan the person changed as they left it, but a correction or a
+  confirmation made before 1.6.5 left no mark (Fixed, below); a stop or a
+  removal did, and is kept.
 
 ### Added
 
@@ -271,6 +302,31 @@
   and the jury test skips without `requests`, which CI's minimal job had only
   because twine brings it. To check: `pip install -e '.[test]' && pytest -q`
   collects and passes.
+
+- **On Windows, a plugin directory spelled with `/` lost its package.** The
+  directories in `MCP_TOOL_DIRS`, `AGENT_DIRS` and `TASK_DIRS` become package
+  names by their separators, and on Windows only `\` was read as one, so the
+  documented spelling `mytools/sub` named no package there: its files loaded
+  one by one, and a module with a relative import failed. `/` counts as well
+  now. A second Windows pass found it, with three more below
+  (`benchmarks/windows/results/verification-2026-12-11.md`). To check: CI's
+  Windows job runs `pytest -q mirobody/tests/test_plugin_dir_regressions.py`.
+
+- **On Windows, the library resolved no named time zone.** Windows has no
+  time-zone database, so with `pip install mirobody` alone `zoneinfo` found
+  none, UTC included: a function given a zone raised `ZoneInfoNotFoundError`,
+  and the `.[test]` install stopped at collection. The `[app]` extras brought
+  `tzdata` in by accident. It is now a dependency on Windows only; it is data
+  that `zoneinfo` reads, and the library still imports numpy alone. To check:
+  CI's Windows job installs the package's own dependencies and runs
+  `test_sleep_scores.py`.
+
+- **`mirobody init` named a random file when it could not write the
+  folder.** The message quoted the temporary file it had tried
+  (`.compose.yaml.ojptvn2c`) instead of the folder given, on every system; it
+  names the folder now. The test that needs a Unix socket skips on Windows,
+  whose `socketserver` has no Unix-socket server. To check: `pytest -q
+  mirobody/tests/test_stack_init.py`.
 
 - **On a 24 GB GPU the large size often loaded partly on the CPU.** llama.cpp's
   `--fit` sizes a model to the GPU memory free when it loads. The setup page

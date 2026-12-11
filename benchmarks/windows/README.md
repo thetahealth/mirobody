@@ -14,7 +14,10 @@ A later pass — install, the five gates, the CLI and MCP surfaces, Compose, thi
 harness and the full speed matrix on Windows 11 with an RTX 5060 — is recorded
 in [`results/verification-2026-12-09.md`](results/verification-2026-12-09.md).
 It re-measured every configuration below and found nine defects, two of them in
-this branch and one in the CUDA capability probe used here.
+this branch and one in the CUDA capability probe used here. A second pass on the
+same machine, [`results/verification-2026-12-11.md`](results/verification-2026-12-11.md),
+checked those fixes on a fresh clone and ran the whole stack in Docker Desktop
+with WSL 2; it found four more, fixed in 1.6.5.
 
 | | |
 | --- | --- |

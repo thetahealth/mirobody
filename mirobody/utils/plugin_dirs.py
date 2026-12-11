@@ -104,7 +104,11 @@ def resolve_plugin_dir(configured: str) -> tuple[str | None, str | None]:
     # and a same-named installed package must not replace a directory that
     # imports as itself.
     relative = raw.removeprefix(os.getcwd()).removeprefix(os.sep).strip()
-    dotted = relative.replace(os.path.sep, ".") if relative else ""
+    dotted = relative.replace(os.sep, ".")
+    # Windows also takes "/", the documented spelling: "pkg/tools" named no
+    # package there (Windows verification, 2026-12-11).
+    if os.altsep:
+        dotted = dotted.replace(os.altsep, ".")
     shadowed = None
     for candidate in (raw, relative):
         if not candidate or not os.path.isdir(candidate):

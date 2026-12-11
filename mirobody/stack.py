@@ -167,7 +167,12 @@ def _write_stack_file(data: bytes, dest: Path, name: str) -> str:
     else:
         status = "written"
     dest.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=dest.parent, prefix=f".{dest.name}.")
+    try:
+        fd, tmp = tempfile.mkstemp(dir=dest.parent, prefix=f".{dest.name}.")
+    except PermissionError as exc:
+        # Its filename is the random one mkstemp tried, which the person never
+        # chose (Windows verification, 2026-12-11); name their folder instead.
+        raise PermissionError(exc.errno, exc.strerror, str(dest.parent)) from exc
     try:
         with os.fdopen(fd, "wb") as fh:
             fh.write(data)
