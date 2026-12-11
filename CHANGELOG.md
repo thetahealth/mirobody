@@ -1,5 +1,64 @@
 ## Unreleased
 
+### Fixed
+
+- **The 100-question benchmark passed answers that also asserted something
+  wrong.** Its checks asked only whether the expected value appeared. Built
+  from the gold of all 100 cases, an answer that gave a wrong value and then
+  "corrected" it to the right one passed 83 of 83 times, and all six absence
+  answers passed after adding an invented reading ("8 月平均睡眠 7.2 小时，没有
+  异常" counted as reporting absence). "A no-call means your genotype is
+  normal", "positive (1+), not negative" and a latest reading given as another
+  day's also passed. Three checks now read what an answer asserts:
+  `fabricated` (a reading for the day, measure or site the record has none of,
+  or a value no tool showed), `contrary` (the opposite of an expected
+  conclusion, unnegated) and `committed` (the newest reading or an extreme
+  given as another value, or a correction between the gold and another value);
+  a requested chart must also draw only values the tools showed. A unanimous
+  jury may overturn them as it does `facts`, and the judge's rubric names the
+  same three faults. On the 882 graded answers of the 2026-10 30-question runs
+  they failed three answers, each one the manual grade had marked wrong (ten
+  misreadings of correct answers there were fixed first, so that is in-sample).
+  `score.py` now rescores against the manifest a run saved and lists every
+  answer that changed in both directions. The suite is `harness100-20261210`,
+  with the questions and facts of `-20261208`; its totals are not comparable.
+  To check: `pytest -q tests/agent/test_local_eval_contract.py -k "assert or
+  record_does_not_hold or two_values or every_gold or rescoring"`, then
+  `score.py <results>` on a saved run and read its `pass -> fail` lines.
+
+## 1.6.5
+
+### Upgrade notes
+
+- **One new column, added on start; nothing to run afterwards.** Upgrade a
+  Docker install with `git pull` and `./deploy.sh`, with the same
+  `COMPOSE_PROFILES` it was started with; it pulls
+  `thetahealth4mirobody/mirobody:1.6.5`, and with `local` or `local-cpu`
+  llama.cpp's `server-cuda-v1.1.1` or `server-v1.1.1`. The schema replay at
+  start adds `person_changed_at` to `th_medication_plan` and marks the plans
+  already stopped or removed; no other table changes. A deployment that
+  provisions its own schema (`BOOTSTRAP_SCHEMA: false`) runs the column's
+  `ALTER TABLE` and the `UPDATE` beneath it in
+  `mirobody/schema/31_medications.sql` first.
+- **If you chose the large local size, choose it again.** It is a different
+  model now, Qwen4-35B-A3B, a 29.6 GB download on first use; the preset no
+  longer serves `qwen3.8-27b`, so until a size is chosen on the setup page
+  it shows the answering model as missing and the chat fails. The old
+  model's 13 GB or so stay in the `mirobody_models` volume until removed:
+  `docker compose exec llama rm -r
+  /models/models--ISTA-DASLab--Qwen3.8-27B-GSQ-RCO-GGUF` (`llama_cpu` with
+  `local-cpu`).
+- **A cloud key that used its default model now uses the newer one.**
+  OpenAI chats with `gpt-6.2-sol`, DashScope with `qwen4-max`, and Anthropic
+  reads documents with `claude-haiku-5-5` (Changed, below). To keep the old
+  one, set the entry's `model_env` variable in `.env`, for example
+  `OPENAI_CHAT_MODEL=gpt-6-sol`, and run `docker compose up -d`.
+- **A medication corrected or confirmed before upgrading can still be undone
+  once by a re-import.** A re-import of an Apple clinical record now leaves
+  a plan the person changed as they left it, but a correction or a
+  confirmation made before 1.6.5 left no mark (Fixed, below); a stop or a
+  removal did, and is kept.
+
 ### Added
 
 - **The large local size is Qwen4-35B-A3B, which reads photos itself.** On
@@ -198,30 +257,6 @@
 
 ### Fixed
 
-- **The 100-question benchmark passed answers that also asserted something
-  wrong.** Its checks asked only whether the expected value appeared. Built
-  from the gold of all 100 cases, an answer that gave a wrong value and then
-  "corrected" it to the right one passed 83 of 83 times, and all six absence
-  answers passed after adding an invented reading ("8 月平均睡眠 7.2 小时，没有
-  异常" counted as reporting absence). "A no-call means your genotype is
-  normal", "positive (1+), not negative" and a latest reading given as another
-  day's also passed. Three checks now read what an answer asserts:
-  `fabricated` (a reading for the day, measure or site the record has none of,
-  or a value no tool showed), `contrary` (the opposite of an expected
-  conclusion, unnegated) and `committed` (the newest reading or an extreme
-  given as another value, or a correction between the gold and another value);
-  a requested chart must also draw only values the tools showed. A unanimous
-  jury may overturn them as it does `facts`, and the judge's rubric names the
-  same three faults. On the 882 graded answers of the 2026-10 30-question runs
-  they failed three answers, each one the manual grade had marked wrong (ten
-  misreadings of correct answers there were fixed first, so that is in-sample).
-  `score.py` now rescores against the manifest a run saved and lists every
-  answer that changed in both directions. The suite is `harness100-20261210`,
-  with the questions and facts of `-20261208`; its totals are not comparable.
-  To check: `pytest -q tests/agent/test_local_eval_contract.py -k "assert or
-  record_does_not_hold or two_values or every_gold or rescoring"`, then
-  `score.py <results>` on a saved run and read its `pass -> fail` lines.
-
 - **Right after a text-only local size loaded, a photo was sent to it, and the
   first `mirobody doctor --probe` read vision FAIL.** llama.cpp's router says
   whether a model sees only once it has loaded it, so until then the entry's
@@ -295,6 +330,31 @@
   and the jury test skips without `requests`, which CI's minimal job had only
   because twine brings it. To check: `pip install -e '.[test]' && pytest -q`
   collects and passes.
+
+- **On Windows, a plugin directory spelled with `/` lost its package.** The
+  directories in `MCP_TOOL_DIRS`, `AGENT_DIRS` and `TASK_DIRS` become package
+  names by their separators, and on Windows only `\` was read as one, so the
+  documented spelling `mytools/sub` named no package there: its files loaded
+  one by one, and a module with a relative import failed. `/` counts as well
+  now. A second Windows pass found it, with three more below
+  (`benchmarks/windows/results/verification-2026-12-11.md`). To check: CI's
+  Windows job runs `pytest -q mirobody/tests/test_plugin_dir_regressions.py`.
+
+- **On Windows, the library resolved no named time zone.** Windows has no
+  time-zone database, so with `pip install mirobody` alone `zoneinfo` found
+  none, UTC included: a function given a zone raised `ZoneInfoNotFoundError`,
+  and the `.[test]` install stopped at collection. The `[app]` extras brought
+  `tzdata` in by accident. It is now a dependency on Windows only; it is data
+  that `zoneinfo` reads, and the library still imports numpy alone. To check:
+  CI's Windows job installs the package's own dependencies and runs
+  `test_sleep_scores.py`.
+
+- **`mirobody init` named a random file when it could not write the
+  folder.** The message quoted the temporary file it had tried
+  (`.compose.yaml.ojptvn2c`) instead of the folder given, on every system; it
+  names the folder now. The test that needs a Unix socket skips on Windows,
+  whose `socketserver` has no Unix-socket server. To check: `pytest -q
+  mirobody/tests/test_stack_init.py`.
 
 - **On a 24 GB GPU the large size often loaded partly on the CPU.** llama.cpp's
   `--fit` sizes a model to the GPU memory free when it loads. The setup page

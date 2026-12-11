@@ -376,7 +376,6 @@ class GenotypeRowGuardTests(unittest.TestCase):
         request = ModelRequest(model=model, messages=messages, state={"messages": messages})
         seen: dict[str, list] = {}
 
-        # deepagents 0.7.48 passes create= to the offload; the stub must take it too.
         def offload(_instance, _backend, history, _session, **_kwargs):
             seen["history"] = history
             return "/conversation_history/public.md"

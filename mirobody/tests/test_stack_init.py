@@ -227,6 +227,8 @@ def test_a_folder_it_may_not_write_on_a_system_without_uids(tmp_path: Path, monk
         with pytest.raises(InitError, match="Choose a folder you can write to") as raised:
             init_stack(folder, ROOT)
         assert "--user" not in str(raised.value)
+        # Not mkstemp's random file inside it (Windows verification, 2026-12-11).
+        assert f"may not write or read {folder}. " in str(raised.value)
     finally:
         folder.chmod(0o755)
 

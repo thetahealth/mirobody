@@ -239,6 +239,8 @@ def fresh_probe():
 @pytest.fixture
 def daemon(socket_dir, monkeypatch):
     """A socket that answers like a Docker daemon, at the path the sandbox reads."""
+    if not hasattr(socketserver, "UnixStreamServer"):
+        pytest.skip("Windows' socketserver has no Unix-socket server")
     path = socket_dir / "docker.sock"
     server = socketserver.UnixStreamServer(str(path), _FakeDaemon)
     threading.Thread(target=server.serve_forever, daemon=True).start()
