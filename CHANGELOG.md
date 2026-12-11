@@ -1,5 +1,17 @@
 ## Unreleased
 
+### Upgrade notes
+
+- Removed names, for code that imports Mirobody: `MedicationConcept.same_drug`
+  (`mirobody.kernel.meds`), `rare_variant_gate`, `compare_reported_diplotype`,
+  `RareVariantGate` and `PhenotypeChange` (`mirobody.standardize.pgx`),
+  `is_convertible` (`mirobody.documents.detect`), `use_pseudonym_salt`
+  (`mirobody.utils.log`), `clean_text` (`mirobody.utils.llm_output`),
+  `is_routable` (`mirobody.agent.models.clients`), `CacheConfig`
+  (`mirobody.collect.core`) and `IMAGE_EXTENSIONS`
+  (`mirobody.utils.file_types`). Nothing in the repository called them.
+- A request id is read from `X-Request-Id` only; `X-Trace-Id` is ignored.
+
 ### Added
 
 - **The large local size is Qwen4-35B-A3B, which reads photos itself.** On
@@ -148,6 +160,20 @@
   `.env`, run `docker compose up -d`, then `docker compose exec mirobody
   mirobody doctor --probe`.
 
+- **A test compares each private upstream method the agent overrides with
+  the signature the installed upstream has.** The agent subclasses deepagents
+  and langchain classes and overrides 14 methods whose names start with an
+  underscore. deepagents 0.7.48 began passing `create=` to one of them, and
+  nothing noticed until a long conversation needed a summary. The new
+  `mirobody/tests/test_upstream_seams.py` finds the overrides by walking
+  `mirobody/agent/` and fails, naming the method and the parameter, when
+  upstream passes something an override does not accept. Two fakes in
+  `benchmarks/genomics/test_review_regressions.py` had the same fixed
+  signature and kept CI red after the middleware was fixed; they pass the
+  rest through now. How to tell: `pytest -q
+  mirobody/tests/test_upstream_seams.py` runs 16 cases, under deepagents
+  0.7.23 and 0.7.48 alike.
+
 ### Changed
 
 - **Three cloud defaults move to their vendors' newer models.** The model
@@ -195,6 +221,34 @@
   The large size passes `doctor --probe` (chat, text, vision, OCR) on b12974
   as on b11429. `LLAMA_IMAGE` and `LLAMA_CPU_IMAGE` still name another build.
   To check: `docker compose config | grep llama.cpp:server`.
+
+- **A request id is read from `X-Request-Id` only.** The server also took
+  the id from `X-Trace-Id`, a header kept for callers of another backend, and
+  a code comment named that backend. This repository serves no such callers,
+  so the second header is no longer read: a request that sends only
+  `X-Trace-Id` gets a fresh id, returned as `X-Request-Id` like any other.
+  How to tell: `curl -si -H 'X-Trace-Id: abc' localhost:18060/api/health`
+  answers with an `X-Request-Id` that is not `abc`.
+
+- **Code that nothing called is gone.** Eleven functions, methods and
+  constants had no reference anywhere in the repository, tests and scripts
+  included: `agent.filesystem.naming.strip_display_alias`,
+  `agent.models.clients.is_routable`, `documents.detect.is_convertible`,
+  `standardize.pgx.rare_variant_gate` and `compare_reported_diplotype` (with
+  the two result classes only they built, `RareVariantGate` and
+  `PhenotypeChange`), `utils.llm_output.clean_text`,
+  `utils.log.use_pseudonym_salt`, `kernel.meds.MedicationConcept.same_drug`,
+  and the constants `TARGET_DOSE_EVENT`, `CODE_INTERNAL_ERROR` and
+  `IMAGE_EXTENSIONS`. So had `collect.core.CacheConfig` and the three cache
+  fields `AppleHealthPlatform` set and never read. All are deleted, along
+  with five places where code sat commented out, the largest a pasted
+  OAuth example in `user/auth/oauth_service.py`. The upload reply no longer
+  carries `CODE_VERSION`, a marker no client read, and the default timezone
+  is no longer looked up under a second key, `_DEFAULT_TIMEZONE`, that
+  nothing set. The import contract for the library layer listed eight
+  packages the project stopped declaring (asyncpg, boto3, pgvector, polars,
+  redis, sentry_sdk, tqdm, zhconv); they are off the list. How to tell:
+  `git grep -w` for any of these names finds nothing outside this file.
 
 ### Fixed
 

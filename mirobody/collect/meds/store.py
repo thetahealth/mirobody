@@ -35,7 +35,6 @@ from mirobody.utils import db, execute_query
 logger = logging.getLogger(__name__)
 
 TARGET_PLAN = "medication_plan"
-TARGET_DOSE_EVENT = "dose_event"
 
 
 # --- (de)serialisation: meds dataclasses <-> table rows ----------------------

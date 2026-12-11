@@ -864,7 +864,7 @@ def safe_read_cfg(key: str, default: str = "") -> str:
 
 
 def get_default_timezone() -> str:
-    tz = safe_read_cfg("DEFAULT_TIMEZONE") or safe_read_cfg("_DEFAULT_TIMEZONE")
+    tz = safe_read_cfg("DEFAULT_TIMEZONE")
     return tz if tz else "America/Los_Angeles"
 
 #-----------------------------------------------------------------------------

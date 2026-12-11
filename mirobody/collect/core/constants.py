@@ -33,20 +33,3 @@ class ProviderStatus(str, Enum):
     RECONNECT = "reconnect"  # Need to reconnect (reconnect=1 in database)
     ERROR = "error"
     MAINTENANCE = "maintenance"
-
-
-
-
-
-
-
-
-
-class CacheConfig:
-    """Cache configuration"""
-
-    DEFAULT_TTL = 24 * 60 * 60  # 24 hours
-    PROVIDER_CACHE_TTL = 24 * 60 * 60  # Provider cache 24 hours
-    USER_CACHE_TTL = 5 * 60  # User info cache 5 minutes
-
-

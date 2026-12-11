@@ -42,11 +42,9 @@ build_editable = _orig.build_editable
 get_requires_for_build_editable = _orig.get_requires_for_build_editable
 prepare_metadata_for_build_editable = _orig.prepare_metadata_for_build_editable
 
-#: 28 MB of `mirobody/res/` that NO runtime code path reads — grep server/,
-#: agent/, collect/, mcp/ and task/ for `concept_graph` or `taxonomy` and it comes
-#: back empty. Their readers are `mirobody/indicator/`'s bundle-build tooling
-#: (which runs from a git checkout) and the v2 semantic pipeline (which also
-#: needs a ~200 MB embedding matrix that is not distributed). Shipping them made
+#: 28 MB of data that no code in this repository reads. They were build
+#: inputs of the indicator package 1.5.0 removed, and a checkout older than
+#: that may still hold them under `mirobody/res/`. Shipping them made
 #: `pip install mirobody` more than half data the installed code cannot use.
 #:
 #: The SNOMED bundle carries a second cost: its NOTICE requires every downstream
