@@ -150,7 +150,12 @@ resolve("血脂").resolved                                     # False    1つ�
 - **[Theta](https://www.thetahealth.ai/) に預ける。** Theta は Theta Health の個人向け健康アプリで、[Web](https://dr.thetahealth.ai/?utm_source=mirobody&utm_medium=github&utm_campaign=mirobody-to-theta&utm_content=readme_theta) と[モバイル](https://thetaai.onelink.me/RvwS?pid=mirobody&c=mirobody-to-theta&af_channel=github&af_sub1=readme_theta)で使えます。Mirobody はその背後にある健康データエンジンです。
 - **組織の中に。** Theta Health は、Theta を自組織のクラウドやデータセンターにプライベートデプロイする形と、その標準化を API で提供する形を用意しています。どちらも Theta 独自の指標体系を使います。[support@thetahealth.ai](mailto:support@thetahealth.ai?subject=Theta%20for%20organizations) までご連絡ください。
 
-オープンソース版と Theta の違いは、**標準化**という1つのステップにあります。オープンソース版は、各測定値を公開標準に対応づけます。検査は LOINC、単位は UCUM、症状は ICPC-3 で、オフラインでルールに沿って照合するため、どのコードも誰でも確かめられます。Theta は、医学チームが整備した 1,000 項目以上の独自の指標体系に対応づけます。より細かく、中核となる指標に絞った体系で、モデルが照合し、医学的なレビューとユーザーの確認を経ます。Theta の高度な指標はこの体系の上に作られた社内のクローズドソースの Mirobody 機能で、オープンソース版には含まれません。→ [3つの比較](https://docs.mirobody.ai/ja#mirobody-and-theta)
+**同じエンジン、2つの標準。** オープンソース版と Theta の違いは、標準化という1つのステップにあります：
+
+- **オープンソース版 · 公開標準。** 検査は LOINC、症状は ICPC-3、単位は UCUM。オフラインでルールに沿って照合し、どのコードも誰でも確かめられます。
+- **Theta · 非公開の独自標準。** 医学チームが整備した 1,000 項目以上の指標体系で、より細かく、中核となる指標に絞っています。モデルが照合し、医師のレビューとユーザーの確認を経ます。Theta の高度な指標はこの体系の上に作られた社内のクローズドソースの Mirobody 機能で、オープンソース版には含まれません。
+
+→ [3つの比較](https://docs.mirobody.ai/ja#mirobody-and-theta)
 
 ## コントリビューション
 
