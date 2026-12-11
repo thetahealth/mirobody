@@ -363,6 +363,20 @@
   tell: `pytest -q mirobody/tests/test_upload_socket.py`, 15 cases, which
   pass on the old handler too.
 
+- **The MCP endpoint's handler is one method per JSON-RPC method.**
+  `McpService.mcp_handler` was 350 lines: transport checks, the personal
+  link, notifications, version negotiation and five methods' work in one
+  body, with every error spelled out in full about fifteen times. It is now
+  an 18-line dispatcher over `_rpc` (reads the request, or answers one that
+  never reaches a method), `_tools_list`, `_tools_call`, `_initialize`,
+  `_discover` and `_ping`, a method table that names them, and
+  `_tool_result`, which shapes a tool's answer. 96 lines fewer. What a client
+  sees is unchanged: 47 requests covering every branch (wrong verb, bad
+  body, bad method, an expired personal link, notifications, each method,
+  each kind of tool answer, each authentication failure) get byte-identical
+  responses before and after. How to tell: `pytest -q
+  mirobody/tests/test_mcp_answers.py`.
+
 ### Fixed
 
 - **A model that declines to answer is shown declining, not as a failure of
