@@ -250,6 +250,20 @@
   redis, sentry_sdk, tqdm, zhconv); they are off the list. How to tell:
   `git grep -w` for any of these names finds nothing outside this file.
 
+- **The file listing's query, filter and row are three functions.**
+  `FileDbService.get_files_paginated`, behind the data page's file list, was
+  213 lines doing five things: the filter, two statements, the per-row
+  conversion (local time, status, failure reason, notice) and the total. It
+  is now 66 lines over `_listing_filter`, `_listed_file`, `_local_time` and
+  `_upload_status`, 38 lines fewer. The listing is unchanged: the old and the
+  new function, given the same 20,000 generated requests and rows (scene and
+  source filters as text and as lists, every status, abandoned processing,
+  naive and aware times, an invalid zone, three languages, a statement that
+  fails), sent the same statements with the same parameters and returned the
+  same answer every time, reaching every statement of the new functions.
+  How to tell: `test_postgres_regressions.py` and `test_upload_no_readings.py`
+  pass unchanged against PostgreSQL 17.
+
 ### Fixed
 
 - **Right after a text-only local size loaded, a photo was sent to it, and the
