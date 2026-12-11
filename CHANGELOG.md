@@ -56,8 +56,12 @@
   each, with a link to the docs site's new "Medical codes in plain words"
   page. "Mirobody and Theta" names the three places a record can live: this
   repository, the Theta app, or an organization (Theta privately deployed,
-  or a standardization API); the side-by-side table is on the docs site's
-  home page. What left the README is where each link points: the no-Docker
+  or a standardization API), and says where the open-source edition and
+  Theta differ: at Standardize, public standards (LOINC, UCUM, ICPC-3)
+  matched offline by rules here, Theta's in-house system of about 2,000
+  indicators curated by its medical team there. That paragraph is the one
+  mirobody.ai carries, word for word. The side-by-side table is on the docs
+  site's home page. What left the README is where each link points: the no-Docker
   install is a new "Without Docker" section of docs/quickstart.md and its
   Chinese and Japanese editions, the first-run recording sits in the same
   guide under "Run it 100% locally", the care-circle diagram stays in the

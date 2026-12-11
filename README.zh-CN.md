@@ -150,7 +150,7 @@ resolve("血脂").resolved                                     # False    一个
 - **交给 [Theta](https://www.thetahealth.ai/) 保管。** Theta 是 Theta Health 的个人健康应用，有[网页版](https://dr.thetahealth.ai/?utm_source=mirobody&utm_medium=github&utm_campaign=mirobody-to-theta&utm_content=readme_theta&lang=zh-cn)和[移动 App](https://thetaai.onelink.me/RvwS?pid=mirobody&c=mirobody-to-theta&af_channel=github&af_sub1=readme_theta)，Mirobody 是它背后的健康数据引擎。中国大陆用户可以在微信中搜索「Mirobody」小程序。
 - **放在你的机构里。** Theta Health 可以把 Theta 私有化部署在你自己的云或机房里，也可以用 API 提供它的标准化能力，两种方式都用 Theta 自建的指标体系。请发邮件到 [support@thetahealth.ai](mailto:support@thetahealth.ai?subject=Theta%20for%20organizations)。
 
-Theta 的 App 与 Web 通过内部闭源 Mirobody 能力，提供开源版之外的高阶指标和更广的标准化覆盖。→ [三者对照](https://docs.mirobody.ai/zh#mirobody-and-theta)
+开源版与 Theta 的核心区别在**标准化**这一步。开源版把每条读数对到公开标准：化验用 LOINC，单位用 UCUM，症状用 ICPC-3；离线按规则匹配，每个代码都能公开查证。Theta 对到的是我们医学团队整理的约 2,000 项内部指标体系，更精细，聚焦核心指标；由模型匹配，经医学审核和用户确认。Theta 的高阶指标建立在这套体系之上，属于内部闭源的 Mirobody 能力，开源版不包含。→ [三者对照](https://docs.mirobody.ai/zh#mirobody-and-theta)
 
 ## 参与贡献
 
