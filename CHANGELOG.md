@@ -38,6 +38,15 @@
 
 ### Fixed
 
+- **A long conversation failed at the point it needed a summary, in any
+  install that resolved deepagents 0.7.48.** That release passes `create=` to
+  the history offload the genotype-safe summarization overrides, and the
+  override's fixed signature raised `TypeError` on that turn.
+  `deepagents>=0.7.19` admits 0.7.48, so a fresh 1.6.4 install has it too; an
+  install that kept an older deepagents does not. The override now passes the
+  rest of the arguments through. To check, with deepagents 0.7.48 installed:
+  `pytest -q tests/agent/test_long_context.py`.
+
 - **Uploading a file with 401 in its name signed the person out**
   (thetahealth/mirobody-web#44). The web client read every upload message
   for "401", "Unauthorized" or "token … invalid", and the progress lines
