@@ -281,9 +281,10 @@ class BaseFileHandler(abc.ABC):
             return self.abstract_extractor.fallback_abstract(ctx.filename, self.get_type_name()), ctx.filename
         return file_abstract, file_name
 
-    async def _progress(self, ctx: FileProcessingContext, percent: int, key: str, language: str) -> None:
+    async def _progress(self, ctx: FileProcessingContext, percent: int, key: str, language: str,
+                        module: str = "file_processor") -> None:
         if ctx.progress_callback:
-            await ctx.progress_callback(percent, localize(key, language, "file_processor"))
+            await ctx.progress_callback(percent, localize(key, language, module))
 
     async def _process_content(self, ctx: FileProcessingContext, unique_filename: str, language: str) -> dict[str, Any]:
         """The upload's text and its abstract, the same for every kind of
@@ -595,7 +596,10 @@ class BaseFileHandler(abc.ABC):
         text_length: int,
         content_hash: str,
     ):
-        """Save original_text to th_files table by file_key."""
+        """The text onto the file's row, as soon as it is read. Not onto a row
+        deleted meanwhile: a delete during extraction is one click, and the
+        text of a deleted file is exactly what the person asked to be rid of.
+        Every other statement that writes `th_files` already says so."""
         try:
             from mirobody.utils.db import execute_query
 
@@ -605,7 +609,7 @@ class BaseFileHandler(abc.ABC):
                     text_length = :text_length,
                     content_hash = :content_hash,
                     updated_at = NOW()
-                WHERE file_key = :file_key
+                WHERE file_key = :file_key AND is_del = false
             """
 
             await execute_query(

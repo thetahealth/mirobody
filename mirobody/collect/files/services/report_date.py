@@ -85,23 +85,10 @@ async def set_file_report_date(owner: str, file_key: str, when: datetime | None)
 
 
 async def get_user_current_time_with_timezone(user_id: str) -> datetime:
-    """Get current time in user's timezone, falls back to UTC"""
+    """Now on the person's own clock, naive; UTC's when their zone is unset,
+    not a zone, or cannot be read."""
     try:
-        from mirobody.user.user import get_user
-
-        first_record = await get_user(user_id=user_id)
-        if not first_record:
-            return get_utc_now()
-
-        user_tz = (first_record.get("tz") or "").strip()
-        if not user_tz:
-            return get_utc_now()
-
-        try:
-            return datetime.now(ZoneInfo(user_tz)).replace(tzinfo=None)
-        except Exception:
-            return get_utc_now()
-
+        return datetime.now(ZoneInfo(await observations.user_tz(user_id))).replace(tzinfo=None)
     except Exception:
         return get_utc_now()
 

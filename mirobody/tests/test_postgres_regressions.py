@@ -2959,3 +2959,22 @@ async def test_a_batch_with_no_printed_date_shares_one_fallback_and_dedupes(data
         assert await _batch_source_refs(database, "synthetic-301-nodate-") == ["th_files:synthetic-301-nodate-0"]
     finally:
         report_date._BATCH_FALLBACK_NOW.pop(batch_id, None)
+
+
+async def test_the_text_of_a_file_deleted_while_it_was_read_is_not_written(database):
+    """The handler writes a file's text to its row as soon as it is read, so
+    the agent can read a chat attachment before extraction finishes. That one
+    statement had no `is_del` guard: a delete during extraction left the
+    extracted text on the deleted row."""
+    from mirobody.collect.files.handlers.base import BaseFileHandler
+    from mirobody.collect.files.handlers.text import TextHandler
+
+    for key, deleted in (("kept.txt", False), ("deleted.txt", True)):
+        await database("INSERT INTO th_files(user_id,file_name,file_key,created_source,is_del) "
+                       "VALUES ('1',:key,:key,'test',:deleted)", {"key": key, "deleted": deleted}, log_sql=False)
+        handler = TextHandler.__new__(TextHandler)
+        await BaseFileHandler._save_original_text_to_db(handler, file_key=key, original_text="LDL 3.1 mmol/L",
+                                                        text_length=14, content_hash="h")
+    rows = await database("SELECT file_key, original_text, text_length FROM th_files ORDER BY file_key", log_sql=False)
+    assert {r["file_key"]: (r["original_text"], r["text_length"]) for r in rows} == {
+        "deleted.txt": (None, 0), "kept.txt": ("LDL 3.1 mmol/L", 14)}
