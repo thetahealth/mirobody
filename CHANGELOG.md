@@ -250,6 +250,21 @@
   redis, sentry_sdk, tqdm, zhconv); they are off the list. How to tell:
   `git grep -w` for any of these names finds nothing outside this file.
 
+- **The upload socket's handler is four named steps, and it has tests.**
+  `websocket_upload_health_report` was 203 lines nested nine deep, and it
+  told whether the connection had been set up by catching `NameError` on a
+  variable it might not have assigned. Nothing tested it but a real upload,
+  although the HTTP middleware never runs for a WebSocket, so this handler
+  checks the token and the second factor itself. It is now
+  `_caller_of` (token and second factor), `_connection_id` (whose tab
+  connection to attach to), `_handle` (one message) and `_closed_for_quiet`
+  (the idle limit), with a 53-line loop around them. What the client sees
+  is unchanged: the same close codes and reasons, the same messages, the same
+  limits. Three log lines went: an info line per ping, a debug line every
+  thirty quiet seconds, and an info line repeating the connection id. How to
+  tell: `pytest -q mirobody/tests/test_upload_socket.py`, 15 cases, which
+  pass on the old handler too.
+
 ### Fixed
 
 - **Right after a text-only local size loaded, a photo was sent to it, and the
