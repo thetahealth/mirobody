@@ -463,15 +463,41 @@ _OBSERVATION_COLUMNS = (
     "local_key", "stream_key", "source_class", "fingerprint", "status", "amends",
 )
 
+#: What makes two rows of one person the same reading. Written once: every
+#: statement below that asks "is this the same reading" is built from it, and
+#: so is the conflict target, which adds `amends` (the column that orders the
+#: rows of one reading into a chain). `schema/30_observations.sql` declares
+#: the unique index with the same list.
+_READING_KEY = ("name_key", "observed_start", "observed_end", "source_ref")
+#: The key's two nullable columns, and what NULL compares as.
+_READING_KEY_NULLABLE = (("source_record_id", "''"), ("member_of", "0"))
+
+
+def _same_reading(row: str, other: str = "") -> str:
+    """SQL for "`row` is this reading": the one the statement's parameters
+    name, or, given `other`, the one that row is. The person is left to the
+    caller, because an account merge matches readings across two of them."""
+    def side(column: str) -> str:
+        return f"{other}.{column}" if other else f":{column}"
+
+    terms = [f"{row}.{c} = {side(c)}" for c in _READING_KEY]
+    terms += [f"COALESCE({row}.{c}, {null}) = COALESCE({side(c)}, {null})" for c, null in _READING_KEY_NULLABLE]
+    return " AND ".join(terms)
+
+
+_CONFLICT_TARGET = ", ".join((
+    "user_id", *_READING_KEY,
+    *(f"COALESCE({c}, {null})" for c, null in _READING_KEY_NULLABLE), "COALESCE(amends, 0)",
+))
+
 # `encrypt_content('')` is NULL by design, and so is its answer when the
 # key is unusable: the column is nullable so that a missing note is NULL and
 # a note that could not be encrypted is caught by the round-trip check below.
 _INSERT_OBSERVATION = (
     "INSERT INTO th_observation (" + ", ".join(_OBSERVATION_COLUMNS) + ") VALUES ("
     + ", ".join("encrypt_content(:note_text)" if c == "note_text" else f":{c}" for c in _OBSERVATION_COLUMNS)
-    + """)
-ON CONFLICT (user_id, name_key, observed_start, observed_end, source_ref,
-             COALESCE(source_record_id, ''), COALESCE(member_of, 0), COALESCE(amends, 0)) DO NOTHING
+    + f""")
+ON CONFLICT ({_CONFLICT_TARGET}) DO NOTHING
 RETURNING id, (note_text IS NOT NULL) AS has_note"""
 )
 
@@ -521,55 +547,39 @@ SELECT :new_id, :cause, {_CODING_COLUMNS} FROM th_coding_current WHERE observati
 
 # The visible row that already holds an identity: the one a re-sent value
 # amends, unless a person corrected it.
-_SELECT_CURRENT = """
+_SELECT_CURRENT = f"""
 SELECT id, fingerprint,
        EXISTS (SELECT 1 FROM th_coding_history h
                 WHERE h.observation_id = o.id AND h.cause = 'correct') AS corrected
   FROM th_observation o
- WHERE o.user_id = :user_id AND o.name_key = :name_key
-   AND o.observed_start = :observed_start AND o.observed_end = :observed_end AND o.source_ref = :source_ref
-   AND COALESCE(o.source_record_id, '') = COALESCE(:source_record_id, '')
-   AND COALESCE(o.member_of, 0) = COALESCE(:member_of, 0)
+ WHERE o.user_id = :user_id AND {_same_reading("o")}
    AND o.status = 'final'
    AND NOT EXISTS (SELECT 1 FROM th_observation n WHERE n.amends = o.id)
  ORDER BY o.id DESC LIMIT 1
 """
 
 # Any row of the identity's chain, visible or not, holding this fingerprint.
-_SELECT_EQUAL = """
+_SELECT_EQUAL = f"""
 SELECT 1 FROM th_observation o
- WHERE o.user_id = :user_id AND o.name_key = :name_key
-   AND o.observed_start = :observed_start AND o.observed_end = :observed_end AND o.source_ref = :source_ref
-   AND COALESCE(o.source_record_id, '') = COALESCE(:source_record_id, '')
-   AND COALESCE(o.member_of, 0) = COALESCE(:member_of, 0)
+ WHERE o.user_id = :user_id AND {_same_reading("o")}
    AND o.fingerprint = :fingerprint
  LIMIT 1
 """
 
 # The identity's chain when it is one row, final and never amended: the row
 # a repair may amend. Two or more rows mean someone changed it since.
-_SELECT_UNTOUCHED = """
+_SELECT_UNTOUCHED = f"""
 SELECT o.id, o.status, (SELECT count(*) FROM th_observation c
-                         WHERE c.user_id = o.user_id AND c.name_key = o.name_key
-                           AND c.observed_start = o.observed_start AND c.observed_end = o.observed_end
-                           AND c.source_ref = o.source_ref
-                           AND COALESCE(c.source_record_id, '') = COALESCE(o.source_record_id, '')
-                           AND COALESCE(c.member_of, 0) = COALESCE(o.member_of, 0)) AS chain
+                         WHERE c.user_id = o.user_id AND {_same_reading("c", "o")}) AS chain
   FROM th_observation o
- WHERE o.user_id = :user_id AND o.name_key = :name_key
-   AND o.observed_start = :observed_start AND o.observed_end = :observed_end AND o.source_ref = :source_ref
-   AND COALESCE(o.source_record_id, '') = COALESCE(:source_record_id, '')
-   AND COALESCE(o.member_of, 0) = COALESCE(:member_of, 0)
+ WHERE o.user_id = :user_id AND {_same_reading("o")}
    AND o.amends IS NULL
 """
 
 # The retraction that ends an identity's chain: the row a re-typed entry amends.
-_SELECT_RETRACTED = """
+_SELECT_RETRACTED = f"""
 SELECT id FROM th_observation o
- WHERE o.user_id = :user_id AND o.name_key = :name_key
-   AND o.observed_start = :observed_start AND o.observed_end = :observed_end AND o.source_ref = :source_ref
-   AND COALESCE(o.source_record_id, '') = COALESCE(:source_record_id, '')
-   AND COALESCE(o.member_of, 0) = COALESCE(:member_of, 0)
+ WHERE o.user_id = :user_id AND {_same_reading("o")}
    AND o.status = 'entered-in-error'
    AND NOT EXISTS (SELECT 1 FROM th_observation n WHERE n.amends = o.id)
  ORDER BY o.id DESC LIMIT 1
@@ -1221,18 +1231,14 @@ def _retired_where(source_ref: str | None, name_contains: str | None, everything
 # account already holds (the same report uploaded to both), every later row of
 # each chain included. Dropping the first row alone broke the `amends`
 # reference of its correction and aborted the whole merge.
-_MERGE_DROP_HELD = """
+_MERGE_DROP_HELD = f"""
 WITH RECURSIVE held(id) AS (
     SELECT l.id FROM th_observation l
      WHERE l.user_id = %(losing)s AND l.amends IS NULL
        AND EXISTS (
          SELECT 1 FROM th_observation w
           WHERE w.user_id = %(winning)s AND w.amends IS NULL
-            AND w.name_key = l.name_key
-            AND w.observed_start = l.observed_start AND w.observed_end = l.observed_end
-            AND w.source_ref = l.source_ref
-            AND COALESCE(w.source_record_id, '') = COALESCE(l.source_record_id, '')
-            AND COALESCE(w.member_of, 0) = COALESCE(l.member_of, 0))
+            AND {_same_reading("w", "l")})
   UNION
     SELECT o.id FROM held h JOIN th_observation o ON o.amends = h.id
 )
