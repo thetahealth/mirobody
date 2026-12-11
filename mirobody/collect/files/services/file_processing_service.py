@@ -442,137 +442,61 @@ async def upload_files_to_storage(
         - upload_time: Upload timestamp (datetime object)
     """
     
-    # Input validation
     if not files:
-        return {
-            "code": 1,
-            "msg": "No files provided",
-            "data": None
-        }
-    
+        return {"code": 1, "msg": "No files provided", "data": None}
+
     # Get storage client at runtime (lazy initialization)
     storage = get_storage_client()
-    
-    # Track upload results
-    successful_uploads: list[dict[str, Any]] = []
-    failed_uploads = []
-    
     logger.info("upload batch: user_id=%s file_count=%d storage=%s", user_id, len(files), storage.get_storage_type())
-    
-    # Process each file
-    for file_index, file in enumerate(files):
-        try:
-            logger.info("processing upload: index=%d total=%d", file_index + 1, len(files))
-            
-            
-            # Read file content
-            await file.seek(0)  # Reset file pointer to beginning
-            file_content = await file.read()
-            file_size = len(file_content)
-            
-            # Validate file size
-            if file_size == 0:
-                failed_uploads.append({
-                    "file_name": file.filename,
-                    "error": "File is empty"
-                })
-                continue
 
-            # Without it any extension landed in the store, and with the file
-            # route's old `inline` disposition an uploaded .html was a
-            # stored-XSS payload on this origin.
-            ext_ok, ext_err = validate_file_extension(file.filename)
-            if not ext_ok:
-                failed_uploads.append({
-                    "file_name": file.filename,
-                    "error": ext_err
-                })
-                continue
-            
-            # Determine content type
-            content_type = file.content_type or "application/octet-stream"
-            
-            # Generate unique file key for storage. `folder_prefix` comes off
-            # the request's `?folder=` parameter, so an invalid one is a client
-            # error for THIS file, not a 500 for the whole batch.
-            try:
-                if folder_prefix is not None:
-                    file_key = generate_file_key(file.filename, folder_prefix=folder_prefix)
-                else:
-                    file_key = generate_file_key(file.filename)
-            except ValueError as e:
-                failed_uploads.append({
-                    "file_name": file.filename,
-                    "error": str(e)
-                })
-                continue
-            
-            upload_time = datetime.now()
-            
-            logger.info("uploading file: bytes=%d", file_size)
-            
-            # Upload file using unified storage client
-            file_url, error = await storage.put(
-                key=file_key,
-                content=file_content,
-                content_type=content_type,
-                expires=7200
-            )
-            if not file_url or error:
-                failed_uploads.append({
-                    "file_name": file.filename,
-                    "error": "Failed to upload file to storage backend"
-                })
-                continue           
-            
-            logger.info("file uploaded: bytes=%d", file_size)
-            
-            # Create upload result data using FileUploadData structure
-            upload_data = FileUploadData(
-                file_url=file_url,
-                file_name=file.filename,
-                file_key=file_key,
-                file_size=file_size,
-                file_type=content_type,
-                upload_time=upload_time,
-            )
-            successful_uploads.append(upload_data.model_dump())
-            
+    stored: list[dict[str, Any]] = []
+    for file_index, file in enumerate(files):
+        logger.info("processing upload: index=%d total=%d", file_index + 1, len(files))
+        try:
+            upload = await _store_one(storage, file, folder_prefix)
         except Exception as e:
             logger.error("file upload failed: error_type=%s", type(e).__name__,
                          exc_info=not is_driver_exception(e))
-            failed_uploads.append({
-                "file_name": file.filename,
-                "error": "Upload failed"
-            })
-    
-    # Calculate statistics
-    total_files = len(files)
-    successful_count = len(successful_uploads)
-    failed_count = len(failed_uploads)
-    
-    # Determine overall result code and message
-    if successful_count == total_files:
-        # All files uploaded successfully
-        code = 0
-        msg = f"All {total_files} files uploaded successfully"
-        data = successful_uploads
-    elif successful_count == 0:
-        # All files failed to upload
-        code = 1
-        msg = f"All {total_files} files failed to upload"
-        data = None
-    else:
-        # Partial success
-        code = 1
-        msg = f"Partial upload: {successful_count} succeeded, {failed_count} failed"
-        data = successful_uploads  # Return successful ones for partial success
-    
-    logger.info("upload batch done: total=%d stored=%d failed=%d", total_files, successful_count, failed_count)
-    
+            continue
+        if upload is not None:
+            stored.append(upload)
 
-    return {
-        "code": code,
-        "msg": msg,
-        "data": data
-    }
+    total, failed_count = len(files), len(files) - len(stored)
+    logger.info("upload batch done: total=%d stored=%d failed=%d", total, len(stored), failed_count)
+    if not failed_count:
+        return {"code": 0, "msg": f"All {total} files uploaded successfully", "data": stored}
+    if not stored:
+        return {"code": 1, "msg": f"All {total} files failed to upload", "data": None}
+    return {"code": 1, "msg": f"Partial upload: {len(stored)} succeeded, {failed_count} failed", "data": stored}
+
+
+async def _store_one(storage: Any, file: UploadFile, folder_prefix: str | None) -> dict[str, Any] | None:
+    """One upload put in the store, as `FileUploadData`; None when it is
+    empty, of a kind not accepted, given an invalid folder, or refused by the
+    store."""
+    await file.seek(0)
+    content = await file.read()
+    if not content:
+        return None
+    # Without it any extension landed in the store, and with the file route's
+    # old `inline` disposition an uploaded .html was a stored-XSS payload on
+    # this origin.
+    if not validate_file_extension(file.filename)[0]:
+        return None
+    # `folder_prefix` comes off the request's `?folder=` parameter, so an
+    # invalid one is a client error for THIS file, not a 500 for the whole
+    # batch.
+    try:
+        file_key = (generate_file_key(file.filename) if folder_prefix is None
+                    else generate_file_key(file.filename, folder_prefix=folder_prefix))
+    except ValueError:
+        return None
+    content_type = file.content_type or "application/octet-stream"
+    upload_time = datetime.now()
+    logger.info("uploading file: bytes=%d", len(content))
+    file_url, error = await storage.put(key=file_key, content=content, content_type=content_type, expires=7200)
+    if not file_url or error:
+        return None
+    logger.info("file uploaded: bytes=%d", len(content))
+    return FileUploadData(file_url=file_url, file_name=file.filename, file_key=file_key, file_size=len(content),
+                          file_type=content_type, upload_time=upload_time).model_dump()
