@@ -32,7 +32,7 @@ GIF 动图，宽 880 px（终端那一张是 916）。README 和各篇指南嵌�
 | [`upload-demo.gif`](upload-demo.gif)<br>[`upload-demo.zh-CN.gif`](upload-demo.zh-CN.gif)<br>[`upload-demo.ja.gif`](upload-demo.ja.gif) | 在「数据」页上传化验单 PDF；处理完后，「指标」列表用通俗的名称列出每项检查，点开一项可以看到标本、测量类型和 LOINC 编码。 | 完整演示。对应「跨医院比较报告。」 | English · 中文 · 日本語 |
 | [`journal-demo.gif`](journal-demo.gif)<br>[`journal-demo.zh-CN.gif`](journal-demo.zh-CN.gif) | 写一句话，头疼编码为 NS01，血压编码为 8480-6 和 8462-4，二甲双胍进入用药清单；「没发烧」不记录。 | 完整演示。对应「记健康日记。」 | English · 中文 |
 | [`resolve-demo.gif`](resolve-demo.gif)<br>[`resolve-demo.zh-CN.gif`](resolve-demo.zh-CN.gif)<br>[`resolve-demo.ja.gif`](resolve-demo.ja.gif) | 终端里的 `mirobody resolve`：血红蛋白的中文和日文写法得到同一个 LOINC 编码，宽泛的类别保持未解析。 | README 的「一条命令体验标准化引擎」；快速开始 | English · 中文 · 日本語 |
-| [`setup-demo.gif`](setup-demo.gif)<br>[`setup-demo.zh-CN.gif`](setup-demo.zh-CN.gif)<br>[`setup-demo.ja.gif`](setup-demo.ja.gif) | 先是 `./deploy.sh` 打印的内容，然后是首次设置页：在 OpenRouter 的 Key 旁边修改模型名；再选择 100% 在本机运行，页面找到 llama.cpp 服务，两个模型都已就绪。 | 快速开始的「100% 在本机运行」 | English · 中文 · 日本語 |
+| [`setup-demo.gif`](setup-demo.gif)<br>[`setup-demo.zh-CN.gif`](setup-demo.zh-CN.gif)<br>[`setup-demo.ja.gif`](setup-demo.ja.gif) | 先是 `./deploy.sh` 打印的内容，然后是首次设置页：在 OpenRouter 的 Key 旁边修改模型名；再选择 100% 在本机运行，在 48 GB 的 Mac 上页面推荐大号（Qwen4-35B-A3B），找到 llama.cpp 服务并加载两个模型。录于 1.6.5。 | 快速开始的「100% 在本机运行」 | English · 中文 · 日本語 |
 
 ## 示意图
 

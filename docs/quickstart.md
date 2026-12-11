@@ -110,8 +110,15 @@ The script generates secrets in `.env`, selects the local models and prints
 the app link. The prebuilt image includes the LOINC bundle, so Git LFS is not
 needed for Docker deployment.
 
+The models it selects are the small size, MiniCPM5-2B with GLM-OCR. The setup
+page also offers a medium size (MiniCPM5-15B-A2.5B) and a large one
+(Qwen4-35B-A3B), and marks the one that suits the machine;
+[local-models.md](local-models.md#choose-a-size) compares them. The recording
+below is a 48 GB Mac running llama.cpp on the host, where the page suggests
+the large size.
+
 <p align="center">
-  <img src="images/setup-demo.gif" alt="The first-run page: a model name edited beside an OpenRouter key, then 100% on this machine: the page finds the llama.cpp server, lists the models it serves, and both models are ready" width="880">
+  <img src="images/setup-demo.gif" alt="The first-run page: a model name edited beside an OpenRouter key, then 100% on this machine: on a 48 GB Mac the page suggests the large size, Qwen4-35B-A3B, finds the llama.cpp server, loads both models and is ready" width="880">
 </p>
 
 **To use a cloud model**, run `./deploy.sh` without a local profile. Open the

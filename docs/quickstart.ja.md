@@ -84,8 +84,10 @@ COMPOSE_PROFILES=local-cpu ./deploy.sh
 
 このスクリプトは `.env` にシークレットを生成し、ローカルモデルを選んで、アプリのリンクを表示します。ビルド済みイメージには LOINC のバンドルが含まれているため、Docker でのデプロイに Git LFS は不要です。
 
+選ばれるのは「小」、MiniCPM5-2B と GLM-OCR です。セットアップページでは「中」（MiniCPM5-15B-A2.5B）と「大」（Qwen4-35B-A3B）も選べ、このマシンに合うサイズに印が付きます。3つの比較は [local-models.ja.md](local-models.ja.md#choose-a-size) にあります。下の録画は 48 GB の Mac で llama.cpp を動かしたもので、ページは「大」を勧めています。
+
 <p align="center">
-  <img src="images/setup-demo.ja.gif" alt="初回セットアップ画面：OpenRouter のキーの横でモデル名を編集し、次に 100% このマシンで実行を選んで「小」のサイズのまま進むと、ページが llama.cpp サーバーを見つけ、2つのモデルを読み込んで準備完了になる" width="880">
+  <img src="images/setup-demo.ja.gif" alt="初回セットアップ画面：OpenRouter のキーの横でモデル名を編集し、次に 100% このマシンで実行を選ぶと、48 GB の Mac ではページが「大」（Qwen4-35B-A3B）を勧め、llama.cpp サーバーを見つけて2つのモデルを読み込み、準備完了になる" width="880">
 </p>
 
 **クラウドのモデルを使うには、** ローカルプロファイルなしで `./deploy.sh` を実行します。`http://localhost:18060` のセットアップリンクを開き、モデル API キーを入力してください。記録は手元のマシンに残り、文書と質問はそのモデルサービスに送られます。

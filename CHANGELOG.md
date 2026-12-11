@@ -11,7 +11,7 @@
   describe, `./deploy.sh` with a single cloud key, was not among the
   choices; no README said what LOINC, UCUM or ICPC-3 are; and the only word
   on Theta was one closing line. The English, Chinese, Japanese and
-  Russian READMEs now run to about 180 lines (English: 1,800 words, from
+  Russian READMEs now run to about 180 lines (English: 1,900 words, from
   3,100). After the first screen comes "Quick start: Docker and one API key"
   (the key, the demo sign-in, a first upload, `mirobody doctor`), then "Other
   ways to run it": one line each for local models, no Docker, Codespaces, the
@@ -32,7 +32,23 @@
   site's self-host page. The image index (docs/images/README.md) quotes the
   new lines. How to tell: in every README the first `## ` heading is the
   quick start and every in-page link lands on a heading; `wc -l README.md`
-  prints 179.
+  prints 184.
+
+### Fixed
+
+- **The first-run recording still showed Qwen3.8-27B as the large local
+  size.** `docs/images/setup-demo.gif` and its Chinese, Japanese and Russian
+  editions were recorded on 1.5.4 to 1.5.10: two local sizes, Qwen3.8-27B as
+  the large one, and `deploy.sh` starting image 1.5.4. 1.6.5 made the large
+  size Qwen4-35B-A3B, added the medium size and has the setup page suggest
+  the size that suits the machine. All four are recorded again on 1.6.5:
+  what `deploy.sh` prints, with its `This machine:` line, then the page on a
+  48 GB Mac suggesting the large size, finding llama.cpp on the host and
+  loading Qwen4-35B-A3B and GLM-OCR. The README's line on local models and
+  the quickstart's "Run it 100% locally" name the three sizes, and the
+  roadmap no longer calls the large size 27B. How to tell: the recording's
+  size cards read Small, Medium and Large, the last marked "Suits this
+  computer".
 
 ## 1.6.5
 

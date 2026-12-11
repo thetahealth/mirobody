@@ -46,7 +46,7 @@ git clone --depth 1 https://github.com/thetahealth/mirobody.git && cd mirobody
 
 ## Other ways to run it
 
-- **Models on your machine too:** `COMPOSE_PROFILES=local-cpu ./deploy.sh` needs 16 GB of memory, no GPU and no API key ([local models](https://docs.mirobody.ai/en/local-models)).
+- **Models on your machine too:** `COMPOSE_PROFILES=local-cpu ./deploy.sh` runs MiniCPM5-2B and GLM-OCR in 16 GB of memory, with no GPU and no API key. The setup page also offers MiniCPM5-15B-A2.5B and Qwen4-35B-A3B and marks the size that suits the machine ([local models](https://docs.mirobody.ai/en/local-models)).
 - **No Docker:** `scripts/install_native.sh` on Debian 13 or Ubuntu 24.04/26.04 ([steps](docs/quickstart.md#without-docker)).
 - **In the browser:** the same app in [GitHub Codespaces](https://codespaces.new/thetahealth/mirobody?quickstart=1), with the same key ([steps](https://docs.mirobody.ai/en/quickstart#try-it-in-codespaces)).
 - **Only the engine:** [one command](#try-the-engine-with-one-command), no model and no key.

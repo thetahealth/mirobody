@@ -46,7 +46,7 @@ git clone --depth 1 https://github.com/thetahealth/mirobody.git && cd mirobody
 
 ## ほかの動かし方
 
-- **モデルも手元で動かす：** `COMPOSE_PROFILES=local-cpu ./deploy.sh`。メモリ 16 GB が必要で、GPU も API キーも要りません（[ローカルモデル](https://docs.mirobody.ai/ja/local-models)）。
+- **モデルも手元で動かす：** `COMPOSE_PROFILES=local-cpu ./deploy.sh` で MiniCPM5-2B と GLM-OCR が動きます。メモリ 16 GB で、GPU も API キーも要りません。セットアップページでは MiniCPM5-15B-A2.5B と Qwen4-35B-A3B も選べ、このマシンに合うサイズに印が付きます（[ローカルモデル](https://docs.mirobody.ai/ja/local-models)）。
 - **Docker なし：** Debian 13、Ubuntu 24.04 または 26.04 で `scripts/install_native.sh` を実行します（[手順](docs/quickstart.ja.md#without-docker)）。
 - **ブラウザで：** 同じキーで、同じアプリを [GitHub Codespaces](https://codespaces.new/thetahealth/mirobody?quickstart=1) で開けます（[手順](https://docs.mirobody.ai/ja/quickstart#try-it-in-codespaces)）。
 - **エンジンだけ：** [コマンド1つ](#コマンド1つでエンジンを試す)。モデルもキーも要りません。

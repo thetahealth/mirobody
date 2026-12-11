@@ -90,8 +90,10 @@ COMPOSE_PROFILES=local-cpu ./deploy.sh
 
 脚本会生成密钥并写入 `.env`，自动选择本地模型，最后输出应用链接。预构建镜像已包含 LOINC 词表，因此 Docker 部署不需要 Git LFS。
 
+自动选择的是小号：MiniCPM5-2B 加 GLM-OCR。设置页还提供中号（MiniCPM5-15B-A2.5B）和大号（Qwen4-35B-A3B），并标出适合这台机器的一档；[local-models.zh-CN.md](local-models.zh-CN.md#choose-a-size) 对比了三档。下面的录屏是一台 48 GB 的 Mac，在本机运行 llama.cpp，页面推荐的是大号。
+
 <p align="center">
-  <img src="images/setup-demo.zh-CN.gif" alt="首次设置页：在 OpenRouter 的 Key 旁边修改模型名；再选择 100% 在本机运行：页面找到 llama.cpp 服务，列出它提供的模型，两个模型都已就绪" width="880">
+  <img src="images/setup-demo.zh-CN.gif" alt="首次设置页：在 OpenRouter 的 Key 旁边修改模型名；再选择 100% 在本机运行：在 48 GB 的 Mac 上，页面推荐大号 Qwen4-35B-A3B，找到 llama.cpp 服务，加载两个模型后就绪" width="880">
 </p>
 
 **如需使用云端模型，** 直接执行 `./deploy.sh`，不启用本地 profile。打开 `http://localhost:18060` 的设置链接，输入模型 API Key。记录保存在本机，需要模型处理的文档和问题发送给所选服务商。

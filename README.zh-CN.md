@@ -46,7 +46,7 @@ git clone --depth 1 https://github.com/thetahealth/mirobody.git && cd mirobody
 
 ## 其他运行方式
 
-- **模型也留在自己机器上：** `COMPOSE_PROFILES=local-cpu ./deploy.sh`，需要 16 GB 内存，不需要显卡和 API Key（[本地运行模型](https://docs.mirobody.ai/zh/local-models)）。
+- **模型也留在自己机器上：** `COMPOSE_PROFILES=local-cpu ./deploy.sh` 运行 MiniCPM5-2B 和 GLM-OCR，16 GB 内存即可，不需要显卡和 API Key。设置页还提供 MiniCPM5-15B-A2.5B 和 Qwen4-35B-A3B，并标出适合这台机器的大小（[本地运行模型](https://docs.mirobody.ai/zh/local-models)）。
 - **不用 Docker：** 在 Debian 13、Ubuntu 24.04 或 26.04 上运行 `scripts/install_native.sh`（[步骤](docs/quickstart.zh-CN.md#without-docker)）。
 - **在浏览器里：** 用同一个 Key，在 [GitHub Codespaces](https://codespaces.new/thetahealth/mirobody?quickstart=1) 里打开同一个应用（[步骤](https://docs.mirobody.ai/zh/quickstart#try-it-in-codespaces)）。
 - **只用引擎：** [一条命令](#一条命令体验标准化引擎)，不需要模型和 Key。
