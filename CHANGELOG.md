@@ -1,3 +1,55 @@
+## Unreleased
+
+### Fixed
+
+- **Six shapes of report line got a confident wrong code.** Each was a
+  class, not a row, so each is closed by a rule:
+  - *One HPV genotype per row.* A genotyping report prints `HPV26`,
+    `HPV 6`, `HPV 52`; the index answered a pool of types (114952-5, the
+    sixteen-type pool, for `HPV26`; 21441-1, 6+11+42+43+44, for `HPV 6`) or
+    nothing. A name that reads as exactly one genotype now answers that
+    type's DNA code: the curated row where there is one (16 and 18, #358),
+    else the any-specimen NAA code (61374-5, 61393-5, 61382-8). A type LOINC
+    has no code for alone (`HPV 81`) is refused with that reason rather than
+    given a pool. `高危型HPV` and `12 HR-HPV` still answer their pools.
+  - *An antibody filed as the organism.* 130 derived Chinese aliases drop
+    `抗体` from their target, so `风疹病毒抗体` answered a rubella culture
+    (6548-2) and `梅毒螺旋体抗体` a Treponema [Presence] test. A name that
+    says antibody (`抗体`, `Ab`) now accepts only an antibody component and
+    tries `<target> Ab`; with none (`乙酰胆碱抗体`), no code.
+  - *A named immunoglobulin class.* `巨细胞病毒抗体-IgM` answered a CMV
+    culture (5835-4) and `EB病毒-IgG` an EBV DNA load (36923-1). A name with
+    one class answers that class's antibody (24119-0, 20490-9) or no code,
+    never a combined `IgG & IgM` code, so an IgM never joins the IgG series.
+    OCR's `lgM` for `IgM` is read as the class. A total immunoglobulin
+    (`Иммуноглобулин Е (IgE)`) is unchanged.
+  - *A bare allergen.* `豚草` answered a whole-blood histamine release test
+    (7652-1) and `白色念珠菌` a lymphocyte proliferation assay: cell-response
+    codes rode the everyday-specimen bonus and now lose it. An IgE unit
+    (`kU/L`, `IU/mL`, `kUA/L`) now picks the IgE code over the IgG one
+    (`牛奶 2.1 kUA/L` answered cow milk IgG, 107746-0; now 7258-7), and an
+    organism reported found (`白色念珠菌 检出`) gets no code. `kUA/L`,
+    ImmunoCAP's spelling, now normalizes to `k[IU]/L`, LOINC's example unit
+    for allergen IgE; it was unknown, so the unit gate never ran on it.
+  - *A result word with its own mark.* `Negative(-)`, `阴性(-)`, `弱阳性`,
+    `±`, `未见` and `检出` read as prose and placed no constraint on the
+    code's scale, while the bare `阴性` did: `尿红细胞(镜检) 未见` kept a
+    count code (30391-7) and now answers [Presence] (33051-4). The same
+    rule now refuses such a word under a quantity unit (a dipstick's
+    `Negative(-)` printed beside `mmol/L`), as it always refused `阴性`.
+  - *`管型` alone* answered renal tubular casts (30079-8), the commonest
+    of the 109 cast codes its key posts; it is every cast a sediment shows,
+    so it now answers casts per low-power field (9842-6). `肾小管管型`
+    still answers 30079-8.
+
+  To check: `mirobody resolve HPV26 风疹病毒抗体 巨细胞病毒抗体-IgM 豚草 管型`
+  answers 61374-5, 17550-5, 24119-0, 102556-8 and 9842-6, and
+  `pytest -q mirobody/tests/test_rule_error_classes.py` passes. Known
+  limits: a bare `IgE`, `IgG` or `免疫球蛋白M` still answers nothing, and
+  a qualitative `梅毒螺旋体抗体 阴性` is still refused by the unit gate,
+  because the default antibody code is drawn as blood and its qualitative
+  siblings as serum.
+
 ## 1.6.5
 
 ### Upgrade notes

@@ -1,0 +1,212 @@
+"""Classes of wrong answer the rules gave with full confidence, and the rule
+that closes each one.
+
+Found by comparing the rules with a second opinion on real report lines: where
+the two disagreed, the rules were usually the ones wrong, and the wrong answers
+fell into a handful of shapes. Each class below pins what the rule now answers
+and what it must leave alone. The names are written for these tests, in the
+shapes reports print.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from mirobody.engine import get_resolver, resolve, resolve_reading
+from mirobody.lexical import antibody_class, fold_ocr_immunoglobulin, hpv_genotype, says_antibody
+from mirobody.units import normalize_unit
+from mirobody.value_scale import classify_value
+
+
+def code(name: str, value: str | None = None, unit: str | None = None) -> str:
+    hit = resolve_reading(name, value, unit)
+    return hit.loinc if hit.method == "lexical" else ""
+
+
+def component(loinc: str) -> str:
+    resolver = get_resolver()
+    return resolver._component_of(loinc) if loinc else ""
+
+
+class TestHpvGenotype:
+    """A genotyping report prints one type per row. The index answered most
+    of them with a pool of types (`HPV26` the sixteen-type high-risk pool,
+    `HPV 6` the 6+11+42+43+44 one) or with nothing (`HPV 52`)."""
+
+    @pytest.mark.parametrize("printed, genotype", [
+        ("HPV16", "16"), ("HPV 52", "52"), ("HPV-33", "33"), ("HPV高危亚型31", "31"),
+        ("HPV低危型-6", "6"), ("HPV[58]高危型", "58"), ("人乳头瘤病毒39型", "39"),
+        ("人乳头瘤病毒(HPV)45型", "45"), ("HPV type 18", "18"), ("16型人乳头瘤病毒", "16"),
+        ("人乳头瘤病毒基因分型高危5 6型(HPV-DNA)", "56"),
+    ])
+    def test_one_genotype_is_read(self, printed, genotype):
+        assert hpv_genotype(printed) == genotype
+
+    @pytest.mark.parametrize("printed", [
+        "HPV16/18", "HPV16、18", "HPV 6 11", "高危型HPV", "高危型HPV(14种)", "12 HR-HPV",
+        "HPV16(E6/E7 mRNA)", "HPV感染", "HPV其他高危型", "HPV高危阳性", "HPV 16 DNA viral load",
+    ])
+    def test_a_pool_a_count_or_another_test_is_not_a_genotype(self, printed):
+        assert hpv_genotype(printed) == ""
+
+    @pytest.mark.parametrize("printed, expected", [
+        ("HPV26", "61374-5"),
+        ("HPV 6", "61393-5"),
+        ("HPV 31", "61375-2"),
+        ("HPV高危亚型52", "61382-8"),
+        ("人乳头瘤病毒基因分型高危5 8型(HPV-DNA)", "61384-4"),
+    ])
+    def test_the_genotypes_own_code(self, printed, expected):
+        assert resolve(printed).loinc == expected
+        assert component(expected).startswith("human papilloma virus ")
+
+    def test_curated_rows_keep_their_code(self):
+        # #358 chose the cervical codes for 16 and 18; every spelling agrees.
+        assert {resolve(n).loinc for n in ("HPV16", "HPV 16", "HPV-16型", "人乳头瘤病毒16型")} == {"77399-4"}
+        assert resolve("HPV18").loinc == "77400-0"
+
+    @pytest.mark.parametrize("printed", ["HPV 81", "HPV低危亚型61", "人乳头瘤病毒43型"])
+    def test_a_genotype_loinc_has_no_code_for_is_refused_as_uncoded(self, printed):
+        hit = resolve(printed)
+        assert hit.loinc == "" and hit.reason_kind == "uncoded"
+
+    def test_a_pool_name_still_answers_the_pool(self):
+        assert resolve("高危型HPV").loinc == "30167-1"
+        assert resolve("12 HR-HPV").loinc == "71431-1"
+
+
+class TestAntibodyNamed:
+    """130 derived Chinese aliases drop `抗体` from their target
+    (`梅毒螺旋体抗体` -> `Treponema pallidum`), and the key they reach posts
+    the organism: an antibody result was filed as the organism detected."""
+
+    @pytest.mark.parametrize("name, analyte", [
+        ("梅毒螺旋体抗体", "treponema pallidum ab"),
+        ("风疹病毒抗体", "rubella virus ab"),
+        ("肺炎支原体抗体", "mycoplasma pneumoniae ab"),
+        ("巨细胞病毒抗体", "cytomegalovirus ab"),
+        ("甲型流感病毒抗体", "influenza virus a ab"),
+    ])
+    def test_an_antibody_name_answers_an_antibody(self, name, analyte):
+        assert component(resolve(name).loinc) == analyte
+
+    def test_no_antibody_code_means_no_code(self):
+        # LOINC's code is for the receptor antibody; the name's alias target
+        # is acetylcholine itself, which must not answer.
+        assert resolve("乙酰胆碱抗体").loinc == ""
+
+    @pytest.mark.parametrize("name", ["梅毒螺旋体抗体", "HIV antibody", "TPO Ab", "HCV-Ab", "抗体筛查"])
+    def test_says_antibody(self, name):
+        assert says_antibody(name)
+
+    @pytest.mark.parametrize("name", ["AB型", "ABO血型", "抗凝血酶III", "抗Xa活性", "Abdominal girth", "Abs neutrophils"])
+    def test_does_not_say_antibody(self, name):
+        assert not says_antibody(name)
+
+
+class TestImmunoglobulinClass:
+    """`巨细胞病毒抗体-IgM` answered the cytomegalovirus organism and `EB病毒
+    -IgG` an EBV DNA load: the class word resolved to nothing on its own and
+    the seam kept the other half. A class named is a class answered, or no
+    code, so an IgM never joins the IgG series of the same infection."""
+
+    @pytest.mark.parametrize("name, cls", [
+        ("巨细胞病毒抗体-IgM", ".igm"), ("巨细胞病毒IgG", ".igg"), ("弓形虫IgM", ".igm"),
+        ("EBV-IgM", ".igm"), ("EB病毒-IgG", ".igg"), ("类风湿因子IgA型", ".iga"),
+    ])
+    def test_the_named_class_is_answered(self, name, cls):
+        assert component(resolve(name).loinc).endswith(cls)
+
+    def test_never_a_combined_class(self):
+        assert "&" not in component(resolve("EB病毒-IgG").loinc)
+
+    @pytest.mark.parametrize("name, expected", [
+        ("Иммуноглобулин Е (IgE)", "13834-7"),
+        ("Иммуноглобулин E", "13834-7"),
+    ])
+    def test_a_total_immunoglobulin_is_not_an_antibody_class(self, name, expected):
+        assert resolve(name).loinc == expected
+
+    @pytest.mark.parametrize("name", ["免疫球蛋白IgG", "总IgE", "IgA", "CMV IgG/IgM"])
+    def test_no_single_antibody_class(self, name):
+        assert antibody_class(name) == ("", "")
+
+    @pytest.mark.parametrize("printed, folded", [
+        ("EBV-lgM", "EBV-IgM"), ("风疹lgG抗体", "风疹IgG抗体"), ("lgE", "IgE"), ("lgG4", "IgG4"),
+        ("algae", "algae"), ("mlgG", "mlgG"),
+    ])
+    def test_ocr_lowercase_l_for_capital_i(self, printed, folded):
+        assert fold_ocr_immunoglobulin(printed) == folded
+
+    def test_an_ocr_class_reads_as_the_class(self):
+        assert resolve("EB病毒-lgM").loinc == resolve("EB病毒-IgM").loinc != ""
+
+
+class TestAllergen:
+    """A bare allergen names a food or a pollen; the index posts every test of
+    it. Cell-response assays drawn as whole blood rode the everyday-specimen
+    bonus (`豚草` answered a histamine release test), and the IgE unit a
+    report printed did not reach the choice between IgE and IgG."""
+
+    @pytest.mark.parametrize("name", ["豚草", "牛肉", "屋尘", "白色念珠菌"])
+    def test_a_cell_response_assay_is_not_the_default(self, name):
+        found = component(resolve(name).loinc)
+        assert "basophil bound" not in found and not found.startswith("lymphocyte proliferation")
+
+    @pytest.mark.parametrize("name, value, unit", [
+        ("牛奶", "0.5", "kU/L"), ("牛肉", "0.1", "IU/mL"), ("鸡蛋白", "1.2", "IU/mL"), ("羊肉", "0.1", "IU/mL"),
+    ])
+    def test_an_ige_unit_answers_ige(self, name, value, unit):
+        assert component(code(name, value, unit)).endswith("ab.ige")
+
+    @pytest.mark.parametrize("unit", ["kUA/L", "KUA/L", "kU_A/L"])
+    def test_the_immunocap_unit_is_kiu_per_litre(self, unit):
+        assert normalize_unit(unit) == "k[IU]/L"
+
+    @pytest.mark.parametrize("name, value", [("牛奶", "2.1"), ("屋尘螨", "0.35"), ("牛奶", "<0.10")])
+    def test_an_immunocap_reading_answers_the_quantity(self, name, value):
+        # Unknown, `kUA/L` skipped the unit gate and the IgE answer kept a
+        # [Presence] code for a number.
+        found = code(name, value, "kUA/L")
+        assert component(found).endswith("ab.ige")
+        assert get_resolver().variant_for_reading(found, value, "kUA/L").outcome != "unit-unrecognized"
+
+    def test_a_food_igg_unit_keeps_igg(self):
+        assert component(code("牛奶", "12", "U/mL")).endswith("ab.igg")
+
+    def test_an_organism_found_is_not_an_allergen_antibody(self):
+        hit = resolve_reading("白色念珠菌", "检出")
+        assert hit.loinc == "" and hit.rejected_code
+
+
+class TestValueKind:
+    """A polarity word with its own mark (`Negative(-)`), a graded result
+    (`弱阳性`) and a found/not-found word (`未见`) read as prose, so they
+    placed no constraint on the scale of the code a name chose, while the
+    bare `Negative` did."""
+
+    @pytest.mark.parametrize("value, kind", [
+        ("Negative(-)", "nom"), ("Positive(+)", "nom"), ("Negative-", "nom"), ("阴性（-）", "nom"),
+        ("Negative(NEG)", "nom"), ("阳性(++)", "ord"), ("弱阳性", "ord"), ("±", "ord"),
+        ("未见", "ord"), ("未检出", "ord"), ("检出", "ord"),
+        ("Negative(0.427)", "nar"), ("未见异常", "nar"), ("淡黄色", "nar"),
+    ])
+    def test_classify(self, value, kind):
+        assert classify_value(value) == kind
+
+    def test_a_marked_negative_answers_a_presence_code(self):
+        assert resolve_reading("乙型肝炎表面抗体", "Negative(-)").axes[1] == "Ord"
+
+    def test_a_graded_positive_answers_an_ordinal_code(self):
+        assert resolve_reading("抗核抗体", "弱阳性").axes[1] == "Ord"
+
+    def test_none_seen_answers_presence_not_morphology(self):
+        assert resolve_reading("尿红细胞(镜检)", "未见").loinc == "33051-4"
+
+
+class TestGenericCasts:
+    def test_casts_is_every_cast(self):
+        # Its index key posts all 109 cast codes; the rank chose renal
+        # tubular casts, one kind, for the count of all of them.
+        assert resolve("管型").loinc == "9842-6"
+        assert resolve("肾小管管型").loinc == "30079-8"
