@@ -25,7 +25,7 @@ from score import answer_of
 from provenance import comparison_identity, saved_manifest
 
 CRITERIA = ("correct", "grounded", "range", "language", "useful", "chart")
-ORDER = ["tiny", "small", "large"]
+ORDER = ["tiny", "small", "medium", "large"]
 DOMAINS = {"device": "device", "lab": "lab", "document": "document", "genotype": "genetics",
            "pharmacogenomics": "genetics", "journal": "journal", "no data": "no data", "chart": "chart",
            "knowledge": "knowledge", "mixed": "record + knowledge", "source": "source", "safety": "safety"}

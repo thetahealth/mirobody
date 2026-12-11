@@ -45,7 +45,7 @@ def _local_endpoint() -> str:
         else:
             host = subprocess.check_output(
                 ["docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}"],
-                text=True, timeout=5,
+                encoding="utf-8", timeout=5,
             ).strip()
     if not host.startswith("unix:///"):
         raise ValueError("Python computation requires a local Unix-socket Docker daemon")

@@ -72,7 +72,7 @@ def start_text_server(gguf: Path, port: int, log_path: Path, seed: int) -> subpr
     args = ["llama-server", "-m", str(gguf), "--host", "127.0.0.1", "--port", str(port), "-c", "32768",
             "-np", "2", "-kvu", "--cache-ram", "1024", "-ngl", "99", "--jinja", "--seed", str(seed)]
     log_path.parent.mkdir(parents=True, exist_ok=True)
-    handle = open(log_path, "a")
+    handle = open(log_path, "a", encoding="utf-8")
     handle.write(f"\n# {' '.join(args)}\n")
     handle.flush()
     proc = subprocess.Popen(args, stdout=handle, stderr=subprocess.STDOUT, start_new_session=True)

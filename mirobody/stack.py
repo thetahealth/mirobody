@@ -129,6 +129,12 @@ def new_env() -> str:
 
 
 def _unwritable(path: Path) -> InitError:
+    # Windows has no uid, and os.getuid() there raised AttributeError in place
+    # of this message (Windows verification, 2026-12-09). What is in the way
+    # there is the folder's permissions, not the user a container runs as.
+    if not hasattr(os, "getuid"):
+        return InitError(f"mirobody init may not write or read {path}. "
+                         "Choose a folder you can write to, or give yourself write access to this one.")
     # Docker gives a file written into a bind mount the uid the container runs
     # as: the image's 10001 unless told otherwise. On Linux that uid may not
     # write to the person's folder, and a .env it did write (mode 600) would be
@@ -161,7 +167,12 @@ def _write_stack_file(data: bytes, dest: Path, name: str) -> str:
     else:
         status = "written"
     dest.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=dest.parent, prefix=f".{dest.name}.")
+    try:
+        fd, tmp = tempfile.mkstemp(dir=dest.parent, prefix=f".{dest.name}.")
+    except PermissionError as exc:
+        # Its filename is the random one mkstemp tried, which the person never
+        # chose (Windows verification, 2026-12-11); name their folder instead.
+        raise PermissionError(exc.errno, exc.strerror, str(dest.parent)) from exc
     try:
         with os.fdopen(fd, "wb") as fh:
             fh.write(data)

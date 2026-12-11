@@ -168,9 +168,9 @@ async def database(monkeypatch):
         root = Path(__file__).resolve().parents[1]
         for file in ("10_accounts.sql", "20_files.sql", "30_observations.sql", "31_medications.sql", "32_genomics.sql",
                      "40_devices.sql", "41_device_rules.sql", "62_personal_mcp.sql"):
-            await connection.execute((root / "schema" / file).read_text())
+            await connection.execute((root / "schema" / file).read_text(encoding="utf-8"))
         await connection.execute("INSERT INTO health_app_user(is_del,email,tz) VALUES (false,'synthetic@example.invalid','UTC')")
-        chat = (root / "schema" / "50_chat.sql").read_text()
+        chat = (root / "schema" / "50_chat.sql").read_text(encoding="utf-8")
         await connection.execute(chat[chat.index("CREATE TABLE IF NOT EXISTS th_chat_citation ("):])
         engine = create_async_engine(make_url(DSN).set(drivername="postgresql+psycopg"),
                                      connect_args={"options": f"-c search_path={schema} -c timezone=UTC"})
@@ -970,7 +970,7 @@ async def test_an_ecg_pages_abbreviations_are_coded_and_stay_coded_on_recode(dat
     resolver's code, and nothing printed outside the ECG section is coded by
     the panel."""
     from mirobody.collect import observations
-    from mirobody.collect.files.services.indicator_extractor import IndicatorExtractor
+    from mirobody.collect.files.services.indicator_extractor import IndicatorExtractor, ModelRead
     from mirobody.collect.files.services.indicator_store import save_indicators_to_db
 
     text = ("<table><tr><td colspan=\"4\">心电图</td></tr>"
@@ -982,7 +982,7 @@ async def test_an_ecg_pages_abbreviations_are_coded_and_stay_coded_on_recode(dat
             "<tr><td>Na</td><td>140</td><td>mmol/L</td><td>137-147</td></tr></table>")
     # The rules read all four rows; what they leave of the page goes to a
     # model, which answers nothing here, so the rows are the rules' alone.
-    monkeypatch.setattr(IndicatorExtractor, "_llm_extract", AsyncMock(return_value=None))
+    monkeypatch.setattr(IndicatorExtractor, "_llm_extract", AsyncMock(return_value=ModelRead(None, 1, 1)))
     reading = await IndicatorExtractor.read_indicators(text)
     report = await save_indicators_to_db("1", reading.rows, datetime(2026, 3, 4), "extracted",
                                          "synthetic-ecg.pdf", reading.extractor, text=text)
@@ -1071,9 +1071,9 @@ async def test_apple_ecg_csv_upload_never_reaches_the_llm_extractor(database, mo
     from mirobody.collect.files.handlers.base import BaseFileHandler, FileProcessingContext
     from mirobody.collect.files.handlers.factory import FileHandlerFactory
     from mirobody.collect.files.memory_upload_file import MemoryUploadFile
-    from mirobody.collect.files.services.indicator_extractor import IndicatorExtractor
+    from mirobody.collect.files.services.indicator_extractor import IndicatorExtractor, ModelRead
 
-    llm_extract = AsyncMock(return_value=None)
+    llm_extract = AsyncMock(return_value=ModelRead(None, 1, 1))
     monkeypatch.setattr(IndicatorExtractor, "_llm_extract", llm_extract)
     monkeypatch.setattr(BaseFileHandler, "_save_original_text_to_db", AsyncMock())
     monkeypatch.setattr(BaseFileHandler, "_update_file_indicators", AsyncMock())
@@ -1117,7 +1117,7 @@ async def test_apple_import_selects_one_device_before_cumulative_aggregation(dat
         records.append(f'<Record type="HKQuantityTypeIdentifierStepCount" sourceName="{source}" unit="count" '
                        f'startDate="2026-01-01 10:00:0{second} +0000" endDate="2026-01-01 10:10:0{second} +0000" value="{number}"/>')
     export = tmp_path / "synthetic-export.xml"
-    export.write_text("<HealthData>" + "".join(records) + "</HealthData>")
+    export.write_text("<HealthData>" + "".join(records) + "</HealthData>", encoding="utf-8")
     monkeypatch.setattr(Config, "init", AsyncMock())
     args = argparse.Namespace(file=str(export), into="1", config=[], tz="UTC")
     first = await cli._store_export(args)
@@ -1147,7 +1147,7 @@ def _hrv_export(tmp_path):
         f'<Record type="HKQuantityTypeIdentifierHeartRateVariabilitySDNN" sourceName="Apple Watch" unit="ms" '
         f'startDate="{at} +0800" endDate="{at} +0800" value="{value}"/>' for at, value in _SHANGHAI_HRV)
     export = tmp_path / "synthetic-export.xml"
-    export.write_text(f"<HealthData>{records}</HealthData>")
+    export.write_text(f"<HealthData>{records}</HealthData>", encoding="utf-8")
     return export
 
 
@@ -1297,7 +1297,7 @@ async def test_apple_import_and_reimport_cover_every_day_across_chunks(database,
         records.append('<Record type="HKQuantityTypeIdentifierHeartRateVariabilitySDNN" sourceName="Apple Watch" '
                        f'unit="ms" startDate="{at} +0000" endDate="{at} +0000" value="50"/>')
     export = tmp_path / "synthetic-export.xml"
-    export.write_text("<HealthData>" + "".join(records) + "</HealthData>")
+    export.write_text("<HealthData>" + "".join(records) + "</HealthData>", encoding="utf-8")
     monkeypatch.setattr(Config, "init", AsyncMock())
     await cli._store_export(_import_args(export))
     days, rows = await _hrv_days(database)
@@ -1345,7 +1345,7 @@ async def test_vcf_loc_and_rsid_citations_resolve_with_ownership_and_upload_life
 
     vcf = '##fileformat=VCFv4.2\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tSYNTHETIC\n1\t123456\t.\tA\tG\t.\tPASS\t.\tGT\t0/1\n'
     file = tmp_path / "synthetic.vcf"
-    file.write_text(vcf)
+    file.write_text(vcf, encoding="utf-8")
     record = next(GeneticDataLoader().parse_genetic_file(str(file), genotype_format.sniff(vcf)))
     call = normalize(rsid=record["rsid"], chrom=record["chromosome"], position=record["position"],
                      genotype=record["genotype"], strand=record["strand"], vcf_gt=record["gt"],
@@ -1370,6 +1370,226 @@ async def test_vcf_loc_and_rsid_citations_resolve_with_ownership_and_upload_life
     assert all(r["status"] == "unknown" for r in await citations.resolve_rids("synthetic-thread", "2", rids))
     await database("UPDATE th_genotype_set SET status='superseded' WHERE id=:id", {"id":set_id}, log_sql=False)
     assert all(r["status"] == "gone" for r in await citations.resolve_rids("synthetic-thread", "1", rids))
+
+
+def _apple_medications() -> list[dict]:
+    import json
+
+    from mirobody.collect.providers.apple import provider as apple
+
+    sample = (Path(apple.__file__).parent / "samples" / "clinical_medications.json").read_text(encoding="utf-8")
+    return json.loads(sample)["medications"]
+
+
+async def _imported_plans(subject: str = "1") -> dict:
+    from mirobody.collect import PostgresMedicationStore
+
+    return {p.concept.text: p for p in await PostgresMedicationStore().list(subject)}
+
+
+async def test_a_reimport_keeps_what_the_person_did_to_an_imported_plan(database):
+    """`put` rewrote every column of an imported plan on each import of the
+    same document: a plan the person had stopped read active again, a
+    corrected dose and end went back to the record's, and a removed plan came
+    back. A re-import now leaves a plan the person has changed as they left
+    it, and still rewrites one nobody has touched."""
+    from datetime import date
+
+    from mirobody.collect import PostgresMedicationStore
+    from mirobody.collect.providers.apple import provider as apple
+
+    routes = importlib.import_module("mirobody.server.routers.medication_router")
+    cda, store = apple.CDAProvider(platform=None), PostgresMedicationStore()
+    medications = _apple_medications()
+    assert await cda._format_medications(medications, "1") == 3
+    imported = await _imported_plans()
+    metformin, atorvastatin, amoxicillin = (
+        imported[name].plan_id for name in ("Metformin 500 mg", "Atorvastatin", "Amoxicillin 500 mg"))
+
+    stopped = await routes.stop_medication(metformin, user_id="1")
+    assert (stopped.code, stopped.data.get("status")) == (0, "stopped"), stopped.msg
+    # A correction that does not also confirm the plan: what an API client
+    # may send. The web client's save confirms; either way it is the person's.
+    corrected = await routes.update_medication(atorvastatin, routes.MedicationPatch(
+        schedule=[{"dose": {"value": 40, "unit": "mg"}, "doses_per_day": 1}], end_date=date(2027, 6, 30)), user_id="1")
+    assert corrected.code == 0, corrected.msg
+    changed = await _imported_plans()
+    assert changed["Atorvastatin"].confirmed is False
+
+    assert await cda._format_medications(medications, "1") == 3
+    again = await _imported_plans()
+    assert again == changed
+    assert [(c.start, c.closed_by) for c in await store.courses(metformin)] == [(date(2026, 1, 5), "stopped")]
+    assert (again["Atorvastatin"].schedule[0].dose.value, again["Atorvastatin"].end) == (40.0, date(2027, 6, 30))
+
+    # The clinic revises its record: the untouched plan follows it, the two
+    # the person changed stay theirs.
+    revised = [dict(m) for m in medications]
+    for entry in revised:
+        if entry.get("id") == "ms-synthetic-2":
+            entry["effectivePeriod"] = {"start": "2025-09-01", "end": "2025-09-10"}
+        elif entry.get("id") == "ms-synthetic-1":
+            entry["dosage"] = [{"text": "1000 mg twice daily"}]
+        elif entry.get("id") == "cda-flat-1":
+            entry["dose"] = 10
+    assert await cda._format_medications(revised, "1") == 3
+    followed = await _imported_plans()
+    assert followed["Amoxicillin 500 mg"].end == date(2025, 9, 10)
+    assert {k: v for k, v in followed.items() if k != "Amoxicillin 500 mg"} == {
+        k: v for k, v in changed.items() if k != "Amoxicillin 500 mg"}
+
+    removed = await routes.delete_medication(amoxicillin, user_id="1")
+    assert removed.code == 0, removed.msg
+    assert await cda._format_medications(revised, "1") == 3
+    assert set(await _imported_plans()) == {"Metformin 500 mg", "Atorvastatin"}
+    assert (await store.get(amoxicillin)).status == "entered_in_error"
+
+
+async def test_a_plan_stopped_or_removed_before_the_marker_existed_is_kept_on_reimport(database):
+    """A stop or a removal made before `person_changed_at` existed left a
+    closed course or `entered_in_error`; the schema's backfill reads those, so
+    the next re-import does not undo them either."""
+    from datetime import date
+
+    from mirobody.collect import PostgresMedicationStore
+    from mirobody.collect.providers.apple import provider as apple
+
+    schema = (Path(__file__).resolve().parents[1] / "schema" / "31_medications.sql").read_text(encoding="utf-8")
+    backfill = schema[schema.index("UPDATE th_medication_plan p SET person_changed_at"):]
+    backfill = backfill[:backfill.index(";")]
+    cda, store = apple.CDAProvider(platform=None), PostgresMedicationStore()
+    medications = _apple_medications()
+    await cda._format_medications(medications, "1")
+    plans = await _imported_plans()
+    metformin, amoxicillin = plans["Metformin 500 mg"].plan_id, plans["Amoxicillin 500 mg"].plan_id
+    await store.transition("1", metformin, "stop", today=date(2026, 6, 1))
+    await store.transition("1", amoxicillin, "void", today=date(2026, 6, 1))
+    await database("UPDATE th_medication_plan SET person_changed_at = NULL", log_sql=False)
+    await database(backfill, log_sql=False)
+    marked = await database("SELECT plan_id FROM th_medication_plan WHERE person_changed_at IS NOT NULL", log_sql=False)
+    assert {r["plan_id"] for r in marked} == {metformin, amoxicillin}
+
+    await cda._format_medications(medications, "1")
+    assert ((await store.get(metformin)).status, (await store.get(amoxicillin)).status) == ("stopped", "entered_in_error")
+
+
+async def test_medication_citations_resolve_live(database):
+    """A plan, a dose and a course each resolve to the row they were shown
+    as, and a deleted plan to "gone"."""
+    from mirobody.agent.tool_loader import _envelope_wrapper
+    from mirobody.agent.tools.medications_service import MedicationsService
+    from mirobody.collect import citations
+
+    await database("""INSERT INTO th_medication_plan(plan_id,user_id,concept_key,concept_text,schedule,start_date)
+        VALUES ('synthetic-plan','1','text:synthetic',encrypt_content('Synthetic metformin'),'[]','2026-01-01')""",
+        log_sql=False)
+    await database("""INSERT INTO th_medication_course(course_id,plan_id,user_id,start_date)
+        VALUES ('synthetic-course','synthetic-plan','1','2026-01-01')""", log_sql=False)
+    await database("""INSERT INTO th_dose_event(event_id,plan_id,user_id,status,taken_at_ms,tz,local_date)
+        VALUES ('synthetic-event','synthetic-plan','1','taken',1780300800000,'UTC','2026-06-01')""", log_sql=False)
+    service, rids = MedicationsService(tz=lambda _: "UTC"), {}
+    for view, args in (("plan", {}), ("history", {}), ("log", {"start": "2026-06-01", "end": "2026-06-01"})):
+        rendered, envelope = await _envelope_wrapper(service.query_medications,
+                                                     {"user_id": "1", "session_id": "synthetic-med-thread"})(view=view, **args)
+        [row] = envelope.data
+        assert row["rid"] in rendered and "event_id" not in row
+        rids[view] = row["rid"]
+    resolved = {r["view"]: r for r in await citations.resolve_rids("synthetic-med-thread", "1", list(rids.values()))}
+    assert {view: (r["status"], r["kind"], r["medication"]) for view, r in resolved.items()} == dict.fromkeys(rids, ("ok", "medication", "Synthetic metformin"))
+    assert all(r["status"] == "unknown" for r in await citations.resolve_rids("synthetic-med-thread", "2", list(rids.values())))
+    await database("UPDATE th_medication_plan SET deleted = 1 WHERE plan_id = 'synthetic-plan'", log_sql=False)
+    after = {r["rid"]: r["status"] for r in await citations.resolve_rids("synthetic-med-thread", "1", list(rids.values()))}
+    assert after[rids["plan"]] == after[rids["history"]] == "gone"
+
+
+async def test_a_plan_entered_ended_reads_completed_wherever_its_course_is_read(database):
+    """`create` opens the course of a plan entered with an end date, as it
+    should (the date can still move). Read raw, that course stayed open for
+    good; the history view, the courses route and a cited course each read it
+    as completed on the plan's end, with the dose."""
+    from datetime import date
+
+    from mirobody.agent.tool_loader import _envelope_wrapper
+    from mirobody.agent.tools.medications_service import MedicationsService
+    from mirobody.collect import PostgresMedicationStore, citations
+    from mirobody.kernel import meds
+
+    # The package exports the APIRouter under the module's name.
+    routes = importlib.import_module("mirobody.server.routers.medication_router")
+    plan = meds.MedicationPlan(
+        plan_id="synthetic-ended", concept=meds.MedicationConcept(text="Synthetic levothyroxine"),
+        schedule=(meds.DoseInstruction(dose=meds.Dose(25, "ug"), doses_per_day=1),),
+        start=date(2024, 7, 25), end=date(2024, 9, 7), subject_id="1", source="web")
+    assert await PostgresMedicationStore().create(plan)
+    rendered, envelope = await _envelope_wrapper(MedicationsService(tz=lambda _: "UTC").query_medications,
+                                                 {"user_id": "1", "session_id": "synthetic-ended-thread"})(view="history")
+    [row] = envelope.data
+    assert (row["schedule"], row["end"], row["closed_by"]) == ("25 ug 1x/day", "2024-09-07", "completed")
+    [cited] = await citations.resolve_rids("synthetic-ended-thread", "1", [row["rid"]])
+    assert (cited["status"], cited["end"], cited["closed_by"]) == ("ok", "2024-09-07", "completed")
+    response = await routes.medication_courses("synthetic-ended", user_id="1")
+    assert response.data["items"] == [{"plan_id": "synthetic-ended", "start_date": "2024-07-25",
+                                       "end_date": "2024-09-07", "closed_by": "completed"}]
+    stored = await PostgresMedicationStore().courses("synthetic-ended")
+    assert [(c.end, c.closed_by) for c in stored] == [(None, None)]
+
+
+async def test_an_apple_imported_plan_has_its_course_wherever_courses_are_read(database):
+    """The Apple import writes each plan with `put`, which stores no course,
+    and the history view and `/courses` listed stored courses only: every
+    imported medication was missing from both. Each reads as the course its
+    dates imply, with the dose; a re-import writes no course and no second
+    plan, and a stop stores the one course the history already showed."""
+    import json
+    from datetime import date
+
+    from mirobody.agent.tool_loader import _envelope_wrapper
+    from mirobody.agent.tools.medications_service import MedicationsService
+    from mirobody.collect import PostgresMedicationStore, citations
+    from mirobody.collect.providers.apple import provider as apple
+
+    routes = importlib.import_module("mirobody.server.routers.medication_router")
+    sample = json.loads((Path(apple.__file__).parent / "samples" / "clinical_medications.json").read_text("utf-8"))
+    cda = apple.CDAProvider(platform=None)
+
+    async def history(thread):
+        _, envelope = await _envelope_wrapper(MedicationsService(tz=lambda _: "UTC").query_medications,
+                                              {"user_id": "1", "session_id": thread})(view="history")
+        return envelope.data
+
+    async def counts():
+        rows = await database("SELECT (SELECT COUNT(*) FROM th_medication_plan) AS plans,"
+                              " (SELECT COUNT(*) FROM th_medication_course) AS courses", log_sql=False)
+        return rows[0]["plans"], rows[0]["courses"]
+
+    assert await cda._format_medications(sample["medications"], "1") == 3
+    expected = [
+        ("Metformin 500 mg", "500 mg 2x/day", "2026-01-05", "", "open"),
+        ("Atorvastatin", "20 mg 1x/day", "2025-11-02", "", "open"),
+        ("Amoxicillin 500 mg", "1 {capsule} 3x/day", "2025-09-01", "2025-09-08", "completed"),
+    ]
+    rows = await history("synthetic-apple-thread")
+    assert [(r["medication"], r["schedule"], r["start"], r["end"], r["closed_by"]) for r in rows] == expected
+    cited = await citations.resolve_rids("synthetic-apple-thread", "1", [r["rid"] for r in rows])
+    assert [(c["status"], c["start"], c["end"], c["closed_by"] or "open") for c in cited] == [
+        ("ok", start, end, closed_by) for _, _, start, end, closed_by in expected]
+    ended = rows[2]["plan_id"]
+    response = await routes.medication_courses(ended, user_id="1")
+    assert response.data["items"] == [{"plan_id": ended, "start_date": "2025-09-01", "end_date": "2025-09-08",
+                                       "closed_by": "completed"}]
+    assert await counts() == (3, 0)
+
+    assert await cda._format_medications(sample["medications"], "1") == 3
+    assert await counts() == (3, 0)
+    assert [(r["medication"], r["start"], r["end"]) for r in await history("synthetic-apple-again")] == [
+        (medication, start, end) for medication, _, start, end, _ in expected]
+
+    metformin = rows[0]["plan_id"]
+    await PostgresMedicationStore().transition("1", metformin, "stop", today=date(2026, 6, 1))
+    response = await routes.medication_courses(metformin, user_id="1")
+    assert response.data["items"] == [{"plan_id": metformin, "start_date": "2026-01-05", "end_date": "2026-06-01",
+                                       "closed_by": "stopped"}]
+    assert await counts() == (3, 1)
 
 
 async def test_health_data_e2e_script_runs_over_synthetic_rows(database, monkeypatch, caplog):

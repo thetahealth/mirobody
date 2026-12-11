@@ -12,6 +12,8 @@ Mirobody-specific middleware on top of the deepagents stack:
   is asked for once more instead of ending the turn blank.
 - `ModelCallBudgetMiddleware`: the turn's model-call budget, whose last call
   is made without tool calls and asked for the answer.
+- `WrittenCallMiddleware`: a tool call written into the answer text is cut,
+  and the model asked once for words when nothing else was written.
 - `RetryGovernanceMiddleware`: a call that already failed unrecoverably is
   refused before it runs again (`mirobody.kernel.tools.RetryLedger`).
 - `NoVisionReadMiddleware`: for a model that cannot see, `read_file` answers an
@@ -33,6 +35,7 @@ from .genotype_summarization import GenotypeSafeSummarizationMiddleware
 from .no_vision import NoVisionReadMiddleware
 from .retry_governance import RetryGovernanceMiddleware
 from .tool_faults import InvalidToolCallRepairMiddleware, ToolFaultMiddleware
+from .written_call import WrittenCallMiddleware
 
 __all__ = [
     "EmptyAnswerRepairMiddleware",
@@ -44,4 +47,5 @@ __all__ = [
     "RetryGovernanceMiddleware",
     "ToolFaultMiddleware",
     "UniversalPromptCachingMiddleware",
+    "WrittenCallMiddleware",
 ]

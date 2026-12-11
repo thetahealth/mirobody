@@ -167,7 +167,7 @@ async def test_apple_export_daily_rows_get_labels_codes_and_the_right_unit(datab
     from mirobody.utils.config import Config
 
     export = tmp_path / "synthetic-export.xml"
-    export.write_text("<HealthData>" + "".join(_RECORDS) + "</HealthData>")
+    export.write_text("<HealthData>" + "".join(_RECORDS) + "</HealthData>", encoding="utf-8")
     monkeypatch.setattr(Config, "init", AsyncMock())
     args = _import_args(export)
     stored = await cli._store_export(args)

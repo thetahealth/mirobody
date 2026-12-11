@@ -28,7 +28,7 @@ def fetch(output_dir: Path, converter: str) -> dict:
             command = [converter, f"-chrom={window['chrom']}",
                        f"-start={window['start']}", f"-end={window['end']}",
                        URLS[build], "stdout"]
-            completed = subprocess.run(command, capture_output=True, text=True,
+            completed = subprocess.run(command, capture_output=True, encoding="utf-8",
                                        timeout=120, check=False)
             if completed.returncode:
                 raise ValueError(f"public {gene} GRCh{build} window fetch failed")

@@ -28,7 +28,7 @@ def _model(entry, **kwargs):
 def test_doctor_recognizes_shipped_responses_settings_and_still_reports_typos(monkeypatch):
     from mirobody.utils.config import llm
 
-    entries = yaml.safe_load((ROOT / "config.llm.yaml").read_text())["MODELS"]
+    entries = yaml.safe_load((ROOT / "config.llm.yaml").read_text(encoding="utf-8"))["MODELS"]
     monkeypatch.setattr(llm, "model_entries", lambda: entries)
     assert llm.unread_entry_keys() == {}
     entries["openai"]["use_response_api"] = True
@@ -117,7 +117,7 @@ def test_explicit_legacy_tool_transport_is_not_broken_by_a_thinking_hint(caplog)
 
 
 def test_shipped_openai_responses_calls_tools_and_replays_encrypted_reasoning_without_storage():
-    config = yaml.safe_load((ROOT / "config.llm.yaml").read_text())
+    config = yaml.safe_load((ROOT / "config.llm.yaml").read_text(encoding="utf-8"))
     entry = config["MODELS"]["openai"]
     model = clients.build_chat_model(entry, alias="openai", resolve=lambda n: "test-key" if n == "OPENAI_API_KEY" else None,
                                     require_thinking=True)
@@ -281,3 +281,23 @@ def test_probe_rejects_invalid_parsed_tool_arguments_before_a_second_request(mon
     passed, detail = asyncio.run(probe._chat("local", entry=LOCAL))
     assert not passed and "parsed arguments" in detail
     assert len(fake.inputs) == 1
+
+
+def test_a_thinking_level_for_the_template_is_sent_only_with_thinking_on():
+    # Qwen4's template answers enable_thinking=false with reasoning_effort=low
+    # with an HTTP 500 ("Conflicting thinking settings"), llama.cpp b12977.
+    entry = {**LOCAL, "extra_body": {"chat_template_kwargs": {"reasoning_effort": "low"}}}
+    on = _model(entry, thinking="medium", require_thinking=True)._get_request_payload("hello")
+    assert on["extra_body"]["chat_template_kwargs"] == {"enable_thinking": True, "reasoning_effort": "low"}
+    off = clients._openai_thinking_kwargs(entry, "qwen4-35b-a3b", LOCAL["base_url"], "off")
+    assert off["extra_body"]["chat_template_kwargs"] == {"enable_thinking": False}
+    assert entry["extra_body"]["chat_template_kwargs"] == {"reasoning_effort": "low"}
+
+
+def test_the_shipped_local_entry_never_pairs_a_level_with_thinking_off():
+    entries = yaml.safe_load((ROOT / "config.llm.yaml").read_text(encoding="utf-8"))["MODELS"]
+    assert entries["local"]["extra_body"]["chat_template_kwargs"]["reasoning_effort"] == "low"
+    utilities = [name for name, e in entries.items() if (e.get("extra_body") or {}).get("chat_template_kwargs", {})
+                 .get("enable_thinking") is False]
+    assert utilities and all("reasoning_effort" not in entries[n]["extra_body"]["chat_template_kwargs"]
+                             for n in utilities)

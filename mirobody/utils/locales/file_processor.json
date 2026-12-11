@@ -167,6 +167,13 @@
     "ja": "指標の抽出に失敗しました",
     "es": "falló la extracción de indicadores"
   },
+  "indicator_extraction_partial": {
+    "en": "the model did not answer for {unread} of the file's {parts} parts, so their readings are missing; the rest were saved. Reprocess the file to read it again",
+    "zh": "文件共 {parts} 部分，模型有 {unread} 部分没有答出来，这些部分的指标缺失；其余已保存。重新处理文件即可再读一次",
+    "fr": "le modèle n'a pas répondu pour {unread} des {parts} parties du fichier, leurs mesures manquent donc ; le reste a été enregistré. Retraitez le fichier pour le relire",
+    "ja": "ファイルの {parts} 部分のうち {unread} 部分にモデルが答えなかったため、その指標が欠けています。残りは保存されました。ファイルを再処理するともう一度読み取ります",
+    "es": "el modelo no respondió en {unread} de las {parts} partes del archivo, así que faltan sus mediciones; el resto se guardó. Vuelve a procesar el archivo para leerlo de nuevo"
+  },
   "model_still_loading": {
     "en": "the local model {model} is still downloading or loading; upload the file again once the setup page shows it ready",
     "zh": "本地模型 {model} 还在下载或加载中，等设置页显示就绪后再重新上传",

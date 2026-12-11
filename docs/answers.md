@@ -406,7 +406,9 @@ A chat answer cites what it rests on, in the LongCite form
   stored in `th_chat_citation`. The id stores which row it is, never its value:
   `/api/citations` reads the row live, so an id still names the same
   reading after a restart, and a reading the person has deleted resolves to
-  "gone".
+  "gone". That includes `query_medications`: a plan, a recorded dose and a
+  course each carry one. Until 1.6.5 they had none, and a model citing a
+  medication made one up.
 * **Three kinds of cite.** A row (`r3`), a reference passage
   (`ref:medlineplus_test:alt-blood-test`, from the medical-knowledge tools in
   `mirobody/agent/tools/README.md`), or lines of a document as `read_file`

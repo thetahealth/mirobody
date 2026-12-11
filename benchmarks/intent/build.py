@@ -526,13 +526,13 @@ def main() -> None:
     args = parser.parse_args()
     if args.held_out.resolve().is_relative_to(args.out.resolve()):
         raise ValueError("Keep held-out labels outside the public bundle")
-    generation = json.loads((args.corpus / "generation.json").read_text())
+    generation = json.loads((args.corpus / "generation.json").read_text(encoding="utf-8"))
     if generation.get("seed") != SEED or not generation.get("clinical_profile"):
         raise ValueError("Wrong cohort recipe")
     corpus = Corpus(args.corpus)
     dev, held, pairs = build(corpus)
     commit = subprocess.run(["git", "-C", str(args.generator), "rev-parse", "HEAD"],
-                            capture_output=True, text=True, check=True).stdout.strip()
+                            capture_output=True, encoding="utf-8", check=True).stdout.strip()
     manifest = {"suite_id": SUITE_ID, "seed": SEED, "as_of": AS_OF, "generator_commit": commit,
                 "split_policy": "seeded patient shuffle, 20/10, with one within-archetype swap to cover independent PRN plans",
                 "recipe": "python -m mirobody_gen build --seed 20261025 --people 30 --clinical --out <corpus>",
@@ -546,7 +546,7 @@ def main() -> None:
     write_jsonl(args.out / "development.jsonl", dev)
     write_jsonl(args.out / "reliability.jsonl", pairs)
     write_jsonl(args.held_out, held)
-    (args.out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, sort_keys=True, indent=2) + "\n")
+    (args.out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, sort_keys=True, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({"development": len(dev), "held_out": len(held), "pairs": len(pairs) // 2,
                       "source_snapshots_verified": manifest["source_checks"]["selected_snapshots"]}))
 

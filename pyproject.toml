@@ -66,6 +66,11 @@ dependencies = [
     # removed) happened to pull it in, i.e. `mirobody resolve` depended on a
     # transitive accident.
     "numpy",
+    # zoneinfo's data where the OS has none. Without it a Windows library
+    # install resolved no named zone, UTC included, and the minimal test
+    # install stopped at collection (Windows verification, 2026-12-11). Data
+    # only: nothing imports it.
+    "tzdata; sys_platform == 'win32'",
 ]
 
 [project.scripts]

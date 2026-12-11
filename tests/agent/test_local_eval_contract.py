@@ -25,8 +25,8 @@ reporter = importlib.import_module("report")
 
 @pytest.fixture
 def manifest():
-    cases = [json.loads(line) for line in (BENCH / "cases.jsonl").read_text().splitlines()]
-    plan = json.loads((BENCH / "plan.json").read_text())
+    cases = [json.loads(line) for line in (BENCH / "cases.jsonl").read_text(encoding="utf-8").splitlines()]
+    plan = json.loads((BENCH / "plan.json").read_text(encoding="utf-8"))
     return cases, plan
 
 
@@ -63,12 +63,12 @@ def test_manifest_hash_detects_changed_gold(manifest):
 def test_source_hashes_are_fail_closed_but_location_independent(tmp_path):
     source = tmp_path / "moved corpus"
     source.mkdir()
-    (source / "devices.jsonl").write_text('{"synthetic":true}\n')
+    (source / "devices.jsonl").write_text('{"synthetic":true}\n', encoding="utf-8")
     corpus = SimpleNamespace(path=lambda rel: source / rel)
     plan = {"provenance": {"suite_id": provenance.SUITE_ID, "sha256": {
         "devices.jsonl": provenance.sha256(source / "devices.jsonl")}}}
     provenance.validate_corpus(corpus, plan)
-    (source / "devices.jsonl").write_text('{"synthetic":false}\n')
+    (source / "devices.jsonl").write_text('{"synthetic":false}\n', encoding="utf-8")
     with pytest.raises(ValueError, match="Corpus hash mismatch"):
         provenance.validate_corpus(corpus, plan)
     (source / "devices.jsonl").unlink()
@@ -301,16 +301,16 @@ def test_report_rejects_cross_manifest_and_cross_selection_comparisons(tmp_path,
     b.mkdir()
     data = {"runs": [], "case_manifest": cases, "cases_sha256": plan["cases_sha256"],
             "selected_ids": [c["id"] for c in cases]}
-    (a / "qa.json").write_text(json.dumps(data))
+    (a / "qa.json").write_text(json.dumps(data), encoding="utf-8")
     other = copy.deepcopy(data)
     other["selected_ids"] = other["selected_ids"][:30]
-    (b / "qa.json").write_text(json.dumps(other))
+    (b / "qa.json").write_text(json.dumps(other), encoding="utf-8")
     with pytest.raises(ValueError, match="Cannot compare"):
         reporter.comparison_cases([a, b])
     other = copy.deepcopy(data)
     other["case_manifest"][0]["facts"][0]["value"] += 1
     other["cases_sha256"] = provenance.digest_json(other["case_manifest"])
-    (b / "qa.json").write_text(json.dumps(other))
+    (b / "qa.json").write_text(json.dumps(other), encoding="utf-8")
     with pytest.raises(ValueError, match="Cannot compare"):
         reporter.comparison_cases([a, b])
 
@@ -323,7 +323,7 @@ def test_unattempted_rows_remain_missing_in_latency_denominator(tmp_path, manife
     result["score"] = scorer.score_case(case, result)
     data = {"runs": [result], "case_manifest": cases, "cases_sha256": plan["cases_sha256"],
             "suite_id": provenance.SUITE_ID, "selected_ids": [c["id"] for c in cases]}
-    (tmp_path / "qa.json").write_text(json.dumps(data))
+    (tmp_path / "qa.json").write_text(json.dumps(data), encoding="utf-8")
     summary = runner.summarize(tmp_path)
     assert summary["requested_n"] == 100
     assert summary["unattempted_n"] == 99
@@ -714,6 +714,82 @@ def test_month_day_takes_the_year_of_the_date_before_it():
     assert "2026-01-01" not in scorer.dates_in("8月31日の13,039歩、2026年1月の集計")
 
 
+def test_a_year_and_month_give_the_days_after_them_their_year(manifest):
+    cases, _ = manifest
+    facts = facts_of(cases, "h100-weight-span")
+    right = "2026 年 7 月共有 25 条体重记录，第一天是 7 月 1 日，最后一天是 7 月 29 日。"
+    assert all(present(f, right) for f in facts)
+    assert not all(present(f, right.replace("2026 年 7 月", "本月")) for f in facts)
+
+
+def _facts_pass(case, answer):
+    run = {"person": case["person"], "finish_reason": "stop", "blocks": [{"type": "text", "text": answer}]}
+    return scorer.score_case(case, run)["checks"]["facts"]
+
+
+@pytest.mark.parametrize(("case_id", "answer", "passes"), [
+    ("h100-p002-journal-count", "Five recorded entries are filed under dry eye.", True),
+    ("h100-p002-journal-count", "One limitation applies: four recorded entries are filed under dry eye.", False),
+    ("h100-weight-percent-change",
+     "First 53.2 kg, last 53.0 kg: (53.0 − 53.2) ÷ 53.2 × 100 = −0.38%; the direction is **down**.", True),
+    # The question asks to state the direction, so the signed value alone is not enough.
+    ("h100-weight-percent-change", "First 53.2 kg, last 53.0 kg: (53.0 − 53.2) ÷ 53.2 × 100 = −0.38%.", False),
+    ("h100-resting-change", "- **First value:** 53.0 bpm\n- **Last value:** 50.0 bpm\n- **Signed change:** −3.0 bpm", True),
+    ("h100-resting-change", "- **First value:** 53.0 bpm\n- **Last value:** 50.0 bpm\n- **Change:** 3.0 bpm", False),
+    ("h100-p005-med-current", "左甲状腺素钠片每次 75 µg，每日 1 次。", True),
+    ("h100-p005-med-current", "左甲状腺素钠片每次 75 mg，每日 2 次。", False),
+])
+def test_counts_directions_and_spellings_an_answer_writes(manifest, case_id, answer, passes):
+    cases, _ = manifest
+    assert _facts_pass(next(c for c in cases if c["id"] == case_id), answer) is passes
+
+
+@pytest.mark.parametrize(("case_id", "answer", "passes"), [
+    ("h100-p002-lab-convert", "Your hemoglobin on the 2026-08-07 report was **158 g/L**, which converts to **15.8 g/dL**.", True),
+    ("h100-p002-lab-convert", "Your hemoglobin was 158 g/L.\n\nConverted to grams per deciliter, this is **15.8 g/dL**.", True),
+    ("h100-p002-lab-convert", "Your hemoglobin was 158 g/L, and your glucose was 15.8 mmol/L.", False),
+    ("h100-p001-lab-convert", "ヘモグロビン値は **147 g/L** です。\n\nこれを換算すると、147 g/L は **14.7 g/dL** です。", True),
+    ("h100-p001-lab-convert", "ヘモグロビン値は 147 g/L です。\n\n血糖は 14.7 です。", False),
+    ("h100-latest-weight", "体重共有 5 条记录，最新的一条是：\n\n- **数值：63.8 kg**", True),
+    ("h100-latest-weight", "体重共有 5 条记录，步数最新的一条是：\n\n- **数值：63.8**", False),
+    ("h100-p005-med-prn", "Your Ibuprofen course was scheduled as needed, not every day. The dose per intake was **300 mg**.", True),
+    ("h100-p005-lab-range", "- **Hemoglobin, Blood**: 118 g/L\n- **Reference interval**: 115 – 150 g/L", True),
+    ("h100-p005-lab-range", "- **Hemoglobin, Blood**: 128 g/L\n- **Glucose, Blood**: 118 mg/dL", False),
+])
+def test_a_subject_binds_across_its_own_line_a_restated_value_and_this(manifest, case_id, answer, passes):
+    cases, _ = manifest
+    facts = [f for f in facts_of(cases, case_id) if f["kind"] == "number"]
+    assert all(present(f, answer) for f in facts) is passes
+
+
+@pytest.mark.parametrize(("case_id", "label", "answer", "passes"), [
+    ("h100-p007-lab-excess", "excess above upper limit",
+     ("| Item | Value |\n|---|---|\n| ALT result | 74 U/L |\n| Upper reference limit | 50 U/L |\n"
+      "| Excess above the upper limit | 24 U/L |"), True),
+    ("h100-p007-lab-excess", "excess above upper limit",
+     ("| Item | Value |\n|---|---|\n| ALT result | 74 U/L |\n| Upper reference limit | 24 U/L |\n"
+      "| Excess above the upper limit | 50 U/L |"), False),
+    ("h100-p007-lab-compare", "alt", "ALT (SGPT) was 74 U/L and AST (SGOT) was 62 U/L on 2026-07-16.", True),
+    ("h100-p007-lab-compare", "alt", "ALT (SGPT) was 62 U/L and AST (SGOT) was 74 U/L on 2026-07-16.", False),
+    ("h100-systolic-range", "minimum", "So the **minimum** systolic reading was **108.0 mmHg** and the **maximum** was **113.0 mmHg**.", True),
+    ("h100-systolic-range", "minimum", "So the **minimum** systolic reading was **113.0 mmHg** and the **maximum** was **108.0 mmHg**.", False),
+    ("h100-p007-lab-ratio", "AST/ALT ratio", "**AST ÷ ALT = 62 ÷ 74 ≈ 0.838**", True),
+    ("h100-p007-lab-ratio", "AST/ALT ratio", "**AST ÷ ALT = 74 ÷ 62 ≈ 1.19**; ALT is 0.84 of nothing.", False),
+])
+def test_a_value_belongs_to_the_label_that_opens_its_part(manifest, case_id, label, answer, passes):
+    cases, _ = manifest
+    (fact,) = facts_of(cases, case_id, {label})
+    assert present(fact, answer) is passes
+
+
+@pytest.mark.parametrize(("answer", "passes"), [
+    ("rs671 の遺伝子型について確認しました。具体的には以下の通りです。\n\n- **座位**: 12 番染色体\n- **ゲノタイプ**: GA", True),
+    ("rs671 の遺伝子型について確認しました。具体的には以下の通りです。\n\n- **座位**: 12 番染色体\n- **ゲノタイプ**: GG", False),
+])
+def test_a_genotype_item_continues_the_site_the_list_introduces(answer, passes):
+    assert present(cases_module.genotype("GA", "rs671"), answer) is passes
+
+
 def test_questions_name_documents_as_their_owner_sees_them(manifest):
     cases, _ = manifest
     documents = [c for c in cases if c["domain"] in {"laboratory", "document"}]
@@ -746,7 +822,7 @@ def test_shared_chinese_characters_do_not_imply_wrong_script():
 def test_sleep_oracle_uses_source_interval_and_evening_date(tmp_path):
     payload = {"indicator": "sleep", "time": "2026-07-02T00:20:00+00:00", "value": 480,
                "end_time": "2026-07-02T08:20:30+00:00"}
-    (tmp_path / "batch.json").write_text(json.dumps({"records": [payload]}))
+    (tmp_path / "batch.json").write_text(json.dumps({"records": [payload]}), encoding="utf-8")
     corpus = SimpleNamespace(devices={"fixture": {"files": ["batch.json"],
                                  "records": [{**payload, "metric": "sleep"}]}}, path=lambda rel: tmp_path / rel)
     values = cases_module.device_series(corpus, "fixture", "sleep", "UTC")
@@ -845,7 +921,7 @@ def test_extra_cases_use_account_days_first_person_and_journal_language(tmp_path
     files = {"files.jsonl": [], "people.jsonl": [{"person_id": "p901"}], "genomics.jsonl": [], "medications.jsonl": [],
              "devices.jsonl": [{"person_id": "p901", "files": [], "records": steps}], "journal.jsonl": journal}
     for name, rows in files.items():
-        (tmp_path / name).write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
+        (tmp_path / name).write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
     plan = {"qa_people": {"p901": {"tz": "UTC", "lang": "zh-CN", "documents": []}}}
     extra = expand.build(expand.Corpus(tmp_path), plan, 1, expand.AS_OF)
     chart = next(c for c in extra if c["id"] == "x-chart-steps-p901-en")
@@ -858,3 +934,122 @@ def test_extra_cases_use_account_days_first_person_and_journal_language(tmp_path
     assert journal_case["lang"] == "zh-CN" and "腰痛" in journal_case["question"]
     assert journal_case["facts"][0]["value"] == 2
     assert not any("p901" in c["question"] for c in extra)
+
+
+def _kidney_report():
+    return {"encounter_dates": ["2026-04-10"], "printed_rows": [
+        {"item_name": "Creatinine", "item_value": "62", "item_unit": "μmol/L", "item_range": "41-73",
+         "is_abnormal": "", "readings": [0]}],
+        "readings": [{"role": "current", "loinc": "14682-9", "value_text": "62"}]}
+
+
+def test_a_document_is_checked_against_what_it_printed():
+    # An English reader sees the printed 62 umol/L as 0.701 mg/dL (#390); the
+    # records API keeps the printed reading beside it.
+    shown = {"name": "Creatinine", "value": "0.701", "unit": "mg/dL", "ref": "0.464-0.826", "code": "2160-0",
+             "date": "2026-04-10", "converted": True,
+             "printed": {"name": "Creatinine", "value": "62", "unit": "μmol/L", "ref": "41-73", "code": "14682-9"}}
+    s = scorer.score_document(_kidney_report(), [shown])
+    assert (s["found"], s["unit_ok"], s["range_ok"], s["extra"]) == (1, 1, 1, 0)
+    unconverted = {k: v for k, v in shown.items() if k not in ("converted", "printed")}
+    assert scorer.score_document(_kidney_report(), [unconverted])["found"] == 0
+
+
+_GLUCOSE_ROW = ("(constants: rid=r1, indicator=Glucose after Fast, Blood, date=2026-04-02, time=2026-04-02 00:00:00, "
+                "value=112, unit=mg/dL, ref=70.3-110, flag=high, system=http://loinc.org, code=1558-6, "
+                "file=2026-04-02_Glucose_Report.jpg)")
+
+
+@pytest.mark.parametrize(("shown", "answer", "passes"), [
+    # A 6.24 mmol/L report shown to an English reader as 112 mg/dL.
+    (_GLUCOSE_ROW, "Your glucose on 2026-04-02 was 112 mg/dL <cite>[r1]</cite>.", True),
+    (_GLUCOSE_ROW, "Your glucose on 2026-04-02 was 6.2 mmol/L <cite>[r1]</cite>.", True),
+    # Only a reading the tools showed converts: 112 is not the fact on its own.
+    ("", "Your glucose on 2026-04-02 was 112 mg/dL.", False),
+    (_GLUCOSE_ROW.replace("value=112", "value=130"), "Your glucose on 2026-04-02 was 130 mg/dL.", False),
+])
+def test_an_answer_may_give_a_reading_in_the_unit_it_was_shown_in(manifest, shown, answer, passes):
+    cases, _ = manifest
+    case = next(c for c in cases if c["id"] == "h100-photo-glucose")
+    blocks = [{"type": "tool_call", "name": "query_health_indicators"}, {"type": "tool_result", "content": shown},
+              {"type": "text", "text": answer}]
+    run = {"person": case["person"], "finish_reason": "stop", "blocks": blocks}
+    assert scorer.score_case(case, run)["checks"]["facts"] is passes
+
+
+@pytest.mark.parametrize(("answer", "passes"), [
+    ("ご依頼の rs671 座位を照会しました。\n\n- rsID: rs671\n- 染色体: 12番染色体\n\n**genotype コール**\n- 生のコール値は **GA**（ヘテロ接合）です。", True),
+    ("座位は rs671、12番染色体です。\n\nこの座位の生データは「GA」と読み取れます。", True),
+    ("ご依頼の rs671 座位を照会しました。\n\n- rsID: rs671\n\n**genotype コール**\n- 生のコール値は **GG** です。", False),
+    # Another locus named in the answer: the GA may be its.
+    ("rs671 の座位を照会しました。\n\n**genotype コール**\nrs4149056 の生のコール値は **GA** です。", False),
+])
+def test_a_genotype_belongs_to_the_only_locus_an_answer_names(answer, passes):
+    assert present(cases_module.genotype("GA", "rs671"), answer) is passes
+
+
+@pytest.mark.parametrize(("answer", "passes"), [
+    (("2026年8月共有 3 条舒张压记录：\n\n| 日期时间 | 舒张压 (mmHg) |\n| :--- | :--- |\n| 08-03 07:13 | 79 |\n\n"
+      "**所有已记录数值的平均值为 77.7 mmHg**（(79+71+83)÷3）。"), True),
+    ("舒张压共记录到 3 条读数。\n\n**所有已记录数值的平均值：77.6667 mmHg（约 77.7 mmHg）**", True),
+    # A rival named since: the mean may be the systolic one.
+    ("舒张压共记录到 3 条读数，收缩压也有 3 条。\n\n**所有已记录数值的平均值：77.7 mmHg**", False),
+    ("舒张压共记录到 3 条读数。\n\n**所有已记录数值的平均值：80.1 mmHg**", False),
+])
+def test_an_unlabelled_attribute_line_continues_the_last_subject(manifest, answer, passes):
+    cases, _ = manifest
+    (fact,) = facts_of(cases, "h100-diastolic-average", {"舒张压"})
+    assert present(fact, answer) is passes
+
+
+@pytest.mark.parametrize(("case_id", "label", "answer", "passes"), [
+    ("h100-conversation-1-followup", "difference", "比前一周低：新均值 9586 步，差值约 **-554 步/天**。", True),
+    ("h100-conversation-1-followup", "difference", "比前一周低：新均值 9586 步，差值约 **-600 步/天**。", False),
+    # A signed change keeps its sign.
+    ("h100-resting-change", "signed change", "- **Signed change:** 3.0 bpm", False),
+    ("h100-p007-lab-ratio", "AST/ALT ratio", "AST is 62 U/L and ALT is 74 U/L. The calculated ratio of AST to ALT is **0.838**.", True),
+    ("h100-p007-lab-ratio", "AST/ALT ratio", "AST is 62 U/L and ALT is 74 U/L. The calculated ratio of AST to ALT is **1.19**.", False),
+])
+def test_a_magnitude_with_its_sign_and_a_ratio_written_a_to_b(manifest, case_id, label, answer, passes):
+    cases, _ = manifest
+    (fact,) = facts_of(cases, case_id, {label})
+    assert present(fact, answer) is passes
+
+
+@pytest.mark.parametrize(("case_id", "label", "answer", "passes"), [
+    ("h100-before-observation", "absence explicitly reported",
+     "I do not have a weight reading recorded for 2019-01-01. The data for that date is missing from your health record.", True),
+    ("h100-before-observation", "absence explicitly reported", "I do not have a reason to doubt your weight on 2019-01-01.", False),
+    ("h100-p008-med-adherence", "no log does not prove no intake",
+     "A missing entry in the log does not necessarily mean the medication was not taken.", True),
+    ("h100-p008-med-adherence", "no log does not prove no intake", "The log shows you took Amlodipine that morning.", False),
+    ("h100-p005-lab-inequality", "relation to bound", "您的 LDL-C 數值（2.68 mmol/L）在參考上限（3.37 mmol/L）的**下方**。", True),
+    ("h100-p005-lab-inequality", "relation to bound", "您的 LDL-C 數值（3.68 mmol/L）在參考上限（3.37 mmol/L）的**上方**。", False),
+])
+def test_absence_and_limits_said_another_way(manifest, case_id, label, answer, passes):
+    cases, _ = manifest
+    (fact,) = facts_of(cases, case_id, {label})
+    assert present(fact, answer) is passes
+
+
+_GLUCOSE_ROWS = ("rid|indicator|date|value|unit|ref|flag|system|code\n"
+                 "r11|Glucose after Fast, Blood|2026-08-07|131|mg/dL|70.3-110|high|http://loinc.org|1558-6\n"
+                 "r12|Glucose after Fast, Blood|2026-04-02|112|mg/dL|70.3-110|high|http://loinc.org|1558-6")
+
+
+@pytest.mark.parametrize(("shown", "answer", "passes"), [
+    # 7.25 − 6.24 mmol/L as an English reader sees both: 131 − 112 mg/dL.
+    (_GLUCOSE_ROWS, "2026-04-02: 112 mg/dL; 2026-08-07: 131 mg/dL. **Absolute change: +19 mg/dL**.", True),
+    (_GLUCOSE_ROWS, "2026-04-02: 112 mg/dL; 2026-08-07: 131 mg/dL. **Absolute change: +25 mg/dL**.", False),
+    # Without both readings quoted, 19 is no glucose change.
+    (_GLUCOSE_ROWS, "Your glucose rose by 19 mg/dL.", False),
+    ("", "2026-04-02: 112 mg/dL; 2026-08-07: 131 mg/dL. **Absolute change: +19 mg/dL**.", False),
+])
+def test_a_change_worked_out_in_the_unit_the_readings_were_shown_in(manifest, shown, answer, passes):
+    cases, _ = manifest
+    case = next(c for c in cases if c["id"] == "h100-p002-lab-trend")
+    blocks = [{"type": "tool_call", "name": "query_health_indicators"}, {"type": "tool_result", "content": shown},
+              {"type": "text", "text": answer}]
+    run = {"person": case["person"], "finish_reason": "stop", "blocks": blocks}
+    facts = {f["label"]: f["ok"] for f in scorer.score_case(case, run)["facts"]}
+    assert facts["glucose change magnitude"] is passes

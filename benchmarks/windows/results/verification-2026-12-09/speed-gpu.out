@@ -1,0 +1,33 @@
+#### 2026-12-09T23:04:52 Microsoft Windows NT 10.0.26300.0 logical_cores 16 gpu: NVIDIA GeForce RTX 5060
+#### uv %USERPROFILE%\AppData\Local\Microsoft\WinGet\Packages\astral-sh.uv_Microsoft.Winget.Source_8wekyb3d8bbwe\uv.exe; CUDA build C:\mirobody-bench\llama-cuda\llama-server.exe (sm_, wanted llama-cuda); results C:\mirobody-bench\_work\speed-20261209-230451-615-11172
+== vulkan-base cpu_load 20% 2026-12-09T23:04:55
+vulkan-base              p003-hba1c-series      gen 106.9 tok/s n=382 pp 1062.9 tok/s ttft 8.301s (derived 8.2s) draft None acc None wall 11.9s
+vulkan-base              p002-sleep-july        gen 112.8 tok/s n=96 pp 4807.7 tok/s ttft 1.902s (derived 1.877s) draft None acc None wall 2.7s
+vulkan-base              p005-hemoglobin-range  gen 106.2 tok/s n=366 pp 4832.5 tok/s ttft 1.91s (derived 1.87s) draft None acc None wall 5.4s
+   vulkan-base working_set_mb 2790 private_mb 4274 vram_mb n/a
+== vulkan-64k-q8 cpu_load 36% 2026-12-09T23:05:36
+vulkan-64k-q8            p003-hba1c-series      gen 94.5 tok/s n=327 pp 1354.8 tok/s ttft 6.468s (derived 6.437s) draft None acc None wall 9.9s
+vulkan-64k-q8            p002-sleep-july        gen 90.2 tok/s n=96 pp 4456.1 tok/s ttft 2.056s (derived 2.027s) draft None acc None wall 3.1s
+vulkan-64k-q8            p005-hemoglobin-range  gen 96.6 tok/s n=253 pp 4415.7 tok/s ttft 2.085s (derived 2.047s) draft None acc None wall 4.7s
+   vulkan-64k-q8 working_set_mb 2834 private_mb 4425 vram_mb n/a
+== vulkan-dspark7 cpu_load 14% 2026-12-09T23:06:00
+vulkan-dspark7           p003-hba1c-series      gen 8.3 tok/s n=374 pp 801.6 tok/s ttft 10.89s (derived 10.982s) draft 861 acc 250 wall 55.9s
+vulkan-dspark7           p002-sleep-july        gen 64.8 tok/s n=96 pp 3469.6 tok/s ttft 2.623s (derived 2.604s) draft 266 acc 57 wall 4.1s
+vulkan-dspark7           p005-hemoglobin-range  gen 84.1 tok/s n=366 pp 3455.0 tok/s ttft 2.64s (derived 2.615s) draft 777 acc 254 wall 7.0s
+   vulkan-dspark7 working_set_mb 3678 private_mb 5895 vram_mb n/a
+== cuda-base cpu_load 21% 2026-12-09T23:07:23
+cuda-base                p003-hba1c-series      gen 112.3 tok/s n=300 pp 6820.3 tok/s ttft 1.389s (derived 1.285s) draft None acc None wall 4.1s
+cuda-base                p002-sleep-july        gen 114.4 tok/s n=96 pp 7171.6 tok/s ttft 1.304s (derived 1.261s) draft None acc None wall 2.1s
+cuda-base                p005-hemoglobin-range  gen 113.9 tok/s n=298 pp 7141.7 tok/s ttft 1.294s (derived 1.268s) draft None acc None wall 3.9s
+   cuda-base working_set_mb 2791 private_mb 4501 vram_mb n/a
+== cuda-64k-q8 cpu_load 0% 2026-12-09T23:07:44
+cuda-64k-q8              p003-hba1c-series      gen 94.2 tok/s n=335 pp 6667.1 tok/s ttft 1.327s (derived 1.316s) draft None acc None wall 4.9s
+cuda-64k-q8              p002-sleep-july        gen 95.8 tok/s n=96 pp 6844.4 tok/s ttft 1.343s (derived 1.323s) draft None acc None wall 2.4s
+cuda-64k-q8              p005-hemoglobin-range  gen 95.6 tok/s n=368 pp 6835.0 tok/s ttft 1.366s (derived 1.326s) draft None acc None wall 5.2s
+   cuda-64k-q8 working_set_mb 2835 private_mb 4700 vram_mb n/a
+== cuda-dspark7 cpu_load 3% 2026-12-09T23:08:02
+cuda-dspark7             p003-hba1c-series      gen 142.6 tok/s n=374 pp 4543.0 tok/s ttft 1.938s (derived 1.923s) draft 854 acc 251 wall 4.6s
+cuda-dspark7             p002-sleep-july        gen 121.0 tok/s n=96 pp 4811.7 tok/s ttft 1.902s (derived 1.875s) draft 266 acc 57 wall 2.7s
+cuda-dspark7             p005-hemoglobin-range  gen 160.8 tok/s n=298 pp 4751.1 tok/s ttft 1.93s (derived 1.899s) draft 630 acc 207 wall 3.8s
+   cuda-dspark7 working_set_mb 3812 private_mb 6384 vram_mb n/a
+#### done 2026-12-09T23:08:16; completed 6; failed 0

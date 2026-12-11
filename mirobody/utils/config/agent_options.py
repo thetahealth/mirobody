@@ -116,7 +116,10 @@ def load_prompt_templates(cfg: _Reader, key: str = "PROMPTS") -> dict[str, str]:
 
         if os.path.isfile(file_path):
             try:
-                with open(file_path) as f:
+                # UTF-8, as the packaged templates below are read: the locale
+                # codec (cp936 on a Chinese Windows) failed on one Chinese
+                # sentence and the prompt became the file's path.
+                with open(file_path, encoding="utf-8") as f:
                     value = f.read()
                 key = explicit_key or _default_key(file_path)
             except Exception as e:

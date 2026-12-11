@@ -1,0 +1,15 @@
+#### 2026-12-09T23:08:43 Microsoft Windows NT 10.0.26300.0 logical_cores 16 gpu: NVIDIA GeForce RTX 5060
+#### uv %USERPROFILE%\AppData\Local\Microsoft\WinGet\Packages\astral-sh.uv_Microsoft.Winget.Source_8wekyb3d8bbwe\uv.exe; CUDA build C:\mirobody-bench\llama-cuda\llama-server.exe (sm_, wanted llama-cuda); results C:\mirobody-bench\_work\speed-20261209-230842-520-10964
+== cpu4-base cpu_load 0% 2026-12-09T23:08:45
+cpu4-base                p003-hba1c-series      gen 6.9 tok/s n=595 pp 52.3 tok/s ttft 166.595s (derived 166.666s) draft None acc None wall 252.5s
+cpu4-base                p005-hemoglobin-range  gen 6.9 tok/s n=343 pp 52.1 tok/s ttft 172.559s (derived 172.658s) draft None acc None wall 222.5s
+   cpu4-base working_set_mb 3766 private_mb 1563 vram_mb n/a
+== cpu4-64k-q8 cpu_load 6% 2026-12-09T23:16:46
+cpu4-64k-q8              p003-hba1c-series      gen 7.3 tok/s n=339 pp 23.4 tok/s ttft 371.962s (derived 372.076s) draft None acc None wall 418.1s
+cpu4-64k-q8              p005-hemoglobin-range  gen 7.3 tok/s n=304 pp 22.7 tok/s ttft 396.459s (derived 396.557s) draft None acc None wall 438.2s
+   cpu4-64k-q8 working_set_mb 3852 private_mb 1681 vram_mb n/a
+== cpu4-dspark7 cpu_load 7% 2026-12-09T23:31:07
+cpu4-dspark7             p003-hba1c-series      gen 5.9 tok/s n=222 pp 52.1 tok/s ttft 167.155s (derived 167.303s) draft 434 acc 159 wall 204.6s
+cpu4-dspark7             p005-hemoglobin-range  gen 5.6 tok/s n=283 pp 51.9 tok/s ttft 173.267s (derived 173.406s) draft 567 acc 201 wall 223.7s
+   cpu4-dspark7 working_set_mb 4730 private_mb 2494 vram_mb n/a
+#### done 2026-12-09T23:38:19; completed 3; failed 0

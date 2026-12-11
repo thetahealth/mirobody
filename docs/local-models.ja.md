@@ -29,9 +29,12 @@ CPU での回答には数分かかることがあります。Mac では llama.cp
 | セットアップの選択肢 | 回答モデル | モデルのダウンロード量（OCR を含む） | ハードウェア |
 | --- | --- | --- | --- |
 | **Small**（既定） | MiniCPM5-2B、Q8_0 | 約 4.1 GB | メモリ 16 GB、GPU 不要 |
-| **Large** | Qwen3.8-27B、IQ3_S | 約 14.5 GB | メモリ 32 GB の Mac、または VRAM 24 GB の NVIDIA GPU |
+| **Medium** | MiniCPM5-15B-A2.5B、Q4_K_M | 約 10.6 GB | メモリ 24 GB の Mac、または VRAM 16 GB の NVIDIA GPU。GPU なしでは Docker に約 18 GB |
+| **Large** | Qwen4-35B-A3B、UD-IQ3_XXS | 約 31.0 GB | メモリ 48 GB の Mac、または VRAM 24 GB の NVIDIA GPU とメモリ 32 GB |
 
-どちらの選択肢も文書には GLM-OCR を使います。MiniCPM5-2B はチャットの写真の OCR 文字を受け取り、Qwen3.8-27B は画像そのものも確認できます。モデルの比較は[モデルの選び方](model-choice.ja.md)、測定結果は[ベンチマーク記録](../benchmarks/local_models/README.md)を参照してください。
+3 つの選択肢はいずれも文書に GLM-OCR を使います。2 つの MiniCPM モデルはチャットの写真の OCR 文字を受け取り、Qwen4-35B-A3B は画像そのものも確認できます。既定では精度が足りず、マシンに余裕がある場合は Medium に上げられます。評価用の 100 問では、確認後の正答が 95 問（Small は 88 問）で、手書きの値 18 個のうち 16 個を保存しました（Small は 0 個）。そのかわり回答時間は約 1.7 倍、ピークメモリは約 4 GB 増えます（12.3 GB 対 8.2 GB）。Large はメモリに余裕のあるマシン向けです。そのうち 30 問では正答が 29 問（Medium は 28 問）、回答時間の中央値は 31 秒（Medium は 47 秒）、ピークメモリは 24.3 GB（Medium は 10.7 GB）でした。モデル自身のマルチトークン予測（MTP）ヘッドで先読みし、Mac では回答時間が 12% 短くなりました。思考は低い強度・最大 2,048 トークンに抑えています。回答の測定は 48 GB の Mac で行いました。VRAM 24 GB の RTX 4090 では 3 つとも GLM-OCR と一緒に GPU に載ります。Large は MTP を含めて、GLM-OCR の前後どちらに読み込んでも全体が GPU に載り（設定ページでサイズを変えるときは先に他のモデルを外します）、GLM-OCR と合わせて 22 GB です。このとき MTP で書き出しは 30% 速くなり、思考付きの回答は 3 分の 1 短い時間で終わり、プロンプトの読み込みは 6% 遅くなりました（[GPU.md](../benchmarks/local_models/GPU.md)）。モデルの比較は[モデルの選び方](model-choice.ja.md)、測定結果は[ベンチマーク記録](../benchmarks/local_models/README.md)を参照してください。
+
+**このマシンに合うサイズ。** `./deploy.sh` はマシンを調べます。Apple シリコンの Mac のメモリ、NVIDIA と AMD の GPU とその VRAM、システムメモリです。`This machine: …` と表示し、セットアップ画面は合うサイズに印を付けます。GPU（または Mac）にすべて収まる最大のサイズ、収まらなければ一部のエキスパートをシステムメモリに置いて動く最大のサイズ、それもなければ最小のサイズです。Medium と Large は混合エキスパート（MoE）モデルで、1 トークンあたり約 2.5B と 3B のパラメーターしか使わないため、GPU が小さいときは llama.cpp が一部のエキスパートの重みをシステムメモリに置いて CPU で計算します。答えは同じで、遅くなるだけです。デプロイせずに検出結果を見るには `python3 -I mirobody/utils/config/hardware.py` を実行します。
 
 <a id="start-the-models"></a>
 
@@ -52,7 +55,7 @@ COMPOSE_PROFILES=local-cpu ./deploy.sh
 
 ### Apple シリコン搭載の Mac
 
-ホストで llama.cpp を起動します。
+ホストで llama.cpp を起動します。Medium には llama.cpp v1.1.1 以降が必要です。Homebrew で古い版を入れている場合は `brew upgrade llama.cpp` を実行してください。
 
 ```bash
 brew install llama.cpp
@@ -68,6 +71,8 @@ Linux では先に NVIDIA Container Toolkit をインストールします。Win
 COMPOSE_PROFILES=local ./deploy.sh
 ```
 
+`deploy.sh` は `This machine: …` と見つけた GPU を表示します。GPU が出てこない場合は、ホストの `nvidia-smi` からも見えていません。
+
 ### Windows ネイティブのモデルサービス
 
 公式の winget パッケージは Vulkan を使い、x64 と arm64 上の Intel、AMD、NVIDIA の GPU に対応します。PowerShell で次を実行します。
@@ -81,7 +86,7 @@ llama-server --models-preset docker\local-models.ini --port 8080 --models-max 2
 
 作業ディレクトリには `\\wsl.localhost\...` の UNC パスではなく、Windows のドライブを使ってください。このチェックアウトは、アプリの WSL 側のチェックアウトと同じリリースに保ちます。CPU で実行する場合は、代わりに `docker\local-models-cpu.ini` を使います。
 
-CUDA ビルドを使う場合は、自分の GPU に対応する llama.cpp のリリースを選び、対応するランタイムライブラリをインストールしてください。
+CUDA ビルドを使う場合は、自分の GPU に対応する llama.cpp のリリースを選び、対応するランタイムライブラリをインストールしてください。Medium には v1.1.1 以降が必要です。
 
 Mirobody 自体は Docker Desktop の中で動きます。**Settings → Resources → WSL
 integration** を有効にし、WSL のターミナルでリポジトリをクローンして `./deploy.sh` を実行してください。Docker が `permission denied` と表示する場合は `sudo usermod -aG docker $USER` を実行し、続けて Windows 側で `wsl --shutdown` を実行します。
@@ -147,12 +152,13 @@ docker compose exec mirobody mirobody doctor --probe
 | 最初の質問で待たされる | モデルがまだダウンロード中の可能性があります。`docker compose logs -f llama_cpu`（GPU サービスでは `llama`）を確認してください。 |
 | アップロードが "still downloading or loading" で失敗する | モデルサーバーがそのモデルをまだ読み込み終えていません。セットアップページで準備完了と表示されてから、もう一度アップロードしてください。"failed to load" はダウンロードが完了していないかファイルが壊れていることを示し、どちらかはモデルサーバーのログでわかります。 |
 | 写真が **指標なし** と表示され、ビジョンモデルのテキストに数字がないと言われる | ビジョンモデルは写真を書き起こさずに説明しているため、画像を読めていません。`mirobody doctor --probe` を実行し、`vision` が失敗したら `UTILS_VISION_MODEL` を画像を読めるモデルに向け（[モデルを選ぶ](model-choice.ja.md)）、そのファイルの **再処理** をクリックしてください。 |
-| Docker のメモリ不足 | Docker Desktop で 8 GB 以上を割り当てるか、`colima start --memory 8` を使います。CPU デプロイは `docker/local-models-cpu.ini`、GPU デプロイは `docker/local-models.ini` を使います。 |
+| Medium または Large が読み込めない | モデルサーバーのログに `unknown model architecture: 'minicpm5_moe'` または `unknown pre-tokenizer type: 'qwen4'` と出る場合、llama.cpp が v1.1.1 より古いためです。Mac では `brew upgrade llama.cpp` を実行し、それ以外では新しいリリースを入れてください。Compose のイメージはすでに v1.1.1 です。 |
+| Docker のメモリ不足 | Docker Desktop で 8 GB 以上を割り当てるか、`colima start --memory 8` を使います。Medium には約 18 GB が必要です。CPU デプロイは `docker/local-models-cpu.ini`、GPU デプロイは `docker/local-models.ini` を使います。 |
 | ログがモデルプリセットについて `Is a directory` と表示する | Docker がチェックアウトにアクセスできるか確認してください。Colima は既定でホームディレクトリを共有します。チェックアウトをその中に置くか、パスを `mounts` に追加してください。 |
 | ダウンロードが Hugging Face に届かない | Compose では `.env` に、直接起動する場合は `llama-server` を起動するシェルに `HF_ENDPOINT=https://<mirror>` を設定してください。 |
 | システムのプロキシ経由でローカルのリクエストが失敗する | Compose は `pg`、`llama`、`localhost`、`127.0.0.1`、`host.docker.internal` をすでにプロキシの対象外にしており（`compose.yaml` の `NO_PROXY`/`no_proxy`）、ホスト側で `NO_PROXY`/`no_proxy` が設定されていても上書きせずそれを残して追加するので、通常は何もする必要はありません。Compose を使わず `llama-server` を直接起動する場合は、リクエスト元のシェルで `export NO_PROXY=localhost,127.0.0.1` を自分で設定してください。WSL が Windows のプロキシを引き継ぐ場合も同様です。 |
 
-モデルのキャッシュは、Compose プロジェクトの `mirobody_models` ボリュームです。別のチェックアウトや `COMPOSE_PROJECT_NAME` を使うと、別のキャッシュが作られて再ダウンロードされることがあります。イメージは llama.cpp b11429 に固定されています。別のビルドやレジストリミラーが必要な場合は、`.env` で `LLAMA_CPU_IMAGE` または `LLAMA_IMAGE` を上書きしたうえで `docker compose up -d` を実行してください。
+モデルのキャッシュは、Compose プロジェクトの `mirobody_models` ボリュームです。別のチェックアウトや `COMPOSE_PROJECT_NAME` を使うと、別のキャッシュが作られて再ダウンロードされることがあります。イメージは llama.cpp v1.1.1（ビルド b12977）に固定されています。別のビルドやレジストリミラーが必要な場合は、`.env` で `LLAMA_CPU_IMAGE` または `LLAMA_IMAGE` を上書きしたうえで `docker compose up -d` を実行してください。
 
 **Linux のホストネットワーク：** `host.docker.internal` は Docker のブリッジを指します。
 ホスト側のモデルサーバーはそのブリッジアドレス（例えば `--host 172.17.0.1`）で待ち受ける必要があり、アドレスは `ip -4 addr show docker0` で確認できます。`0.0.0.0` で待ち受けると、
@@ -167,7 +173,7 @@ docker compose exec mirobody mirobody doctor --probe
 llama.cpp のプリセットにモデルを追加し、セットアップページで選ぶか、次を設定します。
 
 ```bash
-LOCAL_MODEL=qwen3.8-27b
+LOCAL_MODEL=qwen4-35b-a3b
 LOCAL_OCR_MODEL=glm-ocr
 ```
 
@@ -187,7 +193,7 @@ Ollama を使う場合は、Mirobody のプロンプトで `exceed_context_size_
 
 ## 文書・写真・計算
 
-GLM-OCR は文字と表を読み取りますが、食事や発疹のような場面は認識できません。既定の回答モデルでは、チャットは画像そのものではなく OCR の文字を受け取り、読み取れる文字がない場合は説明を求めます。Qwen3.8-27B のような画像対応モデルは写真を直接確認できますが、
+GLM-OCR は文字と表を読み取りますが、食事や発疹のような場面は認識できません。既定の回答モデルでは、チャットは画像そのものではなく OCR の文字を受け取り、読み取れる文字がない場合は説明を求めます。Qwen4-35B-A3B のような画像対応モデルは写真を直接確認できますが、
 食事の推定はあくまで概算です。
 
 ローカルでもクラウドでも、同じ文書処理パイプラインを使います。長い報告書はページ単位で処理され、認識できた表はルールで抽出され、残りの内容はテキストモデルに渡されます。処理の流れは[パイプライン](pipeline.md)（英語）、OCR の代替案とその設定は[モデルの選び方](model-choice.ja.md#the-document-reader-glm-ocr-09b)を参照してください。

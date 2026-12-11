@@ -28,7 +28,7 @@ def harness(tmp_path: Path) -> tuple[Path, dict[str, str]]:
     bench = repo / "benchmarks/local_models"
     bench.mkdir(parents=True)
     (bench / "results").mkdir()
-    (bench / "plan.json").write_text(json.dumps({"qa_people": {"p001": {"documents": ["synthetic.pdf"], "genomics": False}}}))
+    (bench / "plan.json").write_text(json.dumps({"qa_people": {"p001": {"documents": ["synthetic.pdf"], "genomics": False}}}), encoding="utf-8")
     (bench / "common.py").write_text('''
 import os
 def qa_email(person):
@@ -40,7 +40,7 @@ class Account:
         return {"data": {"files": files}}
 def sign_in(email, **kwargs):
     return Account()
-''')
+''', encoding="utf-8")
     (bench / "load.py").write_text('''
 import json, os, sys
 from pathlib import Path
@@ -55,7 +55,7 @@ if __name__ == "__main__":
         status = "failed" if os.environ.get("INCOMPLETE") else "done"
         LOAD_STATE.write_text(json.dumps({"p001@synthetic.test": {"user_id": "synthetic-user", "tz": "UTC", "lang": "en", "steps": {"documents": {"synthetic.pdf": {"status": status, "file_key": "synthetic-file"}}}}}))
     sys.exit(code)
-''')
+''', encoding="utf-8")
     (bench / "run.py").write_text('''
 import json, os, sys
 from pathlib import Path
@@ -66,16 +66,16 @@ if not code:
     out = Path(sys.argv[sys.argv.index("--out") + 1])
     (out / "summary.md").write_text("| Questions passed | 20/24 |\\n")
 sys.exit(code)
-''')
+''', encoding="utf-8")
     (repo / ".venv/bin").mkdir(parents=True)
     (repo / ".venv/bin/python").symlink_to(sys.executable)
     docker_dir = repo / "docker"
     docker_dir.mkdir()
     for preset in ("local-models.ini", "local-models-cpu.ini"):
-        (docker_dir / preset).write_text("version = 1\n[minicpm5-2b]\nc = 32768\n")
+        (docker_dir / preset).write_text("version = 1\n[minicpm5-2b]\nc = 32768\n", encoding="utf-8")
     corpus = tmp_path / "corpus"
     corpus.mkdir()
-    (corpus / "files.jsonl").write_text("{}\n")
+    (corpus / "files.jsonl").write_text("{}\n", encoding="utf-8")
     binary = tmp_path / "bin"
     binary.mkdir()
     calls = tmp_path / "calls.jsonl"
@@ -156,16 +156,17 @@ sys.exit(code)
 
 
 def invoke(script: Path, env: dict[str, str], *args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(["bash", str(script), *args], env=env, cwd=ROOT, capture_output=True, text=True, timeout=20)
+    return subprocess.run(["bash", str(script), *args], env=env, cwd=ROOT, capture_output=True, encoding="utf-8",
+                          timeout=20)
 
 
 def calls(env: dict[str, str]) -> list[dict]:
-    return [json.loads(line) for line in Path(env["CALLS"]).read_text().splitlines()]
+    return [json.loads(line) for line in Path(env["CALLS"]).read_text(encoding="utf-8").splitlines()]
 
 
 def loaded(repo: Path, env: dict[str, str]) -> None:
     state = {"p001@synthetic.test": {"user_id": "synthetic-user", "tz": "UTC", "lang": "en", "steps": {"documents": {"synthetic.pdf": {"status": "done", "file_key": "synthetic-file"}}}}}
-    (repo / "benchmarks/local_models/results/load.json").write_text(json.dumps(state))
+    (repo / "benchmarks/local_models/results/load.json").write_text(json.dumps(state), encoding="utf-8")
     out = Path(env["OUT"])
     out.mkdir()
     (out / "load-win-gate.done").touch()
@@ -208,12 +209,12 @@ def test_quality_propagates_runner_failure_despite_stale_summary(harness) -> Non
     loaded(repo, env)
     old = Path(env["OUT"]) / "win-docker-gpu-1"
     old.mkdir()
-    (old / "summary.md").write_text("old success")
+    (old / "summary.md").write_text("old success", encoding="utf-8")
     env["RUN_EXIT"] = "9"
     result = invoke(WINDOWS / "wsl/run_quality.sh", env, "docker-gpu")
     assert result.returncode == 9
     assert "exit 9" in result.stdout
-    assert (old / "summary.md").read_text() == "old success"
+    assert (old / "summary.md").read_text(encoding="utf-8") == "old success"
 
 
 def test_quality_validates_live_accounts_before_trusting_marker(harness) -> None:
@@ -311,26 +312,26 @@ def test_cpu_rejects_stale_output_directory(harness) -> None:
     out = Path(env["OUT"])
     out.mkdir()
     old = out / "cpu-A-deployed.out.json"
-    old.write_text("old success")
+    old.write_text("old success", encoding="utf-8")
     result = invoke(WINDOWS / "cpu-route.sh", env, str(WINDOWS / "results/raw/cpu_case_one.json"), str(out))
     assert result.returncode != 0
     assert not calls(env)
-    assert old.read_text() == "old success"
+    assert old.read_text(encoding="utf-8") == "old success"
 
 
 def test_collect_preserves_diagnostic_errors_and_native_results(harness) -> None:
     _, env = harness
     out = Path(env["OUT"])
     out.mkdir()
-    (out / "qa.txt").write_text("synthetic QA")
+    (out / "qa.txt").write_text("synthetic QA", encoding="utf-8")
     native = out.parent / "speed-run"
     native.mkdir()
-    (native / "cuda-base.out.json").write_text("{}")
+    (native / "cuda-base.out.json").write_text("{}", encoding="utf-8")
     kit = out.parent / "kit"
     env.update({"DOCKER_FAIL": "1", "KIT": str(kit), "SPEED_RESULTS": str(native)})
     result = invoke(WINDOWS / "wsl/collect.sh", env)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "diagnostic exited 8" in (out / "environment.txt").read_text()
+    assert "diagnostic exited 8" in (out / "environment.txt").read_text(encoding="utf-8")
     archive = next(kit.glob("mirobody-windows-results-*.tgz"))
     with tarfile.open(archive) as packed:
         assert "results/qa.txt" in packed.getnames()

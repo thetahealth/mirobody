@@ -24,10 +24,8 @@ function Log([string]$Line) {
     Add-Content -LiteralPath $Out -Value $Line -Encoding UTF8
 }
 function Get-VramMb {
-    if (Get-Command nvidia-smi -ErrorAction SilentlyContinue) {
-        $usage = & nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits 2>$null | Select-Object -First 1
-        if ($LASTEXITCODE -eq 0 -and $usage -match '^\s*\d+\s*$') { return [int]$usage }
-    }
+    $usage = Get-NvidiaSmiLine -Arguments @("--query-gpu=memory.used", "--format=csv,noheader,nounits")
+    if ($usage -match '^\s*\d+\s*$') { return [int]$usage }
     return $null
 }
 function Run-One([string]$Label, [string]$Exe, [string]$Cases, [string]$Flags) {
@@ -59,10 +57,8 @@ function Run-One([string]$Label, [string]$Exe, [string]$Cases, [string]$Flags) {
 
 $Vulkan = Find-Server (Join-Path $Kit "llama-vulkan")
 $Sm = $null
-if (Get-Command nvidia-smi -ErrorAction SilentlyContinue) {
-    $cc = & nvidia-smi --query-gpu=compute_cap --format=csv,noheader 2>$null | Select-Object -First 1
-    if ($LASTEXITCODE -eq 0 -and $cc -match '^\s*(\d+)\.') { $Sm = [int]$Matches[1] }
-}
+$cc = Get-NvidiaSmiLine -Arguments @("--query-gpu=compute_cap", "--format=csv,noheader")
+if ($cc -match '^\s*(\d+)\.') { $Sm = [int]$Matches[1] }
 $CudaWanted = if ($null -ne $Sm -and $Sm -ge 12) { "llama-cuda-13.4" } else { "llama-cuda" }
 $Cuda = $null
 $CudaDirs = @(Get-ChildItem -LiteralPath $Kit -Directory -Filter "llama-cuda*" -ErrorAction SilentlyContinue |

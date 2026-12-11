@@ -130,7 +130,9 @@ async def run(params: ChatStreamRequest) -> AsyncGenerator[dict[str, Any], None]
         _, saved = await asyncio.gather(_store_files(params), _save_question(params))
 
         # The title comes from the user's question alone, so it need not wait
-        # for the answer: the sidebar fills in seconds earlier this way.
+        # for the answer: the sidebar fills in seconds earlier this way. Except
+        # on a local model, where it would take half of the model the answer
+        # is written by, and waits for it (`utils/llm/answering.py`).
         if saved:
             spawn(_summarize_once(params.user_id, params.session_id))
 

@@ -7,7 +7,8 @@ first time a session is shown that row and stored, so it names the same row
 after a restart, on any worker, and when the conversation is opened again. A
 reading's identity is its observation id; a genotype call's is its upload and
 rsID; an aggregate's (a stats line, a day or month bucket) is its definition:
-series, window, view and period.
+series, window, view and period; a medication plan's is its plan id, a
+recorded dose's its event id, and a course's its plan and first day.
 
 Only identities are stored, never a value: `resolve_rids` reads the rows live, so a
 reading the person has erased resolves to "gone", not to its old value.
@@ -22,9 +23,13 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from mirobody import standardize
+from mirobody.kernel import meds
+from mirobody.kernel.series import zone
 from mirobody.utils import execute_query
 from mirobody.utils.req_ctx import request_language
 
+from .meds.store import PostgresMedicationStore
+from .observations import user_tz
 from .query import REPORTED_KINDS, _DAY_AUTHORITY_CTE, _FILE_JOIN, _FILE_KEY, _FILE_NAME, _LOCAL_TS, _flag_of, _shown
 
 #: How many of an aggregate's readings `resolve_rids` lists, newest first.
@@ -72,6 +77,16 @@ def genotype_key(set_id: Any, rsid: str) -> str:
     return f"g:{set_id}:{rsid}"
 
 
+def medication_key(view: str, row: Mapping[str, Any]) -> str:
+    """A `query_medications` row's key, by its view (`kernel.meds`): a plan,
+    a recorded dose, or a course of a plan. "" for a row with no identity."""
+    if view == "log":
+        return f"d:{row['event_id']}" if row.get("event_id") else ""
+    if view == "history":
+        return f"c:{row['plan_id']}:{row['start']}" if row.get("plan_id") and row.get("start") else ""
+    return f"m:{row['plan_id']}" if row.get("plan_id") else ""
+
+
 def aggregate_key(definition: Mapping[str, Any]) -> str:
     text = json.dumps(dict(definition), sort_keys=True, ensure_ascii=False)
     return "a:" + hashlib.sha1(text.encode()).hexdigest()[:16]
@@ -113,6 +128,8 @@ async def resolve_rids(session_id: str, subject_id: str, rids: Sequence[str]) ->
     by_rid = {r["rid"]: r for r in stored if str(r["subject_id"]) == str(subject_id)}
     readings = await _readings(subject_id, [r["row_key"][2:] for r in by_rid.values() if r["row_key"].startswith("o:")])
     calls = await _genotypes(subject_id, [r["row_key"] for r in by_rid.values() if r["row_key"].startswith("g:")])
+    medications = await _medications(subject_id, [r["row_key"] for r in by_rid.values()
+                                                  if r["row_key"].startswith(_MEDICATION_KEYS)])
     out = []
     for rid in wanted:
         row = by_rid.get(rid)
@@ -122,6 +139,12 @@ async def resolve_rids(session_id: str, subject_id: str, rids: Sequence[str]) ->
             found = readings.get(row["row_key"][2:]) if row["row_key"].startswith("o:") else calls.get(row["row_key"])
             kind = "reading" if row["row_key"].startswith("o:") else "genotype"
             out.append({"rid": rid, "status": "ok", "kind": kind, **found} if found
+                       else {"rid": rid, "status": "gone"})
+        elif row["row_key"].startswith(_MEDICATION_KEYS):
+            # Before this branch a medication's key fell to the aggregate one
+            # below and resolved "ok" over no readings at all.
+            found = medications.get(row["row_key"])
+            out.append({"rid": rid, "status": "ok", "kind": "medication", **found} if found
                        else {"rid": rid, "status": "gone"})
         else:
             detail = row["detail"] if isinstance(row["detail"], dict) else json.loads(row["detail"] or "{}")
@@ -182,6 +205,59 @@ async def _genotypes(subject_id: str, keys: Sequence[str]) -> dict[str, dict[str
         }
         for r in rows
     }
+
+
+_MEDICATION_KEYS = ("m:", "d:", "c:")
+
+
+async def _medications(subject_id: str, keys: Sequence[str]) -> dict[str, dict[str, Any]]:
+    """Medication rows by citation key, read live: a plan, a dose or a course
+    since deleted is gone. The name is stored encrypted, as everywhere. A
+    plan's or dose's own status is `state`: `status` is the resolution's. A plan's key is its id; a dose's, its event's; a
+    course's, its plan's and first day's (`medication_key`)."""
+    if not keys:
+        return {}
+    uid = str(subject_id)
+    plan_ids = [k[2:] for k in keys if k.startswith("m:")]
+    event_ids = [k[2:] for k in keys if k.startswith("d:")]
+    courses = [k[2:].rsplit(":", 1) for k in keys if k.startswith("c:") and k.count(":") >= 2]
+    out: dict[str, dict[str, Any]] = {}
+    if plan_ids:
+        for r in await execute_query(
+                "SELECT plan_id, decrypt_content(concept_text) AS concept_text, status, to_char(start_date, 'YYYY-MM-DD') AS since,"
+                " to_char(end_date, 'YYYY-MM-DD') AS until FROM th_medication_plan"
+                " WHERE user_id = :uid AND deleted = 0 AND plan_id = ANY(:ids)",
+                {"uid": uid, "ids": plan_ids}, log_sql=False) or []:
+            out[f"m:{r['plan_id']}"] = {"view": "plan", "plan_id": r["plan_id"], "medication": r["concept_text"],
+                                        "state": r["status"], "since": r["since"] or "", "until": r["until"] or ""}
+    if event_ids:
+        for r in await execute_query(
+                "SELECT e.event_id, e.plan_id, e.status, to_char(e.local_date, 'YYYY-MM-DD') AS date,"
+                " decrypt_content(p.concept_text) AS concept_text"
+                " FROM th_dose_event e LEFT JOIN th_medication_plan p ON p.plan_id = e.plan_id"
+                " WHERE e.user_id = :uid AND e.deleted = 0 AND e.event_id = ANY(:ids)",
+                {"uid": uid, "ids": event_ids}, log_sql=False) or []:
+            out[f"d:{r['event_id']}"] = {"view": "log", "plan_id": r["plan_id"], "medication": r["concept_text"] or "",
+                                         "state": r["status"], "date": r["date"]}
+    if courses:
+        # Through `meds.settle_courses`, as the history view reads them: against
+        # stored rows alone, an Apple import's course resolved as gone.
+        store = PostgresMedicationStore()
+        today = datetime.now().astimezone(zone(await user_tz(uid))).date()
+        starts: dict[str, set[str]] = {}
+        for plan_id, start in courses:
+            starts.setdefault(plan_id, set()).add(start)
+        for plan_id, wanted in starts.items():
+            plan = await store.get(plan_id)
+            if plan is None or plan.subject_id != uid:
+                continue
+            for course in meds.settle_courses(plan, await store.courses(plan_id), today=today):
+                if course.start.isoformat() in wanted:
+                    out[f"c:{course.plan_id}:{course.start.isoformat()}"] = {
+                        "view": "history", "plan_id": course.plan_id, "medication": plan.concept.text,
+                        "start": course.start.isoformat(), "end": course.end.isoformat() if course.end else "",
+                        "closed_by": course.closed_by or ""}
+    return out
 
 
 async def _members(subject_id: str, detail: Mapping[str, Any]) -> dict[str, Any]:
@@ -271,5 +347,5 @@ def _public(row: Mapping[str, Any]) -> dict[str, Any]:
     return out
 
 
-__all__ = ["MEMBERS_SHOWN", "aggregate_definition", "aggregate_key", "forget_rids", "genotype_key", "mint_rids",
-           "reading_key", "resolve_rids"]
+__all__ = ["MEMBERS_SHOWN", "aggregate_definition", "aggregate_key", "forget_rids", "genotype_key", "medication_key",
+           "mint_rids", "reading_key", "resolve_rids"]
