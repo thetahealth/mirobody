@@ -152,10 +152,9 @@ class GenotypeSafeSummarizationMiddleware(DeepSummarizationMiddleware):
     async def _aoffload_inline_media(self, backend: Any, messages: list[Any]) -> tuple[list[Any], int]:
         return await super()._aoffload_inline_media(backend, redact_genotype_history(messages))
 
-    # Keyword arguments pass through untouched: deepagents 0.7.48 added a
-    # keyword-only `create=` to both offload methods, and an override that
-    # named only the three positionals failed every auto-compaction with a
-    # TypeError (CI, 2026-12-10). This override only redacts the messages.
+    # The rest is passed through: deepagents 0.7.48 added `create=` to these
+    # calls, and a fixed signature here raised TypeError on every summary of a
+    # long conversation in a fresh install (CI, 2026-12-10).
     def _offload_to_backend(self, backend: Any, messages: list[Any], session_id: str, **kwargs: Any) -> str | None:
         return super()._offload_to_backend(backend, redact_genotype_history(messages), session_id, **kwargs)
 

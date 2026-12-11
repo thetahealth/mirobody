@@ -38,15 +38,6 @@
 
 ### Fixed
 
-- **With deepagents 0.7.48 or later, a long conversation broke the first time
-  it was compacted.** That release passes a new keyword argument, `create=`,
-  to the method that writes the compacted history to the backend. The agent
-  overrides that method to redact genotypes first, and the override accepted
-  only the old three arguments, so every auto-compaction raised a `TypeError`.
-  A fresh `pip install 'mirobody[agent]'` resolves to that release. The
-  override now passes keyword arguments through unchanged. How to tell:
-  `pytest tests/agent/test_long_context.py` passes with deepagents 0.7.23,
-  0.7.48 and 0.7.49 installed.
 - **Six shapes of report line got a confident wrong code.** Each was a
   class, not a row, so each is closed by a rule:
   - *One HPV genotype per row.* A genotyping report prints `HPV26`,
