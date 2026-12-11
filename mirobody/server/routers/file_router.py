@@ -11,6 +11,7 @@ from datetime import datetime
 from fastapi import Request
 
 from fastapi import APIRouter, Depends, File, Header, HTTPException, Query, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi.websockets import WebSocketState
 from pydantic import BaseModel, Field, field_validator
 from mirobody.utils import execute_query
 from mirobody.utils.i18n import language_from_headers
@@ -29,9 +30,6 @@ from mirobody.utils.log import secret_fingerprint
 from mirobody.kernel.ops import is_driver_exception
 
 logger = logging.getLogger(__name__)
-
-# Import for direct S3 upload endpoint (now using universal service)
-# Note: FileUploader, validate_file_extension, generate_file_key are used via upload_files_to_storage
 
 # Get global file upload manager instance (singleton)
 websocket_file_upload_manager = get_websocket_file_upload_manager()
@@ -229,210 +227,168 @@ def _stated_language(ctx: dict, message: dict) -> dict:
     return {**ctx, "language": stated} if isinstance(stated, str) and stated.strip() else ctx
 
 
+#: How long one read waits before the handler looks at how long the socket
+#: has been quiet.
+_RECEIVE_WAIT_SEC = 30.0
+
+
+async def _caller_of(websocket: WebSocket, token: str) -> str | None:
+    """The account the token speaks for, or None once the socket is closed
+    because it speaks for none."""
+    try:
+        user_id, claims = await verify_token_claims(token)
+    except HTTPException:
+        logger.warning("upload socket refused its token: token=%s", secret_fingerprint(token))
+        await websocket.close(code=1008, reason="Token verification failed")
+        return None
+    except Exception as e:
+        logger.error("upload socket token check failed: token=%s error_type=%s",
+                     secret_fingerprint(token), type(e).__name__, exc_info=not is_driver_exception(e))
+        await websocket.close(code=1008, reason="Token verification failed")
+        return None
+    if not user_id:
+        await websocket.close(code=1008, reason="Invalid token")
+        return None
+    # The HTTP middleware never sees a WebSocket, so this socket asks the
+    # second-factor rule itself: an MFA account's AAL1 token used to open it
+    # and upload into the record without the passkey.
+    if await lacks_second_factor(int(user_id), claims,
+                                 getattr(websocket.app.state, "requires_second_factor", None)):
+        await websocket.close(code=1008, reason="Second factor required")
+        return None
+    return str(user_id)
+
+
+def _connection_id(user_id: str, claimed: str | None) -> str:
+    """The connection this socket attaches to. The web client sends
+    `{user_id}_<tab>` so each tab keeps its own; an id under another
+    account's prefix is not this caller's to attach to, so it gets the
+    account's own id instead."""
+    if not claimed or claimed == user_id:
+        return user_id
+    if claimed.startswith(f"{user_id}_"):
+        return claimed
+    logger.warning("upload socket ignored a connectionId not prefixed by its account: user_id=%s", user_id)
+    return user_id
+
+
+async def _handle(websocket: WebSocket, connection_id: str, user_id: str, ctx: dict, text: str) -> None:
+    """One message from the client. The manager's handlers report their own
+    failures to the client and do not raise."""
+    try:
+        message = json.loads(text)
+    except json.JSONDecodeError:
+        logger.error("Invalid JSON message: bytes=%d", len(text))
+        await websocket_file_upload_manager.send_message(
+            connection_id, {"type": "error", "message": "Invalid JSON message format"})
+        return
+    kind = message.get("type")
+    if kind in _UPLOAD_HANDLERS:
+        # The files belong to the account that opened the socket, whatever
+        # the message says.
+        message["_real_user_id"] = user_id
+        handler = getattr(websocket_file_upload_manager, _UPLOAD_HANDLERS[kind])
+        with set_req_ctx(_stated_language(ctx, message)):
+            await handler(connection_id, message)
+    elif kind == "ping":
+        # On this socket, not through the manager, which may no longer list it.
+        await websocket.send_text(json.dumps({"type": "pong", "timestamp": datetime.now().isoformat()}))
+    elif kind == "get_status":
+        if message.get("messageId"):
+            status = await websocket_file_upload_manager.get_upload_status(
+                connection_id, message["messageId"], user_id=user_id)
+            await websocket_file_upload_manager.send_message(connection_id, status)
+    else:
+        # The type is the client's text; only that it was not one of ours is news.
+        logger.warning("upload socket: unknown message type ignored: connection_id=%s", connection_id)
+
+
+async def _closed_for_quiet(websocket: WebSocket, connection_id: str, user_id: str, quiet_seconds: float) -> bool:
+    """Whether a socket quiet for `quiet_seconds` has reached its limit, which
+    is longer while one of its uploads is in flight. If it has, the client is
+    told why and the socket is closed."""
+    uploading = websocket_file_upload_manager.has_active_uploads(connection_id)
+    limit = WEBSOCKET_UPLOAD_TIMEOUT if uploading else WEBSOCKET_IDLE_TIMEOUT
+    if quiet_seconds < limit:
+        return False
+    kind = "upload" if uploading else "idle"
+    uploads_count = websocket_file_upload_manager.get_active_uploads_count(connection_id)
+    logger.info("upload socket closed for quiet: quiet_seconds=%.0f user_id=%s connection_id=%s timeout_type=%s "
+                "uploads=%d", quiet_seconds, user_id, connection_id, kind, uploads_count)
+    notice = {
+        "type": "connection_timeout",
+        "message": f"Connection closed due to {limit // 60} minutes of inactivity (timeout type: {kind})",
+        "idle_seconds": quiet_seconds,
+        "timeout_type": kind,
+        "active_uploads_count": uploads_count,
+    }
+    try:
+        if websocket.client_state == WebSocketState.CONNECTED:
+            await websocket_file_upload_manager.send_message(connection_id, notice)
+    except Exception as e:
+        logger.debug("upload socket timeout notice not sent: user_id=%s error_type=%s", user_id, type(e).__name__)
+    try:
+        if websocket.client_state == WebSocketState.CONNECTED:
+            await websocket.close(code=1000, reason="Idle timeout")
+    except Exception as e:
+        logger.debug("upload socket close failed: user_id=%s error_type=%s", user_id, type(e).__name__)
+    return True
+
+
 @router.websocket("/ws/upload-health-report")
 async def websocket_upload_health_report(
-    websocket: WebSocket, 
+    websocket: WebSocket,
     token: str = Query(..., description="Authentication token"),
     connectionId: str = Query(None, description="Optional client-provided connection ID for reconnection support")
 ):
-    """
-    WebSocket file upload endpoint
-    Supports real-time file upload and progress synchronization
-    
+    """Upload files and hear their progress.
+
     Args:
         token: Authentication token (required)
         connectionId: Optional client-provided connection ID, ``{user_id}_<suffix>``, so each
                      tab keeps its own connection across reconnects. Absent, or not prefixed by
                      the caller's own id, the connection is keyed by the user id alone.
     """
-    user_id = None
-    # Generate unique trace_id for this WebSocket connection
-    trace_id = str(uuid.uuid4())
-
-    # Set request context with trace_id for the entire WebSocket session.
-    # `language` belongs here too: `JwtMiddleware` is a `BaseHTTPMiddleware`
-    # and never runs for a websocket scope, so every progress message during an
-    # upload came back in English whatever the client asked for. The handshake
-    # carries the same headers an HTTP request does.
-    ctx = {
-        "trace_id": trace_id,
-        "connection_type": "websocket",
-        "endpoint": "/ws/upload-health-report",
-    }
+    # `language` belongs in the context: `JwtMiddleware` is a
+    # `BaseHTTPMiddleware` and never runs for a websocket scope, so every
+    # progress message during an upload came back in English whatever the
+    # client asked for. The handshake carries the same headers an HTTP
+    # request does.
+    ctx = {"trace_id": str(uuid.uuid4()), "connection_type": "websocket", "endpoint": "/ws/upload-health-report"}
     language = language_from_headers(websocket.headers)
     if language:
         ctx["language"] = language
 
-    logger.info("WebSocket file upload connection initiated")
-
-
+    user_id = connection_id = None
     with set_req_ctx(ctx):
         try:
-            # Verify token
-            try:
-                user_id, claims = await verify_token_claims(token)
-                if not user_id:
-                    await websocket.close(code=1008, reason="Invalid token")
-                    return
-            except HTTPException:
-                logger.warning("upload socket refused its token: token=%s", secret_fingerprint(token))
-                await websocket.close(code=1008, reason="Token verification failed")
+            user_id = await _caller_of(websocket, token)
+            if user_id is None:
                 return
-            except Exception as e:
-                logger.error("upload socket token check failed: token=%s error_type=%s",
-                             secret_fingerprint(token), type(e).__name__, exc_info=not is_driver_exception(e))
-                await websocket.close(code=1008, reason="Token verification failed")
-                return
-
-            # The HTTP middleware never sees a WebSocket, so this socket asks the
-            # second-factor rule itself: an MFA account's AAL1 token used to open
-            # it and upload into the record without the passkey.
-            if await lacks_second_factor(
-                int(user_id), claims, getattr(websocket.app.state, "requires_second_factor", None)
-            ):
-                await websocket.close(code=1008, reason="Second factor required")
-                return
-
-            # The web client sends `{user_id}_<tab>` so each tab keeps its own
-            # connection; an id under another account's prefix is not this
-            # caller's to attach to, so it gets the user's own id instead.
-            if connectionId:
-                if not connectionId.startswith(f"{user_id}_") and connectionId != str(user_id):
-                    logger.warning("upload socket ignored a connectionId not prefixed by its account: user_id=%s",
-                                   user_id)
-                    connection_id = str(user_id)
-                else:
-                    connection_id = connectionId
-                    logger.info(f"Using client-provided connectionId: {connection_id}")
-            else:
-                connection_id = str(user_id)
-            
-            logger.info(f"WebSocket file upload connection established: user_id={user_id}, connection_id={connection_id}")
-
-            # Establish connection using connection_id (not just user_id) to support multiple tabs
+            connection_id = _connection_id(user_id, connectionId)
             await websocket_file_upload_manager.connect(websocket, connection_id)
+            logger.info("upload socket connected: user_id=%s connection_id=%s", user_id, connection_id)
 
-            # Add server-side timeout mechanism
-            last_activity_time = datetime.now()
-
-            # Message processing loop with timeout check
+            last_heard = datetime.now()
             while True:
                 try:
-                    # Add receive message timeout with asyncio.wait_for
-                    message = await asyncio.wait_for(
-                        websocket.receive_text(),
-                        timeout=30.0,  # 30 second timeout for periodic idle time check
-                    )
-
-                    # Update last activity time
-                    last_activity_time = datetime.now()
-
-                    try:
-                        message_data = json.loads(message)
-                        message_type = message_data.get("type")
-
-                        # Handle different types of messages
-                        # Note: use connection_id for WebSocket operations, but pass user_id for business logic
-                        if message_type in _UPLOAD_HANDLERS:
-                            # Add real user_id to message_data for file storage
-                            message_data["_real_user_id"] = str(user_id)
-                            handler = getattr(websocket_file_upload_manager, _UPLOAD_HANDLERS[message_type])
-                            with set_req_ctx(_stated_language(ctx, message_data)):
-                                await handler(connection_id, message_data)
-                        elif message_type == "ping":
-                            # Send pong directly via current websocket, not through manager
-                            # This avoids issues when user is not in active_connections
-                            await websocket.send_text(json.dumps({
-                                "type": "pong",
-                                "timestamp": datetime.now().isoformat(),
-                            }))
-                            logger.info(f"Sent pong to user {user_id}")
-                        elif message_type == "get_status":
-                            message_id = message_data.get("messageId")
-                            if message_id:
-                                status = await websocket_file_upload_manager.get_upload_status(
-                                    connection_id, message_id, user_id=str(user_id)
-                                )
-                                await websocket_file_upload_manager.send_message(connection_id, status)
-                        else:
-                            # The type is the client's text; only that it was not one of ours is news.
-                            logger.warning("upload socket: unknown message type ignored: connection_id=%s",
-                                           connection_id)
-
-                    except json.JSONDecodeError:
-                        logger.error("Invalid JSON message: bytes=%d", len(message))
-                        await websocket_file_upload_manager.send_message(
-                            connection_id,
-                            {"type": "error", "message": "Invalid JSON message format"},
-                        )
-
+                    text = await asyncio.wait_for(websocket.receive_text(), timeout=_RECEIVE_WAIT_SEC)
                 except TimeoutError:
-                    # Receive timeout, check if idle time limit exceeded
-                    current_time = datetime.now()
-                    idle_seconds = (current_time - last_activity_time).total_seconds()
-
-                    # Dynamically select timeout: use longer timeout when there are active uploads
-                    # Use connection_id to check uploads for this specific connection
-                    has_active_uploads = websocket_file_upload_manager.has_active_uploads(connection_id)
-                    timeout_threshold = WEBSOCKET_UPLOAD_TIMEOUT if has_active_uploads else WEBSOCKET_IDLE_TIMEOUT
-                    timeout_type = "upload" if has_active_uploads else "idle"
-                    timeout_minutes = timeout_threshold // 60
-                    active_uploads_count = websocket_file_upload_manager.get_active_uploads_count(connection_id)
-
-                    if idle_seconds >= timeout_threshold:
-                        logger.info(f"[DataService] File upload WebSocket {timeout_type} timeout ({idle_seconds:.1f}s/{timeout_threshold}s) for user {user_id} connection {connection_id} (active uploads: {active_uploads_count}), closing connection")
-
-                        # Check if WebSocket connection is still active before sending notification
-                        try:
-                            if websocket.client_state.value == 1:  # OPEN state
-                                await websocket_file_upload_manager.send_message(
-                                    connection_id,
-                                    {
-                                        "type": "connection_timeout",
-                                        "message": f"Connection closed due to {timeout_minutes} minutes of inactivity (timeout type: {timeout_type})",
-                                        "idle_seconds": idle_seconds,
-                                        "timeout_type": timeout_type,
-                                        "active_uploads_count": active_uploads_count,
-                                    },
-                                )
-                            else:
-                                logger.debug(f"[DataService] WebSocket already closed for user {user_id}, skipping timeout notification")
-                        except Exception as send_error:
-                            logger.debug("upload socket timeout notice not sent: user_id=%s error_type=%s",
-                                         user_id, type(send_error).__name__)
-
-                        # Ensure connection is closed
-                        try:
-                            if websocket.client_state.value == 1:  # OPEN state
-                                await websocket.close(code=1000, reason="Idle timeout")
-                        except Exception as close_error:
-                            logger.debug("upload socket close failed: user_id=%s error_type=%s",
-                                         user_id, type(close_error).__name__)
+                    quiet_seconds = (datetime.now() - last_heard).total_seconds()
+                    if await _closed_for_quiet(websocket, connection_id, user_id, quiet_seconds):
                         break
-                    else:
-                        # Not timeout yet, continue listening
-                        logger.debug(f"[DataService] File upload WebSocket {timeout_type} check for user {user_id}: {idle_seconds:.1f}s/{timeout_threshold}s (active uploads: {active_uploads_count})")
-
-                except WebSocketDisconnect:
-                    logger.info(f"WebSocket connection normally disconnected: user_id={user_id}")
-                    break
-                except Exception as e:
-                    logger.error("upload socket message failed: user_id=%s error_type=%s", user_id,
-                                 type(e).__name__, exc_info=not is_driver_exception(e))
-                    break
-
+                    continue
+                last_heard = datetime.now()
+                await _handle(websocket, connection_id, user_id, ctx, text)
+        except WebSocketDisconnect:
+            logger.info("upload socket disconnected: user_id=%s", user_id)
         except Exception as e:
             logger.error("upload socket failed: user_id=%s error_type=%s", user_id, type(e).__name__,
                          exc_info=not is_driver_exception(e))
         finally:
-            # Clean up connection using connection_id
-            try:
-                if connection_id:
-                    await websocket_file_upload_manager.disconnect(connection_id)
-                    logger.info(f"WebSocket file upload connection disconnected: user_id={user_id}, connection_id={connection_id}")
-            except NameError:
-                # connection_id not defined (token verification failed before connection_id was set)
-                pass
+            if connection_id:
+                await websocket_file_upload_manager.disconnect(connection_id)
+                logger.info("upload socket closed: user_id=%s connection_id=%s", user_id, connection_id)
 
 
 @router.get("/api/v1/data/data-distribution", response_model=StandardResponse | ErrorResponse)
