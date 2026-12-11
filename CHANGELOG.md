@@ -250,6 +250,21 @@
   redis, sentry_sdk, tqdm, zhconv); they are off the list. How to tell:
   `git grep -w` for any of these names finds nothing outside this file.
 
+- **The OAuth token endpoint is one method per grant, and it has tests.**
+  `OAuthService.token_handler` was 302 lines: reading the client's
+  credentials, both grants, and RFC 6749's error answer written out in full
+  seventeen times. Nothing tested the endpoint that mints the tokens an MCP
+  client reads a person's record with. It is now a 26-line handler over
+  `_authorization_code_grant` and `_refresh_token_grant`, with `_redeem`
+  (takes a code out of the store, once), `_mint`, `_tokens`, and
+  `_oauth_error` for RFC 6749's error answer; 127 lines fewer. Every answer
+  is unchanged: 79 requests (each refusal of each grant, each kind of token
+  minted, Basic and form credentials, a replayed code, a store that cannot be
+  read, in-process and shared code stores) get the same status and body
+  before and after. How to tell: `pytest -q
+  mirobody/tests/test_oauth_token_grants.py`, 77 cases, which pass on the old
+  handler too.
+
 ### Fixed
 
 - **Right after a text-only local size loaded, a photo was sent to it, and the

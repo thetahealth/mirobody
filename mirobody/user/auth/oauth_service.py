@@ -27,6 +27,31 @@ def _pkce_matches(challenge: str, verifier: object) -> bool:
     digest = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode("ascii", "ignore")).digest()).rstrip(b"=").decode()
     return hmac.compare_digest(digest, challenge)
 
+
+def _oauth_error(request: Request, error: str, description: str, status_code: int = 400) -> Response:
+    """RFC 6749 §5.2's error answer."""
+    return json_response({"error": error, "error_description": description}, status_code=status_code, request=request)
+
+
+def _form_str(data, key: str) -> str:
+    """A form field's text; "" when it is absent or a file."""
+    value = data.get(key)
+    return value if isinstance(value, str) else ""
+
+
+def _client_credentials(data, request: Request) -> tuple[str, str]:
+    """The client id and secret from the form (`client_secret_post`), or from
+    the Authorization header (`client_secret_basic`) when the form lacks
+    either."""
+    client_id, client_secret = _form_str(data, "client_id"), _form_str(data, "client_secret")
+    auth_header = request.headers.get("Authorization", "")
+    if (not client_id or not client_secret) and auth_header.startswith("Basic "):
+        try:
+            client_id, client_secret = base64.b64decode(auth_header[6:]).decode("utf-8").split(":", 1)
+        except Exception as e:
+            logger.warning("OAuth Basic credentials unreadable: error_type=%s", type(e).__name__)
+    return client_id, client_secret
+
 #-----------------------------------------------------------------------------
 
 # RFC 6749 §4.1.2: an authorization code "MUST be short lived", 10 minutes
@@ -349,30 +374,8 @@ class OAuthService:
     async def token_handler(self, request: Request) -> Response:
         try:
             data = await request.form()
-
-            grant_type = data.get("grant_type")
-            if grant_type is None or not isinstance(grant_type, str):
-                grant_type = ""
-
-            client_id = data.get("client_id")
-            if client_id is None or not isinstance(client_id, str):
-                client_id = ""
-
-            client_secret = data.get("client_secret")
-            if client_secret is None or not isinstance(client_secret, str):
-                client_secret = ""
-
-            # Check authorization header (client_secret_basic)
-            if not client_id or not client_secret:
-                auth_header = request.headers.get("Authorization", "")
-                if auth_header.startswith("Basic "):
-                    try:
-                        encoded = auth_header[6:]
-                        decoded = base64.b64decode(encoded).decode("utf-8")
-                        client_id, client_secret = decoded.split(":", 1)
-                    
-                    except Exception as e:
-                        logger.warning("OAuth Basic credentials unreadable: error_type=%s", type(e).__name__)
+            grant_type = _form_str(data, "grant_type")
+            client_id, client_secret = _client_credentials(data, request)
 
             # `client_secret` was in this line, at INFO, in cleartext. It is a
             # long-lived credential: anyone with log read access could
@@ -385,269 +388,139 @@ class OAuthService:
             )
 
             if grant_type == "authorization_code":
-                code = data.get("code")
-                if code is None or not isinstance(code, str):
-                    code = ""
-
-                # Read AND consume in one step. RFC 6749 §4.1.2 requires an
-                # authorization code to be single-use; the shared-store branch
-                # (Redis, then) used to read it and leave it in place behind a
-                # `# TODO: pass`, so a leaked code could be exchanged for fresh
-                # token pairs for its whole lifetime. `take_hash` is one DELETE
-                # ... RETURNING: an empty answer means another request already
-                # redeemed it, that is a replay, and it is refused.
-                consumed = True
-                if self._ephemeral:
-                    key = self._auth_code_keyprefix + code
-                    try:
-                        stored_code = await self._ephemeral.take_hash(key)
-                        consumed = bool(stored_code)
-                    except Exception as e:
-                        logger.warning("OAuth code redeem failed: error_type=%s", type(e).__name__)
-                        stored_code = {}
-                        consumed = False
-
-                else:
-                    stored_code = self._auth_codes.pop(code, {})
-
-                # These three checks were present but commented out. Without
-                # them the grant only required that the stored record carry a
-                # user_id, so an expired code, a replayed code, or a code
-                # issued to a different client all minted tokens.
-                try:
-                    expires_at = int(stored_code.get("expires_at", 0))
-                except (TypeError, ValueError):
-                    expires_at = 0
-
-                if not stored_code or not consumed or expires_at < time.time():
-                    return json_response(
-                        {
-                            "error": "invalid_grant",
-                            "error_description": "Authorization code is invalid, expired or already used.",
-                        },
-                        status_code=400,
-                        request=request,
-                    )
-
-                if not client_id:
-                    return json_response(
-                        {
-                            "error": "invalid_client",
-                            "error_description": "Client authentication failed.",
-                        },
-                        status_code=401,
-                        request=request,
-                    )
-
-                # §4.1.3: the code must have been issued to the client
-                # presenting it, or one client can redeem another's code.
-                if stored_code.get("client_id") != client_id:
-                    return json_response(
-                        {
-                            "error": "invalid_grant",
-                            "error_description": "Client ID mismatch.",
-                        },
-                        status_code=400,
-                        request=request,
-                    )
-
-                if stored_code.get("redirect_uri") and data.get("redirect_uri") != stored_code.get("redirect_uri"):
-                    return json_response(
-                        {"error": "invalid_grant", "error_description": "redirect_uri does not match the authorization request."},
-                        status_code=400,
-                        request=request,
-                    )
-
-                challenge = stored_code.get("code_challenge")
-                if challenge and not _pkce_matches(challenge, data.get("code_verifier")):
-                    return json_response(
-                        {"error": "invalid_grant", "error_description": "code_verifier does not match the code_challenge."},
-                        status_code=400,
-                        request=request,
-                    )
-
-                # RFC 8707: a client may only ask for a token to this server's
-                # MCP endpoint, and the token names it as its audience, which is
-                # the one place it is accepted (`bearer.bearer_subject`).
-                audience = self._mcp_resource(request)
-                requested = data.get("resource") or stored_code.get("resource")
-                if requested and not audience_matches(requested, audience):
-                    return json_response(
-                        {"error": "invalid_target", "error_description": "resource is not this server's MCP endpoint."},
-                        status_code=400,
-                        request=request,
-                    )
-
-                user_id = stored_code.get("user_id")
-                scope   = stored_code.get("scope", "mcp:read mcp:write")
-                aal     = int(stored_code.get("aal") or 0)
-
-                if not user_id:
-                    return json_response(
-                        {
-                            "error": "server_error",
-                            "error_description": "User information not found.",
-                        },
-                        status_code=500,
-                        request=request
-                    )
-
-                access_token, refresh_token, err = await self._token_validator.generate_tokens(
-                    user_id, "", "mcp", client_id=client_id, scope=scope,
-                    gen_claims_func=lambda _uid, _em: {"aud": audience, **({"aal": aal} if aal else {})},
-                )
-                if err:
-                    logger.error(err)
-
-                    return json_response(
-                        {
-                            "error": "server_error",
-                            "error_description": err,
-                        },
-                        status_code=500,
-                        request=request
-                    )
-
-                return json_response(
-                    content={
-                        "access_token": access_token,
-                        "token_type": "Bearer",
-                        "expires_in": self._token_validator.get_expires_in(),
-                        "refresh_token": refresh_token,
-                        "scope": scope,
-                    },
-                    request=request
-                )
-
+                return await self._authorization_code_grant(request, data, client_id)
             if grant_type == "refresh_token":
-                if not client_id:
-                    return json_response(
-                        {
-                            "error": "invalid_client",
-                            "error_description": "Client authentication required.",
-                        },
-                        status_code=401,
-                        request=request
-                    )
+                return await self._refresh_token_grant(request, data, client_id)
+            return _oauth_error(request, "unsupported_grant_type", f"Grant type '{grant_type}' is not supported.")
 
-                refresh_token = data.get("refresh_token")
-                if not refresh_token or not isinstance(refresh_token, str):
-                    return json_response(
-                        {
-                            "error": "invalid_request",
-                            "error_description": "Refresh token required.",
-                        },
-                        status_code=400,
-                        request=request
-                    )
-                
-                payload, err = self._token_validator.verify_token(refresh_token)
-                if err or not payload:
-                    logger.warning("refresh grant refused: client_id=%s token=%s reason=%s",
-                                   client_id, secret_fingerprint(refresh_token), err)
-
-                    return json_response(
-                        {
-                            "error": "expired_token",
-                            "error_description": err,
-                        },
-                        status_code=401,
-                        request=request
-                    )
-                
-                # A refresh token, issued to this client. Any valid token used to
-                # do: an access token, or a web session's, came back as a fresh
-                # 30-day MCP token.
-                if (not isinstance(payload, dict) or "sub" not in payload
-                        or payload.get("token_type") != REFRESH_TOKEN_TYPE
-                        or payload.get("client_id") != client_id):
-                    err = "Not a refresh token issued to this client."
-                    logger.warning("refresh grant refused: client_id=%s token=%s reason=%s",
-                                   client_id, secret_fingerprint(refresh_token), err)
-
-                    return json_response(
-                        {
-                            "error": "expired_token",
-                            "error_description": err,
-                        },
-                        status_code=401,
-                        request=request
-                    )
-
-                # A closed account, or one whose sessions were revoked after this
-                # refresh token was minted, gets nothing new from it.
-                from mirobody.user.user import is_active_account
-
-                if not await is_active_account(payload["sub"], minted_at(payload)):
-                    return json_response(
-                        {"error": "invalid_grant", "error_description": "This session was signed out."},
-                        status_code=400,
-                        request=request
-                    )
-
-                aal = int(payload.get("aal") or 0)
-                audience = self._mcp_resource(request)
-                new_access_token, new_refresh_token, err = await self._token_validator.generate_tokens(
-                    payload["sub"], "", "mcp", client_id=client_id, scope=str(payload.get("scope") or ""),
-                    gen_claims_func=lambda _uid, _em: {"aud": audience, **({"aal": aal} if aal else {})},
-                )
-                if err:
-                    logger.error("refresh grant could not mint tokens: client_id=%s token=%s reason=%s",
-                                 client_id, secret_fingerprint(refresh_token), err)
-
-                    return json_response(
-                        {
-                            "error": "server_error",
-                            "error_description": err,
-                        },
-                        status_code=500,
-                        request=request
-                    )
-
-                if not new_access_token:
-                    return json_response(
-                        {
-                            "error": "invalid_grant",
-                            "error_description": "Invalid refresh token.",
-                        },
-                        status_code=401,
-                        request=request
-                    )
-
-                scope = payload["scope"] if "scope" in payload and len(payload["scope"]) > 0 else "mcp:read mcp:write"
-
-                return json_response(
-                    content={
-                        "access_token": new_access_token,
-                        "token_type": "Bearer",
-                        "expires_in": self._token_validator.get_expires_in(),
-                        "refresh_token": new_refresh_token,
-                        "scope": scope,
-                    },
-                    request=request
-                )
-
-            return json_response(
-                content     = {
-                    "error": "unsupported_grant_type",
-                    "error_description": f"Grant type '{grant_type}' is not supported.",
-                },
-                status_code = 400,
-                request     = request
-            )
-            
         except Exception as e:
             logger.error("OAuth token request failed: error_type=%s", type(e).__name__,
                          exc_info=not is_driver_exception(e))
+            return _oauth_error(request, "server_error", "The token request failed.", 500)
 
-            return json_response(
-                content     = {
-                    "error": "server_error",
-                    "error_description": "The token request failed."
-                },
-                status_code = 500,
-                request     = request
-            )
+    async def _redeem(self, code: str) -> dict:
+        """The code's record, taken out of the store; {} when there is none.
+
+        Read AND consume in one step. RFC 6749 §4.1.2 requires an
+        authorization code to be single-use; the shared-store branch (Redis,
+        then) used to read it and leave it in place behind a `# TODO: pass`,
+        so a leaked code could be exchanged for fresh token pairs for its
+        whole lifetime. `take_hash` is one DELETE ... RETURNING: an empty
+        answer means another request already redeemed it, that is a replay,
+        and it is refused.
+        """
+        if not self._ephemeral:
+            return self._auth_codes.pop(code, {})
+        try:
+            return await self._ephemeral.take_hash(self._auth_code_keyprefix + code)
+        except Exception as e:
+            logger.warning("OAuth code redeem failed: error_type=%s", type(e).__name__)
+            return {}
+
+    async def _authorization_code_grant(self, request: Request, data, client_id: str) -> Response:
+        stored_code = await self._redeem(_form_str(data, "code"))
+
+        # These three checks were present but commented out. Without them the
+        # grant only required that the stored record carry a user_id, so an
+        # expired code, a replayed code, or a code issued to a different client
+        # all minted tokens.
+        try:
+            expires_at = int(stored_code.get("expires_at", 0))
+        except (TypeError, ValueError):
+            expires_at = 0
+        if not stored_code or expires_at < time.time():
+            return _oauth_error(request, "invalid_grant", "Authorization code is invalid, expired or already used.")
+        if not client_id:
+            return _oauth_error(request, "invalid_client", "Client authentication failed.", 401)
+
+        # §4.1.3: the code must have been issued to the client presenting it,
+        # or one client can redeem another's code.
+        if stored_code.get("client_id") != client_id:
+            return _oauth_error(request, "invalid_grant", "Client ID mismatch.")
+        if stored_code.get("redirect_uri") and data.get("redirect_uri") != stored_code.get("redirect_uri"):
+            return _oauth_error(request, "invalid_grant", "redirect_uri does not match the authorization request.")
+        challenge = stored_code.get("code_challenge")
+        if challenge and not _pkce_matches(challenge, data.get("code_verifier")):
+            return _oauth_error(request, "invalid_grant", "code_verifier does not match the code_challenge.")
+
+        # RFC 8707: a client may only ask for a token to this server's MCP
+        # endpoint, and the token names it as its audience, which is the one
+        # place it is accepted (`bearer.bearer_subject`).
+        audience = self._mcp_resource(request)
+        requested = data.get("resource") or stored_code.get("resource")
+        if requested and not audience_matches(requested, audience):
+            return _oauth_error(request, "invalid_target", "resource is not this server's MCP endpoint.")
+
+        user_id = stored_code.get("user_id")
+        if not user_id:
+            return _oauth_error(request, "server_error", "User information not found.", 500)
+        scope = stored_code.get("scope", "mcp:read mcp:write")
+        access_token, refresh_token, err = await self._mint(
+            user_id, client_id, scope, audience, int(stored_code.get("aal") or 0))
+        if err:
+            logger.error(err)
+            return _oauth_error(request, "server_error", err, 500)
+        return self._tokens(request, access_token, refresh_token, scope)
+
+    async def _refresh_token_grant(self, request: Request, data, client_id: str) -> Response:
+        if not client_id:
+            return _oauth_error(request, "invalid_client", "Client authentication required.", 401)
+        refresh_token = _form_str(data, "refresh_token")
+        if not refresh_token:
+            return _oauth_error(request, "invalid_request", "Refresh token required.")
+
+        payload, err = self._token_validator.verify_token(refresh_token)
+        if not err and payload:
+            # A refresh token, issued to this client. Any valid token used to
+            # do: an access token, or a web session's, came back as a fresh
+            # 30-day MCP token.
+            if (not isinstance(payload, dict) or "sub" not in payload
+                    or payload.get("token_type") != REFRESH_TOKEN_TYPE or payload.get("client_id") != client_id):
+                err = "Not a refresh token issued to this client."
+        if err or not payload:
+            logger.warning("refresh grant refused: client_id=%s token=%s reason=%s",
+                           client_id, secret_fingerprint(refresh_token), err)
+            return _oauth_error(request, "expired_token", err, 401)
+
+        # A closed account, or one whose sessions were revoked after this
+        # refresh token was minted, gets nothing new from it.
+        from mirobody.user.user import is_active_account
+
+        if not await is_active_account(payload["sub"], minted_at(payload)):
+            return _oauth_error(request, "invalid_grant", "This session was signed out.")
+
+        access_token, new_refresh_token, err = await self._mint(
+            payload["sub"], client_id, str(payload.get("scope") or ""), self._mcp_resource(request),
+            int(payload.get("aal") or 0))
+        if err:
+            logger.error("refresh grant could not mint tokens: client_id=%s token=%s reason=%s",
+                         client_id, secret_fingerprint(refresh_token), err)
+            return _oauth_error(request, "server_error", err, 500)
+        if not access_token:
+            return _oauth_error(request, "invalid_grant", "Invalid refresh token.", 401)
+        scope = payload["scope"] if "scope" in payload and len(payload["scope"]) > 0 else "mcp:read mcp:write"
+        return self._tokens(request, access_token, new_refresh_token, scope)
+
+    async def _mint(self, user_id: str, client_id: str, scope: str, audience: str, aal: int):
+        """An MCP access and refresh token pair for `user_id`, addressed to
+        this server's MCP endpoint and carrying the assurance level the person
+        signed in at: `(access, refresh, error)`."""
+        return await self._token_validator.generate_tokens(
+            user_id, "", "mcp", client_id=client_id, scope=scope,
+            gen_claims_func=lambda _uid, _em: {"aud": audience, **({"aal": aal} if aal else {})},
+        )
+
+    def _tokens(self, request: Request, access_token: str, refresh_token: str, scope: str) -> Response:
+        return json_response(
+            content={
+                "access_token": access_token,
+                "token_type": "Bearer",
+                "expires_in": self._token_validator.get_expires_in(),
+                "refresh_token": refresh_token,
+                "scope": scope,
+            },
+            request=request,
+        )
 
     #-------------------------------------------------------------------------
 
