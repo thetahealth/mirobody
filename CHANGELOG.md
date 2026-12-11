@@ -392,6 +392,21 @@
   mirobody/tests/test_oauth_token_grants.py`, 77 cases, which pass on the old
   handler too.
 
+- **The health-indicators answer is built from named parts.**
+  `_envelope_for`, which turns the rows of `query_health_indicators` into the
+  answer the model reads, was 155 lines with 79 branch points: the cut, the
+  window, a trend's sentences, bands and units, provenance and the next step
+  in one body. It is now a 60-line function over `_coverage_notes`,
+  `_span_note`, `_trend_notes`, `_reading_notes`, `_record_notes` and
+  `_next_steps`, each under 30 lines. The file is 42 lines longer, for the
+  six signatures and docstrings. The answer is unchanged: the old and the
+  new function, called on the same 30,000 generated inputs (every method and
+  view, dated and not, banded and not, rows with and without each field the
+  notes read), return equal envelopes every time, and those inputs reach
+  every statement of the new functions. How to tell: the existing tests of
+  the answer, `test_finding_verbatim.py` and `test_extraction_regressions.py`,
+  pass unchanged.
+
 ### Fixed
 
 - **A model that declines to answer is shown declining, not as a failure of
