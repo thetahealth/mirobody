@@ -188,8 +188,9 @@ jobs:
         python-version: '3.12'
     - name: Source benchmark regressions without model downloads
       run: |
-        python -m pip install numpy pytest pytest-asyncio
-        python -m pytest -q mirobody/tests/test_windows_probe_regressions.py mirobody/tests/test_local_model_contract.py
+        # The package's own dependencies, so tzdata comes from its Windows marker.
+        python -m pip install -e . pytest pytest-asyncio
+        python -m pytest -q mirobody/tests/test_windows_probe_regressions.py mirobody/tests/test_local_model_contract.py mirobody/tests/test_plugin_dir_regressions.py mirobody/tests/test_stack_init.py mirobody/tests/test_sleep_scores.py
     - name: Native runner checks (PowerShell)
       shell: pwsh
       run: ./benchmarks/windows/test-native.ps1

@@ -23,152 +23,6 @@
 
 ### Added
 
-- **The large local size is Qwen4-35B-A3B, which reads photos itself.** On
-  llama.cpp v1.1.1 and a 48 GB Apple-silicon Mac, Qwen3.8-27B ran out of time
-  (600 s) on 13 of the 30 quick questions of `benchmarks/local_models`
-  (`run.py --smoke`), at a median 545 s an answer. Large is now the Qwen
-  team's Qwen4-35B-A3B (Apache-2.0), a mixture of experts that works about 3B
-  parameters per token, as unsloth's UD-IQ3_XXS (29.6 GB with its vision
-  projector). On the same 30 questions (`harness100-20261023c`, 2026-12-09)
-  ggml-org's Q4_K_M (33.5 GB) and this build each answered 29 correctly after
-  review and none wrongly, and stored the same 420 of 429 printed rows; this
-  one held 22.4 GB at peak beside GLM-OCR against 26.8. Its 11.5 GB n-gram
-  table is read from disk as rows are needed, so little of it stays in memory.
-  The GPU preset turns on the model's own multi-token-prediction head as a
-  draft (`spec-type = draft-mtp`, `spec-draft-n-max = 2`): on the Mac greedy
-  output was the same byte for byte, and the 30 questions took 12% less answer
-  time for the same output, at 23.3 GB peak; it writes copied numbers 40-50%
-  faster and prose 15-18%. The median answer was 69 s with the draft, 51 s
-  without and 58 s for Q4_K_M: with thinking on, a 30-question median moves
-  that much from run to run, and the total time is the steadier measure. Both
-  presets serve it (`docker/local-models.ini`, and
-  `docker/local-models-cpu.ini` without the draft, which was not measured on
-  CPU cores); it needs llama.cpp v1.1.1 or later, and an older server logs
-  `unknown pre-tokenizer type: 'qwen4'`. The guides (docs/local-models.md,
-  docs/model-choice.md, each in English, Chinese and Japanese), the roadmap
-  and the four READMEs name it. On an RTX 4090 (24 GB, 2026-12-10) it sits
-  whole on the GPU beside GLM-OCR, loaded before or after it, at 22.0 GB;
-  there the draft wrote 30% faster and took a third off thinking replies, for
-  prompts read 6% slower, and changed the wording of some greedy replies but
-  not their figures (`benchmarks/local_models/GPU.md`). To check: with
-  `LOCAL_MODEL=qwen4-35b-a3b`, `mirobody doctor --probe` passes chat, text,
-  vision and OCR, and the model server's log says `creating MTP draft
-  context`.
-
-- **The setup page can say which size suits the machine.** It offered three
-  sizes with fixed hints ("a Mac with 32 GB, or an NVIDIA GPU with 24 GB") and
-  left the person to know their GPU's memory, and the app could not tell: in
-  its container it sees Docker's VM, not the Mac or the GPU. `deploy.sh` now
-  asks the host with `mirobody/utils/config/hardware.py` (the host's
-  `python3`, standard library only): an Apple-silicon Mac's memory
-  (`sysctl`), NVIDIA GPUs (`nvidia-smi`), AMD GPUs (the amdgpu driver's sysfs
-  on Linux, the driver's registry value on Windows and under WSL) and the
-  system memory. It writes the answer to `.env` as `LOCAL_HARDWARE`, prints
-  `This machine: …`, and adds a line when the model profile does not suit
-  the machine (`local-cpu` beside an NVIDIA GPU or on a Mac, `local` with no
-  NVIDIA GPU, an AMD GPU the Compose service cannot use). `GET /api/setup`,
-  with the setup token, returns `local.machine`: the machine, the backend
-  llama.cpp would use, how each size runs there (`gpu`, `partial` with some
-  of a mixture of experts' experts in system memory, `cpu`, `no`, or
-  `unknown` where a figure is missing) and the size to suggest: the largest
-  that runs all on the GPU or the Mac, else the largest mixture of experts
-  that runs partly on the CPU, else the smallest that runs at all. The
-  figures are new `LOCAL_SETUP` tier fields, `gpu_gb`, `ram_gb`,
-  `experts_gb` and `cpu_gb`; `experts_gb` is read from the GGUF files, and
-  `gpu_gb` and `ram_gb` are estimates until measured on an NVIDIA GPU. The
-  AMD readers follow the drivers' documented formats and have not run on an
-  AMD machine. The setup page (mirobody-web, built into `frontend/`) opens
-  a new deployment on that size, badges it "Suits this computer", says what
-  the machine has and how each size runs there, in its five languages; its
-  large-size hint now says a 48 GB Mac (it said 32). To check: `python3 -I
-  mirobody/utils/config/hardware.py` prints the machine, and after
-  `./deploy.sh` `.env` holds `LOCAL_HARDWARE`.
-
-- **`benchmarks/local_models/gpu_check.py` and `gpu_stack_check.sh` measure
-  the sizes on an NVIDIA GPU** (`benchmarks/local_models/GPU.md`): each size
-  beside GLM-OCR in llama.cpp's own CUDA image, both load orders, GPU and
-  system memory per model, where the experts went, speed, a photo, and the
-  same on the CPU image; then the whole stack built from the checkout, with
-  `mirobody doctor --probe` for each size. First run, an RTX 4090 (24 GB) on
-  2026-12-09: every size loads beside GLM-OCR and passes `doctor --probe`; the
-  large size sits entirely on the GPU when it loads before GLM-OCR, and keeps
-  1.6 GB of its experts in system memory when it loads after. The setup page's
-  GPU and CPU figures (`gpu_gb`, `cpu_gb`) now come from that run instead of
-  estimates. No machine's suggested size changed; without a GPU the large size
-  is now judged instead of unknown, and a 24 GB machine no longer lists the
-  medium size, which peaked at 18.2 GB. A second run on 2026-12-10, of the
-  large size as it ships (MTP draft, thinking budget), measured it at 22.1 GB
-  on the GPU with GLM-OCR, as `gpu_gb` had estimated, and 23.0 GB with no GPU,
-  now its `cpu_gb` in place of Q4_K_M's 29.0, so a 32 GB machine without a GPU
-  lists it as running on the CPU. `gpu_check.py` now times the requests in
-  both load orders, asks at high effort to reach the thinking budget, and
-  counts the layers whose experts `--fit` left in system memory, which
-  `offloaded 42/42 layers to GPU` does not say. A third run timed the large
-  size loaded first with and without its draft; `gpu_stack_check.sh` now
-  switches sizes as the setup page does and lists any load that `--fit` could
-  not place whole on the GPU. A fourth run loaded the large size whole in
-  either order and after every change of size.
-
-- **A medium local size, MiniCPM5-15B-A2.5B, between the 2B and
-  Qwen3.8-27B.** The setup page offered two local sizes: MiniCPM5-2B, which
-  runs on 16 GB with no GPU, and Qwen3.8-27B, which needs about 20 GB. On the
-  100 questions of `benchmarks/local_models` the 2B answered 88 correctly
-  after review and stored none of 18 handwritten values. The page now offers
-  `medium`: OpenBMB's MiniCPM5-15B-A2.5B (Apache-2.0, Q4_K_M, 9.1 GB, text
-  only, beside GLM-OCR like the 2B). In one run of the same questions
-  (`harness100-20261023c`, a 48 GB Apple-silicon machine, llama.cpp b12974,
-  2026-12-04) it answered 95 correctly after review and stored 16 of the 18
-  handwritten values, at a median 53 s an answer against the 2B's 31.5 s and
-  12.3 GB at peak against 8.2. Its GGUF carries the 2B's chat template byte
-  for byte, so both presets serve it with `docker/minicpm5-2b.jinja`;
-  `template_check.py` renders its five cases as Hugging Face does once the
-  BOS is left to the tokenizer (`--bos ""`: llama.cpp adds it as a token).
-  The page's small-size figures now come from that run too (8.2 GB and 32 s,
-  were 7.6 GB and 18 s from October's 24 questions), so the two sizes
-  compare; the large size keeps its October figures. On CPU cores it held
-  15.7 GB at peak beside GLM-OCR, so Docker needs about 18 GB for it. The
-  web client names the size and its hardware in its five languages
-  (mirobody-web, built into `frontend/`). It needs llama.cpp v1.1.1 or later:
-  an older server logs `unknown model architecture: 'minicpm5_moe'`. The
-  guides (docs/local-models.md, docs/model-choice.md, each in English,
-  Chinese and Japanese) and the four READMEs name it. To check: with
-  `LOCAL_MODEL=minicpm5-15b-a2.5b`, `mirobody doctor --probe` passes chat,
-  text and OCR, and the setup page lists Small, Medium and Large.
-
-- **A model server on the host can require a key, `LOCAL_API_KEY` (#409).** The
-  Mac and native Windows guides run `llama-server` on the host, where it
-  answers any program on the machine and any web page open in its browser
-  (it allows every CORS origin by default), and such a page can load or
-  unload its models. Starting it with `--api-key` shut Mirobody out too: the
-  local entries named no key, so chat and extraction sent `Bearer -`, and
-  the questions about what the server runs (`utils/config/served.py`, the
-  setup page, `mirobody doctor --probe`) sent no header at all. Every one was
-  answered 401, and the setup page said "No model server answered … Start it
-  and try again." A `MODELS` entry now takes `server_key`, the name of the
-  variable holding the key its own server was started with. It is sent as
-  the bearer when set; unlike `api_key`, an unset one leaves the entry on,
-  and it redirects nothing through `<PREFIX>_BASE_URL` (`api_key:
-  LOCAL_API_KEY` would have moved `local-ocr` onto `LOCAL_BASE_URL`, and
-  `deploy.sh` would have called it a vendor key). The three shipped local
-  entries send `LOCAL_API_KEY`, and so does every request to their server:
-  chat, the utility surfaces, the router's status, context and vision
-  questions, the setup page's listing and preload, and `doctor --probe`'s
-  model listing. A server that answers 401 makes the setup page ask for
-  `LOCAL_API_KEY` instead of a restart. Once a model is set up, the page
-  sends the key to an address its caller names only for a signed-in
-  session, the rule a save already follows, so a setup token copied out of
-  a log cannot collect it. `deploy.sh` adopts it from the shell
-  as it does `LOCAL_BASE_URL`, and `mirobody doctor` lists it among the keys
-  present. Measured against llama.cpp b11429's router started with
-  `--api-key`: before, a completion, a chat turn and the setup page's check
-  were refused with 401 even with `LOCAL_API_KEY` set; now they answer, the
-  router's status and context are read, and `doctor --probe`'s `served`
-  check passes. The commands are in docs/local-models.md, "Require a key on
-  a host model server", and its Chinese and Japanese editions. To check:
-  start `llama-server … --api-key <key>`, put `LOCAL_API_KEY=<key>` in
-  `.env`, run `docker compose up -d`, then `docker compose exec mirobody
-  mirobody doctor --probe`.
-
 - **A test compares each private upstream method the agent overrides with
   the signature the installed upstream has.** The agent subclasses deepagents
   and langchain classes and overrides 14 methods whose names start with an
@@ -184,52 +38,6 @@
   0.7.23 and 0.7.48 alike.
 
 ### Changed
-
-- **Three cloud defaults move to their vendors' newer models.** The model
-  ids in `config.llm.yaml` were checked on 2026-10-06, and since then
-  OpenAI shipped GPT-6.2 Sol, Alibaba Qwen4-Max and Anthropic Claude
-  Haiku 5.5. An `OPENAI_API_KEY` now chats with `gpt-6.2-sol` (was
-  `gpt-6-sol`, same price); a `DASHSCOPE_API_KEY` chats with `qwen4-max`
-  (was `qwen3.8-flash`; DashScope serves no Qwen4 Flash, so `qwen-utils`
-  keeps `qwen3.8-flash`); an `ANTHROPIC_API_KEY` reads documents with
-  `claude-haiku-5-5` (was `claude-haiku-4-5-20251001`, at a tenth of its
-  price). `gpt-6.2-sol` and `qwen4-max` passed `mirobody doctor --probe`
-  (a tool round, a schema-bound answer, an image); Haiku 5.5 was not
-  reachable from the test machine, and the request it receives was checked
-  against Anthropic's documentation instead. Unchanged, because they are
-  still their vendor's newest of their tier: Claude Sonnet 5.5, GPT-6 Luna
-  and DeepSeek's `deepseek-flash`, which now serves V4.1 Flash's 1017
-  build. Gemini stays on 3.8 Flash for now: Gemini 4 Hydrogen is untested
-  on the native transport the chat entry uses, and on the compatibility
-  endpoint its schema-bound answers took 77-170 s to 3.8 Flash's 3-4 s.
-  `mirobody doctor` prints the model each surface selects; to keep an old
-  model, set the entry's `model_env` variable in `.env` (for example
-  `OPENAI_CHAT_MODEL=gpt-6-sol`).
-
-- **The GPU preset no longer fixes the number of layers on the GPU.**
-  `docker/local-models.ini` set `ngl = 99`. llama.cpp's `--fit`, on by
-  default, moves a mixture of experts' expert weights to system memory when
-  a model does not fit the GPU, but only when `ngl` is left unset
-  (`common/fit.cpp`, v1.1.1: "n_gpu_layers already set by user"); with it
-  set, a model that does not fit fails to load. The preset now leaves `ngl`
-  to llama.cpp's default, which puts every layer on the GPU whenever the
-  model fits, as before. The medium section sets `fit-target = 4096`, so that
-  when it has to give up GPU memory it leaves room for GLM-OCR to load beside
-  it; the large section leaves llama.cpp's 1 GiB (the 24 GB GPU entry under
-  Fixed says why).
-
-- **The Compose model images run llama.cpp v1.1.1 instead of b11429.**
-  b11429 cannot load the medium size: MiniCPM5-15B-A2.5B needs b12847 or
-  later. `llama` and `llama_cpu` now pull `server-cuda-v1.1.1` and
-  `server-v1.1.1`, the release Homebrew installs and three commits after
-  b12974, the build the small and medium sizes were measured on; those three
-  change only the Hexagon backend and version numbers. On one request shape
-  on the same machine (`speed.py`), the small size read a prompt at 761
-  tokens/s against 555 on b11429 and wrote at 43 against 34, and it answered
-  88 of the 100 questions after review against 88-89 on b11429 in October.
-  The large size passes `doctor --probe` (chat, text, vision, OCR) on b12974
-  as on b11429. `LLAMA_IMAGE` and `LLAMA_CPU_IMAGE` still name another build.
-  To check: `docker compose config | grep llama.cpp:server`.
 
 - **A request id is read from `X-Request-Id` only.** The server also took
   the id from `X-Trace-Id`, a header kept for callers of another backend, and
@@ -495,6 +303,237 @@
   mirobody/tests/test_postgres_regressions.py -k deleted_while` passes, and
   fails when the guard is taken out.
 
+## 1.6.5
+
+### Upgrade notes
+
+- **One new column, added on start; nothing to run afterwards.** Upgrade a
+  Docker install with `git pull` and `./deploy.sh`, with the same
+  `COMPOSE_PROFILES` it was started with; it pulls
+  `thetahealth4mirobody/mirobody:1.6.5`, and with `local` or `local-cpu`
+  llama.cpp's `server-cuda-v1.1.1` or `server-v1.1.1`. The schema replay at
+  start adds `person_changed_at` to `th_medication_plan` and marks the plans
+  already stopped or removed; no other table changes. A deployment that
+  provisions its own schema (`BOOTSTRAP_SCHEMA: false`) runs the column's
+  `ALTER TABLE` and the `UPDATE` beneath it in
+  `mirobody/schema/31_medications.sql` first.
+- **If you chose the large local size, choose it again.** It is a different
+  model now, Qwen4-35B-A3B, a 29.6 GB download on first use; the preset no
+  longer serves `qwen3.8-27b`, so until a size is chosen on the setup page
+  it shows the answering model as missing and the chat fails. The old
+  model's 13 GB or so stay in the `mirobody_models` volume until removed:
+  `docker compose exec llama rm -r
+  /models/models--ISTA-DASLab--Qwen3.8-27B-GSQ-RCO-GGUF` (`llama_cpu` with
+  `local-cpu`).
+- **A cloud key that used its default model now uses the newer one.**
+  OpenAI chats with `gpt-6.2-sol`, DashScope with `qwen4-max`, and Anthropic
+  reads documents with `claude-haiku-5-5` (Changed, below). To keep the old
+  one, set the entry's `model_env` variable in `.env`, for example
+  `OPENAI_CHAT_MODEL=gpt-6-sol`, and run `docker compose up -d`.
+- **A medication corrected or confirmed before upgrading can still be undone
+  once by a re-import.** A re-import of an Apple clinical record now leaves
+  a plan the person changed as they left it, but a correction or a
+  confirmation made before 1.6.5 left no mark (Fixed, below); a stop or a
+  removal did, and is kept.
+
+### Added
+
+- **The large local size is Qwen4-35B-A3B, which reads photos itself.** On
+  llama.cpp v1.1.1 and a 48 GB Apple-silicon Mac, Qwen3.8-27B ran out of time
+  (600 s) on 13 of the 30 quick questions of `benchmarks/local_models`
+  (`run.py --smoke`), at a median 545 s an answer. Large is now the Qwen
+  team's Qwen4-35B-A3B (Apache-2.0), a mixture of experts that works about 3B
+  parameters per token, as unsloth's UD-IQ3_XXS (29.6 GB with its vision
+  projector). On the same 30 questions (`harness100-20261023c`, 2026-12-09)
+  ggml-org's Q4_K_M (33.5 GB) and this build each answered 29 correctly after
+  review and none wrongly, and stored the same 420 of 429 printed rows; this
+  one held 22.4 GB at peak beside GLM-OCR against 26.8. Its 11.5 GB n-gram
+  table is read from disk as rows are needed, so little of it stays in memory.
+  The GPU preset turns on the model's own multi-token-prediction head as a
+  draft (`spec-type = draft-mtp`, `spec-draft-n-max = 2`): on the Mac greedy
+  output was the same byte for byte, and the 30 questions took 12% less answer
+  time for the same output, at 23.3 GB peak; it writes copied numbers 40-50%
+  faster and prose 15-18%. The median answer was 69 s with the draft, 51 s
+  without and 58 s for Q4_K_M: with thinking on, a 30-question median moves
+  that much from run to run, and the total time is the steadier measure. Both
+  presets serve it (`docker/local-models.ini`, and
+  `docker/local-models-cpu.ini` without the draft, which was not measured on
+  CPU cores); it needs llama.cpp v1.1.1 or later, and an older server logs
+  `unknown pre-tokenizer type: 'qwen4'`. The guides (docs/local-models.md,
+  docs/model-choice.md, each in English, Chinese and Japanese), the roadmap
+  and the four READMEs name it. On an RTX 4090 (24 GB, 2026-12-10) it sits
+  whole on the GPU beside GLM-OCR, loaded before or after it, at 22.0 GB;
+  there the draft wrote 30% faster and took a third off thinking replies, for
+  prompts read 6% slower, and changed the wording of some greedy replies but
+  not their figures (`benchmarks/local_models/GPU.md`). To check: with
+  `LOCAL_MODEL=qwen4-35b-a3b`, `mirobody doctor --probe` passes chat, text,
+  vision and OCR, and the model server's log says `creating MTP draft
+  context`.
+
+- **The setup page can say which size suits the machine.** It offered three
+  sizes with fixed hints ("a Mac with 32 GB, or an NVIDIA GPU with 24 GB") and
+  left the person to know their GPU's memory, and the app could not tell: in
+  its container it sees Docker's VM, not the Mac or the GPU. `deploy.sh` now
+  asks the host with `mirobody/utils/config/hardware.py` (the host's
+  `python3`, standard library only): an Apple-silicon Mac's memory
+  (`sysctl`), NVIDIA GPUs (`nvidia-smi`), AMD GPUs (the amdgpu driver's sysfs
+  on Linux, the driver's registry value on Windows and under WSL) and the
+  system memory. It writes the answer to `.env` as `LOCAL_HARDWARE`, prints
+  `This machine: …`, and adds a line when the model profile does not suit
+  the machine (`local-cpu` beside an NVIDIA GPU or on a Mac, `local` with no
+  NVIDIA GPU, an AMD GPU the Compose service cannot use). `GET /api/setup`,
+  with the setup token, returns `local.machine`: the machine, the backend
+  llama.cpp would use, how each size runs there (`gpu`, `partial` with some
+  of a mixture of experts' experts in system memory, `cpu`, `no`, or
+  `unknown` where a figure is missing) and the size to suggest: the largest
+  that runs all on the GPU or the Mac, else the largest mixture of experts
+  that runs partly on the CPU, else the smallest that runs at all. The
+  figures are new `LOCAL_SETUP` tier fields, `gpu_gb`, `ram_gb`,
+  `experts_gb` and `cpu_gb`; `experts_gb` is read from the GGUF files, and
+  `gpu_gb` and `ram_gb` are estimates until measured on an NVIDIA GPU. The
+  AMD readers follow the drivers' documented formats and have not run on an
+  AMD machine. The setup page (mirobody-web, built into `frontend/`) opens
+  a new deployment on that size, badges it "Suits this computer", says what
+  the machine has and how each size runs there, in its five languages; its
+  large-size hint now says a 48 GB Mac (it said 32). To check: `python3 -I
+  mirobody/utils/config/hardware.py` prints the machine, and after
+  `./deploy.sh` `.env` holds `LOCAL_HARDWARE`.
+
+- **`benchmarks/local_models/gpu_check.py` and `gpu_stack_check.sh` measure
+  the sizes on an NVIDIA GPU** (`benchmarks/local_models/GPU.md`): each size
+  beside GLM-OCR in llama.cpp's own CUDA image, both load orders, GPU and
+  system memory per model, where the experts went, speed, a photo, and the
+  same on the CPU image; then the whole stack built from the checkout, with
+  `mirobody doctor --probe` for each size. First run, an RTX 4090 (24 GB) on
+  2026-12-09: every size loads beside GLM-OCR and passes `doctor --probe`; the
+  large size sits entirely on the GPU when it loads before GLM-OCR, and keeps
+  1.6 GB of its experts in system memory when it loads after. The setup page's
+  GPU and CPU figures (`gpu_gb`, `cpu_gb`) now come from that run instead of
+  estimates. No machine's suggested size changed; without a GPU the large size
+  is now judged instead of unknown, and a 24 GB machine no longer lists the
+  medium size, which peaked at 18.2 GB. A second run on 2026-12-10, of the
+  large size as it ships (MTP draft, thinking budget), measured it at 22.1 GB
+  on the GPU with GLM-OCR, as `gpu_gb` had estimated, and 23.0 GB with no GPU,
+  now its `cpu_gb` in place of Q4_K_M's 29.0, so a 32 GB machine without a GPU
+  lists it as running on the CPU. `gpu_check.py` now times the requests in
+  both load orders, asks at high effort to reach the thinking budget, and
+  counts the layers whose experts `--fit` left in system memory, which
+  `offloaded 42/42 layers to GPU` does not say. A third run timed the large
+  size loaded first with and without its draft; `gpu_stack_check.sh` now
+  switches sizes as the setup page does and lists any load that `--fit` could
+  not place whole on the GPU. A fourth run loaded the large size whole in
+  either order and after every change of size.
+
+- **A medium local size, MiniCPM5-15B-A2.5B, between the 2B and
+  Qwen3.8-27B.** The setup page offered two local sizes: MiniCPM5-2B, which
+  runs on 16 GB with no GPU, and Qwen3.8-27B, which needs about 20 GB. On the
+  100 questions of `benchmarks/local_models` the 2B answered 88 correctly
+  after review and stored none of 18 handwritten values. The page now offers
+  `medium`: OpenBMB's MiniCPM5-15B-A2.5B (Apache-2.0, Q4_K_M, 9.1 GB, text
+  only, beside GLM-OCR like the 2B). In one run of the same questions
+  (`harness100-20261023c`, a 48 GB Apple-silicon machine, llama.cpp b12974,
+  2026-12-04) it answered 95 correctly after review and stored 16 of the 18
+  handwritten values, at a median 53 s an answer against the 2B's 31.5 s and
+  12.3 GB at peak against 8.2. Its GGUF carries the 2B's chat template byte
+  for byte, so both presets serve it with `docker/minicpm5-2b.jinja`;
+  `template_check.py` renders its five cases as Hugging Face does once the
+  BOS is left to the tokenizer (`--bos ""`: llama.cpp adds it as a token).
+  The page's small-size figures now come from that run too (8.2 GB and 32 s,
+  were 7.6 GB and 18 s from October's 24 questions), so the two sizes
+  compare; the large size keeps its October figures. On CPU cores it held
+  15.7 GB at peak beside GLM-OCR, so Docker needs about 18 GB for it. The
+  web client names the size and its hardware in its five languages
+  (mirobody-web, built into `frontend/`). It needs llama.cpp v1.1.1 or later:
+  an older server logs `unknown model architecture: 'minicpm5_moe'`. The
+  guides (docs/local-models.md, docs/model-choice.md, each in English,
+  Chinese and Japanese) and the four READMEs name it. To check: with
+  `LOCAL_MODEL=minicpm5-15b-a2.5b`, `mirobody doctor --probe` passes chat,
+  text and OCR, and the setup page lists Small, Medium and Large.
+
+- **A model server on the host can require a key, `LOCAL_API_KEY` (#409).** The
+  Mac and native Windows guides run `llama-server` on the host, where it
+  answers any program on the machine and any web page open in its browser
+  (it allows every CORS origin by default), and such a page can load or
+  unload its models. Starting it with `--api-key` shut Mirobody out too: the
+  local entries named no key, so chat and extraction sent `Bearer -`, and
+  the questions about what the server runs (`utils/config/served.py`, the
+  setup page, `mirobody doctor --probe`) sent no header at all. Every one was
+  answered 401, and the setup page said "No model server answered … Start it
+  and try again." A `MODELS` entry now takes `server_key`, the name of the
+  variable holding the key its own server was started with. It is sent as
+  the bearer when set; unlike `api_key`, an unset one leaves the entry on,
+  and it redirects nothing through `<PREFIX>_BASE_URL` (`api_key:
+  LOCAL_API_KEY` would have moved `local-ocr` onto `LOCAL_BASE_URL`, and
+  `deploy.sh` would have called it a vendor key). The three shipped local
+  entries send `LOCAL_API_KEY`, and so does every request to their server:
+  chat, the utility surfaces, the router's status, context and vision
+  questions, the setup page's listing and preload, and `doctor --probe`'s
+  model listing. A server that answers 401 makes the setup page ask for
+  `LOCAL_API_KEY` instead of a restart. Once a model is set up, the page
+  sends the key to an address its caller names only for a signed-in
+  session, the rule a save already follows, so a setup token copied out of
+  a log cannot collect it. `deploy.sh` adopts it from the shell
+  as it does `LOCAL_BASE_URL`, and `mirobody doctor` lists it among the keys
+  present. Measured against llama.cpp b11429's router started with
+  `--api-key`: before, a completion, a chat turn and the setup page's check
+  were refused with 401 even with `LOCAL_API_KEY` set; now they answer, the
+  router's status and context are read, and `doctor --probe`'s `served`
+  check passes. The commands are in docs/local-models.md, "Require a key on
+  a host model server", and its Chinese and Japanese editions. To check:
+  start `llama-server … --api-key <key>`, put `LOCAL_API_KEY=<key>` in
+  `.env`, run `docker compose up -d`, then `docker compose exec mirobody
+  mirobody doctor --probe`.
+
+### Changed
+
+- **Three cloud defaults move to their vendors' newer models.** The model
+  ids in `config.llm.yaml` were checked on 2026-10-06, and since then
+  OpenAI shipped GPT-6.2 Sol, Alibaba Qwen4-Max and Anthropic Claude
+  Haiku 5.5. An `OPENAI_API_KEY` now chats with `gpt-6.2-sol` (was
+  `gpt-6-sol`, same price); a `DASHSCOPE_API_KEY` chats with `qwen4-max`
+  (was `qwen3.8-flash`; DashScope serves no Qwen4 Flash, so `qwen-utils`
+  keeps `qwen3.8-flash`); an `ANTHROPIC_API_KEY` reads documents with
+  `claude-haiku-5-5` (was `claude-haiku-4-5-20251001`, at a tenth of its
+  price). `gpt-6.2-sol` and `qwen4-max` passed `mirobody doctor --probe`
+  (a tool round, a schema-bound answer, an image); Haiku 5.5 was not
+  reachable from the test machine, and the request it receives was checked
+  against Anthropic's documentation instead. Unchanged, because they are
+  still their vendor's newest of their tier: Claude Sonnet 5.5, GPT-6 Luna
+  and DeepSeek's `deepseek-flash`, which now serves V4.1 Flash's 1017
+  build. Gemini stays on 3.8 Flash for now: Gemini 4 Hydrogen is untested
+  on the native transport the chat entry uses, and on the compatibility
+  endpoint its schema-bound answers took 77-170 s to 3.8 Flash's 3-4 s.
+  `mirobody doctor` prints the model each surface selects; to keep an old
+  model, set the entry's `model_env` variable in `.env` (for example
+  `OPENAI_CHAT_MODEL=gpt-6-sol`).
+
+- **The GPU preset no longer fixes the number of layers on the GPU.**
+  `docker/local-models.ini` set `ngl = 99`. llama.cpp's `--fit`, on by
+  default, moves a mixture of experts' expert weights to system memory when
+  a model does not fit the GPU, but only when `ngl` is left unset
+  (`common/fit.cpp`, v1.1.1: "n_gpu_layers already set by user"); with it
+  set, a model that does not fit fails to load. The preset now leaves `ngl`
+  to llama.cpp's default, which puts every layer on the GPU whenever the
+  model fits, as before. The medium section sets `fit-target = 4096`, so that
+  when it has to give up GPU memory it leaves room for GLM-OCR to load beside
+  it; the large section leaves llama.cpp's 1 GiB (the 24 GB GPU entry under
+  Fixed says why).
+
+- **The Compose model images run llama.cpp v1.1.1 instead of b11429.**
+  b11429 cannot load the medium size: MiniCPM5-15B-A2.5B needs b12847 or
+  later. `llama` and `llama_cpu` now pull `server-cuda-v1.1.1` and
+  `server-v1.1.1`, the release Homebrew installs and three commits after
+  b12974, the build the small and medium sizes were measured on; those three
+  change only the Hexagon backend and version numbers. On one request shape
+  on the same machine (`speed.py`), the small size read a prompt at 761
+  tokens/s against 555 on b11429 and wrote at 43 against 34, and it answered
+  88 of the 100 questions after review against 88-89 on b11429 in October.
+  The large size passes `doctor --probe` (chat, text, vision, OCR) on b12974
+  as on b11429. `LLAMA_IMAGE` and `LLAMA_CPU_IMAGE` still name another build.
+  To check: `docker compose config | grep llama.cpp:server`.
+
+### Fixed
+
 - **Right after a text-only local size loaded, a photo was sent to it, and the
   first `mirobody doctor --probe` read vision FAIL.** llama.cpp's router says
   whether a model sees only once it has loaded it, so until then the entry's
@@ -568,6 +607,31 @@
   and the jury test skips without `requests`, which CI's minimal job had only
   because twine brings it. To check: `pip install -e '.[test]' && pytest -q`
   collects and passes.
+
+- **On Windows, a plugin directory spelled with `/` lost its package.** The
+  directories in `MCP_TOOL_DIRS`, `AGENT_DIRS` and `TASK_DIRS` become package
+  names by their separators, and on Windows only `\` was read as one, so the
+  documented spelling `mytools/sub` named no package there: its files loaded
+  one by one, and a module with a relative import failed. `/` counts as well
+  now. A second Windows pass found it, with three more below
+  (`benchmarks/windows/results/verification-2026-12-11.md`). To check: CI's
+  Windows job runs `pytest -q mirobody/tests/test_plugin_dir_regressions.py`.
+
+- **On Windows, the library resolved no named time zone.** Windows has no
+  time-zone database, so with `pip install mirobody` alone `zoneinfo` found
+  none, UTC included: a function given a zone raised `ZoneInfoNotFoundError`,
+  and the `.[test]` install stopped at collection. The `[app]` extras brought
+  `tzdata` in by accident. It is now a dependency on Windows only; it is data
+  that `zoneinfo` reads, and the library still imports numpy alone. To check:
+  CI's Windows job installs the package's own dependencies and runs
+  `test_sleep_scores.py`.
+
+- **`mirobody init` named a random file when it could not write the
+  folder.** The message quoted the temporary file it had tried
+  (`.compose.yaml.ojptvn2c`) instead of the folder given, on every system; it
+  names the folder now. The test that needs a Unix socket skips on Windows,
+  whose `socketserver` has no Unix-socket server. To check: `pytest -q
+  mirobody/tests/test_stack_init.py`.
 
 - **On a 24 GB GPU the large size often loaded partly on the CPU.** llama.cpp's
   `--fit` sizes a model to the GPU memory free when it loads. The setup page
