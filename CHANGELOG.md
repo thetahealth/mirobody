@@ -1,3 +1,308 @@
+## Unreleased
+
+### Upgrade notes
+
+- **deepagents 0.7.31 and langchain 1.4.9 are the oldest supported.** An
+  existing environment needs `pip install -U deepagents langchain` (the
+  Docker image already has both). Code that imported
+  `UniversalPromptCachingMiddleware` from `mirobody.agent.middleware` imports
+  `OpenRouterPromptCachingMiddleware` instead; it takes `ttl` only.
+- For code that links providers itself: `PlatformManager.link_provider` no
+  longer takes `auth_type`, `LinkRequest` no longer has that field, and
+  `LinkType` loses `TOKEN`, `EMAIL`, `LINK_TOKEN` and `API_KEY`, which no
+  provider declared. The HTTP route still accepts `auth_type` in the body.
+- Removed names, for code that imports Mirobody: `MedicationConcept.same_drug`
+  (`mirobody.kernel.meds`), `rare_variant_gate`, `compare_reported_diplotype`,
+  `RareVariantGate` and `PhenotypeChange` (`mirobody.standardize.pgx`),
+  `is_convertible` (`mirobody.documents.detect`), `use_pseudonym_salt`
+  (`mirobody.utils.log`), `clean_text` (`mirobody.utils.llm_output`),
+  `is_routable` (`mirobody.agent.models.clients`), `CacheConfig`
+  (`mirobody.collect.core`) and `IMAGE_EXTENSIONS`
+  (`mirobody.utils.file_types`). Nothing in the repository called them.
+- A request id is read from `X-Request-Id` only; `X-Trace-Id` is ignored.
+
+### Added
+
+- **A test compares each private upstream method the agent overrides with
+  the signature the installed upstream has.** The agent subclasses deepagents
+  and langchain classes and overrides 14 methods whose names start with an
+  underscore. deepagents 0.7.48 began passing `create=` to one of them, and
+  nothing noticed until a long conversation needed a summary. The new
+  `mirobody/tests/test_upstream_seams.py` finds the overrides by walking
+  `mirobody/agent/` and fails, naming the method and the parameter, when
+  upstream passes something an override does not accept. Two fakes in
+  `benchmarks/genomics/test_review_regressions.py` had the same fixed
+  signature and kept CI red after the middleware was fixed; they pass the
+  rest through now. How to tell: `pytest -q
+  mirobody/tests/test_upstream_seams.py` runs 16 cases, under deepagents
+  0.7.23 and 0.7.48 alike.
+
+### Changed
+
+- **A request id is read from `X-Request-Id` only.** The server also took
+  the id from `X-Trace-Id`, a header kept for callers of another backend, and
+  a code comment named that backend. This repository serves no such callers,
+  so the second header is no longer read: a request that sends only
+  `X-Trace-Id` gets a fresh id, returned as `X-Request-Id` like any other.
+  How to tell: `curl -si -H 'X-Trace-Id: abc' localhost:18060/api/health`
+  answers with an `X-Request-Id` that is not `abc`.
+
+- **Code that nothing called is gone.** Eleven functions, methods and
+  constants had no reference anywhere in the repository, tests and scripts
+  included: `agent.filesystem.naming.strip_display_alias`,
+  `agent.models.clients.is_routable`, `documents.detect.is_convertible`,
+  `standardize.pgx.rare_variant_gate` and `compare_reported_diplotype` (with
+  the two result classes only they built, `RareVariantGate` and
+  `PhenotypeChange`), `utils.llm_output.clean_text`,
+  `utils.log.use_pseudonym_salt`, `kernel.meds.MedicationConcept.same_drug`,
+  and the constants `TARGET_DOSE_EVENT`, `CODE_INTERNAL_ERROR` and
+  `IMAGE_EXTENSIONS`. So had `collect.core.CacheConfig` and the three cache
+  fields `AppleHealthPlatform` set and never read. All are deleted, along
+  with five places where code sat commented out, the largest a pasted
+  OAuth example in `user/auth/oauth_service.py`. The upload reply no longer
+  carries `CODE_VERSION`, a marker no client read, and the default timezone
+  is no longer looked up under a second key, `_DEFAULT_TIMEZONE`, that
+  nothing set. The import contract for the library layer listed eight
+  packages the project stopped declaring (asyncpg, boto3, pgvector, polars,
+  redis, sentry_sdk, tqdm, zhconv); they are off the list. How to tell:
+  `git grep -w` for any of these names finds nothing outside this file.
+
+- **The list of gates is written once, and it is the list CI runs.**
+  AGENTS.md said to run five commands before calling a change done. CI runs
+  eleven, and the one that kept a branch red this month, `python -m unittest
+  discover -s benchmarks/genomics`, was not among the five: pytest does not
+  collect that directory. CONTRIBUTING.md and docs/testing.md each carried a
+  list of their own, and no two of the three agreed. AGENTS.md now lists the
+  five to run while working and the six CI adds; the other two pages point
+  to it and keep only what is theirs (docs/testing.md, the wheel check that
+  belongs to a release). CONTRIBUTING.md also said the README ships in three
+  languages and the web client in four; they are four and five. How to tell:
+  the `ruff` line in AGENTS.md is the one in
+  `.github/workflows/test-build.yml`.
+
+- **The agent does three things through deepagents and langchain that it
+  used to do itself.** The supported range was `deepagents>=0.7.19`; it is
+  `deepagents>=0.7.31` and `langchain>=1.4.9`, the first releases with the
+  public pieces used here.
+  - *Filesystem permissions.* The harness passed its mount permissions to
+    `FilesystemMiddleware` through a private argument, `_permissions`, which
+    deepagents deprecated in 0.7.31 and removes in 0.9.0; every summary of a
+    long conversation logged the warning. It passes `permissions`.
+  - *A refusal.* langchain's `ModelRefusalMiddleware` is in deepagents'
+    default stack from some release on (0.7.48 has it, 0.7.31 does not), so a
+    model's refusal ended a turn two ways depending on the installed version.
+    `harness.standard_middleware` names it, and the entry under Fixed says
+    what the person sees.
+  - *Prompt caching.* A 440-line middleware picked a caching strategy for
+    every kind of client. For a direct Anthropic model it set the cache
+    control that deepagents' own middleware already sets; for Claude on
+    Vertex it set the one the client already carries, and so overrode an
+    entry's `prompt_cache: false`. What nothing else does is the breakpoints
+    for Claude and Gemini reached through OpenRouter; that is what is left,
+    as `OpenRouterPromptCachingMiddleware`, about 110 lines.
+  Requests are unchanged for every route but two: checked on 48 combinations
+  of client and conversation, 40 identical, and the 8 that differ are the
+  direct Anthropic and the Vertex client, which no longer get a second cache
+  control from this middleware. `harness.provider_key` also asked deepagents
+  for the provider key and then worked it out again as a fallback; it asks
+  once. How to tell: `pytest -q
+  mirobody/tests/test_prompt_cache_breakpoints.py`, which also builds an
+  agent on a direct Anthropic client with none of this repository's caching
+  and finds the cache control on the request. The suite gives the same
+  result under deepagents 0.7.31 with langchain 1.4.9 and under 0.7.48.
+
+- **What makes two rows the same reading is written once.** In
+  `collect/observations.py` four lookups each spelled out the same
+  comparison (name, start, end, source, vendor record, panel), the chain
+  count and the account merge spelled it out row against row, and the
+  insert named the same columns again as its conflict target. Six copies of
+  the most load-bearing rule of the write path, any five of which could be
+  edited without the sixth. The columns now live in `_READING_KEY` and
+  `_READING_KEY_NULLABLE`; `_same_reading()` builds every comparison from
+  them and `_CONFLICT_TARGET` builds the insert's. The SQL sent to the
+  database is the same text as before, whitespace aside. How to tell:
+  `pytest -q mirobody/tests/test_observation_identity.py` checks that the
+  conflict target is the column list of the unique index in
+  `schema/30_observations.sql`, and that each statement uses the one
+  comparison.
+
+- **Oura and WHOOP format a pulled package through one method.** Each
+  provider had its own `format_data`, the same thirty lines with the
+  vendor's name swapped in, and the copies had drifted: WHOOP dropped a
+  package that named no account, while Oura decoded it and handed on records
+  with an empty user id, which the platform then counted as a failed post.
+  Both now call `BasePullProvider.format_pulled(fmt_input, vendor)`. For a
+  package with an account the records are the same as before: checked on
+  every shipped sample of both vendors, 40 cases. What changes is Oura's
+  package with no account, now dropped with an error log as WHOOP's and
+  Garmin's are, and the processing note, which carries the same keys for
+  both. The three vendor decoders also shared a two-line identity converter
+  under a private name; it is `same` in `kernel/decoders/_common.py`. How to
+  tell: `pytest -q mirobody/tests/test_pulled_package_format.py`.
+
+- **A provider links by its own type, and nothing checks the type the
+  request names.** docs/provider-guide.md says a link is stored "under the
+  provider's own `auth_type`, whatever the request said", and that is what
+  every provider's `link` does. `PlatformManager.link_provider` nevertheless
+  took the type the client named, mapped it through nine names, four of
+  which (token, email, link_token, api_key) no provider declares, and
+  checked the credentials against it before the provider saw them. A
+  request that named another type than the provider's was refused for
+  credentials the provider never asked for. The check, the four names and
+  the `auth_type` field of `LinkRequest` are gone, about fifty lines.
+  `POST /api/v1/pulse/user/providers/link` still accepts `auth_type`, which the
+  web client sends, and answers a refused link with the same message as
+  before. What changes: a request whose named type disagrees with the
+  provider's is now linked by the provider's. How to tell: `pytest -q
+  mirobody/tests/test_provider_link_types.py`.
+
+- **The upload socket's handler is four named steps, and it has tests.**
+  `websocket_upload_health_report` was 203 lines nested nine deep, and it
+  told whether the connection had been set up by catching `NameError` on a
+  variable it might not have assigned. Nothing tested it but a real upload,
+  although the HTTP middleware never runs for a WebSocket, so this handler
+  checks the token and the second factor itself. It is now
+  `_caller_of` (token and second factor), `_connection_id` (whose tab
+  connection to attach to), `_handle` (one message) and `_closed_for_quiet`
+  (the idle limit), with a 53-line loop around them. What the client sees
+  is unchanged: the same close codes and reasons, the same messages, the same
+  limits. Three log lines went: an info line per ping, a debug line every
+  thirty quiet seconds, and an info line repeating the connection id. How to
+  tell: `pytest -q mirobody/tests/test_upload_socket.py`, 15 cases, which
+  pass on the old handler too.
+
+- **The MCP endpoint's handler is one method per JSON-RPC method.**
+  `McpService.mcp_handler` was 350 lines: transport checks, the personal
+  link, notifications, version negotiation and five methods' work in one
+  body, with every error spelled out in full about fifteen times. It is now
+  an 18-line dispatcher over `_rpc` (reads the request, or answers one that
+  never reaches a method), `_tools_list`, `_tools_call`, `_initialize`,
+  `_discover` and `_ping`, a method table that names them, and
+  `_tool_result`, which shapes a tool's answer. 96 lines fewer. What a client
+  sees is unchanged: 47 requests covering every branch (wrong verb, bad
+  body, bad method, an expired personal link, notifications, each method,
+  each kind of tool answer, each authentication failure) get byte-identical
+  responses before and after. How to tell: `pytest -q
+  mirobody/tests/test_mcp_answers.py`.
+
+- **The OAuth token endpoint is one method per grant, and it has tests.**
+  `OAuthService.token_handler` was 302 lines: reading the client's
+  credentials, both grants, and RFC 6749's error answer written out in full
+  seventeen times. Nothing tested the endpoint that mints the tokens an MCP
+  client reads a person's record with. It is now a 26-line handler over
+  `_authorization_code_grant` and `_refresh_token_grant`, with `_redeem`
+  (takes a code out of the store, once), `_mint`, `_tokens`, and
+  `_oauth_error` for RFC 6749's error answer; 127 lines fewer. Every answer
+  is unchanged: 79 requests (each refusal of each grant, each kind of token
+  minted, Basic and form credentials, a replayed code, a store that cannot be
+  read, in-process and shared code stores) get the same status and body
+  before and after. How to tell: `pytest -q
+  mirobody/tests/test_oauth_token_grants.py`, 77 cases, which pass on the old
+  handler too.
+
+- **The health-indicators answer is built from named parts.**
+  `_envelope_for`, which turns the rows of `query_health_indicators` into the
+  answer the model reads, was 155 lines with 79 branch points: the cut, the
+  window, a trend's sentences, bands and units, provenance and the next step
+  in one body. It is now a 60-line function over `_coverage_notes`,
+  `_span_note`, `_trend_notes`, `_reading_notes`, `_record_notes` and
+  `_next_steps`, each under 30 lines. The file is 42 lines longer, for the
+  six signatures and docstrings. The answer is unchanged: the old and the
+  new function, called on the same 30,000 generated inputs (every method and
+  view, dated and not, banded and not, rows with and without each field the
+  notes read), return equal envelopes every time, and those inputs reach
+  every statement of the new functions. How to tell: the existing tests of
+  the answer, `test_finding_verbatim.py` and `test_extraction_regressions.py`,
+  pass unchanged.
+
+- **The genotype normalizer reads as its two paths.** `normalize`, which
+  decides whether a raw genotype call becomes a GT against its dbSNP site,
+  was 114 lines with 82 branch points, the VCF and the microarray decoding
+  interleaved and the same "unresolved" call written out fifteen times. It
+  is now a 27-line function over `_basis` (the site's identity and
+  coordinates), `_vcf_call`, `_array_call`, `_ploidy` and `_uncalled`.
+  `NORMALIZER_VERSION` is unchanged because no call changes: the old and the
+  new function, called on the same 200,000 generated calls (every chromosome
+  kind, sex, strand, VCF GT and allele shape, with and without a site),
+  return equal results every time, and every one of the 17 outcomes
+  (`called` by each strand check, `no_call`, `not_applicable`, each reason
+  for `unresolved`) is among them. How to tell: the genomics benchmark suite
+  and `test_postgres_regressions.py`'s genotype cases pass unchanged.
+
+- **The file listing's query, filter and row are three functions.**
+  `FileDbService.get_files_paginated`, behind the data page's file list, was
+  213 lines doing five things: the filter, two statements, the per-row
+  conversion (local time, status, failure reason, notice) and the total. It
+  is now 66 lines over `_listing_filter`, `_listed_file`, `_local_time` and
+  `_upload_status`, 38 lines fewer. The listing is unchanged: the old and the
+  new function, given the same 20,000 generated requests and rows (scene and
+  source filters as text and as lists, every status, abandoned processing,
+  naive and aware times, an invalid zone, three languages, a statement that
+  fails), sent the same statements with the same parameters and returned the
+  same answer every time, reaching every statement of the new functions.
+  How to tell: `test_postgres_regressions.py` and `test_upload_no_readings.py`
+  pass unchanged against PostgreSQL 17.
+
+- **Storing a batch of uploads is a loop over storing one.**
+  `upload_files_to_storage`, behind `POST /files/upload`, was 165 lines,
+  most of them one file's steps inside the batch loop, and it kept a list of
+  each refused file's reason that nothing read. It is now a loop over
+  `_store_one`, 76 lines fewer, and the PHI log baseline loses the line the
+  old count's name needed. The answer is unchanged: the
+  old and the new function, given the same 20,000 generated batches (empty
+  files, refused extensions, an invalid folder, a store that refuses, half
+  answers or raises, a file that cannot be read), put the same objects in
+  the store and returned the same answer every time, reaching every
+  statement of the new functions. How to tell: `POST /files/upload` answers
+  as before.
+
+### Fixed
+
+- **A model that declines to answer is shown declining, not as a failure of
+  the service.** deepagents 0.7.48 puts langchain's `ModelRefusalMiddleware`
+  in its default stack, and it raises `ModelRefusalError` when a reply is a
+  refusal block. The turn had one handler for every unexpected exception, so
+  the person read "The service hit an internal error (ModelRefusalError).
+  Please try again", for a reply that was no error of the service and that
+  a retry does not change. On deepagents 0.7.31, which lacks the middleware,
+  the same reply ended the turn with no answer. The harness now adds the
+  middleware on every version, and the turn shows the model's own words as
+  its answer, or, when it gave none, one sentence in the asker's language. How to tell: `pytest -q
+  mirobody/tests/test_model_refusal.py` builds the agent with a model that
+  answers with a refusal block and reads the words back as text.
+  `test_upstream_seams.py` also checks the four private upstream names the
+  agent imports, and that the model is offered neither `task` nor a native
+  tool the harness excludes.
+
+- **Three failures in the settings routes reach the web client as
+  messages.** `server/envelope.py` says a router's failure is the envelope
+  with an HTTP-like `code` while the status itself stays 200, which is what
+  the web client was written against: its HTTP layer rejects any other
+  status before the handler that reads `code` and `msg` runs. `GET
+  /api/user/settings` for an account that is gone answered with status 404,
+  and `POST /api/user/virtual` answered its two failures with status 500, so
+  that handler never received "User not found." or "Failed to create the
+  virtual user." All three now answer through `err` and `failed` like every
+  other route. The two mail validators (Mandrill
+  and SMTP) also each carried the same 28-line `verify`; it is one method
+  on the mixin they already shared. How to tell: `pytest -q
+  mirobody/tests/test_router_envelope_status.py` fails when a router other
+  than the two named in `server/envelope.py` builds a response with a
+  status of its own.
+
+- **A file deleted while it is being read does not get its text written
+  afterwards.** A handler writes a file's extracted text to its row as soon
+  as it is read, so the agent can open a chat attachment before extraction
+  finishes. That statement was the one writer of `th_files` without `is_del
+  = false`: a delete during extraction, which is one click, left the text on
+  the deleted row. It has the guard now. Two smaller repetitions went with
+  it: the genotype handler wrote out the base class's progress helper three
+  times, and the upload's "now on the person's clock" looked the zone up
+  itself beside `observations.user_tz`. How to tell: with
+  `MIROBODY_TEST_POSTGRES_DSN` set, `pytest -q
+  mirobody/tests/test_postgres_regressions.py -k deleted_while` passes, and
+  fails when the guard is taken out.
+
 ## 1.6.5
 
 ### Upgrade notes

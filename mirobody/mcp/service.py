@@ -1,5 +1,7 @@
 import json
 import logging
+from dataclasses import dataclass
+from typing import Any
 
 from datetime import datetime
 
@@ -29,7 +31,6 @@ CODE_PARSE_ERROR        = -32700
 CODE_INVALID_REQUEST    = -32600
 CODE_METHOD_NOT_FOUND   = -32601
 CODE_INVALID_PARAMS     = -32602
-CODE_INTERNAL_ERROR     = -32603
 
 # Implementation specific errors: -32000 to -32099.
 #
@@ -90,6 +91,83 @@ class ResponseEncoder(json.JSONEncoder):
         if isinstance(o, datetime):
             return o.isoformat()
         return super().default(o)
+
+#-----------------------------------------------------------------------------
+
+@dataclass
+class _Rpc:
+    """One JSON-RPC request with an id, as far as every method's answer needs it."""
+
+    request: Request
+    id: Any
+    method: str
+    params: Any
+    #: The revision this request speaks (`McpService._negotiate_version`).
+    version: str
+    #: The account a personal link names; "" on bare `/mcp`.
+    secret_user: str
+
+    def error(self, code: int, msg: str, method: str | None = None) -> Response:
+        return jsonrpc_error(id=self.id, code=code, msg=msg, request=self.request,
+                             method=self.method if method is None else method)
+
+    def result(self, result: dict, **kwargs: Any) -> Response:
+        return jsonrpc_result(**{"id": self.id, "result": result, "protocol_version": self.version,
+                                 "method": self.method, "request": self.request, **kwargs})
+
+
+#: The methods this server answers, by the `McpService` method that answers
+#: each. Every notification is accepted before this (202). Method-not-found
+#: is the answer, and not a gap, for prompts/* and resources/*: `_CAPABILITIES`
+#: declares neither, so a conforming client never sends them.
+_ANSWERS = {
+    "tools/list": "_tools_list",
+    "tools/call": "_tools_call",
+    # Handshake revisions only.
+    "initialize": "_initialize",
+    # 2026-07-28's stateless discovery.
+    "server/discover": "_discover",
+    "ping": "_ping",
+}
+
+
+def _tool_result(result: Any) -> dict:
+    """A tool's answer as the `tools/call` result: its text, whether it is an
+    error, and the same data as `structuredContent` when it is not."""
+    # A tool answer used to be able to hijack this reply: any result carrying
+    # `redirect_to_upload` was replaced by an "open /drive and upload" message.
+    # Its only producer was the genetics tool's no-rows branch, and
+    # `_DATA_GATED` already hides that tool from a user with no genetic rows,
+    # so the redirect could only fire for a user who HAS uploaded a genotype
+    # file and asked about rsIDs it does not carry, where "upload your data
+    # first" is the wrong answer. The tool now says "not typed" in its envelope
+    # and this branch is gone.
+    is_error = False
+    data = result
+    if isinstance(result, dict):
+        if "success" in result and isinstance(result["success"], bool):
+            is_error = not result["success"]
+        # The record tools answer with an envelope's `status`, never
+        # `success`, so a refused, denied or failed read reached the client as
+        # `isError: false` with "error (...)" as its text.
+        if result.get("status") == "error":
+            is_error = True
+        if is_error and "error" in result:
+            data = result["error"]
+        elif not is_error and "data" in result:
+            data = result["data"]
+
+    # A tool that answers in prose (the medical-knowledge passages) is sent as
+    # that text, not as a JSON string of it.
+    text = data if isinstance(data, str) else json.dumps(
+        data, ensure_ascii=False, separators=(',', ':'), cls=ResponseEncoder)
+    answer: dict = {"content": [{"type": "text", "text": text}], "isError": is_error}
+    if not is_error:
+        if isinstance(data, dict):
+            answer["structuredContent"] = data
+        elif isinstance(data, list):
+            answer["structuredContent"] = {"data": data}
+    return answer
 
 #-----------------------------------------------------------------------------
 
@@ -292,8 +370,18 @@ class McpService:
             # a JSON-RPC parse error.
             return Response(content="405 Method Not Allowed", status_code=405, headers={"Allow": "POST, OPTIONS"})
 
-        #-------------------------------------------------
+        rpc = await self._rpc(request)
+        if isinstance(rpc, Response):
+            return rpc
+        answer = _ANSWERS.get(rpc.method)
+        if answer is None:
+            return rpc.error(CODE_METHOD_NOT_FOUND, "MCP method not found", method="")
+        return await getattr(self, answer)(rpc)
 
+    async def _rpc(self, request: Request) -> _Rpc | Response:
+        """The request, or the answer to one that never reaches a method: a
+        body that is not a JSON-RPC request, a personal link that no longer
+        authorizes, a notification."""
         body = await request.body()
         try:
             jsonrpc = json.loads(body)
@@ -310,26 +398,15 @@ class McpService:
                     "content_type": request.headers.get("content-type", ""),
                 },
             )
-
-            return jsonrpc_error(
-                id      = None,
-                code    = CODE_PARSE_ERROR,
-                msg     = "Invalid request body",
-                method  = "",
-                request = request
-            )
+            return jsonrpc_error(id=None, code=CODE_PARSE_ERROR, msg="Invalid request body", method="",
+                                 request=request)
 
         # A body that parses but is not an object (null, 5, "text", a batch)
         # is refused before anything reads a key of it: `"id" in 5` raised a
         # TypeError, an unauthenticated 500.
         if not isinstance(jsonrpc, dict):
-            return jsonrpc_error(
-                id      = None,
-                code    = CODE_INVALID_REQUEST,
-                msg     = "Invalid request body",
-                method  = "",
-                request = request
-            )
+            return jsonrpc_error(id=None, code=CODE_INVALID_REQUEST, msg="Invalid request body", method="",
+                                 request=request)
 
         # According to the MCP specification the ID field should always be
         # there, but a request that omits it is still well-formed JSON, and
@@ -339,19 +416,10 @@ class McpService:
         # LOG_LEVEL, DEBUG by default) that returns a full stack trace to the
         # caller. Extract once here, use `id` everywhere after.
         id = jsonrpc.get("id")
-
-        if "method" not in jsonrpc or \
-            not isinstance(jsonrpc["method"], str) or \
-            len(jsonrpc["method"]) == 0:
-            return jsonrpc_error(
-                id      = id,
-                code    = CODE_INVALID_REQUEST,
-                msg     = "Invalid MCP method",
-                method  = "",
-                request = request
-            )
-
-        method = jsonrpc["method"]
+        method = jsonrpc.get("method")
+        if not isinstance(method, str) or not method:
+            return jsonrpc_error(id=id, code=CODE_INVALID_REQUEST, msg="Invalid MCP method", method="",
+                                 request=request)
 
         # A link that no longer authorizes is refused on every method, not only
         # on tools/call: a client holding a revoked or expired link otherwise
@@ -359,13 +427,8 @@ class McpService:
         secret = request.path_params.get("secret", "")
         secret_user = await self._resolve_secret_user(secret) if secret else ""
         if secret and not secret_user:
-            refused = jsonrpc_error(
-                id      = id,
-                code    = CODE_AUTH_REQUIRED,
-                msg     = "This personal MCP link is not valid. Make a new one in Settings.",
-                method  = method,
-                request = request
-            )
+            refused = jsonrpc_error(id=id, code=CODE_AUTH_REQUIRED, method=method, request=request,
+                                    msg="This personal MCP link is not valid. Make a new one in Settings.")
             refused.status_code = 401
             refused.headers["WWW-Authenticate"] = 'Bearer error="invalid_token"'
             return refused
@@ -388,249 +451,89 @@ class McpService:
         # revision, exactly as before.
         # A handshake client restates its version in the `MCP-Protocol-Version`
         # header (Streamable HTTP, since 2025-06-18) instead.
-        negotiated = self._negotiate_version(
+        version = self._negotiate_version(
             self._request_protocol_version(jsonrpc) or request.headers.get("mcp-protocol-version")
         )
+        return _Rpc(request, id, method, jsonrpc.get("params"), version, secret_user)
 
-        url_prefix = request_origin(request)
+    async def _tools_list(self, rpc: _Rpc) -> Response:
+        # Data-dependent exposure: a data-reading tool for a user with none of
+        # that data can only answer "no data" (most users never upload a
+        # genotype file). Listing it anyway makes every external MCP client
+        # carry its schema and lets a model call it just to learn that, so when
+        # the caller is identifiable and has no such rows, the tool is not
+        # listed at all (`_DATA_GATED`). Unidentifiable callers (bare /mcp
+        # before OAuth) keep the full list: capability discovery must not
+        # require auth.
+        hidden = await self._data_gated_tools(await self._caller(rpc.request, rpc.secret_user))
+        hidden |= self._unavailable_tools()
+        tools = [t for t in self._tool_descriptions if t.get("name") not in hidden]
+        return rpc.result({"tools": _by_name(tools)}, cache_hint=_LIST_CACHE_HINT)
 
-        #-------------------------------------------------
+    async def _tools_call(self, rpc: _Rpc) -> Response:
+        params = rpc.params
+        if not isinstance(params, dict):
+            return rpc.error(CODE_INVALID_PARAMS, "Empty parameter")
+        name = params.get("name")
+        if not isinstance(name, str) or not name:
+            return rpc.error(CODE_INVALID_PARAMS, "Empty parameter name")
+        tool = self._callable.get(name) if isinstance(self._callable, dict) else None
+        if not tool:
+            return rpc.error(CODE_INVALID_PARAMS, "Unsupported parameter name")
+        arguments = params.get("arguments")
+        if arguments is not None and not isinstance(arguments, dict):
+            return rpc.error(CODE_INVALID_PARAMS, "Tool arguments must be an object")
 
-        #   IMPLEMENTED: tools/list, tools/call, initialize (handshake
-        #     revisions only), server/discover (2026-07-28 stateless
-        #     discovery), ping; every notification is accepted above (202)
-        #   NOT IMPLEMENTED, where method-not-found is the answer and not a gap:
-        #     prompts/*, resources/*   `_CAPABILITIES` declares neither, so a
-        #                              conforming client never sends these
+        user_id = await self._caller(rpc.request, rpc.secret_user) if tool["auth"] else ""
+        if tool["auth"] and not user_id:
+            # MCP authorization: 401, and where to find the authorization
+            # server (RFC 9728). The client runs OAuth with PKCE and retries.
+            refused = rpc.error(CODE_AUTH_REQUIRED, "Authentication required")
+            refused.status_code = 401
+            origin = request_origin(rpc.request)
+            challenge = f'Bearer resource_metadata="{origin}/.well-known/oauth-protected-resource{self._uri_prefix}/mcp"'
+            if get_jwt_token(rpc.request):
+                challenge += ', error="invalid_token"'
+            refused.headers["WWW-Authenticate"] = challenge
+            return refused
 
-        if method == "tools/list":
-            # Data-dependent exposure: a data-reading tool for a user with none
-            # of that data can only answer "no data" (most users never upload a
-            # genotype file). Listing it anyway makes every external MCP client
-            # carry its schema and lets a model call it just to learn that, so
-            # when the caller is identifiable and has no such rows, the tool is
-            # not listed at all (`_DATA_GATED`). Unidentifiable callers (bare
-            # /mcp before OAuth) keep the full list: capability discovery must
-            # not require auth.
-            hidden = await self._data_gated_tools(await self._caller(request, secret_user))
-            hidden |= self._unavailable_tools()
-            if hidden:
-                base_tools = [t for t in self._tool_descriptions if t.get("name") not in hidden]
-            else:
-                base_tools = self._tool_descriptions
+        # An MCP client is software: every reading in the reference unit its
+        # series is decided in (`standardize.reference_unit`), the same for
+        # every client and every person, whatever language its headers carry
+        # (#390). Each row names its unit.
+        with scoped_req_ctx(unit_profile=standardize.PROFILE_REFERENCE):
+            result = await call_tool(tools=self._callable, tool_name=name, arguments=arguments or {},
+                                     user_id=user_id)
+        return rpc.result(_tool_result(result), method=name)
 
-            return jsonrpc_result(
-                id      = id,
-                protocol_version = negotiated,
-                result  = {
-                    "tools": _by_name(base_tools)
-                },
-                cache_hint = _LIST_CACHE_HINT,
-                method  = method,
-                request = request
-            )
-
-
-        if method == "tools/call":
-
-            if "params" not in jsonrpc or not isinstance(jsonrpc["params"], dict):
-                return jsonrpc_error(
-                    id      = id,
-                    code    = CODE_INVALID_PARAMS,
-                    msg     = "Empty parameter",
-                    method  = "tools/call",
-                    request = request
-                )
-            params = jsonrpc["params"]
-
-            if "name" not in params or not isinstance(params["name"], str) or len(params["name"]) == 0:
-                return jsonrpc_error(
-                    id      = id,
-                    code    = CODE_INVALID_PARAMS,
-                    msg     = "Empty parameter name",
-                    method  = "tools/call",
-                    request = request
-                )
-
-            if not self._callable or \
-                not isinstance(self._callable, dict) or \
-                params["name"] not in self._callable or \
-                not self._callable[params["name"]]:
-                return jsonrpc_error(
-                    id      = id,
-                    code    = CODE_INVALID_PARAMS,
-                    msg     = "Unsupported parameter name",
-                    method  = "tools/call",
-                    request = request
-                )
-
-            #---------------------------------------------
-
-            arguments = params.get("arguments")
-            if arguments is not None and not isinstance(arguments, dict):
-                return jsonrpc_error(
-                    id      = id,
-                    code    = CODE_INVALID_PARAMS,
-                    msg     = "Tool arguments must be an object",
-                    method  = "tools/call",
-                    request = request
-                )
-
-            tool = self._callable[params["name"]]
-            user_id = await self._caller(request, secret_user) if tool["auth"] else ""
-
-            if tool["auth"] and not user_id:
-                # MCP authorization: 401, and where to find the authorization
-                # server (RFC 9728). The client runs OAuth with PKCE and retries.
-                refused = jsonrpc_error(
-                    id      = id,
-                    code    = CODE_AUTH_REQUIRED,
-                    msg     = "Authentication required",
-                    method  = "tools/call",
-                    request = request
-                )
-                refused.status_code = 401
-                challenge = f'Bearer resource_metadata="{url_prefix}/.well-known/oauth-protected-resource{self._uri_prefix}/mcp"'
-                if get_jwt_token(request):
-                    challenge += ', error="invalid_token"'
-                refused.headers["WWW-Authenticate"] = challenge
-                return refused
-
-            #---------------------------------------------
-
-            # An MCP client is software: every reading in the reference unit
-            # its series is decided in (`standardize.reference_unit`), the same
-            # for every client and every person, whatever language its
-            # headers carry (#390). Each row names its unit.
-            with scoped_req_ctx(unit_profile=standardize.PROFILE_REFERENCE):
-                result = await call_tool(
-                    tools       = self._callable,
-                    tool_name   = params["name"],
-                    arguments   = arguments or {},
-                    user_id     = user_id,
-                )
-
-            # A tool answer used to be able to hijack this reply: any result
-            # carrying `redirect_to_upload` was replaced by an "open /drive and
-            # upload" message. Its only producer was the genetics tool's no-rows
-            # branch, and `_DATA_GATED` already hides that tool from a user with
-            # no genetic rows, so the redirect could only fire for a user who
-            # HAS uploaded a genotype file and asked about rsIDs it does not
-            # carry, where "upload your data first" is the wrong answer. The
-            # tool now says "not typed" in its envelope and this branch is gone.
-            is_error = False
-            data = result
-            if isinstance(result, dict):
-                if "success" in result and isinstance(result["success"], bool):
-                    is_error = not result["success"]
-                # The record tools answer with an envelope's `status`, never
-                # `success`, so a refused, denied or failed read reached the
-                # client as `isError: false` with "error (...)" as its text.
-                if result.get("status") == "error":
-                    is_error = True
-
-                if is_error and "error" in result:
-                    data = result["error"]
-
-                elif not is_error and "data" in result:
-                    data = result["data"]
-
-            # A tool that answers in prose (the medical-knowledge passages) is
-            # sent as that text, not as a JSON string of it.
-            text = data if isinstance(data, str) else json.dumps(
-                data, ensure_ascii=False, separators=(',', ':'), cls=ResponseEncoder)
-            result={
-                "content": [
-                    {
-                        "type": "text",
-                        "text": text
-                    }
-                ],
-                "isError": is_error,
-            }
-            if not is_error:
-                if isinstance(data, dict):
-                    result["structuredContent"] = data
-                elif isinstance(data, list):
-                    result["structuredContent"] = {"data": data}
-
-            return jsonrpc_result(
-                id      = id,
-                protocol_version = negotiated,
-                result  = result,
-                method  = params["name"],
-                request = request
-            )
-
-        #-------------------------------------------------
-
-        if method == "initialize":
-            # Negotiate: honour the client's requested revision when we speak it.
-            # 2026-07-28 clients never send this at all (they carry the version
-            # per request in `_meta`) so this branch exists purely for the
-            # handshake-based revisions, which are supported for a year-long
-            # offramp.
-            requested = None
-            if isinstance(jsonrpc.get("params"), dict):
-                requested = jsonrpc["params"].get("protocolVersion")
-            # One version in one answer: `_meta` said 2026-07-28 beside a
-            # handshake that settled on 2025-06-18.
-            handshake = self._negotiate_version(requested)
-
-            return jsonrpc_result(
-                id      = id,
-                protocol_version = handshake,
-                server_info = self._server_info,
-                result  = {
-                    "protocolVersion": handshake,
-                    "capabilities": _CAPABILITIES,
-                    "serverInfo": {
-                        "name": self._name,
-                        "version": self._version
-                    }
-                },
-                method  = method,
-                request = request
-            )
-
-        if method == "server/discover":
-            # 2026-07-28's optional, stateless replacement for `initialize`:
-            # a client MAY ask what the server supports, but is not required to
-            # handshake before calling anything. Advertising the full supported
-            # list (rather than a single version) is what lets a client pick.
-            return jsonrpc_result(
-                id      = id,
-                protocol_version = negotiated,
-                server_info = self._server_info,
-                # `supportedVersions` is the field the SDK's `DiscoverResult`
-                # requires; this answered `supportedProtocolVersions`, which the
-                # SDK's own client rejected. The identity rides in `_meta`.
-                result  = {
-                    "supportedVersions": list(PROTOCOL_VERSIONS),
-                    "capabilities": _CAPABILITIES,
-                },
-                cache_hint = _LIST_CACHE_HINT,
-                method  = method,
-                request = request
-            )
-
-        if method == "ping":
-            return jsonrpc_result(
-                id      = id,
-                protocol_version = negotiated,
-                result  = {},
-                method  = method,
-                request = request
-            )
-
-        #-------------------------------------------------
-
-        return jsonrpc_error(
-            id      = id,
-            code    = CODE_METHOD_NOT_FOUND,
-            msg     = "MCP method not found",
-            request = request
+    async def _initialize(self, rpc: _Rpc) -> Response:
+        # Negotiate: honour the client's requested revision when we speak it.
+        # 2026-07-28 clients never send this at all (they carry the version per
+        # request in `_meta`) so this exists purely for the handshake-based
+        # revisions, which are supported for a year-long offramp.
+        requested = rpc.params.get("protocolVersion") if isinstance(rpc.params, dict) else None
+        # One version in one answer: `_meta` said 2026-07-28 beside a
+        # handshake that settled on 2025-06-18.
+        handshake = self._negotiate_version(requested)
+        return rpc.result(
+            {"protocolVersion": handshake, "capabilities": _CAPABILITIES,
+             "serverInfo": {"name": self._name, "version": self._version}},
+            protocol_version=handshake, server_info=self._server_info,
         )
+
+    async def _discover(self, rpc: _Rpc) -> Response:
+        # 2026-07-28's optional, stateless replacement for `initialize`: a
+        # client MAY ask what the server supports, but is not required to
+        # handshake before calling anything. Advertising the full supported
+        # list (rather than a single version) is what lets a client pick.
+        # `supportedVersions` is the field the SDK's `DiscoverResult` requires;
+        # this answered `supportedProtocolVersions`, which the SDK's own client
+        # rejected. The identity rides in `_meta`.
+        return rpc.result({"supportedVersions": list(PROTOCOL_VERSIONS), "capabilities": _CAPABILITIES},
+                          server_info=self._server_info, cache_hint=_LIST_CACHE_HINT)
+
+    async def _ping(self, rpc: _Rpc) -> Response:
+        return rpc.result({})
 
     #-----------------------------------------------------
 

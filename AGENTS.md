@@ -43,17 +43,27 @@ quietly installed `[test]` alone, which is how both CI workflows spent a release
 running the minimal suite while reporting the full one. If a doc says `[agents]`,
 `[server]` or `[cn]`, the doc is wrong.
 
-## The gates — run all five before you say "done"
+## The gates — run all of them before you say "done"
 
 ```bash
-ruff check mirobody examples   # rule set in pyproject.toml; 0 findings on main
+# The five to run as you work:
+ruff check mirobody examples benchmarks/windows demo   # rule set in pyproject.toml; 0 findings on main
 python -m compileall -q mirobody
-pytest -q               # 4265 in a clone with [app]: 4047 pass, 16 strict xfails,
-                        # 199 database cases skip until MIROBODY_TEST_POSTGRES_DSN
-                        # is set, 3 without the local calculation image
-                        # (docs/testing.md). The regression suite is gitignored
+pytest -q               # what each install should report is in docs/testing.md;
+                        # the database cases skip until MIROBODY_TEST_POSTGRES_DSN
+                        # is set. The regression suite is gitignored
 lint-imports            # 6 contracts, must say "0 broken"
 python3 -c "import mirobody.kernel.meds, mirobody.kernel.query"   # the library layer, bare interpreter
+
+# CI runs these as well (.github/workflows/test-build.yml), and a red one
+# blocks a merge like any other. pytest does not collect the two benchmark
+# directories, so a green `pytest` says nothing about them.
+python demo/test_export.py
+python -m unittest discover -s benchmarks/genomics -p 'test_*.py'
+python -m unittest discover -s benchmarks/health_records -p 'test_*.py'
+python scripts/check_comment_style.py mirobody
+python scripts/check_versions.py
+python -m mirobody.testing.phi_lint --root . --baseline mirobody/testing/phi_baseline.txt
 ```
 
 With a live database, one more — it catches the two things a unit test cannot,

@@ -211,10 +211,12 @@ agent = [
     # (`azure-identity`, which [parse] carries) adds that one package — instead
     # of every install carrying all of them for a configuration it never has.
     # `langchain_community` was declared and never imported; gone.
-    # 1.4.4 is the first with `summarization._summary_config`, which
-    # `agent/middleware/genotype_summarization.py` imports. deepagents 0.7.23
-    # accepts 1.4.3, and beside it the agent failed to import (2026-11-01).
-    "langchain>=1.4.4",
+    # 1.4.9 is the first with `ModelRefusalMiddleware`, which the agent adds
+    # to its stack so a refusal is handled the same way on every supported
+    # deepagents (0.7.31 does not add it; 0.7.48 does). It also has
+    # `summarization._summary_config`, which
+    # `agent/middleware/genotype_summarization.py` imports.
+    "langchain>=1.4.9",
     "langchain-openai>=1.4.3",
     # 4.2.4 relaxed its google-genai cap to <3.0.0 (earlier 4.x pinned <2.0.0,
     # which would block the google-genai>=2.0 floor below).
@@ -239,10 +241,13 @@ agent = [
     # NOTE 0.7 also DROPPED `TodoListMiddleware` from the default middleware
     # stack, so `write_todos` no longer exists unless a caller adds it back.
     # the agent intentionally does not — see agent/agent.py `_build_agent`.
-    # Floor raised to 0.7.14 on 2026-09-16; the API this repository binds
-    # (`create_deep_agent`, `HarnessProfile`, the backends, `get_model_provider`)
-    # is byte-identical across 0.7.5..0.7.14, and 0.7.14 pulls langchain 1.4.
-    "deepagents>=0.7.19",
+    # Floor at 0.7.31 since 2026-12-10: the first release with the public
+    # `FilesystemMiddleware(permissions=...)`; the private `_permissions` the
+    # harness used before is deprecated from there and goes in 0.9.0. No upper
+    # cap. The suite runs under 0.7.31 and under the current release, and
+    # `mirobody/tests/test_upstream_seams.py` compares every private upstream
+    # method the agent overrides with the installed signature.
+    "deepagents>=0.7.31",
     # Conversation memory: the agent graph is compiled with an AsyncPostgresSaver
     # keyed on thread_id = session_id, so LangGraph replays the real message
     # objects. This replaced a hand-rolled rebuild of history from persisted UI
@@ -555,9 +560,7 @@ forbidden_modules = [
     "aioboto3",
     "aiohttp",
     "anthropic",
-    "asyncpg",
     "azure",
-    "boto3",
     "build",
     "cryptography",
     "deepagents",
@@ -581,8 +584,6 @@ forbidden_modules = [
     "openai",
     "openpyxl",
     "oss2",
-    "pgvector",
-    "polars",
     "pptx",
     "psycopg",
     "psycopg_pool",
@@ -592,19 +593,15 @@ forbidden_modules = [
     "pytest_asyncio",
     "pytest_sugar",
     "quickjs_rs",
-    "redis",
     "requests",
     "requests_oauthlib",
     "ruamel",
     "ruff",
-    "sentry_sdk",
     "sqlalchemy",
     "starlette",
-    "tqdm",
     "uvicorn",
     "webauthn",
     "yaml",
-    "zhconv",
 ]
 
 [[tool.importlinter.contracts]]

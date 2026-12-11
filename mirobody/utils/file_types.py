@@ -104,10 +104,6 @@ def guess_mime(filename_or_ext: str | None) -> str:
     return mimetypes.guess_type("x" + ext)[0] or "application/octet-stream"
 
 
-# Image-extension set for vision / multimodal branches.
-IMAGE_EXTENSIONS: set[str] = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp"}
-
-
 #: What `documents.detect` decodes as text without a parser, by extension and
 #: by declared type.
 TEXT_EXTENSIONS: set[str] = {".txt", ".md", ".csv", ".json", ".xml", ".html", ".htm", ".log"}

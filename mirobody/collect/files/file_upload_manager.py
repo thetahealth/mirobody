@@ -1081,7 +1081,6 @@ class WebSocketFileUploadManager:
             "total_files": total_files,
             "successful_files": len(succeeded),
             "failed_files": total_files - len(succeeded),
-            "CODE_VERSION": "v2.0_WEBSOCKET_EXCEL_SUPPORTED",
             "query": session.get("query", ""),
             "session_id": session.get("session_id", ""),
             "query_user_id": query_user_id,

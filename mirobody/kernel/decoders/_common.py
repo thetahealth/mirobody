@@ -17,6 +17,11 @@ from mirobody.kernel.series import Fact, day_bounds_ms, zone
 MS = 1000
 
 
+def same(x: float) -> float:
+    """The converter of a field the vendor already reports in the catalogue's unit."""
+    return x
+
+
 def dig(obj: Any, path: str) -> Any:
     """``dig({"a": {"b": 1}}, "a.b") == 1``; ``None`` when any step is missing."""
     cur = obj

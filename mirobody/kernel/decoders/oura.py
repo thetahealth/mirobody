@@ -26,7 +26,7 @@ from collections.abc import Callable
 from datetime import datetime
 
 from mirobody.kernel.series import Fact, zone
-from ._common import MS, dig, fact, local_day_window, number, parse_ts_smart
+from ._common import MS, dig, fact, local_day_window, number, parse_ts_smart, same
 
 STRATEGY: dict[str, str] = {
     "personal_info": "pull_day",
@@ -41,10 +41,6 @@ STRATEGY: dict[str, str] = {
     "daily_cardiovascular_age": "day",
     "workout": "timestamp",
 }
-
-
-def _same(x: float) -> float:
-    return x
 
 
 def s_to_ms(x: float) -> float:
@@ -65,51 +61,51 @@ MAPPING: dict[str, dict[str, Entry]] = {
         "deep_sleep_duration": ("dailyDeepSleep", s_to_ms),
         "light_sleep_duration": ("dailyLightSleep", s_to_ms),
         "rem_sleep_duration": ("dailyRemSleep", s_to_ms),
-        "efficiency": ("sleepEfficiency", _same),
+        "efficiency": ("sleepEfficiency", same),
         "latency": ("dailySleepLatency", s_to_ms),
         # "during sleep" in Oura's own definition: the day's average or
         # minimum heart rate is a different number, usually a higher one.
-        "average_heart_rate": ("dailySleepAvgHeartRate", _same),
-        "lowest_heart_rate": ("dailySleepLowestHeartRate", _same),
-        "average_hrv": ("hrvRMSSD", _same),
-        "average_breath": ("dailySleepRespiratoryRate", _same),
-        "restless_periods": ("sleepDisturbances", _same),
-        "temperature_delta": ("temperatureDelta", _same),
+        "average_heart_rate": ("dailySleepAvgHeartRate", same),
+        "lowest_heart_rate": ("dailySleepLowestHeartRate", same),
+        "average_hrv": ("hrvRMSSD", same),
+        "average_breath": ("dailySleepRespiratoryRate", same),
+        "restless_periods": ("sleepDisturbances", same),
+        "temperature_delta": ("temperatureDelta", same),
     },
-    "daily_sleep": {"score": ("sleepOverallScore", _same)},
+    "daily_sleep": {"score": ("sleepOverallScore", same)},
     "daily_activity": {
-        "steps": ("dailySteps", _same),
-        "active_calories": ("dailyCaloriesActive", _same),
-        "total_calories": ("dailyTotalCalories", _same),
-        "equivalent_walking_distance": ("dailyDistance", _same),
+        "steps": ("dailySteps", same),
+        "active_calories": ("dailyCaloriesActive", same),
+        "total_calories": ("dailyTotalCalories", same),
+        "equivalent_walking_distance": ("dailyDistance", same),
         "high_activity_time": ("dailyActivityIntensityHigh", s_to_min),
         "medium_activity_time": ("dailyActivityIntensityMedium", s_to_min),
         "low_activity_time": ("dailyActivityIntensityLow", s_to_min),
         "sedentary_time": ("sedentaryTime", s_to_min),
         "resting_time": ("restingTime", s_to_min),
-        "score": ("dailyActivityScore", _same),
+        "score": ("dailyActivityScore", same),
     },
     "daily_readiness": {
-        "score": ("recoveryScore", _same),
-        "temperature_deviation": ("temperatureDelta", _same),
+        "score": ("recoveryScore", same),
+        "temperature_deviation": ("temperatureDelta", same),
     },
-    "heartrate": {"bpm": ("heartRates", _same)},
-    "daily_spo2": {"spo2_percentage.average": ("oxygenSaturations", _same)},
+    "heartrate": {"bpm": ("heartRates", same)},
+    "daily_spo2": {"spo2_percentage.average": ("oxygenSaturations", same)},
     "daily_stress": {
         "stress_high": ("stressHighDuration", s_to_min),
         "recovery_high": ("recoveryHighDuration", s_to_min),
     },
-    "vo2_max": {"vo2_max": ("vo2Maxs", _same)},
-    "daily_cardiovascular_age": {"vascular_age": ("bodyAge", _same)},
+    "vo2_max": {"vo2_max": ("vo2Maxs", same)},
+    "daily_cardiovascular_age": {"vascular_age": ("bodyAge", same)},
     "workout": {
-        "calories": ("activeCalories", _same),
+        "calories": ("activeCalories", same),
         # Any activity, cycling included: walkingRunningDistances is
         # walking or running only (112427-0).
-        "distance": ("exerciseDistances", _same),
+        "distance": ("exerciseDistances", same),
     },
     "personal_info": {
-        "weight": ("bodyMasss", _same),
-        "height": ("heights", _same),
+        "weight": ("bodyMasss", same),
+        "height": ("heights", same),
     },
 }
 

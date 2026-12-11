@@ -9,6 +9,15 @@ class ConfigError(AgentError):
     """Configuration errors (API keys, database, provider config, etc)."""
 
 
+def refusal_text(e: BaseException) -> str:
+    """The model's own words from a refusal, or "" when it gave none."""
+    message = getattr(e, "raw_message", None)
+    for block in getattr(message, "content_blocks", None) or ():
+        if isinstance(block, dict) and block.get("type") == "refusal":
+            return str(block.get("refusal") or "").strip()
+    return ""
+
+
 def client_safe_error(e: BaseException) -> str:
     """Exception → message safe to stream to the client and into chat history.
 

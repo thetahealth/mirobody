@@ -190,7 +190,7 @@ def cache_key(case: dict, run: dict, answer: str, model: str) -> str:
 
 
 def ask(prompt: str, model: str, timeout: int = 180, temperature: float | None = None) -> dict[str, Any]:
-    # Claude Sonnet 5.5 and GPT-6.x reject any temperature but their default (kedang,
+    # Claude Sonnet 5.5 and GPT-6.x reject any temperature but their default (measured
     # 2026-12-08), so one is sent only when asked for. The jury's unanimity rule and the
     # verdict cache, not sampling, are what make a verdict repeatable.
     request_body: dict[str, Any] = {"model": model, "max_tokens": MAX_REPLY_TOKENS,

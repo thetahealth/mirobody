@@ -9,7 +9,7 @@ from typing import Any
 from .provider import AppleHealthProvider, CDAProvider
 from .services.database_service import AppleDatabaseService
 from mirobody.collect.base import LinkRequest, Platform, ProviderInfo
-from mirobody.collect.core import CacheConfig, UserProvider
+from mirobody.collect.core import UserProvider
 from mirobody.standardize import AggregateIndicatorService
 from mirobody.utils.distributed_lock import pull_task_lock_manager
 from mirobody.collect.ingest import FormatDataContext, FormatDataInput
@@ -36,10 +36,6 @@ class AppleHealthPlatform(Platform):
         self.health_service = StandardHealthService()
 
         self._register_built_in_providers()
-
-        self._cache = None
-        self._cache_time = None
-        self.cache_ttl = CacheConfig.PROVIDER_CACHE_TTL
 
     @property
     def name(self) -> str:

@@ -66,6 +66,8 @@ class LinkProviderRequest(BaseModel):
 
     provider_slug: str = Field(..., description="Provider slug")
     platform: str = Field(..., description="Platform name")
+    # Read from clients that send it and decided by nothing: a provider links
+    # by its own `info.auth_type` (docs/provider-guide.md, "Linking").
     auth_type: AuthType = Field(..., description="Authentication type")
 
     # Authentication credentials (optional)
@@ -422,7 +424,6 @@ async def link_provider(request: LinkProviderRequest, current_user: str = Depend
             user_id=query_user_id,  # Use query_user_id instead of current_user to support sharing
             provider_slug=provider_slug,
             platform=actual_platform,
-            auth_type=request.auth_type,
             credentials=credentials,
             options=options,
         )

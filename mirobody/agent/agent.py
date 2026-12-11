@@ -23,6 +23,7 @@ import uuid
 from typing import Any, TYPE_CHECKING
 from collections.abc import AsyncGenerator
 
+from langchain_core.exceptions import ModelRefusalError
 from langchain_core.messages import BaseMessage
 from langchain_core.tools import BaseTool
 
@@ -37,7 +38,7 @@ from mirobody.utils.config.llm import chat_entries, default_model
 from mirobody.utils.llm.answering import answering
 
 from . import harness
-from .errors import AgentError, ConfigError, client_safe_error
+from .errors import AgentError, ConfigError, client_safe_error, refusal_text
 from .hitl import ASK_USER_INTERRUPT, ask_user, interrupt_block, pending_answer
 from .knowledge import tools as medical_knowledge
 from .models.clients import build_llm_clients, unavailable_reason
@@ -48,7 +49,7 @@ from .wire.stream import TokenUsageCallback, TurnStream
 from .middleware import (
     GenotypeRowGuardMiddleware,
     GenotypeSafeSummarizationMiddleware,
-    UniversalPromptCachingMiddleware,
+    OpenRouterPromptCachingMiddleware,
 )
 
 if TYPE_CHECKING:
@@ -549,7 +550,7 @@ class MirobodyAgent:
             tail: list[Any] = [
                 GenotypeSafeSummarizationMiddleware(llm_client, backend, genotype_guard),
                 genotype_guard,
-                UniversalPromptCachingMiddleware(ttl="5m", unsupported_model_behavior="ignore")
+                OpenRouterPromptCachingMiddleware(),
             ]
             if not supports_image:
                 from .middleware import NoVisionReadMiddleware
@@ -612,12 +613,14 @@ class MirobodyAgent:
         config: dict,
         resume: str | None = None,
         presentation: TurnStream | None = None,
+        language: str = "",
     ) -> AsyncGenerator[dict[str, Any], None]:
         """Stream one run of the graph as `wire.blocks`.
 
         `resume` is the user's answer to an open `ask_user` question: the
         thread is paused on that interrupt, so the answer goes in as the
         tool's result (`Command(resume=...)`) instead of as a new message.
+        `language` is the asker's, for a sentence the harness says itself.
         """
         logger.info("Starting agent stream")
         trace_id = get_req_ctx("trace_id") or str(uuid.uuid4())
@@ -652,6 +655,14 @@ class MirobodyAgent:
             # calls): its message is ours, and says more than a type name.
             logger.error("agent stream stopped: error_type=%s", type(e).__name__)
             yield {"type": ERROR, "message": str(e)}
+
+        except ModelRefusalError as e:
+            # A refusal is the model's answer, not a failure of the service.
+            # `ModelRefusalMiddleware` (harness.standard_middleware) raises on
+            # one; the handler below would report an internal error and ask
+            # for a retry.
+            logger.info("the model declined to answer")
+            yield {"type": TEXT, "text": refusal_text(e) or localize("model_declined", language or "en", module="chat")}
 
         except Exception as e:
             # Type name only, in the log and to the client: provider error bodies
@@ -757,6 +768,7 @@ class MirobodyAgent:
                 config=stream_config,
                 resume=resume,
                 presentation=presentation,
+                language=language,
             ):
                 yield event
 

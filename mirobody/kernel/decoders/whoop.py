@@ -18,14 +18,10 @@ from collections.abc import Callable
 from typing import Any
 
 from mirobody.kernel.series import Fact
-from ._common import dig, fact, local_day_window, number, parse_ts_smart
+from ._common import dig, fact, local_day_window, number, parse_ts_smart, same
 
 _KJ_PER_KCAL = 4.184
 _MS_PER_MIN = 60_000
-
-
-def _same(x: float) -> float:
-    return x
 
 
 def kj_to_kcal(x: float) -> float:
@@ -40,49 +36,49 @@ Entry = tuple[str, Callable[[float], float]]  # (metric, converter into the cata
 
 MAPPING: dict[str, dict[str, Entry]] = {
     "sleep": {
-        "score.stage_summary.total_in_bed_time_milli": ("sleepAnalysis_InBed", _same),
-        "score.stage_summary.total_awake_time_milli": ("dailyAwakeTime", _same),
-        "score.stage_summary.total_light_sleep_time_milli": ("dailyLightSleep", _same),
+        "score.stage_summary.total_in_bed_time_milli": ("sleepAnalysis_InBed", same),
+        "score.stage_summary.total_awake_time_milli": ("dailyAwakeTime", same),
+        "score.stage_summary.total_light_sleep_time_milli": ("dailyLightSleep", same),
         # Slow-wave sleep (SWS) is WHOOP's name for deep sleep (N3).
-        "score.stage_summary.total_slow_wave_sleep_time_milli": ("dailyDeepSleep", _same),
-        "score.stage_summary.total_rem_sleep_time_milli": ("dailyRemSleep", _same),
-        "score.sleep_efficiency_percentage": ("sleepEfficiency", _same),
-        "score.respiratory_rate": ("dailySleepRespiratoryRate", _same),
-        "score.sleep_performance_percentage": ("sleepPerformance", _same),
-        "score.sleep_consistency_percentage": ("sleepConsistency", _same),
-        "score.stage_summary.disturbance_count": ("sleepDisturbances", _same),
+        "score.stage_summary.total_slow_wave_sleep_time_milli": ("dailyDeepSleep", same),
+        "score.stage_summary.total_rem_sleep_time_milli": ("dailyRemSleep", same),
+        "score.sleep_efficiency_percentage": ("sleepEfficiency", same),
+        "score.respiratory_rate": ("dailySleepRespiratoryRate", same),
+        "score.sleep_performance_percentage": ("sleepPerformance", same),
+        "score.sleep_consistency_percentage": ("sleepConsistency", same),
+        "score.stage_summary.disturbance_count": ("sleepDisturbances", same),
     },
     "cycle": {
         # "during the cycle": one figure for the whole cycle, as Garmin's
         # dailies average and maximum are; as heart-rate readings they were
         # averaged in with the workouts' own.
-        "score.average_heart_rate": ("dailyHeartRateAvg", _same),
-        "score.max_heart_rate": ("dailyHeartRateMax", _same),
+        "score.average_heart_rate": ("dailyHeartRateAvg", same),
+        "score.max_heart_rate": ("dailyHeartRateMax", same),
         # A cycle's energy is the whole day's, basal included; as active
         # calories it was summed with the day's workouts and counted twice.
         "score.kilojoule": ("dailyTotalCalories", kj_to_kcal),
-        "score.strain": ("strain", _same),
+        "score.strain": ("strain", same),
     },
     "recovery": {
-        "score.resting_heart_rate": ("restingHeartRates", _same),
-        "score.hrv_rmssd_milli": ("hrvRMSSD", _same),
-        "score.spo2_percentage": ("oxygenSaturations", _same),
-        "score.recovery_score": ("recoveryScore", _same),
-        "score.skin_temp_celsius": ("skinTemperature", _same),
+        "score.resting_heart_rate": ("restingHeartRates", same),
+        "score.hrv_rmssd_milli": ("hrvRMSSD", same),
+        "score.spo2_percentage": ("oxygenSaturations", same),
+        "score.recovery_score": ("recoveryScore", same),
+        "score.skin_temp_celsius": ("skinTemperature", same),
     },
     "workout": {
-        "score.average_heart_rate": ("heartRates", _same),
-        "score.max_heart_rate": ("heartRateMax", _same),
+        "score.average_heart_rate": ("heartRates", same),
+        "score.max_heart_rate": ("heartRateMax", same),
         # Any sport: walkingRunningDistances is walking or running only.
-        "score.distance_meter": ("exerciseDistances", _same),
+        "score.distance_meter": ("exerciseDistances", same),
         "score.kilojoule": ("activeCalories", kj_to_kcal),
-        "score.altitude_gain_meter": ("altitudeGain", _same),
-        "score.altitude_change_meter": ("altitudeChange", _same),
+        "score.altitude_gain_meter": ("altitudeGain", same),
+        "score.altitude_change_meter": ("altitudeChange", same),
     },
     "body": {
-        "height_meter": ("heights", _same),
-        "weight_kilogram": ("bodyMasss", _same),
-        "max_heart_rate": ("maxHeartRateProfile", _same),
+        "height_meter": ("heights", same),
+        "weight_kilogram": ("bodyMasss", same),
+        "max_heart_rate": ("maxHeartRateProfile", same),
     },
 }
 

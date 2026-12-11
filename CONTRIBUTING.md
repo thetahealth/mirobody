@@ -71,20 +71,16 @@ the mail client.
 5.  **Test Your Changes**
     `deploy.sh` used to be listed here. It builds and starts the Docker stack and
     runs no tests at all, so following this step told you nothing about whether
-    you had broken something. The real gates:
+    you had broken something. The real gates are the commands CI runs on every
+    pull request. [AGENTS.md](AGENTS.md) lists all of them in one block, under
+    "The gates"; that block is the one copy, so it is not repeated here. To
+    start:
 
     ```bash
     pip install -e '.[app,test]'    # everything
 
     pytest                # the tests this repo ships: the resolver
                           # benchmark and the cross-language identity gate
-    python -m unittest discover -s benchmarks/genomics -p 'test_*.py'
-    python -m unittest discover -s benchmarks/health_records -p 'test_*.py'
-                          # the two benchmark suites the release workflow runs
-                          # (.github/workflows/pypi-release.yml); see
-                          # benchmarks/README.md
-    lint-imports          # the engine/agent boundary, machine-checked
-    ruff check mirobody   # the lint gate; its rule set is in pyproject.toml
     ```
 
     `'.[test]'` alone is enough to work on the **library** — resolve, units,
@@ -204,10 +200,10 @@ documentation belongs in.
 
 ### Translations
 
-The README ships in English, Chinese and Japanese; the web client ships four
-languages. **English is the source of truth** — change it first, then Chinese
-and Japanese, and if you only change English say so in the PR so the drift is
-visible instead of silent. The former 繁體中文 README edition is available in
+The README ships in English, Chinese, Japanese and Russian; the web client
+ships those four and Traditional Chinese. **English is the source of truth** —
+change it first, then the other three, and if you only change English say so
+in the PR so the drift is visible instead of silent. The former 繁體中文 README edition is available in
 Git history; the engine's Traditional Chinese support is unaffected and still
 gated by `test_engine_coverage.py`.
 
