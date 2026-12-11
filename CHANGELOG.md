@@ -7,6 +7,10 @@
   Docker image already has both). Code that imported
   `UniversalPromptCachingMiddleware` from `mirobody.agent.middleware` imports
   `OpenRouterPromptCachingMiddleware` instead; it takes `ttl` only.
+- For code that links providers itself: `PlatformManager.link_provider` no
+  longer takes `auth_type`, `LinkRequest` no longer has that field, and
+  `LinkType` loses `TOKEN`, `EMAIL`, `LINK_TOKEN` and `API_KEY`, which no
+  provider declared. The HTTP route still accepts `auth_type` in the body.
 - Removed names, for code that imports Mirobody: `MedicationConcept.same_drug`
   (`mirobody.kernel.meds`), `rare_variant_gate`, `compare_reported_diplotype`,
   `RareVariantGate` and `PhenotypeChange` (`mirobody.standardize.pgx`),
@@ -327,6 +331,22 @@
   both. The three vendor decoders also shared a two-line identity converter
   under a private name; it is `same` in `kernel/decoders/_common.py`. How to
   tell: `pytest -q mirobody/tests/test_pulled_package_format.py`.
+
+- **A provider links by its own type, and nothing checks the type the
+  request names.** docs/provider-guide.md says a link is stored "under the
+  provider's own `auth_type`, whatever the request said", and that is what
+  every provider's `link` does. `PlatformManager.link_provider` nevertheless
+  took the type the client named, mapped it through nine names, four of
+  which (token, email, link_token, api_key) no provider declares, and
+  checked the credentials against it before the provider saw them. A
+  request that named another type than the provider's was refused for
+  credentials the provider never asked for. The check, the four names and
+  the `auth_type` field of `LinkRequest` are gone, about fifty lines.
+  `POST /api/v1/pulse/user/providers/link` still accepts `auth_type`, which the
+  web client sends, and answers a refused link with the same message as
+  before. What changes: a request whose named type disagrees with the
+  provider's is now linked by the provider's. How to tell: `pytest -q
+  mirobody/tests/test_provider_link_types.py`.
 
 ### Fixed
 
