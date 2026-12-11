@@ -14,7 +14,6 @@ mirobody/collect/files/services/drive_listing.py	interpolation	target_user_id or
 mirobody/collect/files/services/file_db_service.py	interpolation	file_key
 mirobody/collect/files/services/file_processing_service.py	interpolation	file_key
 mirobody/collect/files/services/file_processing_service.py	interpolation	storage.get_storage_type()
-mirobody/collect/files/services/file_processing_service.py	interpolation	total_files
 mirobody/collect/files/services/file_uploader.py	interpolation	filename
 mirobody/collect/files/services/file_uploader.py	interpolation	storage.get_storage_type()
 mirobody/collect/files/services/genetic_processor.py	interpolation	loaded_records

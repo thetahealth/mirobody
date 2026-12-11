@@ -250,6 +250,19 @@
   redis, sentry_sdk, tqdm, zhconv); they are off the list. How to tell:
   `git grep -w` for any of these names finds nothing outside this file.
 
+- **Storing a batch of uploads is a loop over storing one.**
+  `upload_files_to_storage`, behind `POST /files/upload`, was 165 lines,
+  most of them one file's steps inside the batch loop, and it kept a list of
+  each refused file's reason that nothing read. It is now a loop over
+  `_store_one`, 76 lines fewer, and the PHI log baseline loses the line the
+  old count's name needed. The answer is unchanged: the
+  old and the new function, given the same 20,000 generated batches (empty
+  files, refused extensions, an invalid folder, a store that refuses, half
+  answers or raises, a file that cannot be read), put the same objects in
+  the store and returned the same answer every time, reaching every
+  statement of the new functions. How to tell: `POST /files/upload` answers
+  as before.
+
 ### Fixed
 
 - **Right after a text-only local size loaded, a photo was sent to it, and the
