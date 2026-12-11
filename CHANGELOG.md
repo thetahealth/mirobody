@@ -250,6 +250,21 @@
   redis, sentry_sdk, tqdm, zhconv); they are off the list. How to tell:
   `git grep -w` for any of these names finds nothing outside this file.
 
+- **The health-indicators answer is built from named parts.**
+  `_envelope_for`, which turns the rows of `query_health_indicators` into the
+  answer the model reads, was 155 lines with 79 branch points: the cut, the
+  window, a trend's sentences, bands and units, provenance and the next step
+  in one body. It is now a 60-line function over `_coverage_notes`,
+  `_span_note`, `_trend_notes`, `_reading_notes`, `_record_notes` and
+  `_next_steps`, each under 30 lines. The file is 42 lines longer, for the
+  six signatures and docstrings. The answer is unchanged: the old and the
+  new function, called on the same 30,000 generated inputs (every method and
+  view, dated and not, banded and not, rows with and without each field the
+  notes read), return equal envelopes every time, and those inputs reach
+  every statement of the new functions. How to tell: the existing tests of
+  the answer, `test_finding_verbatim.py` and `test_extraction_regressions.py`,
+  pass unchanged.
+
 ### Fixed
 
 - **Right after a text-only local size loaded, a photo was sent to it, and the
