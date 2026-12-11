@@ -104,6 +104,7 @@ _EXPORTS = {
     "aggregate_key": "citations",
     "forget_rids": "citations",
     "genotype_key": "citations",
+    "medication_key": "citations",
     "mint_rids": "citations",
     "reading_key": "citations",
     "resolve_rids": "citations",
@@ -144,7 +145,8 @@ if TYPE_CHECKING:  # static analyzers resolve the real symbols
     from .query import (PostgresHealthQuery, RECORD_EXPORT_COLUMNS, RECORDS_PAGE_MAX, REST_CATALOG_MAX, REST_ROW_MAX,
                         export_row)
     from .meds import PostgresDoseLogStore, PostgresMedicationStore, apply_medication_mentions, realign_dose_slots
-    from .citations import aggregate_definition, aggregate_key, forget_rids, genotype_key, mint_rids, reading_key, resolve_rids
+    from .citations import (aggregate_definition, aggregate_key, forget_rids, genotype_key, medication_key, mint_rids,
+                            reading_key, resolve_rids)
     from .files.file_upload_manager import get_websocket_file_upload_manager
     from .files.handlers.genetic import GeneticHandler
     from .files.services.drive_listing import get_uploaded_files_paginated, regenerate_file_url

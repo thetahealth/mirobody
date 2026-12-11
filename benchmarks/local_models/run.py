@@ -828,14 +828,14 @@ def environment(corpus: Corpus | None) -> dict:
 
 def _sysctl(name: str) -> str:
     try:
-        return subprocess.run(["sysctl", "-n", name], capture_output=True, text=True).stdout.strip()
+        return subprocess.run(["sysctl", "-n", name], capture_output=True, encoding="utf-8").stdout.strip()
     except OSError:
         return ""
 
 
 def _colima() -> str:
     try:
-        out = subprocess.run(["colima", "list", "--json"], capture_output=True, text=True, timeout=20).stdout
+        out = subprocess.run(["colima", "list", "--json"], capture_output=True, encoding="utf-8", timeout=20).stdout
         vm = json.loads(out.splitlines()[0])
         return f"colima {vm.get('cpus')} CPU, {round(int(vm.get('memory', 0)) / 2**30)} GB"
     except Exception:

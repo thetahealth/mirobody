@@ -301,7 +301,7 @@ def build(regions_dir: Path, pgp_path: Path, out: Path) -> dict:
                    "sha256": hashlib.sha256(payload).hexdigest()}
                   for name, payload in sorted(examples.items())],
     }
-    (out / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
+    (out / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return {"files": len(examples), "bytes": sum(len(payload) for payload in examples.values()),
             "autosomal_calls": len(calls), "genes": len(REGIONS)}
 

@@ -30,7 +30,10 @@
 # unless it is started with `--api-key`; put that value in .env as LOCAL_API_KEY.
 #
 # `mirobody doctor` (and the boot log) prints what the current config selects.
-# Model ids verified against each vendor's catalogue on 2026-10-06.
+# Model ids checked against each vendor's catalogue on 2026-12-09: each entry
+# names its vendor's newest model of the tier it had, except Gemini's (why at
+# `gemini-flash`). deepseek-flash is DeepSeek's own alias, which served the
+# V4.1 Flash 1017 build that day.
 
 #-----------------------------------------------------------------------------
 # MODELS — one entry per model you want to call. (Not "providers": in this
@@ -93,7 +96,9 @@ MODELS:
     llm_type: openai
     api_key: DASHSCOPE_API_KEY
     base_url: https://dashscope.aliyuncs.com/compatible-mode/v1
-    model: qwen3.8-flash          # multimodal, tool calls verified 2026-10-06
+    model: qwen4-max              # Qwen4's flagship, multimodal: a tool round, thinking, a schema and
+                                  # an image passed `doctor --probe` (2026-12-09). DashScope serves no
+                                  # Qwen4 Flash; the utility entry below keeps qwen3.8-flash.
     model_env: DASHSCOPE_CHAT_MODEL
     temperature: 0.1
     supports_image: true
@@ -117,7 +122,10 @@ MODELS:
     # signature to return. One vendor, two transports, for that one reason.
     llm_type: google-genai
     api_key: GOOGLE_API_KEY
-    model: gemini-3.8-flash
+    model: gemini-3.8-flash       # not yet Gemini 4 Hydrogen, Google's newer everyday model: this
+                                  # transport is untested with it, and on the compatibility endpoint
+                                  # its schema-bound answer took 77-170 s to 3.8 Flash's 3-4 s
+                                  # (`doctor --probe` through a gateway, 2026-12-09)
     model_env: GOOGLE_CHAT_MODEL
     temperature: 1.0
     supports_image: true
@@ -125,10 +133,11 @@ MODELS:
     llm_type: openai
     api_key: OPENAI_API_KEY
     base_url: https://api.openai.com/v1
-    model: gpt-6-sol
+    model: gpt-6.2-sol            # the newest Sol (2026-11-17), at GPT-6 Sol's $2/$10 per M
     model_env: OPENAI_CHAT_MODEL
     supports_image: true
-    # GPT-6 Sol requires Responses for tools with reasoning (OpenAI model docs).
+    # GPT-6 Sol requires Responses for tools with reasoning (OpenAI model docs);
+    # GPT-6.2 Sol passed a tool round this way (`doctor --probe`, 2026-12-09).
     # A summary is opt-in; encrypted reasoning carries context across tool
     # rounds when store is false, without relying on server-side response state.
     use_responses_api: true
@@ -179,10 +188,12 @@ MODELS:
     # The local agent: MiniCPM5-2B, the `minicpm5-2b` section of
     # docker/local-models.ini on llama.cpp's router: the small size, which an
     # ordinary computer runs (16 GB, no GPU) and the setup page opens on.
-    # LOCAL_MODEL=qwen3.8-27b (or the page's large size) needs about 20 GB of
-    # memory and looks at photos; on the 24-question evaluation it scored 240
-    # of 248 to the small size's 229. No key, and off until LOCAL_BASE_URL is
-    # set:
+    # LOCAL_MODEL=minicpm5-15b-a2.5b (the page's medium size) needs about 12 GB
+    # and is right more often: 95 of 100 questions after review to the small
+    # size's 88 (2026-12-04). LOCAL_MODEL=qwen4-35b-a3b (the large size) needs
+    # about 24 GB and looks at photos; on 30 of those questions it was right on
+    # 29 after review to the medium size's 28 (2026-12-09). No key, and off
+    # until LOCAL_BASE_URL is set:
     #   LOCAL_BASE_URL=http://127.0.0.1:8080/v1                (the app on this machine)
     #   LOCAL_BASE_URL=http://host.docker.internal:8080/v1     (the app in Docker)
     llm_type: openai
@@ -193,6 +204,13 @@ MODELS:
     temperature: 0                # MiniCPM5-2B Q4_K_M graded 194-212 of 248 at 0 and 182-200 at
                                   # its card's 1.0/0.95/min_p 0 (benchmarks/local_models, 2026-10-10)
     thinking_style: chat_template # thinking on/off reaches the model's chat template
+    extra_body:
+      chat_template_kwargs:
+        reasoning_effort: low     # read by Qwen4's template only (the large size), which thinks at
+                                  # high when it is not told: on the same 30 questions low wrote a
+                                  # third of high's reasoning, took 38 min to its 63 and passed 28 to
+                                  # its 27 (benchmarks/local_models, IQ3, 2026-12-09). Never sent with
+                                  # thinking off, which that template refuses. MiniCPM5's ignore it.
     supports_image: true          # the server says whether the model sees (/props)
     stream_chunk_timeout: 600     # nothing streams while a local model reads the prompt:
                                   # 80 s for the first 8k tokens on a 48 GB Apple-silicon machine; on 4 CPU
@@ -262,13 +280,13 @@ MODELS:
     llm_type: anthropic           # the vendor's own API, not its OpenAI-compatible layer: only
                                   # here does `output_config.format` GUARANTEE schema-valid JSON
     api_key: ANTHROPIC_API_KEY
-    model: claude-haiku-4-5-20251001
+    model: claude-haiku-5-5       # $0.10/$0.50 per M up to a 100k-token prompt, a tenth of Haiku 4.5
     model_env: ANTHROPIC_UTILS_MODEL
     supports_image: true
     chat: false
     extra_body:                   # an anthropic entry's extra_body is native top-level parameters
-      thinking:
-        type: disabled
+      thinking:                   # Haiku 5.5 thinks unless told not to, and takes `disabled` at
+        type: disabled            # effort high or below; its default is medium (Anthropic's guide)
   deepseek-utils:
     llm_type: openai
     api_key: DEEPSEEK_API_KEY
@@ -296,12 +314,12 @@ MODELS:
     timeout: 1800                 # a long report is minutes of writing on a local model, and a
     max_retries: 0                # retry starts it again from nothing (the SDK: 600 s, twice more)
     extra_body:
-      chat_template_kwargs:       # thinking off: both answering models' templates (their GGUFs'
+      chat_template_kwargs:       # thinking off: the answering models' templates (their GGUFs'
         enable_thinking: false    # tokenizer.chat_template) prefill an empty <think></think> when
                                   # this is false. llama-server passes true otherwise: MiniCPM5-2B
                                   # then reasoned 98 tokens before a one-word answer it gives in 2
-                                  # with the switch (llama.cpp 0.6.0, 2026-10-07), and Qwen3.8-27B's
-                                  # template opens <think> whenever it is not false.
+                                  # with the switch (llama.cpp 0.6.0, 2026-10-07), and Qwen4-35B-A3B's
+                                  # template thinks at its "high" effort whenever it is not false.
 
   local-ocr:
     # GLM-OCR-0.9B (Q8_0 + its mmproj), `glm-ocr` in docker/local-models.ini.
@@ -350,35 +368,62 @@ LOCAL_SETUP:
     - http://host.docker.internal:8080/v1
     - http://llama:8080/v1
     - http://127.0.0.1:8080/v1
-  # The two sizes the page offers, small first: the model that answers
-  # (`agent`) beside the document reader (`ocr`), both sections of the preset.
-  # download_gb adds up the GGUF files the preset fetches (Hugging Face,
-  # 2026-10-10); memory_gb is the peak llama-server held with both loaded
-  # while answering, and answer_s the median seconds per answer, on the
-  # machine `measured_on` names (benchmarks/local_models has the evaluation),
-  # where llama.cpp runs on the GPU: with no GPU a first answer took 2-3
-  # minutes on an Apple-silicon laptop's cores and up to about 15 on a 4-vCPU x86 server
-  # (docs/local-models.md, Without a GPU). `sees`: whether the
-  # answering model reads a photo itself (else its OCR text). MiniCPM5-1B and
-  # Qwen3.5-9B were evaluated and dropped: the 1B graded 109 of 248 to the
-  # 2B's 225-229 (2026-10-10), the 9B did not fit beside the stack on 16 GB.
+  # The three sizes the page offers, small first: the model that answers
+  # (`agent`) beside the document reader (`ocr`), both sections of the preset;
+  # `sees`, whether the answering model reads a photo itself (else its OCR
+  # text). download_gb adds up the GGUF files the preset fetches; memory_gb is
+  # the peak llama-server held with both loaded while answering, and answer_s
+  # the median seconds per answer, on the GPU of the machine `measured_on`
+  # names (benchmarks/local_models). Small and medium come from one run of the
+  # 100 questions (2026-12-04), large from 30 of them with its MTP draft and
+  # thinking budget (2026-12-09), so compare them within a run only. With no
+  # GPU a first answer takes minutes (docs/local-models.md, Without a GPU).
+  # MiniCPM5-1B and Qwen3.5-9B were evaluated and dropped (2026-10-10).
+  #
+  # hardware.py picks a size from memory_gb on a Mac, and elsewhere from:
+  # gpu_gb, both models on the GPU, answering model loaded first (a photo adds
+  # 0.5-0.8 GB, which the GPUs these figures pick leave room for); ram_gb, the
+  # system memory beside it, estimated from the files (the large size's n-gram
+  # table stays there); experts_gb, the part of gpu_gb llama.cpp can keep in
+  # system memory instead, read from the GGUF files; cpu_gb, the peak with no
+  # GPU (local-models-cpu.ini). gpu_gb and cpu_gb were measured on an RTX 4090
+  # (benchmarks/local_models/GPU.md: 2026-12-09, the large size 2026-12-10).
   tiers:
     - id: small
       sees: false
       agent: minicpm5-2b
       ocr: glm-ocr
       download_gb: 4.1
-      memory_gb: 7.6
-      answer_s: 18
+      memory_gb: 8.2
+      answer_s: 32
       measured_on: Apple silicon GPU (Metal), 48 GB
+      gpu_gb: 7.2
+      ram_gb: 2.0
+      cpu_gb: 7.3
+    - id: medium
+      sees: false
+      agent: minicpm5-15b-a2.5b
+      ocr: glm-ocr
+      download_gb: 10.6
+      memory_gb: 12.3
+      answer_s: 53
+      measured_on: Apple silicon GPU (Metal), 48 GB
+      gpu_gb: 12.9
+      ram_gb: 2.0
+      experts_gb: 7.6
+      cpu_gb: 18.2
     - id: large
       sees: true
-      agent: qwen3.8-27b
+      agent: qwen4-35b-a3b
       ocr: glm-ocr
-      download_gb: 14.5
-      memory_gb: 20.8
-      answer_s: 138
+      download_gb: 31.0
+      memory_gb: 24.3
+      answer_s: 31
       measured_on: Apple silicon GPU (Metal), 48 GB
+      gpu_gb: 22.1
+      ram_gb: 11.5
+      experts_gb: 13.6
+      cpu_gb: 23.0
 
 # Report photos and scanned PDF pages. Entries MUST be multimodal (supports_image: true).
 # Same order as UTILS_TEXT_MODEL, deliberately: with several keys present, the

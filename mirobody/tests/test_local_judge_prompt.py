@@ -137,7 +137,7 @@ def test_malformed_or_contradictory_verdicts_fail(verdict):
                                    {"finish_reason": "stop", "error": "failed"}])
 def test_incomplete_runs_do_not_enter_correct_counts(tmp_path, monkeypatch, capsys, status):
     run = {"id": "c1", "blocks": [{"type": "text", "text": "53 bpm"}], **status}
-    (tmp_path / "qa.json").write_text(json.dumps(frozen_run([run])))
+    (tmp_path / "qa.json").write_text(json.dumps(frozen_run([run])), encoding="utf-8")
     monkeypatch.setattr(sys, "argv", ["judge.py", str(tmp_path)])
     def unexpected(*args, **kwargs):
         raise AssertionError("An incomplete answer must not be sent to the judge")
@@ -149,7 +149,7 @@ def test_incomplete_runs_do_not_enter_correct_counts(tmp_path, monkeypatch, caps
 
 def test_all_evaluator_failures_propagate_to_the_exit_code(tmp_path, monkeypatch):
     (tmp_path / "qa.json").write_text(json.dumps(frozen_run([
-        {"id": "c1", "finish_reason": "stop", "blocks": [{"type": "text", "text": "53 bpm"}]}])))
+        {"id": "c1", "finish_reason": "stop", "blocks": [{"type": "text", "text": "53 bpm"}]}])), encoding="utf-8")
     monkeypatch.setattr(sys, "argv", ["judge.py", str(tmp_path)])
     def invalid(*args, **kwargs):
         raise ValueError("Invalid verdict")
@@ -159,13 +159,13 @@ def test_all_evaluator_failures_propagate_to_the_exit_code(tmp_path, monkeypatch
 
 def test_explicit_manifest_works_without_frozen_labels_and_is_recorded(tmp_path, monkeypatch):
     run = {"id": "c1", "finish_reason": "stop", "blocks": [{"type": "text", "text": "53 bpm"}]}
-    (tmp_path / "qa.json").write_text(json.dumps({"runs": [run], "selected_ids": ["c1"]}))
+    (tmp_path / "qa.json").write_text(json.dumps({"runs": [run], "selected_ids": ["c1"]}), encoding="utf-8")
     explicit = tmp_path / "override.jsonl"
-    explicit.write_text(json.dumps(CASE) + "\n")
+    explicit.write_text(json.dumps(CASE) + "\n", encoding="utf-8")
     monkeypatch.setattr(sys, "argv", ["judge.py", str(tmp_path), "--cases-file", str(explicit)])
     monkeypatch.setattr(_judge, "ask", lambda *a, **k: {"correct": True, "missing": [], "unsupported": [], "note": ""})
     assert _judge.main() == 0
-    meta = json.loads(_judge.verdict_paths(tmp_path, "deepseek-chat")[1].read_text())
+    meta = json.loads(_judge.verdict_paths(tmp_path, "deepseek-chat")[1].read_text(encoding="utf-8"))
     assert meta["cases_source"]["kind"] == "explicit_override"
     assert meta["cases_sha256"] == frozen_run([])["cases_sha256"]
 
@@ -175,13 +175,13 @@ def test_evidence_budget_includes_the_serialized_headers(tmp_path, monkeypatch):
     run = {"id": "c1", "finish_reason": "stop", "blocks": [
         {"type": "tool_result", "name": "query_health_indicators", "content": content},
         {"type": "text", "text": "53 bpm"}]}
-    (tmp_path / "qa.json").write_text(json.dumps(frozen_run([run])))
+    (tmp_path / "qa.json").write_text(json.dumps(frozen_run([run])), encoding="utf-8")
     monkeypatch.setattr(sys, "argv", ["judge.py", str(tmp_path)])
     def forbidden(*a, **k):
         raise AssertionError("A truncated packet must not reach the judge")
     monkeypatch.setattr(_judge, "ask", forbidden)
     assert _judge.main() == 1
-    counts = json.loads(_judge.verdict_paths(tmp_path, "deepseek-chat")[1].read_text())["counts"]
+    counts = json.loads(_judge.verdict_paths(tmp_path, "deepseek-chat")[1].read_text(encoding="utf-8"))["counts"]
     assert counts["evaluator_failure"] == 1 and counts["judged"] == 0
 
 

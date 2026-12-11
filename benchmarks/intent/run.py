@@ -72,7 +72,7 @@ def one(operation: str, case: dict, provider: str, model: str, env_file: Path | 
     key = identity(operation, case, provider, model, messages, receipts, settings)
     cache = out / "cache" / f"{key}.json"
     if cache.exists():
-        saved = json.loads(cache.read_text())
+        saved = json.loads(cache.read_text(encoding="utf-8"))
         if saved.get("request_sha256") != key or saved.get("status") != "ok":
             raise ValueError("Invalid cached review identity")
         saved["cache_hit"] = True
@@ -98,7 +98,7 @@ def one(operation: str, case: dict, provider: str, model: str, env_file: Path | 
             result["verdict"] = verdict
         result.update(status="ok", seconds=round(time.monotonic() - start, 3), cache_hit=False)
         cache.parent.mkdir(parents=True, exist_ok=True)
-        cache.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n")
+        cache.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     except (ModelError, ValueError, TypeError) as exc:
         result.update(status="answer_failure" if operation == "baseline" else "evaluator_failure", error_type=type(exc).__name__,
                       error_category=str(exc),
@@ -199,7 +199,7 @@ def main() -> int:
     name = "answers" if args.operation == "baseline" else args.operation
     write_jsonl(args.out / f"{name}.jsonl", rows)
     summary = summarize(args.operation, cases, rows)
-    (args.out / f"{name}-summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n")
+    (args.out / f"{name}-summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     return int(any(r["status"] != "ok" for r in rows))
 

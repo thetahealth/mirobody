@@ -354,8 +354,10 @@ def test_apple_import_output_shape(tmp_path: pathlib.Path) -> None:
         encoding="utf-8",
     )
     out = tmp_path / "facts.jsonl"
-    proc = subprocess.run([sys.executable, "-m", "mirobody", "import", "apple", str(xml), "--out", str(out)],
-                          capture_output=True, text=True, timeout=120)
+    # -X utf8: the summary line has a "·", and the child otherwise writes in
+    # the locale's code page (cp936 on a Chinese Windows).
+    proc = subprocess.run([sys.executable, "-X", "utf8", "-m", "mirobody", "import", "apple", str(xml), "--out", str(out)],
+                          capture_output=True, encoding="utf-8", timeout=120)
     assert proc.returncode == 0, proc.stderr
     assert "heartRates" in proc.stdout and "2 readings" in proc.stdout
     rows = [json.loads(l) for l in out.read_text(encoding="utf-8").splitlines()]

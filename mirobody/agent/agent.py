@@ -17,6 +17,7 @@ agent runtime.
 """
 
 import asyncio
+import contextlib
 import logging
 import uuid
 from typing import Any, TYPE_CHECKING
@@ -33,6 +34,7 @@ from mirobody.utils.i18n import localize
 from mirobody.utils.req_ctx import get_req_ctx
 from mirobody.utils.config import global_config, safe_read_cfg
 from mirobody.utils.config.llm import chat_entries, default_model
+from mirobody.utils.llm.answering import answering
 
 from . import harness
 from .errors import AgentError, ConfigError, client_safe_error
@@ -693,8 +695,14 @@ class MirobodyAgent:
 
         logger.info("agent request: session_id=%s model=%s message_count=%d", session_id, provider, len(messages))
 
+        # Closed when the turn ends however it ends: an answer still marked
+        # live would hold every side request to its model for `ANSWER_WAIT_SEC`.
+        live = contextlib.ExitStack()
         try:
             llm_client, model, notice = self._chat_model(provider)
+            # Before the first await, so the title this turn spawned waits
+            # for the answer rather than sharing the model with it.
+            live.enter_context(answering(_route(model)))
             if notice:
                 # The SYSTEM speaking, not the model. On the reasoning channel
                 # it was indistinguishable from the model's own trace.
@@ -765,6 +773,9 @@ class MirobodyAgent:
         except Exception as e:
             logger.error("Unexpected error: error_type=%s", type(e).__name__, exc_info=not is_driver_exception(e))
             yield {"type": ERROR, "message": client_safe_error(e)}
+
+        finally:
+            live.close()
 
     @classmethod
     def load_llm_clients(cls, llm_client_config: dict[str, Any]) -> dict[str, Any]:

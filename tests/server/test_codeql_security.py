@@ -98,13 +98,13 @@ async def test_local_storage_refuses_escape_for_every_operation(tmp_path, key):
 
 
 @pytest.mark.asyncio
-async def test_local_storage_rejects_symlink_escape_and_allows_nested_files(tmp_path):
+async def test_local_storage_rejects_symlink_escape_and_allows_nested_files(tmp_path, make_symlink):
     root = tmp_path / "uploads"
     outside = tmp_path / "outside"
     outside.mkdir()
     storage = LocalStorage(base_path=str(root), prefix="tenant", proxy_url="/files")
     (root / "tenant").mkdir()
-    (root / "tenant" / "escape").symlink_to(outside, target_is_directory=True)
+    make_symlink(root / "tenant" / "escape", outside, target_is_directory=True)
     assert (await storage.put("escape/private.txt", b"blocked"))[1]
     assert not (outside / "private.txt").exists()
     url, error = await storage.put("nested/allowed.txt", b"synthetic")

@@ -52,7 +52,7 @@ def _formula_mass(formula: str) -> float:
 
 
 def test_every_row_is_well_formed():
-    raw = [line.split("\t") for line in (ROOT / "mirobody/res/molar/analytes.tsv").read_text().splitlines()
+    raw = [line.split("\t") for line in (ROOT / "mirobody/res/molar/analytes.tsv").read_text(encoding="utf-8").splitlines()
            if line.strip() and not line.startswith("#")][1:]
     heads = {cells[0] for cells in raw}
     assert len(heads) == len(raw), "an analyte is listed twice"

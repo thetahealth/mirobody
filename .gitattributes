@@ -13,3 +13,14 @@ mirobody/res/**/*.gz filter=lfs diff=lfs merge=lfs -text
 # ("$'\r': command not found") before deploy.sh has done anything.
 *.sh text eol=lf
 docker/*.ini text eol=lf
+# The chat template llama-server reads as it is, in the container and in the
+# Windows benchmark; Python's newline translation never sees it, so a CRLF
+# copy could leave a `\r` in the prompt the model was trained without.
+docker/*.jinja text eol=lf
+
+# Data files read as bytes. units/essence.py pins ucum-essence.xml by SHA-256,
+# and an autocrlf checkout's 2,058 CRLF endings changed the digest, so on a
+# Windows clone the UCUM gates failed and mirobody://bundle raised (Windows
+# verification, 2026-12-09). The tables beside it are held to the same bytes.
+mirobody/res/**/*.xml text eol=lf
+mirobody/res/**/*.tsv text eol=lf

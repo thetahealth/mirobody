@@ -72,3 +72,30 @@ def message_text(msg) -> str:
     if "<think>" in raw or "</think>" in raw:  # unbalanced or dangling tag
         raw = raw.replace("<think>", "").replace("</think>", "")
     return raw
+
+
+#: A tool call written into the answer text in a chat template's syntax
+#: (MiniCPM5's `<function name="…">`, Qwen's `<function=…>`, Hermes'
+#: `<tool_call>`), closed or cut short (`WrittenCallMiddleware`).
+_WRITTEN_CALL = re.compile(
+    r"<tool_call>.*?(?:</tool_call>|\Z)"
+    r"|<function(?:=|\s+name\s*=\s*[\"']?)([\w.-]+).*?(?:</function>|\Z)",
+    re.S)
+
+
+def without_written_calls(text: str, names: frozenset[str] | None = None) -> tuple[str, int]:
+    """`text` with every tool call written into it cut, and how many were cut.
+    With `names`, only a call that names one of them counts as one."""
+    cut = 0
+
+    def drop(match: re.Match) -> str:
+        nonlocal cut
+        named = match.group(1) or match.group(0)
+        if names is not None and not any(name in named for name in names):
+            return match.group(0)
+        cut += 1
+        return ""
+
+    kept = _WRITTEN_CALL.sub(drop, text)
+    return (kept.strip() if cut else text), cut
+

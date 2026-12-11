@@ -83,7 +83,7 @@ claude mcp add mirobody -- uvx --python 3.12 mirobody mcp
 
 ## 100% 本地部署：应用、数据和模型
 
-**应用、记录和模型都在自己的机器上运行，无需模型 API Key。** 带 Compose 的 Docker 会启动整套服务和 [llama.cpp](https://github.com/ggml-org/llama.cpp)，由它运行一个小型回答模型和一个文档识别模型：
+**应用、记录和模型都在自己的机器上运行，无需模型 API Key。** 带 Compose 的 Docker 会启动整套服务和 [llama.cpp](https://github.com/ggml-org/llama.cpp)，由 OpenBMB 的 [MiniCPM5-2B](https://huggingface.co/openbmb/MiniCPM5-2B) 回答问题、[GLM-OCR](https://huggingface.co/zai-org/GLM-OCR) 识别文档：
 
 ```bash
 git clone --depth 1 https://github.com/thetahealth/mirobody.git && cd mirobody
@@ -92,7 +92,7 @@ COMPOSE_PROFILES=local-cpu ./deploy.sh
 
 建议主机有 16 GB 内存，至少分配 8 GB 给 Docker。不需要显卡；Windows 请在 WSL 2 终端里执行。首次启动需要联网下载容器镜像和模型权重；镜像仓库不可达时的处理方法见[排查说明](docs/quickstart.zh-CN.md#when-it-does-not-come-up)。下载完成后，文档识别、标准化和回答都在本机完成。CPU 回答可能需要几分钟；[Mac、NVIDIA 与 Windows 的配置方法](docs/local-models.zh-CN.md) 介绍了如何使用 GPU。
 
-打开脚本打印的应用链接，本地模型已自动选好。使用上面的示例账号登录、提问，或上传一份样例。[如何选择模型](docs/model-choice.zh-CN.md) 对比了本地模型的不同选项。
+打开脚本打印的应用链接，本地模型已自动选好。使用上面的示例账号登录、提问，或上传一份样例。内存更宽裕时（GPU 约 12 GB，CPU 下 Docker 约 18 GB），可在设置页选择中档，改用 [MiniCPM5-15B-A2.5B](https://huggingface.co/openbmb/MiniCPM5-15B-A2.5B)：100 道评测题答对 95 道，2B 为 88 道，回答时间约为 1.7 倍。llama.cpp 能提供的任何模型都可以替换它们，[如何选择模型](docs/model-choice.zh-CN.md) 对比了不同选项。
 
 <p align="center">
   <img src="docs/images/setup-demo.zh-CN.gif" alt="首次设置页：在 OpenRouter 的 Key 旁边修改模型名；再选择 100% 在本机运行：页面找到 llama.cpp 服务，列出它提供的模型，两个模型都已就绪" width="880">
@@ -231,7 +231,7 @@ Mirobody 也是 [Theta](https://www.thetahealth.ai/) 背后的健康数据引擎
 
 想写文章或发帖介绍 Mirobody？[`docs/images`](./docs/images/README.zh-CN.md) 里的动图、示意图和截图随仓库以 Apache-2.0 提供，可以直接使用；索引页写明了每个文件展示的内容。
 
-本项目基于 [HL7 FHIR](https://hl7.org/fhir/)、[Regenstrief Institute](https://www.regenstrief.org/) 的 [LOINC](https://loinc.org/)、[UCUM](https://ucum.org/)、[ICPC-3](https://icpc-3.info/)（WONCA）、[CPIC](https://cpicpgx.org/)、[llama.cpp](https://github.com/ggml-org/llama.cpp) 与 [deepagents](https://github.com/langchain-ai/deepagents)，在此致谢。术语许可见 [`LICENSE-3RD-PARTY`](LICENSE-3RD-PARTY)。
+本项目基于 [HL7 FHIR](https://hl7.org/fhir/)、[Regenstrief Institute](https://www.regenstrief.org/) 的 [LOINC](https://loinc.org/)、[UCUM](https://ucum.org/)、[ICPC-3](https://icpc-3.info/)（WONCA）、[CPIC](https://cpicpgx.org/)、[llama.cpp](https://github.com/ggml-org/llama.cpp)、[deepagents](https://github.com/langchain-ai/deepagents)，以及本地模型 [MiniCPM](https://github.com/OpenBMB/MiniCPM)（OpenBMB）、[GLM-OCR](https://huggingface.co/zai-org/GLM-OCR)（Z.ai）与 [Qwen](https://huggingface.co/Qwen/Qwen4-35B-A3B)，在此致谢。术语许可见 [`LICENSE-3RD-PARTY`](LICENSE-3RD-PARTY)。
 
 <div align="center">
 

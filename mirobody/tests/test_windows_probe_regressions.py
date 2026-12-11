@@ -318,7 +318,7 @@ def test_cli_exit_status_and_utf8_output_with_real_loopback_stream(tmp_path, mon
     try:
         result = subprocess.run([sys.executable, str(ROOT / "benchmarks/windows/speed_probe.py"),
                                  f"http://127.0.0.1:{server.server_port}", "label", str(cases), str(output)],
-                                capture_output=True, text=True, timeout=10)
+                                capture_output=True, encoding="utf-8", timeout=10)
     finally:
         server.shutdown()
         server.server_close()

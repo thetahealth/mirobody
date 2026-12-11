@@ -82,7 +82,7 @@ The app and its records run in GitHub's cloud; the model service receives the do
 
 ## Run everything 100% locally
 
-**The app, records and models all run on your own machine. No model API key needed.** Docker with Compose starts the stack and [llama.cpp](https://github.com/ggml-org/llama.cpp), with a small answering model and a document reader:
+**The app, records and models all run on your own machine. No model API key needed.** Docker with Compose starts the stack and [llama.cpp](https://github.com/ggml-org/llama.cpp), with OpenBMB's [MiniCPM5-2B](https://huggingface.co/openbmb/MiniCPM5-2B) answering and [GLM-OCR](https://huggingface.co/zai-org/GLM-OCR) reading documents:
 
 ```bash
 git clone --depth 1 https://github.com/thetahealth/mirobody.git && cd mirobody
@@ -91,7 +91,7 @@ COMPOSE_PROFILES=local-cpu ./deploy.sh
 
 Allow 16 GB of memory, at least 8 GB of it for Docker. No GPU is required; on Windows, run the commands in a WSL 2 terminal. The first start needs a network connection to download container images and model weights; if the registry is unreachable, see [the mirror option](docs/quickstart.md#when-it-does-not-come-up). After those downloads, document reading, standardization and answers run locally. CPU answers can take minutes; [Mac, NVIDIA and Windows options](docs/local-models.md) explain how to use your GPU.
 
-Open the app link the script prints. The local models are already selected; sign in with the same demo account above, ask a question or upload a sample. [Which model to choose](docs/model-choice.md) compares the local options.
+Open the app link the script prints. The local models are already selected; sign in with the same demo account above, ask a question or upload a sample. With more memory to spare (about 12 GB on a GPU, 18 GB for Docker on a CPU), the setup page's medium size runs [MiniCPM5-15B-A2.5B](https://huggingface.co/openbmb/MiniCPM5-15B-A2.5B) instead: 95 of 100 evaluation questions right to the 2B's 88, at 1.7 times the answer time. Any model llama.cpp serves can take either place; [which model to choose](docs/model-choice.md) compares the options.
 
 <p align="center">
   <img src="docs/images/setup-demo.gif" alt="The first-run page: a model name edited beside an OpenRouter key, then 100% on this machine: the page finds the llama.cpp server, lists the models it serves, and both models are ready" width="880">
@@ -224,7 +224,7 @@ The most useful contribution is a term the resolver gets wrong. Run `mirobody re
 
 Writing about Mirobody? The recordings, diagrams and screenshots in [`docs/images`](./docs/images/README.md) ship under Apache-2.0 and are ready to use in an article or a post; the index says what each one shows.
 
-Built on [HL7 FHIR](https://hl7.org/fhir/), [LOINC](https://loinc.org/) from the [Regenstrief Institute](https://www.regenstrief.org/), [UCUM](https://ucum.org/), [ICPC-3](https://icpc-3.info/) (WONCA), [CPIC](https://cpicpgx.org/), [llama.cpp](https://github.com/ggml-org/llama.cpp) and [deepagents](https://github.com/langchain-ai/deepagents), with thanks. Terminology licences: [`LICENSE-3RD-PARTY`](LICENSE-3RD-PARTY).
+Built on [HL7 FHIR](https://hl7.org/fhir/), [LOINC](https://loinc.org/) from the [Regenstrief Institute](https://www.regenstrief.org/), [UCUM](https://ucum.org/), [ICPC-3](https://icpc-3.info/) (WONCA), [CPIC](https://cpicpgx.org/), [llama.cpp](https://github.com/ggml-org/llama.cpp), [deepagents](https://github.com/langchain-ai/deepagents), and the local models [MiniCPM](https://github.com/OpenBMB/MiniCPM) (OpenBMB), [GLM-OCR](https://huggingface.co/zai-org/GLM-OCR) (Z.ai) and [Qwen](https://huggingface.co/Qwen/Qwen4-35B-A3B), with thanks. Terminology licences: [`LICENSE-3RD-PARTY`](LICENSE-3RD-PARTY).
 
 <div align="center">
 

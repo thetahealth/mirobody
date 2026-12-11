@@ -27,7 +27,7 @@ services:
   # is covered too. Files it already owns are skipped. A mount that refuses
   # the change (NFS with root_squash) is reported and never blocks the start.
   mirobody_init:
-    image: ${MIROBODY_IMAGE:-${DOCKER_MIRROR:-}thetahealth4mirobody/mirobody:1.6.4}
+    image: ${MIROBODY_IMAGE:-${DOCKER_MIRROR:-}thetahealth4mirobody/mirobody:1.6.5}
     user: "0:0"
     restart: "no"
     network_mode: none
@@ -48,7 +48,7 @@ services:
   # socket for that, which gives the app control of the host's Docker, so it is
   # opt-in (docs/python-analysis.md).
   mirobody: &mirobody
-    image: ${MIROBODY_IMAGE:-${DOCKER_MIRROR:-}thetahealth4mirobody/mirobody:1.6.4}
+    image: ${MIROBODY_IMAGE:-${DOCKER_MIRROR:-}thetahealth4mirobody/mirobody:1.6.5}
     restart: unless-stopped
     env_file:
       - ${MIROBODY_ENV_FILE:-./docker/empty-environment}
@@ -130,11 +130,12 @@ services:
   # host (docs/local-models.md). The first-run page finds either one.
   llama: &llama
     profiles: [local]
-    # llama.cpp b11429, the build benchmarks/local_models measured with this
-    # preset (results/run.json); a floating tag would change the server under
-    # it. LLAMA_IMAGE (and LLAMA_CPU_IMAGE below) in .env name another build,
-    # or the same one on a registry that mirrors ghcr.io.
-    image: ${LLAMA_IMAGE:-ghcr.io/ggml-org/llama.cpp:server-cuda-b11429}
+    # llama.cpp v1.1.1 (b12977), pinned so the server cannot change under the
+    # preset: the medium size needs b12847 or later and the large b12977, and
+    # the small size answered as on b11429, faster (benchmarks/local_models,
+    # 2026-12-07). LLAMA_IMAGE (and LLAMA_CPU_IMAGE below) in .env name another
+    # build, or the same one on a mirror of ghcr.io.
+    image: ${LLAMA_IMAGE:-ghcr.io/ggml-org/llama.cpp:server-cuda-v1.1.1}
     restart: unless-stopped
     command: ["--models-preset", "/presets/local-models.ini", "--models-max", "2", "--host", "0.0.0.0", "--port", "8080"]
     environment:
@@ -164,11 +165,13 @@ services:
   # and up to about 15 on an Intel Xeon Gold 5220R, download included. Both
   # models loaded held about 6.0 GiB in the container, so Docker needs at
   # least 8 GB of memory: Docker Desktop gives its VM half the computer's by
-  # default, and colima 2 GB unless started with `--memory 8`.
+  # default, and colima 2 GB unless started with `--memory 8`. The medium
+  # size, MiniCPM5-15B-A2.5B, held 15.7 GiB beside GLM-OCR with this preset
+  # (on a Mac's CPU cores, 2026-12-07): about 18 GB for Docker.
   llama_cpu:
     <<: *llama
     profiles: [local-cpu]
-    image: ${LLAMA_CPU_IMAGE:-ghcr.io/ggml-org/llama.cpp:server-b11429}
+    image: ${LLAMA_CPU_IMAGE:-ghcr.io/ggml-org/llama.cpp:server-v1.1.1}
     # The CPU preset: the small model at 32k with a 16-bit KV cache, which a
     # CPU reads four times as fast as the GPU preset's 8-bit one.
     volumes:

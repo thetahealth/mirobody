@@ -163,11 +163,20 @@ def _plan_from_prescription(prescription, *, subject_id: str, today: date):
     if prescription is None:
         return None
     plan_id = meds.plan_id_for(subject_id, prescription.order_id, prescription.concept.concept_key)
+    # The order's own dates (`meds.from_fhir_medication_request`): starting on
+    # the import day moved the plan on every re-import. An end before the start
+    # (two fields disagreeing) would be refused and lose the order, so it is
+    # left open for the person to end.
+    start = prescription.effective_start or today
+    end = prescription.effective_end
+    if end is not None and end < start:
+        end = None
     return meds.MedicationPlan(
         plan_id=plan_id,
         concept=prescription.concept,
         schedule=prescription.schedule or (meds.DoseInstruction(),),
-        start=today,
+        start=start,
+        end=end,
         confirmed=False,
         order_id=prescription.order_id,
         source="apple:MedicationRequest",
@@ -298,10 +307,10 @@ class CDAProvider(Provider):
         an exporter that flattens the XML into that shape is the other thing
         seen in the wild.
 
-        Returns how many plans were written. NOTHING goes to `th_series_data`:
-        a plan is not a reading, and `plan_id` is derived from
-        `(subject, source record, concept)` so re-importing the same document
-        updates rather than duplicating.
+        Returns how many plans the document holds. Nothing goes to
+        `th_series_data`: a plan is not a reading. A re-import updates by
+        `plan_id` and leaves a plan the person has changed as it is
+        (`store.put`).
         """
         entries = med_data if isinstance(med_data, list) else [med_data]
         if not entries:
@@ -324,8 +333,9 @@ class CDAProvider(Provider):
                 continue
             if plan is None:
                 continue
+            # `put`, not `create`: a re-import rewrites the dates of a plan
+            # nobody has changed, and its course is derived from them.
             await store.put(plan)
             written += 1
-        written_count = written
-        logger.info("CDA import wrote %d medication plans", written_count)
+        logger.info("CDA import read %d medication plans", written)
         return written

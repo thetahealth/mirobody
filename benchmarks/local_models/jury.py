@@ -81,10 +81,10 @@ def load_votes(results: Path, model: str, manifest_sha: str) -> tuple[dict, dict
     cache_path, meta_path = judge.verdict_paths(results, model)
     if not cache_path.exists() or not meta_path.exists():
         raise SystemExit(f"{model} has not judged {results}; run judge.py --model {model} first")
-    meta = json.loads(meta_path.read_text())
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
     if meta.get("cases_sha256") != manifest_sha or meta.get("model") != model:
         raise SystemExit(f"{model} judged another case manifest; rerun judge.py with the same --cases-file")
-    cache = json.loads(cache_path.read_text())
+    cache = json.loads(cache_path.read_text(encoding="utf-8"))
     votes = {}
     for case_id, outcome in meta.get("outcomes", {}).items():
         entry = cache.get(case_id) or {}
@@ -101,7 +101,7 @@ def main() -> int:
     ap.add_argument("--cases-file", type=Path, default=None, help="the manifest the judges were given, if not the frozen one")
     args = ap.parse_args()
 
-    run_data = json.loads((args.results / "qa.json").read_text())
+    run_data = json.loads((args.results / "qa.json").read_text(encoding="utf-8"))
     judges = [j.strip() for j in args.judges.split(",") if j.strip()]
     answerer = run_data.get("agent")
     if not answerer:
@@ -140,7 +140,7 @@ def main() -> int:
                  for status in ("unanimous", "disputed", "incomplete", "run_failure", "missing_run", "unknown_case")}}
     report = {"answerer": answerer, "judges": judges, "rubric": rubrics.pop(), "cases_sha256": manifest_sha,
               "cases_source": source, "counts": counts, "outcomes": outcomes}
-    (args.results / "jury.json").write_text(json.dumps(report, ensure_ascii=False, indent=1) + "\n")
+    (args.results / "jury.json").write_text(json.dumps(report, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(json.dumps(counts, ensure_ascii=False))
     print(f"automatic {counts['auto_pass']}/{counts['selected']}, jury {counts['jury_pass']}/{counts['selected']} "
           f"({counts['disputed']} disputed and {counts['incomplete']} incomplete, both kept automatic)")

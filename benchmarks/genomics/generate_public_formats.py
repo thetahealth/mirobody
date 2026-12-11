@@ -50,7 +50,7 @@ def _verify(path: Path, expected: str) -> None:
 
 def _pharmcat(path: Path) -> dict[str, tuple[int, str, str]]:
     found = {}
-    for line in path.read_text().splitlines():
+    for line in path.read_text(encoding="utf-8").splitlines():
         if line.startswith("#"):
             continue
         chrom, pos, rsid, ref, alt, *_ = line.split("\t")
@@ -66,7 +66,7 @@ def _pharmcat(path: Path) -> dict[str, tuple[int, str, str]]:
 def _truth(path: Path, sample: str) -> dict[str, tuple[int, str, str, str]]:
     index = None
     found = {}
-    with gzip.open(path, "rt") as source:
+    with gzip.open(path, "rt", encoding="utf-8") as source:
         for line in source:
             if line.startswith("#CHROM"):
                 samples = line.rstrip("\n").split("\t")[9:]
@@ -103,11 +103,11 @@ def build(truth_path: Path, positions_path: Path, out: Path, sample: str) -> dic
     array_header = "# 1000 Genomes phase 3 public sample; GRCh37\n# rsid\tchromosome\tposition\tgenotype\n"
     (out / "public_23andme.txt").write_text(array_header + "".join(
         f"{rsid}\t10\t{pos37}\t{genotype}\n" for rsid, pos37, _, _, _, _, genotype in rows
-    ))
+    ), encoding="utf-8")
     (out / "public_ancestry.txt").write_text("# AncestryDNA public-truth rendering; build 37\nrsid\tchromosome\tposition\tallele1\tallele2\n" + "".join(
         f"{rsid}\t10\t{pos37}\t{genotype[0]}\t{genotype[1]}\n" for rsid, pos37, _, _, _, _, genotype in rows
-    ))
-    with (out / "public_myheritage.csv").open("w", newline="") as output:
+    ), encoding="utf-8")
+    with (out / "public_myheritage.csv").open("w", newline="", encoding="utf-8") as output:
         output.write("# Public 1000 Genomes truth rendered as MyHeritage CSV; GRCh37\n")
         writer = csv.writer(output)
         writer.writerow(("RSID", "CHROMOSOME", "POSITION", "RESULT"))
@@ -117,7 +117,7 @@ def build(truth_path: Path, positions_path: Path, out: Path, sample: str) -> dic
         "".join(f"10\t{pos37}\t{rsid}\t{ref}\t{alt}\t.\tPASS\t.\tGT\t{gt}\n"
                 for rsid, pos37, _, ref, alt, gt, _ in rows)
     )
-    (out / "public.vcf").write_text(vcf37)
+    (out / "public.vcf").write_text(vcf37, encoding="utf-8")
     (out / "public.vcf.gz").write_bytes(gzip.compress(vcf37.encode(), mtime=0))
     midpoint = len(vcf37) // 2
     (out / "public.vcf.bgz").write_bytes(
@@ -137,7 +137,7 @@ def build(truth_path: Path, positions_path: Path, out: Path, sample: str) -> dic
     (out / "public-grch38.vcf").write_text(
         "##fileformat=VCFv4.2\n##reference=GRCh38\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\t" + sample + "\n" +
         "".join(f"10\t{pos38}\t{rsid}\t{ref}\t{alt}\t.\tPASS\t.\tGT\t{gt}\n"
-                for rsid, _, pos38, ref, alt, gt, _ in rows)
+                for rsid, _, pos38, ref, alt, gt, _ in rows), encoding="utf-8"
     )
     db = out / "sites.sqlite3"
     db.unlink(missing_ok=True)
@@ -159,7 +159,7 @@ def build(truth_path: Path, positions_path: Path, out: Path, sample: str) -> dic
         "calls": [{"rsid": rsid, "pos37": pos37, "pos38": pos38, "gt": gt, "genotype": genotype}
                   for rsid, pos37, pos38, _, _, gt, genotype in rows],
     }
-    (out / "MANIFEST.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    (out / "MANIFEST.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     return manifest
 
 

@@ -192,6 +192,24 @@ try {
 } finally {
     Remove-Item -LiteralPath $fixture -Recurse -Force
 }
+# A stand-in nvidia-smi.cmd first on PATH: a real native process, so the
+# exit code is the one Get-NvidiaSmiLine reads, with two GPUs' lines.
+$smiFixture = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
+$null = New-Item -ItemType Directory -Path $smiFixture
+$savedPath = $env:PATH
+try {
+    $env:PATH = "$smiFixture;$savedPath"
+    $smi = Join-Path $smiFixture "nvidia-smi.cmd"
+    Set-Content -LiteralPath $smi -Encoding ASCII -Value "@echo 12.0`r`n@echo 8.9`r`n@exit /b 0"
+    $line = Get-NvidiaSmiLine -Arguments @("--query-gpu=compute_cap", "--format=csv,noheader")
+    Assert ($line -eq "12.0") "Expected nvidia-smi's first line 12.0; got '$line' (exit $LASTEXITCODE)."
+    Set-Content -LiteralPath $smi -Encoding ASCII -Value "@echo 12.0`r`n@exit /b 9"
+    Assert ($null -eq (Get-NvidiaSmiLine -Arguments @("--query-gpu=compute_cap"))) "A failed nvidia-smi was read."
+} finally {
+    $env:PATH = $savedPath
+    Remove-Item -LiteralPath $smiFixture -Recurse -Force
+}
+
 Write-Host "$script:Passed native helper checks passed."
 # CI's -Command wrapper otherwise inherits the deliberate failure's exit code.
 exit 0

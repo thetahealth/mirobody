@@ -46,7 +46,8 @@ ROWS = [
 
 class _KeyedServer(BaseHTTPRequestHandler):
     answers = {"/health": {"status": "ok"}, "/props": {"role": "router"}, "/models": {"data": ROWS},
-               "/v1/models": {"object": "list", "data": ROWS}, "/models/load": {"success": True}}
+               "/v1/models": {"object": "list", "data": ROWS}, "/models/load": {"success": True},
+               "/models/unload": {"success": True}}
 
     def do_GET(self) -> None:
         self._answer()
@@ -225,6 +226,8 @@ def test_the_setup_page_lists_and_loads_with_the_key(local, monkeypatch, server)
     assert setup._served(local, setup._server_key("local")[1]) == {"glm-ocr": "loading", "minicpm5-2b": "loaded"}
     setup._load(local, "glm-ocr", setup._server_key("local-ocr")[1])
     assert server.seen[-1] == ("/models/load", f"Bearer {KEY}")
+    assert setup._unload(local, "glm-ocr", setup._server_key("local-ocr")[1])
+    assert server.seen[-1] == ("/models/unload", f"Bearer {KEY}")
 
 
 def _ask_setup_page(monkeypatch, base: str, *, user_id: int) -> dict:

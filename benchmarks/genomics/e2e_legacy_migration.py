@@ -23,7 +23,7 @@ async def run(manifest_path: Path) -> None:
     engine = create_async_engine(dsn, connect_args={"options": "-c search_path=theta_ai,public"})
     use_engines(lambda _name: engine)
     subject = "public-migration-" + uuid.uuid4().hex
-    truth = json.loads(manifest_path.read_text())["calls"]
+    truth = json.loads(manifest_path.read_text(encoding="utf-8"))["calls"]
     try:
         await execute_query(
             """INSERT INTO th_series_data_genetic

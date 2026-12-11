@@ -1224,6 +1224,25 @@ def courses(plan: MedicationPlan, *, today: date) -> tuple[Course, ...]:
     return (Course(plan.plan_id, plan.order_id, plan.start, None, None),)
 
 
+def settle_courses(plan: MedicationPlan, stored: Sequence[Course], *, today: date) -> tuple[Course, ...]:
+    """A plan's courses as they stand on ``today``: an open course whose plan's
+    end date has passed reads ``completed`` on that date, and a plan with no
+    stored course (an import's ``put``) has the one its dates imply
+    (:func:`courses`).
+
+    Derived, never written: the end date can still move. Read raw, every plan
+    entered with an end date stayed open (all 18 in the 2026-12-09 benchmark
+    database). A stop records the course from the same start, so its citation
+    key ``c:<plan>:<start>`` does not change."""
+    if not stored:
+        return courses(plan, today=today)
+    if effective_status(plan, today) != EFFECTIVE_COMPLETED:
+        return tuple(stored)
+    return tuple(
+        replace(c, end=plan.end, closed_by="completed") if c.closed_by is None else c for c in stored
+    )
+
+
 # --- schedule projection ----------------------------------------------------------
 
 GAP_SHIFT_FORWARD = "shift_forward"  # a 02:30 that does not exist becomes 03:30
@@ -1964,7 +1983,8 @@ class MedicationStore(Protocol):
     subject's local date, never ``date.today()``. Per-field corrections are
     :mod:`mirobody.kernel.overlay` overrides; ``overrides`` returns them so a reader
     can ``overlay.apply``; ``courses`` are the periods
-    :func:`plan_status_transition` and :func:`supersede` closed."""
+    :func:`plan_status_transition` and :func:`supersede` closed. ``put`` is
+    an import's write, which leaves a plan the person has changed as it is."""
 
     def list(self, subject_id: str, *, active_only: bool = False) -> Sequence[MedicationPlan]: ...
     def get(self, plan_id: str) -> MedicationPlan | None: ...
@@ -2183,6 +2203,8 @@ def log_rows(
                 "dose": f"{e.dose.value:g} {e.dose.unit}" if e.dose else "",
                 "recorded_by": e.recorded_by,
                 "plan_id": e.plan_id,
+                # The dose's identity, for its citation id; not a column.
+                "event_id": e.event_id,
                 "provenance": "measured",
                 "_at": e.taken_at_ms,
             }
@@ -2197,21 +2219,26 @@ def history_rows(
     *,
     keywords: Sequence[str] = (),
     window: tuple[date, date] | None = None,
+    today: date,
     limit: int = MAX_ROWS,
 ) -> list[dict]:
     """The ``history`` view: every course of every matching plan that was in
-    effect at some point in ``window``, newest first, with why it closed
-    (``open`` while it has not)."""
+    effect at some point in ``window``, newest first, with its plan's dose
+    and why it closed (``open`` while it has not), as of ``today``."""
     out: list[dict] = []
     for plan in plans:
         if not matches(plan.concept, keywords):
             continue
-        for course in courses_by_plan.get(plan.plan_id, ()):
+        for course in settle_courses(plan, courses_by_plan.get(plan.plan_id, ()), today=today):
             if not _overlaps(course.start, course.end, window):
                 continue
             out.append(
                 {
                     "medication": plan.concept.text,
+                    # A dose change is a new plan, so the dose is what tells
+                    # one course from the next: without it a model asked for
+                    # the first dose had to read the plan view as well.
+                    "schedule": schedule_text(plan.schedule),
                     "start": course.start.isoformat(),
                     "end": course.end.isoformat() if course.end else "",
                     "closed_by": course.closed_by or "open",
@@ -2228,7 +2255,7 @@ def history_rows(
 VIEW_COLUMNS: dict[str, tuple[str, ...]] = {
     VIEW_PLAN: ("medication", "status", "schedule", "today", "since", "until", "source", "plan_id"),
     VIEW_LOG: ("date", "time", "medication", "status", "slot", "dose", "recorded_by", "plan_id"),
-    VIEW_HISTORY: ("medication", "start", "end", "closed_by", "plan_id"),
+    VIEW_HISTORY: ("medication", "schedule", "start", "end", "closed_by", "plan_id"),
 }
 
 #: Said on every `plan` answer: a model that is not told this reports a
@@ -2293,6 +2320,7 @@ __all__ = [
     "project_schedule",
     "reconcile_mentions",
     "schedule_text",
+    "settle_courses",
     "slot_instant",
     "slot_state",
     "supersede",

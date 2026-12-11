@@ -20,7 +20,7 @@ def receipt(cutoffs=(), completed=0, window=12000):
 
 def fixture(tmp_path):
     rows = [{"record": index, "text": f"Source record {index}. " * 100} for index in range(12)]
-    (tmp_path / "source.json").write_text(json.dumps({"records": rows}))
+    (tmp_path / "source.json").write_text(json.dumps({"records": rows}), encoding="utf-8")
     corpus = SimpleNamespace(dir=tmp_path, path=lambda relative: tmp_path / relative)
     case = {"question": "Recall the comparison label and baseline dates.", "as_of": "2026-09-02",
             "long_context": {"minimum_summaries": 2, "max_pressure_turns": 3, "source_files": ["source.json"]}}

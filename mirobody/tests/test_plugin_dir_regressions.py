@@ -33,10 +33,10 @@ def make_package(root: Path, name: str, *, namespace_parent: bool = False) -> Pa
     tools = root / name / "tools"
     tools.mkdir(parents=True)
     if not namespace_parent:
-        (root / name / "__init__.py").write_text("")
-    (tools / "__init__.py").write_text("")
-    (tools / "_helper.py").write_text("VALUE = 1\n")
-    (tools / "lab.py").write_text("from ._helper import VALUE\n")
+        (root / name / "__init__.py").write_text("", encoding="utf-8")
+    (tools / "__init__.py").write_text("", encoding="utf-8")
+    (tools / "_helper.py").write_text("VALUE = 1\n", encoding="utf-8")
+    (tools / "lab.py").write_text("from ._helper import VALUE\n", encoding="utf-8")
     return tools
 
 
@@ -54,7 +54,8 @@ def assert_loads(directory: str, prefix: str | None, copy: Path) -> None:
 
 
 @pytest.mark.parametrize("spelling", ["absolute", "trailing slash", "dotdot", "symlink"])
-def test_a_package_directory_keeps_its_name_from_any_working_directory(tmp_path, monkeypatch, package, spelling):
+def test_a_package_directory_keeps_its_name_from_any_working_directory(tmp_path, monkeypatch, package, spelling,
+                                                                       make_symlink):
     tools = make_package(tmp_path / "checkout", package)
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
@@ -65,7 +66,7 @@ def test_a_package_directory_keeps_its_name_from_any_working_directory(tmp_path,
         "symlink": str(tmp_path / "link"),
     }[spelling]
     if spelling == "symlink":
-        os.symlink(tools, configured)
+        make_symlink(configured, tools)
     run_from(monkeypatch, elsewhere, tmp_path / "checkout")
 
     directory, prefix = resolve_plugin_dir(configured)
@@ -77,15 +78,16 @@ def test_a_package_directory_keeps_its_name_from_any_working_directory(tmp_path,
 
 @pytest.mark.parametrize("spelling", ["relative", "absolute", "dotdot", "trailing slash"])
 @pytest.mark.parametrize("symlinked_root", [False, True])
-def test_a_symlinked_package_keeps_its_import_name(tmp_path, monkeypatch, package, spelling, symlinked_root):
+def test_a_symlinked_package_keeps_its_import_name(tmp_path, monkeypatch, package, spelling, symlinked_root,
+                                                   make_symlink):
     tools = make_package(tmp_path / "releases", f"{package}_release")
     checkout = tmp_path / "checkout"
     checkout.mkdir()
-    (checkout / package).symlink_to(tools.parent, target_is_directory=True)
+    make_symlink(checkout / package, tools.parent, target_is_directory=True)
     import_root = checkout
     if symlinked_root:
         import_root = tmp_path / "import-root"
-        import_root.symlink_to(checkout, target_is_directory=True)
+        make_symlink(import_root, checkout, target_is_directory=True)
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
     configured_tools = checkout / package / "tools"

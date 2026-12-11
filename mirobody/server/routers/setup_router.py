@@ -130,6 +130,25 @@ def _tiers() -> list[dict[str, Any]]:
     return out
 
 
+def _machine() -> dict[str, Any] | None:
+    """The machine the local models would run on, as deploy.sh found it
+    (utils/config/hardware.py), with how each size runs there and the one to
+    suggest. None when nothing says: a container started without deploy.sh
+    sees only itself, and a guess from inside it would be about Docker's VM."""
+    from mirobody.utils.config import hardware
+
+    machine = hardware.current()
+    if machine is None:
+        return None
+    rows = [row for row in _local_setup().get("tiers") or [] if isinstance(row, dict) and row.get("id") and row.get("agent")]
+    pick = hardware.recommend(rows, machine)
+    return {"describe": hardware.describe(machine), "runs_on": hardware.runs_on(machine),
+            "memory_gb": machine.memory_gb, "os": machine.os,
+            "gpus": [{"vendor": g.vendor, "name": g.name, "memory_gb": g.memory_gb, "shared": g.shared}
+                     for g in machine.gpus],
+            "fits": pick["fits"], "recommended": pick["size"]}
+
+
 def _candidates() -> list[str]:
     urls = _local_setup().get("base_urls") or []
     return [str(u) for u in urls if str(u).startswith(("http://", "https://"))]
@@ -137,7 +156,7 @@ def _candidates() -> list[str]:
 
 def _chat_model() -> str:
     """The model the chat page preselects, which is what a person knows it by
-    ("qwen3.8-27b"), rather than the entry's name ("local"): the first entry
+    ("qwen4-35b-a3b"), rather than the entry's name ("local"): the first entry
     `/api/models` lists. It was `chat_default`, the MODELS table alone, so
     the page said "Answers now come from qwen3.8-flash" while the chat page
     had nothing to choose (#413)."""
@@ -256,18 +275,101 @@ def _served(base_url: str, api_key: str, refused: list[str] | None = None) -> di
     return {}
 
 
-def _load(base_url: str, model: str, api_key: str) -> None:
-    """Ask llama.cpp's router to fetch and load a model now rather than on the
-    first question. Another server has no such call, which is fine."""
+def _ask_router(base_url: str, action: str, model: str, api_key: str) -> bool:
+    """POST `{"model": model}` to llama.cpp's router at `/models/<action>`
+    (`load`, `unload`); False from another server, which has no such call."""
     import json
 
     root = base_url.rstrip("/").removesuffix("/v1")
     headers = {"Content-Type": "application/json"} | ({"Authorization": f"Bearer {api_key}"} if api_key else {})
-    request = urllib.request.Request(root + "/models/load", json.dumps({"model": model}).encode(), headers)
+    request = urllib.request.Request(f"{root}/models/{action}", json.dumps({"model": model}).encode(), headers)
     try:
         urllib.request.urlopen(request, timeout=10).close()
     except Exception as e:
-        logger.info("model not preloaded: error_type=%s", type(e).__name__)
+        logger.info("router call not made: action=%s error_type=%s", action, type(e).__name__)
+        return False
+    return True
+
+
+def _load(base_url: str, model: str, api_key: str) -> bool:
+    """Ask the router to fetch and load a model now rather than on the first question."""
+    return _ask_router(base_url, "load", model, api_key)
+
+
+def _unload(base_url: str, model: str, api_key: str) -> bool:
+    return _ask_router(base_url, "unload", model, api_key)
+
+
+#: How long the reader waits for the answering model before loading anyway. A
+#: first load includes the download, 31 GB for the large size.
+PRELOAD_WAIT_SEC = 6 * 3600.0
+_PRELOAD_POLL_SEC = 2.0
+#: A load the router has not started this long after asking is not coming.
+_PRELOAD_START_SEC = 30.0
+#: How long a change of size waits for the router to unload what it held.
+_UNLOAD_WAIT_SEC = 60.0
+#: Running preloads, held so the event loop does not drop them unfinished.
+_preloading: set[asyncio.Task] = set()
+
+
+def _load_order(models: dict[str, str], base_url: str, ocr_base_url: str, key: str,
+                ocr_key: str) -> list[tuple[str, str, str]]:
+    """The answering model, then the reader: --fit sizes each to the GPU
+    memory free when it loads, so the second is the one squeezed, and the
+    reader is the smaller loss (benchmarks/local_models/GPU.md)."""
+    loads = [(base_url, models["agent"], key)] if models.get("agent") else []
+    if models.get("ocr") and models["ocr"] != models.get("agent"):
+        loads.append((ocr_base_url, models["ocr"], ocr_key))
+    return loads
+
+
+def _make_room(address: str, model: str, api_key: str) -> None:
+    """Unload what the router holds beside `model` before `model` loads.
+    Choosing the large size with GLM-OCR loaded left 8 layers' experts in
+    system memory, and prompts read 7 times slower (RTX 4090, 2026-12-10,
+    benchmarks/local_models/GPU.md)."""
+    held = _served(address, api_key)
+    if held.get(model) == "loaded":
+        return
+    others = [m for m, status in held.items() if m != model and status in ("loaded", "loading")]
+    for other in others:
+        _unload(address, other, api_key)
+    deadline = time.monotonic() + _UNLOAD_WAIT_SEC
+    while others and time.monotonic() < deadline:
+        time.sleep(_PRELOAD_POLL_SEC)
+        held = _served(address, api_key)
+        if not any(held.get(m) in ("loaded", "loading", "unloading") for m in others):
+            break
+
+
+async def _preload(loads: list[tuple[str, str, str]]) -> None:
+    """Load each model in turn, the first alone and the next once the router
+    has finished loading the one before (or never started it)."""
+    from mirobody.utils.config.served import served_status
+
+    try:
+        if loads:
+            await asyncio.to_thread(_make_room, *loads[0])
+        for i, (address, model, api_key) in enumerate(loads):
+            if not await asyncio.to_thread(_load, address, model, api_key) or i == len(loads) - 1:
+                continue
+            asked, started, status = time.monotonic(), False, None
+            while time.monotonic() - asked < PRELOAD_WAIT_SEC:
+                status = await asyncio.to_thread(served_status, address, model, api_key=api_key)
+                started = started or status == "loading"
+                # A child that exits while loading (out of GPU memory) goes
+                # back to `unloaded`, not `failed` (benchmarks/local_models/
+                # gpu_check.py), so `unloaded` once started is an end too.
+                waited = time.monotonic() - asked
+                if status in (None, "loaded", "failed") or (
+                        status == "unloaded" and (started or waited > _PRELOAD_START_SEC)):
+                    break
+                await asyncio.sleep(_PRELOAD_POLL_SEC)
+            duration_ms = int((time.monotonic() - asked) * 1000)
+            logger.info("waited for the answering model before the reader: model=%s status=%s duration_ms=%d",
+                        model, status, duration_ms)
+    except Exception as e:
+        logger.info("models not preloaded in order: error_type=%s", type(e).__name__)
 
 
 @router.get("")
@@ -296,6 +398,8 @@ async def setup_state(request: Request, x_setup_token: str = Header(default=""))
     base_url = (os.environ.get("LOCAL_BASE_URL") or "") if trusted else ""
     ocr_base_url = os.environ.get("LOCAL_OCR_BASE_URL") or base_url
     models = _local_models()
+    # Which GPU and how much memory say what the machine is: for whoever holds the token.
+    machine = await asyncio.to_thread(_machine) if trusted else None
     status = {}
     if base_url:
         status = await asyncio.to_thread(_served, base_url, _server_key("local")[1])
@@ -320,6 +424,7 @@ async def setup_state(request: Request, x_setup_token: str = Header(default=""))
                              for role, entry in _LOCAL_ROLES},
             "status": {role: status.get(model, "missing") for role, model in models.items() if model} if base_url else {},
             "tiers": _tiers(),
+            "machine": machine,
             "preset": local.get("preset") or "",
             "in_env_file": "LOCAL_BASE_URL" in fixed,
         },
@@ -491,9 +596,10 @@ async def _save(choice: SetupChoice) -> Any:
             return err(400, f"No model server answered at {tried}. Start it and try again.")
         chosen = dict.fromkeys(KEYS_URL, "") | {"LOCAL_BASE_URL": base_url, "LOCAL_OCR_BASE_URL": ocr_base_url} | changes
         await settings.save({name: value for name, value in chosen.items() if name not in fixed})
-        for model in {models["agent"], models["ocr"]} - {""}:
-            address, api_key = (ocr_base_url, ocr_key) if model == models["ocr"] else (base_url, key)
-            await asyncio.to_thread(_load, address, model, api_key)
+        # In the background: the answering model may be downloading for an hour.
+        preload = asyncio.create_task(_preload(_load_order(models, base_url, ocr_base_url, key, ocr_key)))
+        _preloading.add(preload)
+        preload.add_done_callback(_preloading.discard)
 
     registry.reload_llm_clients()
     # Kept either way: it worked, and the utility entries read the same key or

@@ -23,7 +23,7 @@ from mirobody.utils.db import execute_query, use_engines
 
 def _public_rows(*, mapped: bool) -> list[dict]:
     path = Path(__file__).parent / "fixtures/public-1000g-x.tsv"
-    with path.open() as source:
+    with path.open(encoding="utf-8") as source:
         truth = list(csv.DictReader((line for line in source if not line.startswith("#")), delimiter="\t"))
     rows = []
     for item in truth:
