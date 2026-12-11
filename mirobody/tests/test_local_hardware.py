@@ -238,10 +238,11 @@ def test_a_container_that_cannot_tell_suggests_nothing(monkeypatch):
 
 
 def test_the_machine_is_told_only_to_whoever_holds_the_setup_token(monkeypatch):
+    # After the helper's importorskip: a [parse] install has no FastAPI.
+    setup = _setup_router(monkeypatch, Machine("linux", 64, (Gpu("nvidia", "NVIDIA GeForce RTX 4090", 24.0),)))
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
-    setup = _setup_router(monkeypatch, Machine("linux", 64, (Gpu("nvidia", "NVIDIA GeForce RTX 4090", 24.0),)))
     monkeypatch.setattr(setup, "_token", "right-token")
     monkeypatch.setattr(setup, "_failures", {})
     monkeypatch.delenv("LOCAL_BASE_URL", raising=False)
