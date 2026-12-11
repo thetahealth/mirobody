@@ -91,8 +91,8 @@ enough.
 That is the entire happy path. `testpaths` is set, so bare `pytest` collects
 two trees, and a third that is neither:
 
-- `mirobody/tests/` — sixty-five public modules, the gates among them
-  described below.
+- `mirobody/tests/` — the public modules, the gates among them described
+  below.
   It ships in the repository and is what `pytest mirobody` runs in a clone;
   only `test_skills.py` is carried into the wheel, and
   `scripts/check_wheel_data.py` fails if another test member turns up there.
@@ -302,11 +302,12 @@ code, keep the directory, diff it after.
 
 ## Gates beyond pytest
 
+The commands to run before a pull request, and the ones CI adds, are listed
+once, in [AGENTS.md](../AGENTS.md) under "The gates". One more belongs to a
+release rather than to a change:
+
 ```bash
-ruff check mirobody                                 # the lint gate; 0 findings on main
-lint-imports                                        # SIX contracts, machine-checked
 python -m build && python scripts/check_wheel_data.py dist/*   # artifacts carry real data, not LFS stubs
-python3 -c "import mirobody.kernel.meds, mirobody.kernel.query"   # the library layer, on a bare interpreter
 ```
 
 The six import-linter contracts, and what each one is for:

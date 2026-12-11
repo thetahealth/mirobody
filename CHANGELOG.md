@@ -250,6 +250,19 @@
   redis, sentry_sdk, tqdm, zhconv); they are off the list. How to tell:
   `git grep -w` for any of these names finds nothing outside this file.
 
+- **The list of gates is written once, and it is the list CI runs.**
+  AGENTS.md said to run five commands before calling a change done. CI runs
+  eleven, and the one that kept a branch red this month, `python -m unittest
+  discover -s benchmarks/genomics`, was not among the five: pytest does not
+  collect that directory. CONTRIBUTING.md and docs/testing.md each carried a
+  list of their own, and no two of the three agreed. AGENTS.md now lists the
+  five to run while working and the six CI adds; the other two pages point
+  to it and keep only what is theirs (docs/testing.md, the wheel check that
+  belongs to a release). CONTRIBUTING.md also said the README ships in three
+  languages and the web client in four; they are four and five. How to tell:
+  the `ruff` line in AGENTS.md is the one in
+  `.github/workflows/test-build.yml`.
+
 ### Fixed
 
 - **Right after a text-only local size loaded, a photo was sent to it, and the
