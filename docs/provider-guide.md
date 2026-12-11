@@ -47,7 +47,7 @@ converts INTO the catalogue's unit)`:
 MAPPING = {
     "sleep": {
         "total_sleep_duration": ("dailyTotalSleepTime", s_to_ms),
-        "efficiency":           ("sleepEfficiency",     _same),
+        "efficiency":           ("sleepEfficiency",     same),
     },
 }
 ```
@@ -345,6 +345,12 @@ async def format_data(self, fmt_input: FormatDataInput) -> StandardPulseData:
         healthData=records,
     )
 ```
+
+That is what `BasePullProvider.format_pulled(fmt_input, "acme")` does for a
+package of exactly this shape (`data_type`, `data`, `timestamp`), and it also
+drops a package that names no account or holds no item. Oura and WHOOP call
+it and add nothing; write the method out only when your package is shaped
+differently, as Garmin's is.
 
 **`source_id` is the vendor's own id for the record, or `""`.** It becomes part
 of the stored reading's identity, so the same record pulled twice is one

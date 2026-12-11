@@ -11,9 +11,16 @@ from mirobody.collect import LinkRequest
 from mirobody.collect.base import Provider
 from mirobody.collect.core import LinkType
 from mirobody.collect.core.push_service import push_service
-from mirobody.collect.ingest import FormatDataContext, StandardPulseData, StandardPulseMetaInfo
+from mirobody.collect.ingest import (
+    FormatDataContext,
+    FormatDataInput,
+    StandardPulseData,
+    StandardPulseMetaInfo,
+    StandardPulseRecord,
+)
 from mirobody.collect.providers._platform.database_service import ProviderDatabaseService
-from mirobody.kernel import connect
+from mirobody.collect.providers._platform.normalize import records_from_facts
+from mirobody.kernel import connect, decoders
 from mirobody.kernel.ops import is_driver_exception
 from mirobody.user.platform import PlatformUserService
 from mirobody.utils import execute_query
@@ -161,6 +168,44 @@ class BasePullProvider(Provider):
     def _create_empty_response(self, request_id: str, user_id: str) -> StandardPulseData:
         meta_info = StandardPulseMetaInfo(userId=user_id or "", requestId=request_id, source="theta", timezone="UTC")
         return StandardPulseData(metaInfo=meta_info, healthData=[])
+
+    def format_pulled(self, fmt_input: FormatDataInput, vendor: str) -> StandardPulseData:
+        """One pulled package → standard records, through `vendor`'s decode table.
+
+        The package is ``{"data_type": ..., "data": [...], "timestamp":
+        pulled_at_ms}``, the shape `pull_from_vendor_api` hands to `push_data`.
+        A reading's record id is the vendor's own ``id``, never the per-pull
+        `msg_id`: the id is part of a reading's identity, so a `msg_id` stored
+        a new copy on every pull. A package that names no account, or holds no
+        item, formats to nothing.
+        """
+        ctx = fmt_input.context
+        request_id = self.generate_request_id()
+        if not ctx.theta_user_id:
+            logger.error("format context names no account: provider=%s", self.info.slug)
+            return self._create_empty_response(request_id, "")
+        payload = fmt_input.payload
+        data_type = str(payload.get("data_type", "unknown"))
+        items = payload.get("data") or []
+        if not isinstance(items, list):
+            items = [items]
+        if not items:
+            return self._create_empty_response(request_id, ctx.theta_user_id)
+        tz = ctx.user_timezone or "UTC"
+        pulled_at = int(payload.get("timestamp") or 0)
+        records: list[StandardPulseRecord] = []
+        for item in items:
+            record_id = str(item.get("id") or "") if isinstance(item, dict) else ""
+            facts = decoders.decode(vendor, data_type, item, tz, pulled_at_ms=pulled_at, source_record_id=record_id)
+            records.extend(records_from_facts(facts, slug=self.info.slug, tz=tz, source_id=record_id))
+        logger.info("pulled package formatted: provider=%s data_type=%s item_count=%d record_count=%d",
+                    self.info.slug, data_type, len(items), len(records))  # phi: ok decoder type name
+        return StandardPulseData(
+            metaInfo=StandardPulseMetaInfo(userId=ctx.theta_user_id, requestId=request_id, source="theta", timezone=tz),
+            healthData=records,
+            processingInfo={"provider": self.info.slug, "data_type": data_type, "raw_count": len(items),
+                            "mapped_count": len(records), "msg_id": ctx.msg_id or "", "user_timezone": tz},
+        )
 
     # ---- pulling ---------------------------------------------------------------------
 

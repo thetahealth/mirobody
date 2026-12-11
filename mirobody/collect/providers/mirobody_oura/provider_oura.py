@@ -9,12 +9,10 @@ import aiohttp
 
 from mirobody.collect.base import ProviderInfo
 from mirobody.collect.core import LinkType, ProviderStatus
-from mirobody.collect.ingest import FormatDataInput, StandardPulseData, StandardPulseMetaInfo, StandardPulseRecord
+from mirobody.collect.ingest import FormatDataInput, StandardPulseData
 from mirobody.collect.providers._platform.base import BasePullProvider
 from mirobody.collect.providers._platform.http import VendorError, get_json, get_pages
-from mirobody.collect.providers._platform.normalize import records_from_facts
 from mirobody.collect.providers._platform.oauth2 import OAuth2Client
-from mirobody.kernel import decoders
 from mirobody.utils.config import safe_read_cfg
 from mirobody.utils.tasks import spawn
 
@@ -151,32 +149,7 @@ class OuraProvider(BasePullProvider):
     async def format_data(self, fmt_input: FormatDataInput) -> StandardPulseData:
         """Oura documents → standard records, via ``mirobody.kernel.decoders.oura``.
 
-        The payload is ``{"data_type": ..., "data": [...], "timestamp": pulled_at_ms}``;
         ``personal_info`` has no time of its own and is filed at the pull
         instant's local midnight.
         """
-        ctx = fmt_input.context
-        request_id = self.generate_request_id()
-        payload = fmt_input.payload
-        data_type = str(payload.get("data_type", "unknown"))
-        items = payload.get("data") or []
-        if not isinstance(items, list):
-            items = [items]
-        tz = ctx.user_timezone or "UTC"
-        msg_id = ctx.msg_id or ""
-        pulled_at = int(payload.get("timestamp") or 0)
-        records: list[StandardPulseRecord] = []
-        for item in items:
-            # Oura's own document id, never the per-pull msg_id: the id is part
-            # of a reading's identity, so a msg_id stored a new copy per pull.
-            record_id = str(item.get("id") or "") if isinstance(item, dict) else ""
-            facts = decoders.decode("oura", data_type, item, tz, pulled_at_ms=pulled_at, source_record_id=record_id)
-            records.extend(records_from_facts(facts, slug=self.info.slug, tz=tz, source_id=record_id))
-        logger.info("Oura formatted: data_type=%s item_count=%d record_count=%d",  # phi: ok decoder type name
-                    data_type, len(items), len(records))
-        return StandardPulseData(
-            metaInfo=StandardPulseMetaInfo(userId=ctx.theta_user_id, requestId=request_id, source="theta", timezone=tz),
-            healthData=records,
-            processingInfo={"provider": "theta_oura", "data_type": data_type, "raw_count": len(items),
-                            "mapped_count": len(records), "msg_id": msg_id},
-        )
+        return self.format_pulled(fmt_input, "oura")

@@ -9,12 +9,10 @@ import aiohttp
 
 from mirobody.collect.base import ProviderInfo
 from mirobody.collect.core import LinkType, ProviderStatus
-from mirobody.collect.ingest import FormatDataInput, StandardPulseData, StandardPulseMetaInfo, StandardPulseRecord
+from mirobody.collect.ingest import FormatDataInput, StandardPulseData
 from mirobody.collect.providers._platform.base import BasePullProvider
 from mirobody.collect.providers._platform.http import VendorError, get_json, get_pages
-from mirobody.collect.providers._platform.normalize import records_from_facts
 from mirobody.collect.providers._platform.oauth2 import OAuth2Client
-from mirobody.kernel import decoders
 from mirobody.utils.config import safe_read_cfg
 from mirobody.utils.log import secret_fingerprint
 from mirobody.utils.tasks import spawn
@@ -122,39 +120,10 @@ class WhoopProvider(BasePullProvider):
     async def format_data(self, fmt_input: FormatDataInput) -> StandardPulseData:
         """WHOOP records → standard records, via ``mirobody.kernel.decoders.whoop``.
 
-        The payload is ``{"data_type": ..., "data": [...], "timestamp": pulled_at_ms}``;
-        body measurements have no time of their own and are filed at the
-        pull instant.
+        Body measurements have no time of their own and are filed at the pull
+        instant.
         """
-        ctx = fmt_input.context
-        request_id = self.generate_request_id()
-        if not ctx.theta_user_id:
-            logger.error("No theta_user_id found in Whoop format context")
-            return self._create_empty_response(request_id, "")
-        payload = fmt_input.payload
-        data_type = str(payload.get("data_type", "unknown"))
-        items = payload.get("data") or []
-        if not isinstance(items, list):
-            items = [items]
-        if not items:
-            return self._create_empty_response(request_id, ctx.theta_user_id)
-        tz = ctx.user_timezone or "UTC"
-        msg_id = ctx.msg_id or ""
-        pulled_at = int(payload.get("timestamp") or 0)
-        records: list[StandardPulseRecord] = []
-        for item in items:
-            # WHOOP's own record id, never the per-pull msg_id: the id is part
-            # of a reading's identity, so a msg_id stored a new copy per pull.
-            record_id = str(item.get("id") or "") if isinstance(item, dict) else ""
-            facts = decoders.decode("whoop", data_type, item, tz, pulled_at_ms=pulled_at, source_record_id=record_id)
-            records.extend(records_from_facts(facts, slug=self.info.slug, tz=tz, source_id=record_id))
-        logger.info("WHOOP formatted: data_type=%s item_count=%d record_count=%d",  # phi: ok decoder type name
-                    data_type, len(items), len(records))
-        return StandardPulseData(
-            metaInfo=StandardPulseMetaInfo(userId=ctx.theta_user_id, requestId=request_id, source="theta", timezone=tz),
-            healthData=records,
-            processingInfo={"provider": "theta_whoop", "data_type": data_type, "msg_id": msg_id, "user_timezone": tz},
-        )
+        return self.format_pulled(fmt_input, "whoop")
 
     async def pull_from_vendor_api(self, credentials: dict[str, Any], days: int) -> list[dict[str, Any]]:
         """The last `days` of each WHOOP collection, and the body measurement.
