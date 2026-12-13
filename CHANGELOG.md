@@ -30,25 +30,30 @@
   guide under "Run it 100% locally", the care-circle diagram stays in the
   walkthrough, and the table of what leaves the machine is on the docs
   site's self-host page. The image index (docs/images/README.md) quotes the
-  new lines. How to tell: in every README the first `## ` heading is the
-  quick start and every in-page link lands on a heading; `wc -l README.md`
-  prints 184.
+  new lines. The line on local models names MiniCPM5-2B with GLM-OCR and the
+  setup page's medium and large sizes, and the quickstart's "Run it 100%
+  locally" says which size the script selects. How to tell: in every README
+  the first `## ` heading is the quick start and every in-page link lands
+  on a heading; `wc -l README.md` prints 184.
 
 ### Fixed
 
 - **The first-run recording still showed Qwen3.8-27B as the large local
   size.** `docs/images/setup-demo.gif` and its Chinese, Japanese and Russian
-  editions were recorded on 1.5.4 to 1.5.10: two local sizes, Qwen3.8-27B as
-  the large one, and `deploy.sh` starting image 1.5.4. 1.6.5 made the large
-  size Qwen4-35B-A3B, added the medium size and has the setup page suggest
-  the size that suits the machine. All four are recorded again on 1.6.5:
-  what `deploy.sh` prints, with its `This machine:` line, then the page on a
+  editions, under "Run everything 100% locally" in the four READMEs, were
+  recorded on 1.5.4 to 1.5.10: two local sizes, Qwen3.8-27B as the large
+  one, and `deploy.sh` starting image 1.5.4. 1.6.5 made the large size
+  Qwen4-35B-A3B, added the medium size and has the setup page suggest the
+  size that suits the machine. All four are recorded again on 1.6.5: what
+  `deploy.sh` prints, with its `This machine:` line, then the page on a
   48 GB Mac suggesting the large size, finding llama.cpp on the host and
-  loading Qwen4-35B-A3B and GLM-OCR. The README's line on local models and
-  the quickstart's "Run it 100% locally" name the three sizes, and the
-  roadmap no longer calls the large size 27B. How to tell: the recording's
-  size cards read Small, Medium and Large, the last marked "Suits this
-  computer".
+  loading Qwen4-35B-A3B and GLM-OCR. How to tell: the recording's size
+  cards read Small, Medium and Large, the last marked "Suits this computer".
+
+- **The roadmap still called the large local size 27B.** Its "Out of scope"
+  said photo understanding stays with "the large 27B size"; since 1.6.5 the
+  large size is Qwen4-35B-A3B, which reads photos. How to tell: `grep -n
+  '27B size' docs/local-models-roadmap.md` prints nothing.
 
 ## 1.6.5
 
