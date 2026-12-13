@@ -13,6 +13,27 @@
   48 GB Mac suggesting the large size, finding llama.cpp on the host and
   loading Qwen4-35B-A3B and GLM-OCR. How to tell: the recording's size
   cards read Small, Medium and Large, the last marked "Suits this computer".
+- **What a report prints beside its readings got LOINC codes of its own.**
+  Header fields, column titles, identifiers, a scanner's settings, a
+  record's headings and the room's air were coded by their words alone:
+  `姓名 张三` as a pathologist's name, `单位` as transfused red-cell units,
+  `Method ECLIA` as a left-atrial volume, `Specimen ID` as a toxic mushroom,
+  `室温` as room temperature. `standardize_reading` and `resolve_indicator`
+  gave them a code, and an upload stored them as readings. Two changes, both
+  in the resolver, so every entry path agrees. A new deliberate non-answer,
+  `!not_reading` in `resolver_overrides.tsv`, lists such names; the upload's
+  own list from #235 (scanner settings, history headings) moved there, and
+  the upload now drops a row whose name the resolver lists, instead of
+  keeping a second list. And a name that reaches a code about someone or
+  something else (a person's name, address or telephone, the room, the
+  community's air, the clinician, which device took a reading) is refused
+  by that code's LOINC axes, the code kept as `rejectedCode`; the upload
+  keeps such a row, uncoded, since a misread analyte can land there too.
+  Not listed, on purpose: `Altitude`, which the device catalogue codes
+  41905-1, and `心电图检查`, the ECG section's heading, whose 8612-4 is right
+  when a conclusion is printed beside it. How to tell: `standardize_reading("单位")`
+  and `standardize_reading("Name", "Jane Doe")` carry no `coding`, and
+  their `reasonKind` is the new `not_reading`.
 
 ## 1.6.5
 
