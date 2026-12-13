@@ -93,7 +93,7 @@ COMPOSE_PROFILES=local-cpu ./deploy.sh
 スクリプトが表示するアプリのリンクを開きます。ローカルモデルは選択済みです。上と同じデモアカウントでログインし、質問するか、サンプルをアップロードしてください。メモリに余裕があれば（GPU で約 12 GB、CPU なら Docker に約 18 GB）、セットアップページの Medium で [MiniCPM5-15B-A2.5B](https://huggingface.co/openbmb/MiniCPM5-15B-A2.5B) に切り替えられます。評価用の 100 問で正答 95 問（2B は 88 問）、回答時間は約 1.7 倍です。llama.cpp が提供できるモデルならどれでも置き換えられます。選択肢は[モデルの選び方](docs/model-choice.ja.md)で比較しています。
 
 <p align="center">
-  <img src="docs/images/setup-demo.ja.gif" alt="初回セットアップ画面：OpenRouter のキーの横でモデル名を編集し、次に 100% このマシンで実行を選んで「小」のサイズのまま進むと、ページが llama.cpp サーバーを見つけ、2つのモデルを読み込んで準備完了になる" width="880">
+  <img src="docs/images/setup-demo.ja.gif" alt="初回セットアップ画面：OpenRouter のキーの横でモデル名を編集し、次に 100% このマシンで実行を選ぶと、48 GB の Mac ではページが「大」（Qwen4-35B-A3B）を勧め、llama.cpp サーバーを見つけて2つのモデルを読み込み、準備完了になる" width="880">
 </p>
 
 **Docker でクラウドのモデルを使いたい場合は、** ローカルモデルのプロファイルを付けずに `./deploy.sh` を実行し、表示されたセットアップリンクに自分のモデルキーを貼り付けます。アプリと記録はホストに残り、文書と質問はモデルサービスが処理します。
