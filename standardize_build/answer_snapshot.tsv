@@ -3539,6 +3539,7 @@ FIB	3255-7
 FINS	27873-9
 FISH 探针位点	!not_reading
 FISH 探针基因名称	!not_reading
+FIT	29771-3
 FLT3 基因 p.Asp835+Ile836 突变	!unknown
 FLT3 基因内部串联重复（FLT3-ITD）	79210-1
 FLUoxetine [Presence] in Urine by Confirmatory method	19471-2
@@ -8593,6 +8594,7 @@ t(9;22)(q34.1;q11)(ABL1,BCR) e1a2 fusion transcript/control transcript [# Ratio]
 t(9;22)(q34.1;q11)(ABL1,BCR) fusion transcript [Presence] in Blood or Tissue by Molecular genetics method	!unknown
 tHcy	13965-9
 tPSA	2857-1
+temperature	8310-5
 tia	!condition
 time in bed	103213-5
 total T3	3053-6

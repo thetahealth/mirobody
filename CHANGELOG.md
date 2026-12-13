@@ -464,6 +464,27 @@
   on 2026-10-23 and `o3` and `o3-pro` on 2026-12-11, and its models are
   `gpt-` now. An entry that still reaches one of those names elsewhere keeps
   its reasoning effort by setting `thinking_style: openai`.
+- **A reading whose name is also a complaint's got no LOINC code from
+  `standardize_reading`.** `Temperature 36.8 Cel`, `尿糖 5.6 mmol/L`,
+  `尿糖 阴性` and `FIT 阴性` came back uncoded, refused as fever, glycosuria
+  and a seizure, while `resolve_reading` alone answered 8310-5, 15076-3,
+  2349-9 and 29771-3. The guard refused every name ICPC-3 codes as a
+  symptom, with a value or without. It exists because the index matches a
+  complaint's words to some code (`发烧` once reached a Crimean-Congo virus
+  assay, `Fever` still reaches Fever in Mother), and a value alone does not
+  tell the two apart: `Fever 阳性` and `Shock 5 U/mL` each fit the code
+  they reached. Such a name now keeps its code only when a curated alias row
+  names the test, not when it merely shares a string of the index, and the
+  value or unit agreed with the code. `Resolution.curated` says which route
+  was taken, and `resolver_overrides.tsv` names `temperature` and `FIT`.
+  `发烧`, `头痛` and `咳嗽` are refused with or without a value, as are
+  `Fever 阳性` and a symptom's name with no value. Every `resolve()` answer
+  over the 24,096 names in the alias tables is the same code as before. The
+  MCP `standardize_reading` tool calls the same function; file uploads never
+  went through this guard (a file row is a measurement or a finding, and only
+  a journal's symptom row is coded on ICPC-3). How to tell:
+  `mirobody.standardize_reading("Temperature", "36.8", "Cel")` has the
+  coding 8310-5.
 
 - **The first-run recording still showed Qwen3.8-27B as the large local
   size.** `docs/images/setup-demo.gif` and its Chinese, Japanese and Russian

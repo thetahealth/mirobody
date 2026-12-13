@@ -39,23 +39,39 @@ def standardize_reading(name: str, value: str | float | None = None, unit: str |
         raise ValueError("a reading needs a name")
     text = "" if value is None else str(value).strip()
     resolution = resolve_reading(name, text or None, unit or None)
-    complaint = _complaint(name, text)
+    complaint = _complaint(name, text, resolution)
     if complaint:
         # 发烧 reached 103717-5 (Crimean-Congo hemorrhagic fever virus RNA) and
         # 高血压 41218-9 (urine hippurate): the lexical index cannot abstain
         # from a word that is not an analyte. A diagnosis with a value is kept
-        # (`HIV 阴性` is a test result); a complaint never is.
+        # (`HIV 阴性` is a test result); a complaint's name only when
+        # `_measured` says the row is the test that name also means.
         resolution = replace(resolution, resolved=False, loinc="", axes=("", "", ""),
                              rejected_code=resolution.loinc, **complaint)
     return observation(name, text, unit or "", resolution)
 
 
-def _complaint(name: str, value: str) -> dict[str, Any] | None:
+def _measured(value: str, resolution: Resolution) -> bool:
+    """Whether a row named like a complaint is a measurement after all
+    (`Temperature 36.8 Cel`, `尿糖 阴性`): a curated row named the analyte
+    and the value agreed with the code. Neither alone is enough:
+    `Temperature 见报告` measures nothing, while `阳性` fits the scale of
+    85730-0, Fever in Mother (`Fever 阳性`), and `U/mL` the property of an
+    inner-ear antibody (`Shock 5 U/mL`), codes the index reached through a
+    shared surface string, not a curated row."""
+    return (
+        bool(value) and resolution.resolved and resolution.curated
+        and bool({"property", "scale"} & set(resolution.evidence))
+    )
+
+
+def _complaint(name: str, value: str, resolution: Resolution) -> dict[str, Any] | None:
     """What `standardize_complaint` would answer, when the name is a complaint
     (or a bare diagnosis) rather than something measured."""
     from .icpc3 import resolve_condition, resolve_symptom
 
-    for kind, coding in (("symptom", resolve_symptom(name)), ("condition", None if value else resolve_condition(name))):
+    symptom = None if _measured(value, resolution) else resolve_symptom(name)
+    for kind, coding in (("symptom", symptom), ("condition", None if value else resolve_condition(name))):
         if coding is not None and coding.outcome == "coded" and coding.code:
             return {
                 "method": "refused",

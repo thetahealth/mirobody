@@ -456,6 +456,14 @@ class Resolution:
     #: body, and no side printed or none to move to). Empty on an answer and
     #: on a plain miss; `unresolved_kind` names the miss ``unknown``.
     reason_kind: str = ""
+    #: ``True`` when a curated row (`resolver_overrides.tsv`, `aliases_src/`)
+    #: named the term and the index matched that row's target; ``False`` when
+    #: the index matched the printed words themselves, a variant or a stem.
+    #: The second is a surface string shared with other corpus rows, which is
+    #: how `Fever` reached 85730-0 (Fever in Mother) and `anxiety NOS` an MRSA
+    #: nasal culture. `_lookup` decides it and a route answering through a
+    #: lookup carries it; a route that builds its own answer leaves ``False``.
+    curated: bool = False
 
     @property
     def code(self) -> str:
@@ -662,14 +670,17 @@ class OfflineResolver:
         A generator, because `_lookup` stops at the first key that hits and
         the trailing-token test below costs two lookups of its own: built as a
         list, it ran on every call, including the ones the first key answered.
+
+        Each key comes with whether a curated row supplied it
+        (`Resolution.curated`).
         """
         seen: set[str] = set()
 
-        def fresh(keys: Iterable[str]) -> Iterator[str]:
-            for key in keys:
+        def fresh(keys: Iterable[tuple[str, bool]]) -> Iterator[tuple[str, bool]]:
+            for key, curated in keys:
                 if key not in seen:
                     seen.add(key)
-                    yield key
+                    yield key, curated
 
         surfaces = surface_variants(term)
         for surface in surfaces:
@@ -772,8 +783,9 @@ class OfflineResolver:
                 return kind
         return ""
 
-    def _keys_for(self, norm: str) -> list[str]:
-        """Alias-table hop then the raw key, for one already-normalized term.
+    def _keys_for(self, norm: str) -> list[tuple[str, bool]]:
+        """Alias-table hop then the raw key, for one already-normalized term,
+        each paired with whether a curated row supplied it.
 
         No keys at all for a blocked term. `resolve` refuses a blocked term
         as written, but the stems derived from it come here without that
@@ -781,12 +793,12 @@ class OfflineResolver:
         `电解质计数` answered an electrolytes panel and `Stool OB` a
         budgerigar-droppings IgE, while `电解质` and `Stool` refuse.
         """
-        keys: list[str] = []
+        keys: list[tuple[str, bool]] = []
         eng = self._src.get(norm)
         if eng in _BLOCK_KINDS:
             return keys
         if eng:
-            keys.append(self._normalize(eng))
+            keys.append((self._normalize(eng), True))
             # The same split on the alias table's TARGET: 429 of 48,366
             # targets end in an acronym, and the stem is sometimes the better
             # index key. Its example used to be an INPUT ("Fasting plasma
@@ -795,8 +807,8 @@ class OfflineResolver:
             # 0.003 coverage and RAISES the wrong-rate 0.032 -> 0.034.
             stripped, _label = split_trailing_space_acronym(eng)
             if stripped and stripped != eng:
-                keys.append(self._normalize(stripped))
-        keys.append(norm)
+                keys.append((self._normalize(stripped), True))
+        keys.append((norm, False))
         return keys
 
     def _pick(self, rows: np.ndarray, key: str) -> int:
@@ -1141,7 +1153,7 @@ class OfflineResolver:
         LOINC lists `Axial length` among Body height's related names, and the
         patient-level guard in `_pick` keeps that answer over the eye's
         (64742-0) whatever side is printed."""
-        for key in self._candidate_keys(name):
+        for key, _curated in self._candidate_keys(name):
             rows = self._posting(key)
             if rows is None or not len(rows):
                 continue
@@ -1865,7 +1877,7 @@ class OfflineResolver:
         component = self._axis.field_raw(best_row, _COMPONENT)
         best_sibling, best_score = -1, float("-inf")
         seen: set[int] = {best_row}
-        for candidate_key in self._candidate_keys(term):
+        for candidate_key, _curated in self._candidate_keys(term):
             rows = self._posting(candidate_key)
             if rows is None:
                 continue
@@ -1907,18 +1919,19 @@ class OfflineResolver:
         ]
         return siblings[0] if len(siblings) == 1 else row
 
-    def _antibody_keys(self, term: str, ig: str) -> Iterator[str]:
+    def _antibody_keys(self, term: str, ig: str) -> Iterator[tuple[str, bool]]:
         """``<target> ab.ig<ig>`` and ``<target> ab`` for each alias target of
         `term`: the COMPONENT of an antibody against what the target names.
         `梅毒螺旋体抗体` aliases to `Treponema pallidum`, whose own key posts
-        only the organism; `treponema pallidum ab` posts the antibody."""
+        only the organism; `treponema pallidum ab` posts the antibody. Each
+        key is an alias row's target, so `Resolution.curated` holds."""
         suffixes = ([f" ab.ig{ig}"] if ig else []) + [" ab"]
         for surface in surface_variants(term):
             target = self._src.get(self._normalize(surface))
             if not target or target in _BLOCK_KINDS or _ANTIBODY_COMPONENT.search(self._normalize(target).encode()):
                 continue
             for suffix in suffixes:
-                yield self._normalize(target + suffix)
+                yield self._normalize(target + suffix), True
 
     def _lookup(self, term: str, *, ig: str = "") -> Resolution | None:
         """First candidate key that hits the alias index, or None on a miss.
@@ -1935,10 +1948,10 @@ class OfflineResolver:
         hop, then `_antibody_keys`) often posts it.
         """
         require = _ig_class_component(ig) if ig else _ANTIBODY_COMPONENT if says_antibody(term) else None
-        keys: Iterable[str] = self._candidate_keys(term)
+        keys: Iterable[tuple[str, bool]] = self._candidate_keys(term)
         if require is not None:
             keys = chain(keys, self._antibody_keys(term, ig))
-        for key in keys:
+        for key, curated in keys:
             rows = self._posting(key)
             if rows is None or not len(rows):
                 continue
@@ -1973,6 +1986,7 @@ class OfflineResolver:
                 # `resolve_reading()` for the same term and code.
                 evidence=("name",),
                 axes=(prop, scale, system),
+                curated=curated,
             )
         return None
 
@@ -2203,6 +2217,7 @@ def _resolve_reading(resolver: OfflineResolver, name: str, value: str | None, un
             unit_recognized=unit_recognized,
             axes=verdict.axes,
             rejected_reason=verdict.rejected_reason,
+            curated=hit.curated,
         )
     return Resolution(
         term=hit.term,
@@ -2224,6 +2239,9 @@ def _resolve_reading(resolver: OfflineResolver, name: str, value: str | None, un
         axes=verdict.axes,
         rejected_code=verdict.rejected_code,
         rejected_reason=verdict.rejected_reason,
+        # A unit switches the code within the analyte the name chose, so the
+        # name's route still holds.
+        curated=hit.curated,
     )
 
 
