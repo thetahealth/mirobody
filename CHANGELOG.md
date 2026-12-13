@@ -1,3 +1,19 @@
+## Unreleased
+
+### Fixed
+
+- **The first-run recording still showed Qwen3.8-27B as the large local
+  size.** `docs/images/setup-demo.gif` and its Chinese, Japanese and Russian
+  editions, under "Run everything 100% locally" in the four READMEs, were
+  recorded on 1.5.4 to 1.5.10: two local sizes, Qwen3.8-27B as the large
+  one, and `deploy.sh` starting image 1.5.4. 1.6.5 made the large size
+  Qwen4-35B-A3B, added the medium size and has the setup page suggest the
+  size that suits the machine. All four are recorded again on 1.6.5: what
+  `deploy.sh` prints, with its `This machine:` line, then the page on a
+  48 GB Mac suggesting the large size, finding llama.cpp on the host and
+  loading Qwen4-35B-A3B and GLM-OCR. How to tell: the recording's size
+  cards read Small, Medium and Large, the last marked "Suits this computer".
+
 ## 1.6.5
 
 ### Upgrade notes

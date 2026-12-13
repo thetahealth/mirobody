@@ -95,7 +95,7 @@ COMPOSE_PROFILES=local-cpu ./deploy.sh
 打开脚本打印的应用链接，本地模型已自动选好。使用上面的示例账号登录、提问，或上传一份样例。内存更宽裕时（GPU 约 12 GB，CPU 下 Docker 约 18 GB），可在设置页选择中档，改用 [MiniCPM5-15B-A2.5B](https://huggingface.co/openbmb/MiniCPM5-15B-A2.5B)：100 道评测题答对 95 道，2B 为 88 道，回答时间约为 1.7 倍。llama.cpp 能提供的任何模型都可以替换它们，[如何选择模型](docs/model-choice.zh-CN.md) 对比了不同选项。
 
 <p align="center">
-  <img src="docs/images/setup-demo.zh-CN.gif" alt="首次设置页：在 OpenRouter 的 Key 旁边修改模型名；再选择 100% 在本机运行：页面找到 llama.cpp 服务，列出它提供的模型，两个模型都已就绪" width="880">
+  <img src="docs/images/setup-demo.zh-CN.gif" alt="首次设置页：在 OpenRouter 的 Key 旁边修改模型名；再选择 100% 在本机运行：在 48 GB 的 Mac 上，页面推荐大号 Qwen4-35B-A3B，找到 llama.cpp 服务，加载两个模型后就绪" width="880">
 </p>
 
 **也可以在 Docker 中使用云端模型。** 不启用本地模型 profile，直接运行 `./deploy.sh`，再在打印的设置链接中填写自己的模型 Key。应用和记录保存在你自己的主机上，文档和问题交给模型服务商处理。

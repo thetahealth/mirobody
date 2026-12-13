@@ -94,7 +94,7 @@ Allow 16 GB of memory, at least 8 GB of it for Docker. No GPU is required; on Wi
 Open the app link the script prints. The local models are already selected; sign in with the same demo account above, ask a question or upload a sample. With more memory to spare (about 12 GB on a GPU, 18 GB for Docker on a CPU), the setup page's medium size runs [MiniCPM5-15B-A2.5B](https://huggingface.co/openbmb/MiniCPM5-15B-A2.5B) instead: 95 of 100 evaluation questions right to the 2B's 88, at 1.7 times the answer time. Any model llama.cpp serves can take either place; [which model to choose](docs/model-choice.md) compares the options.
 
 <p align="center">
-  <img src="docs/images/setup-demo.gif" alt="The first-run page: a model name edited beside an OpenRouter key, then 100% on this machine: the page finds the llama.cpp server, lists the models it serves, and both models are ready" width="880">
+  <img src="docs/images/setup-demo.gif" alt="The first-run page: a model name edited beside an OpenRouter key, then 100% on this machine: on a 48 GB Mac the page suggests the large size, Qwen4-35B-A3B, finds the llama.cpp server, loads both models and is ready" width="880">
 </p>
 
 **Prefer Docker with a cloud model?** Run `./deploy.sh` without a local model profile, then paste your own model key into the printed setup link. The app and records stay on your host; the model service processes your documents and questions.
