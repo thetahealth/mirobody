@@ -39,8 +39,8 @@ from mirobody.collect.files.services.table_indicators import (
     value_key,
     without_rows,
 )
-from mirobody.utils.coerce import parse_date
-from mirobody.utils.req_ctx import request_language
+from mirobody.kernel.coerce import parse_date
+from mirobody.kernel.req_ctx import request_language
 
 logger = logging.getLogger(__name__)
 

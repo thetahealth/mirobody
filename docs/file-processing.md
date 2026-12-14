@@ -39,9 +39,9 @@ Two lists, and they are not the same list.
 accept-list, checked by `POST /files/upload` and by the WebSocket's
 `upload_start` before a byte is taken: it also holds the genotype containers
 (`.vcf`, `.gz`, `.zip`). What a file can be READ as is
-`mirobody/documents/detect.py`: `EXTRACTABLE_SUFFIXES` (15, through a parser
+`mirobody/kernel/file_types.py`: `EXTRACTABLE_SUFFIXES` (15, through a parser
 or OCR) plus `TEXT_EXTENSIONS` (8, decoded directly) is the 23 the README
-counts, and the handler is chosen by `detect.kind` (the name, the declared
+counts, and the handler is chosen by `file_types.kind` (the name, the declared
 type and the first bytes), so a photo sent as `application/octet-stream` is
 still a photo. A file it names no kind for fails with "File type not
 supported". When this table and that module disagree, the module is the

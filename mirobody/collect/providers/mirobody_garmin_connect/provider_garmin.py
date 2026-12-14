@@ -20,8 +20,8 @@ from mirobody.kernel import decoders
 from mirobody.kernel.ops import is_driver_exception
 from mirobody.utils import execute_query
 from mirobody.utils.config import safe_read_cfg, global_config
-from mirobody.utils.tasks import spawn
-from mirobody.utils.log import secret_fingerprint
+from mirobody.kernel.tasks import spawn
+from mirobody.kernel.ops import secret_fingerprint
 
 logger = logging.getLogger(__name__)
 

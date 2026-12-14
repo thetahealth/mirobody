@@ -27,10 +27,10 @@ from mirobody.collect.files.file_processor import FileProcessor
 from mirobody.collect.files.services import upload_state
 from mirobody.collect.files.services.file_db_service import SOURCE_DATA, FileDbService
 from mirobody.collect.files.services.file_uploader import validate_file_extension
-from mirobody.utils.file_types import guess_mime
+from mirobody.kernel.file_types import guess_mime
 from mirobody.collect.files.handlers.genetic import GeneticHandler
 from mirobody.kernel.ops import is_driver_exception
-from mirobody.utils.tasks import spawn
+from mirobody.kernel.tasks import spawn
 from .memory_upload_file import MemoryUploadFile
 
 logger = logging.getLogger(__name__)

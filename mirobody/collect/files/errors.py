@@ -62,8 +62,8 @@ def reason_phrases(e: BaseException) -> Phrases:
 def say(phrases: Phrases, language: str | None = None) -> str:
     """`phrases` in `language` (the request's by default), joined as
     "what: why: why"."""
-    from mirobody.utils.i18n import localize
-    from mirobody.utils.req_ctx import request_language
+    from mirobody.kernel.i18n import localize
+    from mirobody.kernel.req_ctx import request_language
 
     language = language or request_language()
     texts = [p["text"] if "text" in p else

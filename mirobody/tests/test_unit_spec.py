@@ -181,7 +181,7 @@ def test_the_label_is_the_persons_spelling_or_the_reports():
 
 def test_the_request_decides_the_profile():
     from mirobody.collect.query import unit_profile
-    from mirobody.utils.req_ctx import scoped_req_ctx, set_req_ctx
+    from mirobody.kernel.req_ctx import scoped_req_ctx, set_req_ctx
 
     assert unit_profile() == "us"
     with set_req_ctx({"language": "zh-CN"}):
@@ -199,7 +199,7 @@ def test_an_mcp_tool_reads_the_reference_unit_whatever_language_its_client_sends
     import mirobody.mcp.service as service_module
     from mirobody.collect.query import unit_profile
     from mirobody.tests.test_security_gates import _mcp_request
-    from mirobody.utils.req_ctx import set_req_ctx
+    from mirobody.kernel.req_ctx import set_req_ctx
 
     async def bearer_subject(payload, *, mcp_resource="", decode=None):
         return int(payload["sub"])

@@ -2,7 +2,7 @@ import logging
 
 from typing import BinaryIO
 
-from mirobody.utils.log import secret_fingerprint
+from mirobody.kernel.ops import secret_fingerprint
 
 from .abstract import AbstractStorage, storage_failure
 

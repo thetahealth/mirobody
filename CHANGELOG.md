@@ -32,6 +32,54 @@
   keeps the agent layer out. How to tell: `mirobody/` holds `kernel/`,
   `collect/`, `standardize/` and `agent/` and no `engine/`, and
   `lint-imports` reports 6 contracts kept.
+- **Code more than one stage uses is in `kernel/`, once.** After the stage
+  folders, an import graph of the tree found ① and ③ still reaching into
+  each other and into `utils/` for helpers that are no stage's own work:
+  - ③'s request middleware validated a person's zone with
+    `standardize.zone_for`;
+  - the agent's file reader asked `documents.detect` which suffixes are
+    documents;
+  - a float coercion was written out twice, in `collect/query.py` and
+    `agent/chat/citations_auto.py`, beside a third in `kernel/decoders`.
+
+  Every such helper that needs only the standard library now lives in
+  `kernel/`:
+
+  | Was | Is |
+  | --- | --- |
+  | `mirobody.standardize.local_day` (`zone_for`, `resolve_tz`, `local_day`, `window_for`; no longer re-exported by `mirobody.standardize`) | `mirobody.kernel.local_day` |
+  | `mirobody.utils.req_ctx`, `.tasks`, `.plugin_dirs`, `.i18n` (with `utils/locales/`), `.coerce`, `.llm_output` | `mirobody.kernel.req_ctx`, `.tasks`, `.plugin_dirs`, `.i18n` (with `kernel/locales/`), `.coerce`, `.llm_output` |
+  | `mirobody.utils.file_types` and `mirobody.documents.detect` | `mirobody.kernel.file_types`, one module: a file's MIME type and its document kind |
+  | `mirobody.utils.log.secret_fingerprint` (and the `mirobody.utils` re-exports of it, `get_req_ctx` and `update_req_ctx`) | `mirobody.kernel.ops.secret_fingerprint`; `mirobody.kernel.req_ctx` |
+
+  Three things behave differently, all at the edges:
+  - **`coerce.number`:** the two `_number` copies read a boolean as 1.0
+    or 0.0. The one `coerce.number` reads it as `None`, as the decoders
+    always did; both callers read numeric columns, where a boolean does
+    not occur.
+  - **`IMAGE_EXTENSIONS`:** `file_types.IMAGE_EXTENSIONS` had no reader
+    and disagreed with the image suffixes the extractor uses (no `.tif`,
+    no `.heic`); it is gone.
+  - **`get_utc_now`:** it read the clock, which a kernel module does not,
+    so it moved to its one caller, `collect/files/services/report_date.py`.
+
+  What stays out, because it needs more than numpy, is in `utils/` and
+  says so in its docstring:
+  - `config` and `db` (psycopg, SQLAlchemy);
+  - `llm` (anthropic, openai);
+  - `http` (starlette), `net` (aiohttp), `prompts` (jinja2);
+  - the encrypted stores (cryptography);
+  - `config.served`, which asks a model server over HTTP.
+
+  A stage calling another stage's own work is not shared code and did not
+  move: ① parses and codes what it stores through `standardize`, and ③'s
+  tools answer from `standardize.terminology`, `.pgx` and `.devices`.
+
+  How to tell: in the import graph, the only module outside `kernel/` that
+  two stages use and that needs nothing beyond the standard library is
+  `utils.config.served`, which opens a connection. Everything else of that
+  kind is a `standardize` module ① or ③ calls for ②'s answer. `lint-imports`
+  checks every moved module under the numpy-only contracts.
 
 ### Fixed
 

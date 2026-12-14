@@ -1,5 +1,5 @@
-"""Normalising a model's free-text output: the other half of `utils.prompts`:
-the prompt goes out, text comes back.
+"""Normalising a model's free-text output: the prompt goes out
+(`utils.prompts`), text comes back, and this reads it.
 
 **A prompt asks a model only for what it does well; edge cases are
 recognised here, in code, not fenced off with prompt wording.**

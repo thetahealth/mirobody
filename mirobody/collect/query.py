@@ -86,6 +86,7 @@ from typing import Any, NamedTuple
 
 from mirobody import standardize
 from mirobody.kernel import metrics, query, units
+from mirobody.kernel.local_day import zone_for
 from mirobody.kernel.ops import is_driver_exception
 from mirobody.kernel.tools import PROVENANCE_REPORTED
 from mirobody.collect.observations import (
@@ -102,7 +103,7 @@ from mirobody.collect.observations import (
     user_tz,
 )
 from mirobody.utils import execute_query
-from mirobody.utils.req_ctx import get_req_ctx, request_language
+from mirobody.kernel.req_ctx import get_req_ctx, request_language
 
 logger = logging.getLogger(__name__)
 
@@ -1136,7 +1137,7 @@ def _subday_window_clause(params: dict[str, Any], window: query.Window | None) -
 
 
 def _date_of(ms: int, tz: str) -> date:
-    return datetime.fromtimestamp(ms / 1000, standardize.zone_for(tz)).date()
+    return datetime.fromtimestamp(ms / 1000, zone_for(tz)).date()
 
 
 def _identity(r: dict, facets: bool = False) -> dict:

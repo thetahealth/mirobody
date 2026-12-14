@@ -402,7 +402,7 @@ async def patch_file_date(patch: FileDatePatch, user_id: str = Depends(verify_to
     has a row on the target date staying put and being counted as `skipped`) 
     is `services.report_date.set_file_report_date`, shared with the agent tool.
     """
-    from mirobody.utils.coerce import parse_date
+    from mirobody.kernel.coerce import parse_date
     from mirobody.collect import FileDbService
     from mirobody.collect import set_file_report_date
 

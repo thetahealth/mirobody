@@ -11,9 +11,9 @@ contracts in `pyproject.toml`):
 
 | Layer | Where | Installs with | May import |
 |---|---|---|---|
-| The kernel (the library) | **`kernel/`**: the vocabulary (`resolver`, `units/`, `lexical`, `zh_fold`, `value_scale`, `bundle`, `_strtab`) and the rules a reading obeys (`metrics`, `series`, `quality`, `overlay`, `meds`, `query`, `tools`, `ops`, `connect`, `sink`, `events`, `evidence`, `memory`, `decoders/`); toolbox: `testing/` | `pip install mirobody` (numpy only) | each other, nothing else |
-| ① Collect + storage + MCP | **`collect/`**, `documents/` (a file to text, and `parse_file`: text to readings), `utils/`, `user/`, `task/`, `mcp/` | `[parse]` / `[app]` | no `langchain*`, `langgraph`, `deepagents` |
-| ② Standardize | **`standardize/`**: the pure seam (`fold`, `parse`, `local_day`, `series`, `outcome`, `code`, `names`, `unit_spec`, `observation`, `icpc3`, `devices`, `terminology`, `indicators_info`, `canonical_units`) and the parts that reach a database (`aggregate/`, `derive/`, `value_range_validator.py`) | the seam with the base install; the database parts `[app]` | no agent framework, not ③ |
+| The kernel (the library) | **`kernel/`**, every helper more than one stage uses that needs only numpy: the vocabulary (`resolver`, `units/`, `lexical`, `zh_fold`, `value_scale`, `bundle`, `_strtab`), the rules a reading obeys (`metrics`, `series`, `local_day`, `quality`, `overlay`, `meds`, `query`, `tools`, `ops`, `connect`, `sink`, `events`, `evidence`, `memory`, `decoders/`) and the plumbing (`req_ctx`, `tasks`, `plugin_dirs`, `i18n`, `file_types`, `coerce`, `llm_output`); toolbox: `testing/` | `pip install mirobody` (numpy only) | each other, nothing else |
+| ① Collect + storage + MCP | **`collect/`**, `documents/` (a file to text, and `parse_file`: text to readings), `utils/` (the shared helpers that need a database, a model client or the network), `user/`, `task/`, `mcp/` | `[parse]` / `[app]` | no `langchain*`, `langgraph`, `deepagents` |
+| ② Standardize | **`standardize/`**: the pure seam (`fold`, `parse`, `series`, `outcome`, `code`, `names`, `unit_spec`, `observation`, `icpc3`, `devices`, `terminology`, `indicators_info`, `canonical_units`) and the parts that reach a database (`aggregate/`, `derive/`, `value_range_validator.py`) | the seam with the base install; the database parts `[app]` | no agent framework, not ③ |
 | ③ Agent | `mirobody/agent/` (one agent: `MirobodyAgent`, on `deepagents`), `server/` | `[agent]` (the harness as a library) / `[app]` | anything |
 
 There is one agent, and it is not switched at request time. `BaseAgent`,
@@ -83,9 +83,12 @@ wheel in the same venv — otherwise they pass vacuously.
   readings goes through `query.HealthQuery`. Don't add a sixth INSERT, a fourth
   envelope, or a second copy of the query — when there were two, the chat
   answer and the dashboard could disagree about the same Tuesday.
-- **A new LIBRARY-LAYER module goes under `mirobody/kernel/`, and nowhere
-  else.** The library contracts name the package, so they check the new
-  module with no edit; a library module anywhere else is checked by nothing.
+- **Code a second stage needs goes under `mirobody/kernel/`, and nowhere
+  else.** A stage's folder holds that stage's own work; a helper ① and ③
+  both call is kernel code, not a stage's and not `utils/`'s, unless it needs
+  more than numpy (then `utils/`, and say why in its docstring). The library
+  contracts name the package, so they check a new kernel module with no edit;
+  a library module anywhere else is checked by nothing.
   It may import stdlib, numpy and its siblings, nothing else (not even
   `mirobody.standardize`), and it must not contain a `test_*.py` (a test
   inside the package drags pytest into the library layer).

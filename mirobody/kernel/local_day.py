@@ -6,10 +6,11 @@ user's, and a third by casting a naive timestamp. The fix is not a fourth
 careful implementation but exactly one, and a column (`local_date`) that
 every reader trusts because every writer got it from here.
 
-The day boundary is `mirobody.kernel.series.local_date`: the sleep family
-opens its day at 18:00, and a DST day is 23 or 25 hours long. This module
-adds what the kernel leaves to the consumer: which zone, and how trustworthy
-that zone is.
+The day boundary is `series.local_date`: the sleep family opens its day at
+18:00, and a DST day is 23 or 25 hours long. This module adds which zone, and
+how trustworthy that zone is. Every stage writes a day: ① stamps
+`local_date` on what it stores, ② aggregates by it, ③ resolves the zone a
+person's request is in.
 
 A zone is one of two shapes. An IANA name ("Asia/Shanghai") knows about DST
 and is what a person's profile stores. A fixed offset ("UTC+08:00") is what a
@@ -24,8 +25,8 @@ from __future__ import annotations
 from datetime import date, datetime, tzinfo
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from mirobody.kernel import metrics
-from mirobody.kernel.series import local_date, offset_name, zone
+from . import metrics
+from .series import local_date, offset_name, zone
 
 TZ_IANA = "iana"
 TZ_OFFSET = "offset-only"

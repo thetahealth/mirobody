@@ -283,7 +283,7 @@ A 55-agent audit of `utils/` produced 42 findings that survived adversarial
 verification (8 were refuted). Rechecked 2026-09-29: the dead code it listed is
 deleted (`PgStore`, the sync client family, `LoggedConnection`,
 `set_id_decoder`, the magic-byte sniffer and the rest), the MIME lookups are one
-(`utils/file_types.guess_mime`), and the Gemini, Ark and Qwen client copies went
+(`kernel/file_types.guess_mime`), and the Gemini, Ark and Qwen client copies went
 with their providers. Rechecked 2026-12-02: the two hand-written "strip a
 ```json fence, then json.loads" copies are gone too
 (`file_abstract_extractor.py` calls `llm_output.parse_json_object`, and

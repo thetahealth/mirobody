@@ -57,8 +57,8 @@ from mirobody.user.care_circle import CareCircleDenied, resolve_subject, shared_
 from mirobody.utils import execute_query, safe_read_cfg
 from mirobody.utils.sse import heartbeat_seconds
 from mirobody.utils.config import get_default_timezone
-from mirobody.utils.i18n import localize
-from mirobody.utils.tasks import spawn
+from mirobody.kernel.i18n import localize
+from mirobody.kernel.tasks import spawn
 
 logger = logging.getLogger(__name__)
 

@@ -16,7 +16,7 @@ import logging
 import os
 
 from mirobody.kernel.ops import is_driver_exception
-from mirobody.utils.plugin_dirs import import_plugin_module, resolve_plugin_dir
+from mirobody.kernel.plugin_dirs import import_plugin_module, resolve_plugin_dir
 
 logger = logging.getLogger(__name__)
 

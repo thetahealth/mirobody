@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from mirobody.utils import http
 from mirobody.utils.config.config import Config
 from mirobody.utils.config.storage.local import LocalStorage
-from mirobody.utils.log import secret_fingerprint
+from mirobody.kernel.ops import secret_fingerprint
 
 
 @pytest.mark.parametrize("status,code", [(200, 0), (400, -1), (500, -3)])
@@ -42,10 +42,10 @@ def test_log_fingerprint_is_keyed_and_correlates_within_a_process(monkeypatch):
     assert secret_fingerprint(value) != "sha256:" + hashlib.sha256(value.encode()).hexdigest()[:12]
     assert value not in secret_fingerprint(value)
     assert secret_fingerprint(None) == secret_fingerprint("") == "<none>"
-    from mirobody.utils import log
+    from mirobody.kernel import ops
 
     previous = secret_fingerprint(value)
-    monkeypatch.setattr(log, "_fingerprint_key", b"synthetic-different-key")
+    monkeypatch.setattr(ops, "_fingerprint_key", b"synthetic-different-key")
     assert secret_fingerprint(value) != previous
 
 

@@ -11,9 +11,10 @@ filed under.
 
 ## What is here
 
-The pure seam (`fold`, `parse`, `local_day`, `series`, `outcome`, `code`,
-`icpc3`) folds a printed name, types a value, places its day and codes it;
-it has no database, clock or model. `names` says what a code is called in the
+The pure seam (`fold`, `parse`, `series`, `outcome`, `code`, `icpc3`)
+folds a printed name, types a value and codes it; it has no database, clock
+or model. The day a reading belongs to comes from `mirobody.kernel.local_day`,
+which every stage that writes a day shares. `names` says what a code is called in the
 reader's language, looked up per request and never stored, and `observation`
 writes a coded reading as a FHIR Observation. Around it: the device crosswalks
 (`devices.py`, `device_bundle.py`), the terminology tools' bodies

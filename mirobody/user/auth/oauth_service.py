@@ -15,7 +15,8 @@ from .jwt import REFRESH_TOKEN_TYPE, AbstractTokenValidator, minted_at
 
 from mirobody.kernel.ops import is_driver_exception
 
-from mirobody.utils import request_origin, secret_fingerprint, json_response, json_response_with_code, redirect, get_jwt_token, Request, Response, Route
+from mirobody.utils import request_origin, json_response, json_response_with_code, redirect, get_jwt_token, Request, Response, Route
+from mirobody.kernel.ops import secret_fingerprint
 
 logger = logging.getLogger(__name__)
 

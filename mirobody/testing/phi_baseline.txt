@@ -26,6 +26,8 @@ mirobody/collect/ingest/services/repair_reconcile.py	interpolation	created
 mirobody/collect/manager.py	interpolation	platform.name
 mirobody/collect/manager.py	interpolation	platform_name
 mirobody/collect/manager.py	interpolation	result
+mirobody/kernel/plugin_dirs.py	interpolation	ep.name
+mirobody/kernel/plugin_dirs.py	interpolation	group
 mirobody/mcp/service.py	interpolation	name
 mirobody/mcp/tool.py	interpolation	", ".join(sorted(caller_ident))
 mirobody/mcp/tool.py	interpolation	dir
@@ -74,5 +76,3 @@ mirobody/utils/config/storage/aws.py	interpolation	self.region
 mirobody/utils/config/storage/local.py	interpolation	self.base_path
 mirobody/utils/config/storage/local.py	interpolation	self.proxy_url
 mirobody/utils/db.py	interpolation	logged_query
-mirobody/utils/plugin_dirs.py	interpolation	ep.name
-mirobody/utils/plugin_dirs.py	interpolation	group

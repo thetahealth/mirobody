@@ -128,7 +128,7 @@ write time, by `mirobody.standardize`, and never again:
 
 | Column | From | Why at write time |
 |---|---|---|
-| `local_date` | `standardize.local_day` through the metric's `window` and the row's own `tz` | the day is a fact about the reading, and computing it at read time means computing it differently in each reader |
+| `local_date` | `kernel.local_day` through the metric's `window` and the row's own `tz` | the day is a fact about the reading, and computing it at read time means computing it differently in each reader |
 | `value_kind`, `value_num`, `unit_ucum` | `standardize.parse_value` | a number is compared as a number, "阴性" is never averaged |
 | `series_id` | the LOINC axes, or `local:<name>\|<unit>` | what may be plotted on one axis, across units and across people |
 | `stream_key` | `name\|unit\|source:vendor` | two devices' curves must never be averaged together |

@@ -17,8 +17,10 @@ from __future__ import annotations
 from datetime import datetime
 
 from mirobody.kernel import metrics, units
+from mirobody.kernel.coerce import number
 from mirobody.kernel.series import Fact, offset_name, zone
-from ._common import fact, number
+
+from ._common import fact
 
 #: Apple writes `"2014-09-13 10:27:54 +0100"`: a space, and a numeric offset
 #: rather than an IANA zone. The offset is what the device's clock said, so

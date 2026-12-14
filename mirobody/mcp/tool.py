@@ -6,7 +6,7 @@ import os
 from types import ModuleType, FunctionType
 
 from mirobody.kernel.ops import is_driver_exception
-from mirobody.utils.plugin_dirs import GROUP_TOOLS, entry_point_modules, import_plugin_module, resolve_plugin_dir
+from mirobody.kernel.plugin_dirs import GROUP_TOOLS, entry_point_modules, import_plugin_module, resolve_plugin_dir
 
 logger = logging.getLogger(__name__)
 

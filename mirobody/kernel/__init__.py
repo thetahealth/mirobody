@@ -1,12 +1,13 @@
-"""The kernel: what health data *means*, as pure functions. stdlib + numpy.
+"""The kernel: the code the three stages share. stdlib + numpy.
 
 A reading is collected in `collect/` (① Collect), coded in `standardize/`
-(② Standardize) and answered from `agent/` (③ Agent); this package is the part
-of that path that is not a database or a model call: the vocabulary and the
-rules, and only those, so any other application can run the same ones.
-Nothing here opens a connection, reads a clock it was not handed, imports a
-third-party package other than numpy, or imports one of those three stages
-(import-linter enforces it: `pyproject.toml`).
+(② Standardize) and answered from `agent/` (③ Agent). Each stage's own work is
+in its folder; what more than one of them uses is here, once: the vocabulary,
+the rules a reading obeys, and the plumbing every stage runs on. Nothing here
+opens a connection, reads a clock it was not handed, imports a third-party
+package other than numpy, or imports one of those three stages (import-linter
+enforces the imports: `pyproject.toml`). A shared helper that needs more, a
+database or a model client, is in `mirobody.utils`.
 
 What a printed name or unit is, the vocabulary:
 
@@ -27,6 +28,7 @@ What a reading passes through, and which module decides each step:
                                                           local-day window (res/catalog/metrics.tsv)
     Fact ─────────── quality ──────────▶ admit / reject   only the impossible is rejected,
                                                           with a reason code (collect/observations.py)
+    instant, zone ── local_day ────────▶ local date       which zone, how trustworthy, which day
     facts of a day ─ series.aggregate ─▶ one number       deltas summed, spans unioned,
                                                           provider dailies projected
     sources of a day series.elect ────▶ one authority     measurer > echo, coverage, freshness
@@ -46,5 +48,16 @@ rules a summary must obey), `memory` (the profile document a rewrite
 regenerates and an agent reads, with the watermark that says what is fresh),
 and `decoders/` (one decode table per vendor, with samples shipped for a
 consumer to run against its own decoder).
+
+The plumbing, stdlib only and stateful where a process is: `req_ctx` (the
+per-request facts, language, zone, trace id, that every layer below a router
+reads), `tasks` (background work that is not garbage-collected mid-flight),
+`plugin_dirs` (a configured directory of providers, tasks, tools or an agent,
+made importable), `i18n` with `locales/` (user-facing strings in five
+languages), `file_types` (a file's MIME type and document kind, by name and
+then by bytes), `coerce` (a value that arrives as text and must not raise) and
+`llm_output` (a model's free text, with its wrappers peeled). A rule module
+above is handed a language or a zone as an argument; none imports `req_ctx`,
+`tasks` or `plugin_dirs`.
 
 """
