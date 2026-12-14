@@ -23,7 +23,7 @@ from urllib.parse import urlencode, parse_qs
 import aiohttp
 
 from mirobody.collect.providers._platform.http import VendorError
-from mirobody.utils.config import safe_read_cfg, global_config
+from mirobody.kernel.infra.config import safe_read_cfg, global_config
 from mirobody.kernel.ops import is_driver_exception
 
 logger = logging.getLogger(__name__)

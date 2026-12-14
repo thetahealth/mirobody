@@ -120,7 +120,7 @@ def _guard_placeholder_jwt_key(config) -> None:
     the same machine puts a loopback server on the internet. On 2026-10-01 a
     token minted with the placeholder for a demo account read that account's
     files from a loopback server. Production refuses to start instead (above)."""
-    from mirobody.utils.config.config import PLACEHOLDER_SENTINEL
+    from mirobody.kernel.infra.config.config import PLACEHOLDER_SENTINEL
 
     if config.get_str("JWT_KEY") not in ("", PLACEHOLDER_SENTINEL):
         return

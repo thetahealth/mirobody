@@ -39,7 +39,7 @@ class Unavailable(Exception):
 
 
 def enabled() -> bool:
-    from mirobody.utils.config import safe_read_cfg
+    from mirobody.kernel.infra.config import safe_read_cfg
 
     return safe_read_cfg("KNOWLEDGE_ONLINE").upper() in ("TRUE", "1", "YES", "ON")
 
@@ -54,7 +54,7 @@ def _text(value: Any) -> str:
 
 async def _get_json(url: str) -> dict[str, Any] | None:
     """The JSON at `url`, None on a 404 (no such record)."""
-    from mirobody.utils.net import fetch_bounded
+    from mirobody.kernel.infra.net import fetch_bounded
 
     if urlsplit(url).hostname not in refs.ONLINE_HOSTS:
         raise Unavailable(f"not an online knowledge host: {urlsplit(url).hostname}")

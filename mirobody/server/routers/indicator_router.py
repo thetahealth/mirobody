@@ -330,7 +330,7 @@ async def confirm_code(body: CodeConfirmation, user_id: str = Depends(verify_tok
     from mirobody.collect import observations
     from mirobody.kernel.resolver import get_resolver
     from mirobody.kernel.units import normalize_unit
-    from mirobody.utils import execute_query
+    from mirobody.kernel.infra import execute_query
 
     rows = await execute_query(
         "SELECT user_id, name_key, unit_ucum, kind, value_kind, value_text FROM v_observation WHERE id = :id",

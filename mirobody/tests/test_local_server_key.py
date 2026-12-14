@@ -26,11 +26,11 @@ from pathlib import Path
 
 import pytest
 
-# `mirobody.utils.config` imports dotenv, which arrives with `[parse]`; on a
+# `mirobody.kernel.infra.config` imports dotenv, which arrives with `[parse]`; on a
 # `[test]` install the import below would abort collection of the whole run.
 pytest.importorskip("dotenv")
 
-from mirobody.utils.config import config, llm, served
+from mirobody.kernel.infra.config import config, llm, served
 
 ROOT = Path(__file__).resolve().parents[2]
 KEY = "local-server-key"
@@ -156,7 +156,7 @@ def test_a_set_key_is_the_bearer_of_every_local_route(local, monkeypatch):
 def test_the_extraction_client_is_answered_by_a_keyed_server(local, monkeypatch, server):
     """The SDK client every utility surface uses, against the server itself."""
     openai = pytest.importorskip("openai")
-    from mirobody.utils.llm.clients import AIClientManager
+    from mirobody.kernel.infra.llm.clients import AIClientManager
 
     def listed() -> list[str]:
         async def run() -> list[str]:

@@ -7,7 +7,7 @@ AES key (not hex-decoded). The one consumer is
 `collect/providers/_platform/database_service.py` (device credentials and OAuth
 tokens).
 
-Not to be confused with `utils/config/encrypt.py`, the Fernet encrypter for
+Not to be confused with `kernel/infra/config/encrypt.py`, the Fernet encrypter for
 secrets in the config files (`CONFIG_ENCRYPTION_KEY`).
 
 The two directions used to be written at two different API levels (the low-level

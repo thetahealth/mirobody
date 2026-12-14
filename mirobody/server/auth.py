@@ -26,7 +26,7 @@ from fastapi import Header, HTTPException
 from mirobody.user.auth.bearer import bearer_subject
 from mirobody.user.auth.jwt import JwtTokenValidator
 from mirobody.user.care_circle import CareCircleDenied, resolve_subject
-from mirobody.utils.config import global_config
+from mirobody.kernel.infra.config import global_config
 from mirobody.kernel.ops import secret_fingerprint
 from mirobody.kernel.req_ctx import get_req_ctx, update_req_ctx
 

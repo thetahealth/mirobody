@@ -1,20 +1,23 @@
-"""Shared mechanisms that reach past the standard library, imported one module at a time.
+"""The kernel's shared code that reaches past numpy, imported one module at a time.
 
-A helper more than one stage uses lives in `mirobody.kernel` when the standard
-library and numpy are enough. What is here cannot be: the config loader and
-the database (psycopg, SQLAlchemy), the model clients (anthropic, openai), the
-HTTP helpers (starlette), `net` (aiohttp), `prompts` (jinja2), the encrypted
-stores (cryptography), and `config.served`, which asks a local model server
-over HTTP.
+A helper more than one stage uses lives in `mirobody.kernel`. The rest of the
+kernel is stdlib + numpy; what is here cannot be: the config loader and the
+database (psycopg, SQLAlchemy), the model clients (anthropic, openai), the
+HTTP helpers (starlette), `net` (aiohttp), `prompts` (jinja2), `render` (PIL),
+the encrypted stores (cryptography), and `config.served`, which asks a local
+model server over HTTP. It imports no stage, and only the stages import it:
+import-linter's contracts in `pyproject.toml` say so, which is what keeps
+these packages out of a base install.
 
 This package is consumed by two very different installs: the ``[app]`` server,
 which uses everything here, and the ``[agent]`` library extra, or a consumer
-that wants only ``utils.sse`` / ``utils.net`` / ``utils.prompts``. A package ``__init__`` that eagerly imported the config
-loader, the HTTP helpers and the database module would make ``import
-mirobody.utils.sse`` require ``ruamel.yaml``, ``starlette`` and a database
-driver. So the names this package re-exports are resolved lazily (PEP 562):
-``from mirobody.utils import execute_query`` still works, and importing one
-leaf module costs only that module.
+that wants only ``infra.sse``, ``infra.net`` or ``infra.prompts``. A package
+``__init__`` that eagerly imported the config loader, the HTTP helpers and the
+database module would make ``import mirobody.kernel.infra.sse`` require
+``ruamel.yaml``, ``starlette`` and a database driver. So the names this
+package re-exports are resolved lazily (PEP 562): ``from mirobody.kernel.infra
+import execute_query`` works, and importing one leaf module costs only that
+module.
 """
 
 from __future__ import annotations

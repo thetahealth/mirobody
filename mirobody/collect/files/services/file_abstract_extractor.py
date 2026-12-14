@@ -15,7 +15,8 @@ from mirobody.collect.files.services.prompts.file_abstract_prompt import (
     FALLBACK_ABSTRACT_TEMPLATES,
     FILE_ABSTRACT_PROMPT,
 )
-from mirobody.documents import extract as documents, render
+from mirobody.documents import extract as documents
+from mirobody.kernel.infra import render
 from mirobody.kernel import file_types
 from mirobody.documents.ocr import table_ocr, vision_ocr
 from mirobody.kernel.ops import is_driver_exception
@@ -74,10 +75,10 @@ async def _read_original_text_cache(content_hash: str) -> str | None:
     imports + broad except: extraction must keep working without a database.
     """
     try:
-        from mirobody.utils.config import safe_read_cfg
+        from mirobody.kernel.infra.config import safe_read_cfg
         if str(safe_read_cfg("GLOBAL_FILE_CACHE_ENABLED", "true")).strip().lower() in ("false", "0", "no"):
             return None
-        from mirobody.utils.db import execute_query
+        from mirobody.kernel.infra.db import execute_query
         rows = await execute_query(
             """
             SELECT decrypt_content(original_text) AS original_text
@@ -151,7 +152,7 @@ class FileAbstractExtractor:
         """`(abstract, file_name)` the text model reads off a document's text;
         `("", filename)` when it answered nothing usable. The name keeps the
         upload's own extension."""
-        from mirobody.utils.llm import async_get_structured_output
+        from mirobody.kernel.infra.llm import async_get_structured_output
 
         # `language` reaches this prompt because it used to be an unused
         # parameter, and "use the same language as the content" was one
@@ -197,7 +198,7 @@ Return JSON format: {{"file_name": "...", "file_abstract": "..."}}"""
         """`(abstract, file_name)` the vision model writes for an image whose
         OCR found no text: a photo of a meal, a scan of an X-ray. Raises what
         the vision surface raises."""
-        from mirobody.utils.llm import vision_extract
+        from mirobody.kernel.infra.llm import vision_extract
 
         width, height, fmt = render.image_info(file_content)
         extension = os.path.splitext(filename or "")[1].lower()

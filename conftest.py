@@ -62,7 +62,7 @@ def _installed(*modules: str) -> bool:
 _HAS_AGENTS = _installed("langchain_core")
 _HAS_SERVER = _installed("fastapi", "psycopg_pool", "mandrill")
 # The [parse] layer: document extraction and the model-client factory. Probed
-# on `dotenv`/`ruamel` as well as the PDF library because `mirobody/utils/config`
+# on `dotenv`/`ruamel` as well as the PDF library because `mirobody/kernel/infra/config`
 # is what most of these reach through, and it is the first thing to be missing.
 _HAS_PARSE = _installed("dotenv", "ruamel.yaml", "pypdfium2")
 
@@ -122,7 +122,7 @@ _PARSE_ONLY = [
     "tests/utils/test_prompts.py",
     # hardware.py is standard library only (deploy.sh runs it with the host's
     # python3, which this file also tests), but importing it as a module goes
-    # through `mirobody/utils/config/__init__`, which needs `dotenv`.
+    # through `mirobody/kernel/infra/config/__init__`, which needs `dotenv`.
     "mirobody/tests/test_local_hardware.py",
     # The answer gate sits in the model-client layer, which imports openai.
     "mirobody/tests/test_answer_gate.py",

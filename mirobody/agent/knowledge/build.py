@@ -181,7 +181,7 @@ def write_index(path: Path, passages: Iterable[dict[str, str]], meta: dict[str, 
 
 
 async def _get(url: str, max_bytes: int) -> bytes:
-    from mirobody.utils.net import fetch_bounded
+    from mirobody.kernel.infra.net import fetch_bounded
 
     body, _ = await fetch_bounded(url, max_bytes=max_bytes, timeout_s=120)
     return body

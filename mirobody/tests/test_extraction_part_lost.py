@@ -17,8 +17,8 @@ try:
     import httpx
     import openai
 
-    from mirobody.utils.config.llm import RouteSpec
-    from mirobody.utils.llm import clients, utils
+    from mirobody.kernel.infra.config.llm import RouteSpec
+    from mirobody.kernel.infra.llm import clients, utils
 except ImportError as missing:  # pragma: no cover - the minimal install
     pytest.skip(f"needs the [parse] extra: {missing}", allow_module_level=True)
 
@@ -115,7 +115,7 @@ async def test_extraction_asks_a_dropped_page_twice(monkeypatch):
         seen.update(kwargs)
         return None
 
-    monkeypatch.setattr("mirobody.utils.llm.async_get_structured_output", structured)
+    monkeypatch.setattr("mirobody.kernel.infra.llm.async_get_structured_output", structured)
     monkeypatch.setattr(indicator_extractor, "get_extract_indicators_prompt", lambda language: "prompt")
     await IndicatorExtractor._llm_extract_one("Glucose 5.2 mmol/L", "en")
     assert seen["attempts"] == 2

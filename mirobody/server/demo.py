@@ -312,7 +312,7 @@ async def _put_blob(file_key: str, text: str) -> None:
     Best-effort: a storage failure must not fail the seed.
     """
     try:
-        from mirobody.utils.config.storage.factory import get_storage_client
+        from mirobody.kernel.infra.config.storage.factory import get_storage_client
         _, err = await get_storage_client().put(
             key=file_key,
             content=text.encode("utf-8"),
@@ -327,7 +327,7 @@ async def _put_blob(file_key: str, text: str) -> None:
 async def _seed_account(execute_query, member_id: str, email: str) -> int:
     """Give one account its year of readings and its documents."""
     # Imported here, not at module top: the sibling `_member_series` test runs
-    # on a bare `pip install mirobody`, and `collect.observations` pulls in `utils`.
+    # on a bare `pip install mirobody`, and `collect.observations` pulls in `kernel.infra`.
     from mirobody.collect import observations
 
     rows = _member_series(member_id, email)
@@ -389,7 +389,7 @@ async def seed(member_emails: list[str]) -> None:
     this, the first sign-in would land on an account that is in no circle.
     """
     from mirobody.user import care_circle as cc
-    from mirobody.utils import execute_query
+    from mirobody.kernel.infra import execute_query
 
     accounts: list[tuple[str, str]] = []
     reading_count = 0

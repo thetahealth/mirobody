@@ -27,7 +27,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from mirobody.agent.clock import now as _now
-from mirobody.utils import prompts
+from mirobody.kernel.infra import prompts
 
 logger = logging.getLogger(__name__)
 
@@ -209,7 +209,7 @@ def _chat_route(alias: str) -> tuple[str, str, str] | None:
     """(model, base_url, llm_type) of a chat entry. Read from the entry itself:
     `resolve_named` serves only the utility families, so it has no answer for
     a Gemini or Vertex chat entry."""
-    from mirobody.utils.config.llm import base_url_override, chat_entries, endpoint_value, is_endpoint_name, resolve_named
+    from mirobody.kernel.infra.config.llm import base_url_override, chat_entries, endpoint_value, is_endpoint_name, resolve_named
 
     entry = chat_entries().get(alias) if alias else None
     if not entry:
@@ -236,7 +236,7 @@ def deployment_facts(chat_alias: str) -> str:
     """Which model answers and which ones read documents, and where each runs,
     read from the routes in effect. The model answers "is my data uploaded"
     and "which model are you" from this, not from what it believes it is."""
-    from mirobody.utils.config.llm import resolve_route
+    from mirobody.kernel.infra.config.llm import resolve_route
 
     routes = [("the answering model", _chat_route(chat_alias)),
               ("report photos and scanned pages are read by", _as_route(resolve_route("ocr") or resolve_route("vision"))),
@@ -269,7 +269,7 @@ async def report_date_status(user_id: str, file_keys: list[str]) -> str:
     within seconds, but this note is built at the very start of the turn, so
     the row may not know yet; the model then reads the document itself and
     asks only if the text shows no examination date."""
-    from mirobody.utils import execute_query
+    from mirobody.kernel.infra import execute_query
 
     try:
         rows = await execute_query(

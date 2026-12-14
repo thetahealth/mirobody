@@ -253,7 +253,7 @@ def validator_from_config() -> "JwtTokenValidator":
 
     Claim shape belongs in one place. This is that place.
     """
-    from mirobody.utils.config import global_config
+    from mirobody.kernel.infra.config import global_config
 
     opts = global_config().get_jwt_options()
     return JwtTokenValidator(

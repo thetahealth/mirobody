@@ -10,9 +10,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from mirobody.utils.config.llm import RouteSpec
-from mirobody.utils.llm import clients
-from mirobody.utils.llm.utils import NoResponse, _max_tokens_param
+from mirobody.kernel.infra.config.llm import RouteSpec
+from mirobody.kernel.infra.llm import clients
+from mirobody.kernel.infra.llm.utils import NoResponse, _max_tokens_param
 
 from .media import VisionImage
 

@@ -13,7 +13,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from mirobody.utils.llm import answering as gate
+from mirobody.kernel.infra.llm import answering as gate
 
 LOCAL = SimpleNamespace(base_url="http://127.0.0.1:8080/v1", base_url_env="LOCAL_BASE_URL", model="qwen4-35b-a3b")
 SAME = SimpleNamespace(base_url="http://127.0.0.1:8080/v1/", base_url_env="LOCAL_BASE_URL", model="qwen4-35b-a3b")
@@ -73,8 +73,8 @@ async def test_a_turn_that_fails_leaves_no_answer_marked_live():
 
 
 async def test_the_utility_paths_wait(monkeypatch):
-    from mirobody.utils.llm import utils
-    from mirobody.utils.llm.file_processors import dispatch
+    from mirobody.kernel.infra.llm import utils
+    from mirobody.kernel.infra.llm.file_processors import dispatch
 
     held: list[str] = []
 

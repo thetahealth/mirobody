@@ -12,7 +12,8 @@ contracts in `pyproject.toml`):
 | Layer | Where | Installs with | May import |
 |---|---|---|---|
 | The kernel (the library) | **`kernel/`**, every helper more than one stage uses that needs only numpy: the vocabulary (`resolver`, `units/`, `lexical`, `zh_fold`, `value_scale`, `bundle`, `_strtab`), the rules a reading obeys (`metrics`, `series`, `local_day`, `quality`, `overlay`, `meds`, `query`, `tools`, `ops`, `connect`, `sink`, `events`, `evidence`, `memory`, `decoders/`) and the plumbing (`req_ctx`, `tasks`, `plugin_dirs`, `i18n`, `file_types`, `coerce`, `llm_output`); toolbox: `testing/` | `pip install mirobody` (numpy only) | each other, nothing else |
-| ① Collect + storage + MCP | **`collect/`**, `documents/` (a file to text, and `parse_file`: text to readings), `utils/` (the shared helpers that need a database, a model client or the network), `user/`, `task/`, `mcp/` | `[parse]` / `[app]` | no `langchain*`, `langgraph`, `deepagents` |
+| The kernel's infrastructure | **`kernel/infra/`**, the shared code that needs a database, a model client or the network: `config/`, `db`, `llm/`, `http`, `sse`, `net`, `prompts`, `render`, `log`, `crypto`, `ephemeral`, `scheduler`, `distributed_lock` | `[parse]` / `[agent]` / `[app]` | the kernel and third-party packages, no stage; only the stages import it |
+| ① Collect + storage + MCP | **`collect/`**, `documents/` (a file to text, and `parse_file`: text to readings), `user/`, `task/`, `mcp/` | `[parse]` / `[app]` | no `langchain*`, `langgraph`, `deepagents` |
 | ② Standardize | **`standardize/`**: the pure seam (`fold`, `parse`, `series`, `outcome`, `code`, `names`, `unit_spec`, `observation`, `icpc3`, `devices`, `terminology`, `indicators_info`, `canonical_units`) and the parts that reach a database (`aggregate/`, `derive/`, `value_range_validator.py`) | the seam with the base install; the database parts `[app]` | no agent framework, not ③ |
 | ③ Agent | `mirobody/agent/` (one agent: `MirobodyAgent`, on `deepagents`), `server/` | `[agent]` (the harness as a library) / `[app]` | anything |
 
@@ -53,7 +54,7 @@ pytest -q               # 4265 in a clone with [app]: 4047 pass, 16 strict xfail
                         # 199 database cases skip until MIROBODY_TEST_POSTGRES_DSN
                         # is set, 3 without the local calculation image
                         # (docs/testing.md). The regression suite is gitignored
-lint-imports            # 6 contracts, must say "0 broken"
+lint-imports            # 7 contracts, must say "0 broken"
 python3 -c "import mirobody.kernel.meds, mirobody.kernel.query"   # the library layer, bare interpreter
 ```
 
@@ -85,13 +86,15 @@ wheel in the same venv — otherwise they pass vacuously.
   answer and the dashboard could disagree about the same Tuesday.
 - **Code a second stage needs goes under `mirobody/kernel/`, and nowhere
   else.** A stage's folder holds that stage's own work; a helper ① and ③
-  both call is kernel code, not a stage's and not `utils/`'s, unless it needs
-  more than numpy (then `utils/`, and say why in its docstring). The library
-  contracts name the package, so they check a new kernel module with no edit;
-  a library module anywhere else is checked by nothing.
-  It may import stdlib, numpy and its siblings, nothing else (not even
-  `mirobody.standardize`), and it must not contain a `test_*.py` (a test
-  inside the package drags pytest into the library layer).
+  both call is kernel code, not a stage's. If it needs more than numpy (a
+  database, a model client, the network), it goes under `kernel/infra/`, and
+  its docstring says why. The library contracts name the package, so they
+  check a new kernel module with no edit; a library module anywhere else is
+  checked by nothing.
+  Outside `infra/` it may import stdlib, numpy and its siblings, nothing else
+  (not even `mirobody.standardize` or `kernel.infra`); `infra/` may add
+  third-party packages, never a stage. Neither may contain a `test_*.py` (a
+  test inside the package drags pytest into the library layer).
 - **Logs carry ids, counts, durations, status codes and type names. Never a
   value.** The local PHI baseline fails on anything new; it may only shrink. An indicator NAME is not a value but it is still the answer
   to "what was measured", so it does not go in either. In a broad `except`,

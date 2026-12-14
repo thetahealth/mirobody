@@ -7,7 +7,7 @@ from .providers.apple.platform import AppleHealthPlatform
 from .manager import platform_manager
 from mirobody.collect.providers._platform.platform import ProviderPlatform
 from mirobody.kernel.ops import is_driver_exception
-from mirobody.utils.config import global_config
+from mirobody.kernel.infra.config import global_config
 
 logger = logging.getLogger(__name__)
 

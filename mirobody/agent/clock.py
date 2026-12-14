@@ -24,7 +24,7 @@ from contextvars import ContextVar
 from datetime import date, datetime, time, tzinfo
 
 from mirobody.kernel.series import zone as _zone
-from mirobody.utils import safe_read_cfg
+from mirobody.kernel.infra import safe_read_cfg
 
 #: The pinned moment for the request running in this task, if any. Set once
 #: per chat turn (`chat/turn.py::run`) and seen by every tool call and prompt

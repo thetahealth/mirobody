@@ -12,8 +12,8 @@ from typing import Any
 from mirobody.agent.wire.blocks import answer_text, upgrade
 from mirobody.kernel.citations import strip as strip_citations
 from mirobody.kernel.ops import is_driver_exception
-from mirobody.utils import execute_query
-from mirobody.utils.llm import async_get_text_completion
+from mirobody.kernel.infra import execute_query
+from mirobody.kernel.infra.llm import async_get_text_completion
 from mirobody.kernel.llm_output import strip_code_fence, strip_wrapping
 
 logger = logging.getLogger(__name__)

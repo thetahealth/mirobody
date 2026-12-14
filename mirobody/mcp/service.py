@@ -9,10 +9,10 @@ from starlette.routing import Route
 
 
 from mirobody import standardize
-from mirobody.utils.http import META_PROTOCOL_VERSION, request_origin
+from mirobody.kernel.infra.http import META_PROTOCOL_VERSION, request_origin
 from mirobody.kernel.req_ctx import scoped_req_ctx
 
-from mirobody.utils import get_jwt_token, json_response, json_response_with_code, jsonrpc_result, jsonrpc_error
+from mirobody.kernel.infra import get_jwt_token, json_response, json_response_with_code, jsonrpc_result, jsonrpc_error
 
 from mirobody.user import AbstractTokenValidator
 from mirobody.user import personal_mcp
@@ -120,7 +120,7 @@ class McpService:
         # pasted into a desktop client's config, landing in screenshots and
         # shell history, and `/mcp/{secret}` needs nothing else to read that
         # person's record. `MCP_URL_TTL_DAYS` to change it.
-        from mirobody.utils.config import safe_read_cfg
+        from mirobody.kernel.infra.config import safe_read_cfg
 
         default_days = personal_mcp.DEFAULT_TTL_DAYS
         try:
@@ -255,7 +255,7 @@ class McpService:
         if not user_id:
             return set()
 
-        from mirobody.utils import execute_query
+        from mirobody.kernel.infra import execute_query
 
         hidden: set[str] = set()
         for name, probe in self._DATA_GATED.items():

@@ -39,8 +39,9 @@ which was a real defect rather than a matter of taste:
    must not silently receive the ability to write just because the underlying
    relationship allows it.
 
-This module must stay framework-free: `mirobody/user/` is engine layer, and
-`utils/__init__` imports it transitively. No FastAPI, no HTTP.
+This module must stay framework-free: `mirobody/user/` is engine layer, which
+the langchain-core contract in `pyproject.toml` keeps agent-free. No FastAPI,
+no HTTP.
 """
 
 from __future__ import annotations
@@ -48,7 +49,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 
-from mirobody.utils.db import execute_query
+from mirobody.kernel.infra.db import execute_query
 from .user import age_from_birth, get_user
 
 logger = logging.getLogger(__name__)

@@ -3,7 +3,7 @@ import mandrill
 import secrets
 import smtplib
 import time
-from mirobody.utils.ephemeral import EphemeralStore
+from mirobody.kernel.infra.ephemeral import EphemeralStore
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 

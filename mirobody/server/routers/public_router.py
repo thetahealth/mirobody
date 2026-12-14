@@ -34,8 +34,8 @@ from mirobody.user.platform import get_platform_user_service
 from mirobody.collect import platform_manager
 from mirobody.kernel.ops import is_driver_exception
 from mirobody.server.auth import subject_for, verify_token, verify_token_optional
-from mirobody.utils.config import global_config
-from mirobody.utils.http import request_origin, safe_return_url
+from mirobody.kernel.infra.config import global_config
+from mirobody.kernel.infra.http import request_origin, safe_return_url
 
 logger = logging.getLogger(__name__)
 
@@ -850,7 +850,7 @@ async def get_theta_token(platform: str, request: ProviderTokenRequest):
             return ErrorResponse(code=401, msg=f"Provider {provider_slug} cannot verify credentials")
         await provider._validate_credentials({"username": user_id, "password": certification})
         user = get_platform_user_service()
-        from mirobody.utils.config import get_default_timezone
+        from mirobody.kernel.infra.config import get_default_timezone
         app_user_id = await user.find_or_create_user_by_provider_id(provider_slug, user_id, get_default_timezone())
         token = await user.generate_token(app_user_id)
 

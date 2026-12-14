@@ -1,12 +1,14 @@
 """Pixels: an image as a vision model is handed it.
 
-`extract` turns a file into text, rendering a scanned page to PNG on the way;
-this fits that page, or a photo, to the size and format a vision model reads
-(`fit_image`), with one rule for transparency (`flatten`) shared with the
-downscale `extract` applies first. Two paths with their own thresholds and
+`documents.extract` turns a file into text, rendering a scanned page to PNG on
+the way; this fits that page, or a photo, to the size and format a vision model
+reads (`fit_image`), with one rule for transparency (`flatten`) shared with
+the downscale `extract` applies first. Two paths with their own thresholds and
 their own idea of an alpha channel sent the same page at two resolutions.
 
-Nothing here knows what a health document is.
+Nothing here knows what a health document is, and both ① and the model clients
+(`llm/file_processors/media`) call it, so it is kernel code; PIL is why it is
+in `infra/`.
 """
 
 from __future__ import annotations

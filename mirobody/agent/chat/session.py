@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Any
 
 from mirobody.kernel.ops import is_driver_exception
-from mirobody.utils import execute_query
+from mirobody.kernel.infra import execute_query
 from mirobody.user.care_circle import CareCircleDenied, resolve_subject
 
 logger = logging.getLogger(__name__)

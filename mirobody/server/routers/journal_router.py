@@ -39,7 +39,7 @@ from mirobody.kernel.ops import is_driver_exception
 from mirobody.server.auth import subject_for, verify_token
 from mirobody.server.envelope import ErrorResponse, StandardResponse
 from mirobody.user.care_circle import shared_with_me
-from mirobody.utils import execute_query
+from mirobody.kernel.infra import execute_query
 from mirobody.kernel.req_ctx import request_language
 
 logger = logging.getLogger(__name__)

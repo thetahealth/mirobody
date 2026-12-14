@@ -32,7 +32,7 @@ from typing import Any
 
 from mirobody.collect import GeneticHandler
 from mirobody.kernel.ops import is_driver_exception
-from mirobody.utils.db import execute_query
+from mirobody.kernel.infra.db import execute_query
 from .backend import PgFilesystemBackend, _is_text_mime
 from .naming import disambiguate, guess_mime, safe_basename
 

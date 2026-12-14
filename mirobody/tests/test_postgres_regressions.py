@@ -151,7 +151,7 @@ async def database(monkeypatch):
     from sqlalchemy.ext.asyncio import create_async_engine
     from mirobody.collect import observations
     from mirobody.task import ProfileRefreshTask
-    from mirobody.utils import db
+    from mirobody.kernel.infra import db
     from mirobody.kernel import tasks
 
     schema = "regression_" + uuid4().hex
@@ -1109,7 +1109,7 @@ async def test_apple_ecg_csv_upload_never_reaches_the_llm_extractor(database, mo
 async def test_apple_import_selects_one_device_before_cumulative_aggregation(database, monkeypatch, tmp_path, source_order, same_instant):
     from mirobody import cli
     from mirobody.collect.query import PostgresHealthQuery
-    from mirobody.utils.config import Config
+    from mirobody.kernel.infra.config import Config
 
     records = []
     for second, source in enumerate(source_order):
@@ -1203,7 +1203,7 @@ async def _import_as_before(export):
 
 async def test_apple_import_reads_each_day_in_the_records_own_offset(database, monkeypatch, tmp_path):
     from mirobody import cli
-    from mirobody.utils.config import Config
+    from mirobody.kernel.infra.config import Config
 
     monkeypatch.setattr(Config, "init", AsyncMock())
     # The person has no zone of their own (the fixture's is UTC) and passes none.
@@ -1215,7 +1215,7 @@ async def test_apple_import_reads_each_day_in_the_records_own_offset(database, m
 
 async def test_apple_reimport_moves_readings_and_retracts_the_days_they_left(database, monkeypatch, tmp_path):
     from mirobody import cli
-    from mirobody.utils.config import Config
+    from mirobody.kernel.infra.config import Config
 
     export = _hrv_export(tmp_path)
     await _import_as_before(export)
@@ -1249,7 +1249,7 @@ async def test_apple_reimport_preserves_daily_figures_when_calculation_fails(
     import psycopg
     from mirobody import cli
     from mirobody.standardize.aggregate.aggregators.sql_aggregator import SQLAggregator
-    from mirobody.utils.config import Config
+    from mirobody.kernel.infra.config import Config
 
     export = _hrv_export(tmp_path)
     await _import_as_before(export)
@@ -1287,7 +1287,7 @@ async def test_apple_reimport_preserves_daily_figures_when_calculation_fails(
 async def test_apple_import_and_reimport_cover_every_day_across_chunks(database, monkeypatch, tmp_path, days_count):
     from datetime import timedelta
     from mirobody import cli
-    from mirobody.utils.config import Config
+    from mirobody.kernel.infra.config import Config
 
     first = datetime(2026, 1, 1)
     records = []
@@ -1318,7 +1318,7 @@ async def test_a_phone_zone_and_an_export_offset_for_one_day_write_it_once(datab
     from mirobody import cli
     from mirobody.collect.ingest.repositories.health_data import HealthDataRepository
     from mirobody.standardize import AggregateIndicatorService
-    from mirobody.utils.config import Config
+    from mirobody.kernel.infra.config import Config
 
     pushed = [{"user_id": "1", "indicator": "hrvSDNN", "source": "apple_health", "source_id": "Apple Watch",
                "start_time": datetime.strptime(at + " +0800", "%Y-%m-%d %H:%M:%S %z").astimezone(UTC).replace(tzinfo=None),
@@ -1596,7 +1596,7 @@ async def test_an_apple_imported_plan_has_its_course_wherever_courses_are_read(d
 async def test_health_data_e2e_script_runs_over_synthetic_rows(database, monkeypatch, caplog):
     from mirobody.collect import observations
     from mirobody.server.demo import PHI_CANARY
-    from mirobody.utils.config import Config
+    from mirobody.kernel.infra.config import Config
 
     report = await observations.ingest("1", [
         observations.Draft(name_text="RestingHeartRate-RHR", value_text="60", unit_text="/min",

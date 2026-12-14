@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from fastapi import UploadFile
 from mirobody.collect.files.errors import UploadError
-from mirobody.utils.config.storage import get_storage_client
+from mirobody.kernel.infra.config.storage import get_storage_client
 
 logger = logging.getLogger(__name__)
 

@@ -21,7 +21,7 @@ _ACTIVE_SET = (
 async def fetch_rows(execute: Any, sql: str, params: Mapping[str, Any]) -> list[dict[str, Any]]:
     """`sql`'s rows as dicts, through `execute` (a test's fake) or the database."""
     if execute is None:
-        from mirobody.utils import execute_query
+        from mirobody.kernel.infra import execute_query
 
         execute = execute_query
     return [dict(row) for row in await execute(sql, dict(params)) or []]

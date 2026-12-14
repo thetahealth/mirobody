@@ -3,7 +3,7 @@
 import logging
 
 from mirobody.kernel.ops import is_driver_exception
-from mirobody.utils.scheduler import PullTask, ScheduleType
+from mirobody.kernel.infra.scheduler import PullTask, ScheduleType
 from .rules import DerivedAggregator
 
 logger = logging.getLogger(__name__)
@@ -47,7 +47,7 @@ async def start_derived_scheduler() -> None:
     nothing measured, and a caller should be able to run one without the other.
     """
     global _task
-    from mirobody.utils.scheduler import scheduler
+    from mirobody.kernel.infra.scheduler import scheduler
 
     if _task is not None:
         logger.warning("Derived indicator task already registered")

@@ -11,12 +11,12 @@ from typing import Any
 
 from mirobody.collect.base import LinkRequest, Platform, ProviderInfo, UserProvider
 from mirobody.collect.core import ProviderStatus
-from mirobody.utils.scheduler import scheduler
+from mirobody.kernel.infra.scheduler import scheduler
 from mirobody.collect.ingest import FormatDataInput
 from mirobody.collect.ingest import StandardHealthService
 from mirobody.collect.providers._platform.database_service import ProviderDatabaseService
 from mirobody.kernel.ops import is_driver_exception
-from mirobody.utils.config import Config
+from mirobody.kernel.infra.config import Config
 from .base import BasePullProvider
 from .pull_task import ProviderPullTask
 

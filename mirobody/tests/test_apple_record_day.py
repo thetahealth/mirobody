@@ -62,7 +62,7 @@ def stored(monkeypatch):
     from mirobody.collect import observations
     from mirobody.collect.ingest import StandardHealthService
     from mirobody.standardize import AggregateIndicatorService
-    from mirobody.utils.config import Config
+    from mirobody.kernel.infra.config import Config
 
     batches, ranges = [], []
 
@@ -78,7 +78,7 @@ def stored(monkeypatch):
     monkeypatch.setattr(observations, "user_tz", AsyncMock(return_value="UTC"))
     monkeypatch.setattr(StandardHealthService, "process_standard_data", write)
     monkeypatch.setattr(AggregateIndicatorService, "recalculate_date_range", recalculate)
-    monkeypatch.setattr("mirobody.utils.execute_query", AsyncMock(return_value=[{"n": 0}]))
+    monkeypatch.setattr("mirobody.kernel.infra.execute_query", AsyncMock(return_value=[{"n": 0}]))
     return cli, batches, ranges
 
 

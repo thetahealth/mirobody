@@ -21,10 +21,10 @@ import pytest
 # COLLECTION here rather than skip. Decided at import time, which is the only
 # point early enough (see conftest.py).
 try:
-    from mirobody.utils.config.llm import RouteSpec
-    from mirobody.utils.llm import NoResponse, clients, utils
-    from mirobody.utils.llm.file_processors import backends_openai
-    from mirobody.utils.llm.file_processors.media import VisionImage
+    from mirobody.kernel.infra.config.llm import RouteSpec
+    from mirobody.kernel.infra.llm import NoResponse, clients, utils
+    from mirobody.kernel.infra.llm.file_processors import backends_openai
+    from mirobody.kernel.infra.llm.file_processors.media import VisionImage
 except ImportError as missing:  # pragma: no cover - the minimal install
     pytest.skip(f"needs the [parse] extra: {missing}", allow_module_level=True)
 
@@ -58,7 +58,7 @@ def empty_endpoint(monkeypatch):
 
 
 async def test_structured_output_returns_no_answer(empty_endpoint, caplog):
-    with caplog.at_level(logging.WARNING, logger="mirobody.utils.llm.utils"):
+    with caplog.at_level(logging.WARNING, logger="mirobody.kernel.infra.llm.utils"):
         answer = await utils.async_get_structured_output(_MESSAGES, _SCHEMA)
 
     assert answer is None
@@ -71,7 +71,7 @@ async def test_structured_output_returns_no_answer(empty_endpoint, caplog):
 
 
 async def test_text_completion_returns_no_answer(empty_endpoint, caplog):
-    with caplog.at_level(logging.WARNING, logger="mirobody.utils.llm.utils"):
+    with caplog.at_level(logging.WARNING, logger="mirobody.kernel.infra.llm.utils"):
         answer = await utils.async_get_text_completion(_MESSAGES)
 
     assert answer is None

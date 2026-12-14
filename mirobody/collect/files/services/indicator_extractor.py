@@ -295,7 +295,7 @@ class IndicatorExtractor:
         """
         if not original_text or not original_text.strip():
             return ""
-        from mirobody.utils.llm import async_get_structured_output
+        from mirobody.kernel.infra.llm import async_get_structured_output
 
         answer = await async_get_structured_output(
             messages=[
@@ -436,7 +436,7 @@ class IndicatorExtractor:
     @staticmethod
     async def _llm_extract_one(original_text: str, language: str, *, remainder: bool = False) -> dict | None:
         """One request: the whole text given, `indicators` and `content_info`, or None."""
-        from mirobody.utils.llm import async_get_structured_output
+        from mirobody.kernel.infra.llm import async_get_structured_output
 
         note = f"{REMAINDER_NOTE}\n\n" if remainder else ""
         messages = [

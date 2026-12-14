@@ -91,7 +91,7 @@ SAFE_EXACT = frozenset(
         "key",
         "keys",
         # Config KEY NAMES, for the 1.3.x -> 1.4.0 alias warnings in
-        # `utils/config/config.py`. Exact names, not a `.*_key$` rule: that
+        # `kernel/infra/config/config.py`. Exact names, not a `.*_key$` rule: that
         # would also wave through `api_key` and `secret_key`, which are the
         # one thing a log line must never carry.
         "old_key",
@@ -304,7 +304,6 @@ DEFAULT_TREES: tuple[str, ...] = (
     "mirobody/standardize",
     "mirobody/task",
     "mirobody/user",
-    "mirobody/utils",
 )
 
 

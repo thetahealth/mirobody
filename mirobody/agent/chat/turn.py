@@ -54,9 +54,9 @@ from mirobody.agent.wire.blocks import (
 
 from mirobody.kernel.ops import is_driver_exception
 from mirobody.user.care_circle import CareCircleDenied, resolve_subject, shared_with_me
-from mirobody.utils import execute_query, safe_read_cfg
-from mirobody.utils.sse import heartbeat_seconds
-from mirobody.utils.config import get_default_timezone
+from mirobody.kernel.infra import execute_query, safe_read_cfg
+from mirobody.kernel.infra.sse import heartbeat_seconds
+from mirobody.kernel.infra.config import get_default_timezone
 from mirobody.kernel.i18n import localize
 from mirobody.kernel.tasks import spawn
 
@@ -132,7 +132,7 @@ async def run(params: ChatStreamRequest) -> AsyncGenerator[dict[str, Any], None]
         # The title comes from the user's question alone, so it need not wait
         # for the answer: the sidebar fills in seconds earlier this way. Except
         # on a local model, where it would take half of the model the answer
-        # is written by, and waits for it (`utils/llm/answering.py`).
+        # is written by, and waits for it (`kernel/infra/llm/answering.py`).
         if saved:
             spawn(_summarize_once(params.user_id, params.session_id))
 
@@ -323,7 +323,7 @@ async def _pump(
     queue: asyncio.Queue = asyncio.Queue()
     spawn(_accumulate(blocks, params, queue))
 
-    # Silence-triggered keepalive (see `utils/sse.py` for why it must be
+    # Silence-triggered keepalive (see `kernel/infra/sse.py` for why it must be
     # silence-triggered and how short the interval has to be). A `heartbeat`
     # block rather than an SSE comment, because blocks are the unit here.
     interval = heartbeat_seconds(read=safe_read_cfg)

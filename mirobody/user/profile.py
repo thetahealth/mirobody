@@ -19,9 +19,9 @@ from mirobody.collect.observations import (
 from mirobody.collect.query import PostgresHealthQuery
 from mirobody.kernel.req_ctx import scoped_req_ctx
 from mirobody.kernel.ops import is_driver_exception
-from mirobody.utils import execute_query
-from mirobody.utils.llm import async_get_text_completion
-from mirobody.utils.config import safe_read_cfg
+from mirobody.kernel.infra import execute_query
+from mirobody.kernel.infra.llm import async_get_text_completion
+from mirobody.kernel.infra.config import safe_read_cfg
 
 from .user import age_from_birth
 
@@ -153,7 +153,7 @@ PROFILE_LOCK_RETRY_INTERVAL_SECONDS = 2  # Retry interval when waiting for lock
 # Profile generation must remain serialized across server instances.
 # The provider lock manager holds a Postgres session lock until release;
 # a crashed process closes that session and frees the lock.
-from mirobody.utils.distributed_lock import PullTaskLockManager
+from mirobody.kernel.infra.distributed_lock import PullTaskLockManager
 
 
 class UserProfileLockManager:

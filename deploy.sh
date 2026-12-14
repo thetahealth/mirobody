@@ -189,7 +189,7 @@ ensure_secret() {
 
 ensure_secret PG_PASSWORD
 ensure_secret PG_ENCRYPTION_KEY
-# Decrypts device credentials and OAuth tokens (mirobody/utils/crypto.py).
+# Decrypts device credentials and OAuth tokens (mirobody/kernel/infra/crypto.py).
 # Generated fresh on a new install; left unset in .env on an existing
 # database, where writing it would outrank a real value given later in a
 # config overlay (see the DATABASE_DECRYPTION_KEY case above).
@@ -262,7 +262,7 @@ if [[ -n "${COMPOSE_PROFILES:-}" ]] && ! has_setting COMPOSE_PROFILES; then
     add_setting COMPOSE_PROFILES "$COMPOSE_PROFILES"
 fi
 
-# What the local models would run on (mirobody/utils/config/hardware.py): the
+# What the local models would run on (mirobody/kernel/infra/config/hardware.py): the
 # app's container sees only Docker's VM, so the host is asked, on every run, and
 # the setup page reads the answer from .env. Without a host python3 the page
 # suggests no size; macOS's /usr/bin/python3 is an installer stub until the
@@ -272,11 +272,11 @@ if command -v python3 >/dev/null 2>&1 \
     && { [[ "$(uname -s)" != Darwin || "$(command -v python3)" != /usr/bin/python3 ]] || xcode-select -p >/dev/null 2>&1; }; then
     host_python=python3
 fi
-if [[ -n "$host_python" ]] && hardware="$("$host_python" -I mirobody/utils/config/hardware.py --env 2>/dev/null)" \
+if [[ -n "$host_python" ]] && hardware="$("$host_python" -I mirobody/kernel/infra/config/hardware.py --env 2>/dev/null)" \
     && [[ -n "$hardware" ]]; then
     remove_setting LOCAL_HARDWARE
     add_setting LOCAL_HARDWARE "$hardware"
-    "$host_python" -I mirobody/utils/config/hardware.py --describe "$hardware" "$profiles" || true
+    "$host_python" -I mirobody/kernel/infra/config/hardware.py --describe "$hardware" "$profiles" || true
 fi
 
 # Ask the daemon, which is what pulls: the shell's proxy settings are not the

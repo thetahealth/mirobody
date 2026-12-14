@@ -164,7 +164,7 @@ _RECORDS = (
 async def test_apple_export_daily_rows_get_labels_codes_and_the_right_unit(database, monkeypatch, tmp_path):  # noqa: F811
     from mirobody import cli
     from mirobody.collect.query import PostgresHealthQuery
-    from mirobody.utils.config import Config
+    from mirobody.kernel.infra.config import Config
 
     export = tmp_path / "synthetic-export.xml"
     export.write_text("<HealthData>" + "".join(_RECORDS) + "</HealthData>", encoding="utf-8")

@@ -19,16 +19,16 @@ import asyncio
 import logging
 
 from mirobody.kernel.ops import is_driver_exception
-from mirobody.utils.config.llm import (
+from mirobody.kernel.infra.config.llm import (
     NoProviderError,
     RouteSpec,
     no_provider_message,
     resolve_named,
     resolve_route,
 )
-from mirobody.utils.config.served import ModelNotReady, failed_to_load, served_vision, wait_until_loaded
-from mirobody.utils.llm import backends_anthropic
-from mirobody.utils.llm.answering import wait_for_answers
+from mirobody.kernel.infra.config.served import ModelNotReady, failed_to_load, served_vision, wait_until_loaded
+from mirobody.kernel.infra.llm import backends_anthropic
+from mirobody.kernel.infra.llm.answering import wait_for_answers
 from mirobody.kernel.llm_output import strip_code_fence
 
 from .backends_openai import image_extract

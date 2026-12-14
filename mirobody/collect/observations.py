@@ -46,7 +46,7 @@ from mirobody import standardize
 from mirobody.kernel import metrics, quality, series, units
 from mirobody.kernel.local_day import local_day, resolve_tz, window_for, zone_for
 from mirobody.kernel.ops import is_driver_exception
-from mirobody.utils import db
+from mirobody.kernel.infra import db
 
 logger = logging.getLogger(__name__)
 

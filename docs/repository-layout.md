@@ -19,6 +19,9 @@ mirobody/
 │                  the plumbing: req_ctx · tasks · plugin_dirs ·       │
 │                  i18n · file_types · coerce · llm_output             │
 ├── res/           the shipped LOINC bundles, catalog/metrics.tsv      ┘
+├── kernel/infra/  the shared code that needs more than numpy: config/ · db · llm/ ·
+│                  http · sse · net · prompts · render · log. It imports no stage and
+│                  only the stages import it, so a base install never loads it
 ├── collect/       ① Collect     providers, file parsing, store, read (Postgres)
 ├── standardize/   ② Standardize the pure seam (fold · parse · series · code · names ·
 │                  observation · devices), the catalogue, aggregate/ and derive/
@@ -27,8 +30,6 @@ mirobody/
 │                  only, Office, text), and text becomes readings: parse_file()  [parse]
 ├── mcp/           the MCP server
 ├── server/        the HTTP application: routers, auth, middleware, the built web client
-├── utils/         shared mechanisms that need more than the standard library: config, db,
-│                  llm, http, sse, net, prompts, log
 ├── user/          identity and the care circle: who may read whose record
 └── schema/        the DDL, replayed at boot in dev
 

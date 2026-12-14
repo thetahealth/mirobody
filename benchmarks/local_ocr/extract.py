@@ -111,12 +111,12 @@ async def configure(text_base: str) -> None:
     cwd = os.getcwd()
     os.chdir(run.ROOT)
     try:
-        from mirobody.utils.config.config import Config
+        from mirobody.kernel.infra.config.config import Config
 
         await Config.init()
     finally:
         os.chdir(cwd)
-    from mirobody.utils.config.llm import resolve_route
+    from mirobody.kernel.infra.config.llm import resolve_route
 
     text, ocr = resolve_route("text"), resolve_route("ocr")
     if text is None or text.alias != "local-utils" or ocr is None:

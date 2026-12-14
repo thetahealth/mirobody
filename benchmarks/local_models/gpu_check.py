@@ -36,7 +36,7 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "mirobody" / "utils" / "config"))
+sys.path.insert(0, str(ROOT / "mirobody" / "kernel" / "infra" / "config"))
 import hardware  # standard library only, as deploy.sh runs it
 
 SIZES = {"small": "minicpm5-2b", "medium": "minicpm5-15b-a2.5b", "large": "qwen4-35b-a3b"}

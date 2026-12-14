@@ -11,8 +11,8 @@ from pydantic import BaseModel
 from mirobody.user.auth.jwt import ACCESS_TOKEN_TYPE, validator_from_config
 from mirobody.server.auth import verify_token
 from mirobody.server.envelope import err, failed, ok
-from mirobody.utils import execute_query
-from mirobody.utils.config import get_default_timezone, global_config
+from mirobody.kernel.infra import execute_query
+from mirobody.kernel.infra.config import get_default_timezone, global_config
 from mirobody.user import care_circle as cc
 from mirobody.user.user import get_user
 from mirobody.kernel.local_day import zone_for

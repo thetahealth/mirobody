@@ -27,8 +27,8 @@ if TYPE_CHECKING:
 from mirobody.collect.files.errors import UploadError, failure_reason, reason_phrases, say
 from mirobody.documents.extract import PartialText
 from mirobody.kernel.ops import is_driver_exception
-from mirobody.utils.config.llm import no_provider_message, resolve_route
-from mirobody.utils.config.served import ModelNotReady, still_loading, wait_until_loaded
+from mirobody.kernel.infra.config.llm import no_provider_message, resolve_route
+from mirobody.kernel.infra.config.served import ModelNotReady, still_loading, wait_until_loaded
 from mirobody.kernel.i18n import localize
 from mirobody.kernel.req_ctx import request_language
 from mirobody.kernel.tasks import spawn
@@ -189,7 +189,7 @@ class BaseFileHandler(abc.ABC):
             logger.info("upload stored: file_key=%s", unique_filename)
             return full_url
 
-        from mirobody.utils.config.storage import get_storage_client
+        from mirobody.kernel.infra.config.storage import get_storage_client
 
         # The file is stored; a URL that cannot be signed now is signed again
         # when the file list is read (`drive_listing.regenerate_file_url`).
@@ -388,7 +388,7 @@ class BaseFileHandler(abc.ABC):
         gets. The file itself, its text and its search index are unaffected;
         only the indicator rows are not produced.
         """
-        from mirobody.utils.config import safe_read_cfg
+        from mirobody.kernel.infra.config import safe_read_cfg
 
         raw = safe_read_cfg("ENABLE_INDICATOR_EXTRACTION", "1").strip().lower()
         return raw not in ("0", "false", "no", "off")
@@ -597,7 +597,7 @@ class BaseFileHandler(abc.ABC):
     ):
         """Save original_text to th_files table by file_key."""
         try:
-            from mirobody.utils.db import execute_query
+            from mirobody.kernel.infra.db import execute_query
 
             sql = """
                 UPDATE th_files
