@@ -2018,8 +2018,10 @@ def test_a_qualitative_cre_does_not_borrow_creatinines_scale():
 #: ratchet: lower it when a fix lands. Most of the rest needs more than a
 #: family entry: `%` admitted for `RelTime` would switch `PT 62 %` to an INR
 #: code, and `/mL` is declared on log counts. `%` for `VRto`/`RelVol` came
-#: in with the measured spirometry codes (#343): 1087 -> 1066.
-REFUSED_OWN_UNIT_CEILING = 1066
+#: in with the measured spirometry codes (#343): 1087 -> 1066. The 2026-12
+#: cut added 3,008 codes (#449), 64 of them refusing a unit they declare and
+#: none of the codes kept before: 1066 -> 1130.
+REFUSED_OWN_UNIT_CEILING = 1130
 
 
 def test_the_unit_gate_admits_the_units_loinc_declares(resolver):

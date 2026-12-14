@@ -5,16 +5,32 @@ release directory and writes the rows the resolver is allowed to answer with.
 Rows are deleted, never edited (LOINC licence 5.8 section 3); every column that
 leaves here is a LOINC column with its content unchanged.
 
-The rule is the one measured on LOINC 2.83 (63,542 of 99,737 ACTIVE codes):
+The question for every code is whether it can carry one result about a
+person: their body, a specimen of theirs, or the fetus they carry. The rule,
+measured on LOINC 2.83 (66,159 of 99,737 ACTIVE codes):
 
     STATUS == ACTIVE
     and CLASSTYPE in {1 laboratory, 2 clinical}
     and CLASS family not in DROP_FAMILIES
+    and (CLASS family in READING_FAMILIES implies `reading_gate`)
     and SCALE_TYP not in {Doc, Nar, -, Set, Multi}
     and (CLASS in H&P classes implies SCALE_TYP in {Qn, Ord})
     and (CLASS is PANEL.* implies subclass in PANEL_KEEP)
+    and not about something other than the person (`not_the_person`)
     or the code is on the explicit whitelist (device base table + metrics)
     minus rows carrying EXTERNAL_COPYRIGHT_NOTICE (owner's call, 2026-09-14)
+
+and a set of codes that differ only in the side of the body (`side_sets`) is
+kept whole or not at all, which `broken_side_sets` checks at build time.
+
+The 2026-09-20 rule dropped nine families whole as families that "never hold
+a reading" (63,416 codes). Each of them holds readings beside its documents and
+orders, and the resolver benchmark it was measured on has no case from any
+of them, so the loss did not show (#449): every left- and right-eye code
+(axial length 64742-0/66067-0, intraocular pressure 79892-6/79893-4), CD4
+count 24467-3 and the CD4/CD8 ratio, fetal biometry, DXA T-scores and liver
+stiffness. A name for one of them answered nothing or a wrong code: `CD4+ T
+cells` answered a SARS-CoV-2 stimulation assay (101644-3).
 
 Usage:
     python -m standardize_build.loinc_cut --loinc /path/to/Loinc_2.83 --out mirobody/standardize/data/loinc
@@ -24,19 +40,47 @@ from __future__ import annotations
 
 import argparse
 import csv
+import re
 import sys
-from collections import Counter
+from collections import Counter, defaultdict
+from collections.abc import Iterable
 from pathlib import Path
 
-# CLASS families that never hold a reading. "PATIENT SAFETY" and "NR STATS" are
-# single families with a space in them, so this is a literal tuple, not split().
+# CLASS families whose codes are not results about a person: documents and
+# attachments, orders, survey and research instruments, registry, trial and
+# tumour-registry fields, administered doses and intake, facility statistics.
+# "PATIENT SAFETY" and "NR STATS" are single families with a space in them, so
+# this is a literal tuple, not split().
 DROP_FAMILIES = frozenset((
-    "SURVEY", "DOC", "RAD", "ATTACH", "ADMIN", "PHENX", "NIH", "DENTAL", "CELLMARK", "DOCUMENT", "NEMSIS",
+    "SURVEY", "DOC", "ATTACH", "ADMIN", "PHENX", "NIH", "DENTAL", "DOCUMENT", "NEMSIS",
     "CLINTRIAL", "PATIENT SAFETY", "TIMP", "ART", "MEPS", "APTA", "UPDRS", "HL7", "LABORDERS", "NR STATS",
-    "OB", "EYE", "TUMRRGT", "SURG", "ED", "TRAUMA", "IO_OUT", "IO_IN", "IO", "IO_IN_SALTS+CALS", "VACCIN", "MEDS",
-    "PUBLICHEALTH", "NEONAT", "TRNSPLNT", "ONCOLOGY", "AUDIO", "ICU", "GEN", "GI", "FUNCTION", "VOLUME", "MISC",
-    "DRUGDOSE", "SPEC",
+    "TUMRRGT", "SURG", "ED", "TRAUMA", "IO_OUT", "IO_IN", "IO", "IO_IN_SALTS+CALS", "VACCIN", "MEDS",
+    "PUBLICHEALTH", "TRNSPLNT", "ONCOLOGY", "ICU", "FUNCTION", "VOLUME", "MISC", "DRUGDOSE",
 ))
+
+#: Families that hold readings among their documents, orders and device
+#: records, gated code by code (`reading_gate`): eye and ear exams, obstetric
+#: ultrasound, lymphocyte subsets, imaging measurements (bone density, liver
+#: stiffness), neonatal scores, vascular and gastric measurements, specimen
+#: volume and appearance.
+READING_FAMILIES = frozenset(("EYE", "OB", "AUDIO", "CELLMARK", "RAD", "NEONAT", "GEN", "GI", "SPEC"))
+READING_SCALES = frozenset({"Qn", "Ord", "OrdQn"})
+#: Properties that say when or who, never what was measured.
+NOT_A_MEASURE = frozenset({"TmStp", "TmStpRange", "Date", "DateRange", "Addr", "ID", "EmailAddr", "Tele", "URI"})
+#: Reading-family classes about a device, a prescription, a treatment or a
+#: questionnaire: contact-lens fitting, spectacles and the lensmeter that reads
+#: them, retinal laser parameters, eye-history questions.
+NOT_A_READING_CLASS = frozenset({"EYE.CONTACT_LENS", "EYE.GLASSES", "EYE.LENSOMETRY", "EYE.RETINAL_RX", "EYE.HX",
+                                 "EYE.HX.NEI"})
+#: A specimen's own bookkeeping and the analyser's interference indices.
+SPEC_BOOKKEEPING = re.compile(r"interference index|^Specimen collection|^Number of specimens", re.I)
+#: An exam's own metrics: fluoroscopy time and radiation dose.
+RAD_PROCEDURE = re.compile(r"^Fluoroscopy|dose\b", re.I)
+#: A blood product unit is not the person it is transfused into, and an
+#: inventory attribute is not a reading of the device it describes.
+PRODUCT_UNIT = re.compile(r"(^|\^)BPU\b")
+DEVICE_ATTRIBUTE = re.compile(r"^(Type|Name|Vendor name|Model|Lot number|Serial number|Manufacturer|Device name|"
+                              r"Cleaning method|Institution inventory number)\b", re.I)
 
 DROP_SCALES = frozenset({"Doc", "Nar", "-", "Set", "Multi"})
 
@@ -82,6 +126,10 @@ def gate(row: dict[str, str]) -> str:
     cls = row["CLASS"]
     if family(cls) in DROP_FAMILIES:
         return "class"
+    if family(cls) in READING_FAMILIES:
+        why = reading_gate(row)
+        if why:
+            return why
     if family(cls) == "PANEL":
         # Panels are organizers, not readings: their SCALE is "-" by design
         # and the scale gate does not apply to them.
@@ -91,7 +139,88 @@ def gate(row: dict[str, str]) -> str:
         return "scale"
     if cls in HP_CLASSES and scale not in HP_KEEP_SCALES:
         return "hp-scale"
+    return not_the_person(row)
+
+
+def reading_gate(row: dict[str, str]) -> str:
+    """Why a code of a reading family is out, or "": it must take a value
+    (Qn, Ord or OrdQn; a family's Nom codes are mostly device and image
+    metadata), observe rather than order, measure rather than date, and be
+    about the person rather than their spectacles, a specimen's paperwork
+    or the exam's own dose."""
+    cls = row["CLASS"]
+    if row["SCALE_TYP"] not in READING_SCALES:
+        return "reading:scale"
+    if row["ORDER_OBS"] == "Order":
+        return "reading:order"
+    if row["PROPERTY"] in NOT_A_MEASURE:
+        return "reading:when-or-who"
+    if cls in NOT_A_READING_CLASS:
+        return "reading:not-the-person"
+    if family(cls) == "SPEC" and SPEC_BOOKKEEPING.search(row["COMPONENT"]):
+        return "reading:specimen-bookkeeping"
+    if family(cls) == "RAD" and RAD_PROCEDURE.search(row["COMPONENT"]):
+        return "reading:procedure-metric"
     return ""
+
+
+def not_the_person(row: dict[str, str]) -> str:
+    """Why a code the families keep is about something other than a person,
+    or "": a test on a donated blood product unit, a volume of product
+    transfused (an intake record, which the IO families drop), a device's
+    inventory attribute. None of them is a benchmark case or a whitelisted
+    code, measured on LOINC 2.83."""
+    system = row["SYSTEM"]
+    if PRODUCT_UNIT.search(system):
+        return "foreign:product-unit"
+    if system == "Dose" and row["CLASS"] == "BLDBK":
+        return "foreign:transfused"
+    if (system.endswith("device") or system == "{Device}") and row["SCALE_TYP"] == "Nom" \
+            and DEVICE_ATTRIBUTE.search(row["COMPONENT"]):
+        return "foreign:device-attribute"
+    return ""
+
+
+def decide(row: dict[str, str], whitelist: dict[str, str]) -> tuple[str, bool]:
+    """`(why, whitelisted)`: why the row is out ("" when it stays), and
+    whether the whitelist is what kept it. The licence notice wins over the
+    whitelist."""
+    why = gate(row)
+    whitelisted = bool(why) and row["LOINC_NUM"] in whitelist
+    if whitelisted:
+        why = ""
+    if not why and row["EXTERNAL_COPYRIGHT_NOTICE"].strip():
+        why = "licence"
+    return why, whitelisted and not why
+
+
+_SIDE = re.compile(r"^(?P<base>.*?)\.(?P<side>left|right|bilateral)(?P<rest>(\..*)?(\^.*)?)$", re.I)
+
+
+def side_sets(rows: Iterable[dict[str, str]]) -> list[list[str]]:
+    """The ACTIVE codes that measure one thing on each side of the body, one
+    list per thing: every axis equal but the SYSTEM, which differs only in
+    `.left`, `.right` or `.bilateral` (`Eye.right`, `Kidney.left^Fetus`) or
+    in having none. Only sets with a left or a right member."""
+    sets: dict[tuple[str, ...], list[tuple[str, str]]] = defaultdict(list)
+    for r in rows:
+        if r["STATUS"] != "ACTIVE":
+            continue
+        m = _SIDE.match(r["SYSTEM"])
+        base, side = (m["base"] + (m["rest"] or ""), m["side"].lower()) if m else (r["SYSTEM"], "")
+        key = (r["COMPONENT"], r["PROPERTY"], r["TIME_ASPCT"], base, r["SCALE_TYP"], r["METHOD_TYP"])
+        sets[key].append((side, r["LOINC_NUM"]))
+    return [sorted(code for _, code in members) for members in sets.values()
+            if any(side in ("left", "right") for side, _ in members)]
+
+
+def broken_side_sets(rows: Iterable[dict[str, str]], kept: set[str], licensed_out: set[str]) -> list[list[str]]:
+    """The side sets the cut keeps in part. A bundle with one eye's code
+    would file the other eye's reading under it, the way every unsided name
+    once did (#449). A member out only for its licence notice does not break
+    its set: the notice is not ours to reproduce."""
+    return [members for members in side_sets(rows)
+            if any(c in kept for c in members) and not all(c in kept or c in licensed_out for c in members)]
 
 
 def read_whitelist(path: Path) -> dict[str, str]:
@@ -106,29 +235,42 @@ def read_whitelist(path: Path) -> dict[str, str]:
     return out
 
 
-def cut(loinc_csv: Path, whitelist: dict[str, str]) -> tuple[list[dict[str, str]], list[dict[str, str]], Counter]:
+def cut_rows(rows: list[dict[str, str]], whitelist: dict[str, str]) -> tuple[list[dict[str, str]], list[tuple[dict[str, str], str]], Counter]:
+    """`(kept, out, reasons)` for a release's rows: the rows kept, each ACTIVE
+    row left out with why, and a count by reason (`whitelist` counts what the
+    whitelist kept). Raises when a side set is kept in part."""
     kept: list[dict[str, str]] = []
-    gated: list[dict[str, str]] = []
+    out: list[tuple[dict[str, str], str]] = []
     reasons: Counter = Counter()
+    for row in rows:
+        why, whitelisted = decide(row, whitelist)
+        reasons["whitelist"] += whitelisted
+        if why:
+            reasons[why] += 1
+            if row["STATUS"] == "ACTIVE":
+                out.append((row, why))
+            continue
+        kept.append(row)
+    broken = broken_side_sets(rows, {r["LOINC_NUM"] for r in kept},
+                              {r["LOINC_NUM"] for r, why in out if why == "licence"})
+    if broken:
+        raise SystemExit(f"the cut keeps {len(broken)} side sets in part, e.g. {broken[:3]}")
+    return kept, out, reasons
+
+
+def read_rows(loinc_csv: Path) -> list[dict[str, str]]:
     with loinc_csv.open(newline="", encoding="utf-8") as f:
         reader = csv.DictReader(f)
-        missing = [c for c in AXIS_COLUMNS if c not in reader.fieldnames]
+        missing = [c for c in (*AXIS_COLUMNS, "ORDER_OBS", "EXTERNAL_COPYRIGHT_NOTICE") if c not in reader.fieldnames]
         if missing:
             raise SystemExit(f"{loinc_csv}: missing columns {missing}")
-        for row in reader:
-            why = gate(row)
-            if why and row["LOINC_NUM"] in whitelist:
-                why = ""
-                reasons["whitelist"] += 1
-            if not why and row["EXTERNAL_COPYRIGHT_NOTICE"].strip():
-                why = "licence"
-            if why:
-                reasons[why] += 1
-                if row["STATUS"] == "ACTIVE":
-                    gated.append({**{c: row[c] for c in GATED_COLUMNS if c != "gate"}, "gate": why})
-                continue
-            kept.append({c: row[c] for c in AXIS_COLUMNS})
-    return kept, gated, reasons
+        return list(reader)
+
+
+def cut(loinc_csv: Path, whitelist: dict[str, str]) -> tuple[list[dict[str, str]], list[dict[str, str]], Counter]:
+    kept, out, reasons = cut_rows(read_rows(loinc_csv), whitelist)
+    gated = [{**{c: row[c] for c in GATED_COLUMNS if c != "gate"}, "gate": why} for row, why in out]
+    return [{c: row[c] for c in AXIS_COLUMNS} for row in kept], gated, reasons
 
 
 def write_tsv(path: Path, rows: list[dict[str, str]], columns: list[str]) -> None:

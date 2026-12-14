@@ -69,6 +69,11 @@ _COMPONENT, _PROPERTY, _TIME, _SYSTEM, _SCALE, _METHOD, _CONSUMER = range(7)
 #: translation.
 _OMIT_TIME = frozenset({"Pt", "XXX", ""})
 _OMIT_SYSTEM = frozenset({"XXX", "^Patient", "*", "*^Patient", ""})
+# A blood-group antigen in LOINC's newer consumer names: `Jk^a antibody`,
+# `C^G antibody`. Its older names, and blood banks, write `Yt(a)`; a caret
+# is markup nobody reads. One or two letters only, so a qualifier such as
+# `Thromboelastography^after addition of heparinase` is left alone.
+_ANTIGEN_SUPERSCRIPT = re.compile(r"(?<=[A-Za-z])\^([A-Za-z]{1,2})\b")
 #: Specimens a Chinese report leaves unsaid: 血红蛋白 is a blood test without saying so.
 _BLOOD = frozenset({"Bld", "BldA", "BldV", "BldC", "Ser", "Plas", "Ser/Plas", "Ser/Plas/Bld", "Ser/Bld", "Plas/Bld"})
 
@@ -112,7 +117,7 @@ def chinese_names(code: str) -> Names | None:
                or _catalogue_by_series().get(_series(code))
                or row[_CONSUMER]
                or _from_parts(row, english))
-    return Names(display, _facets(row, english, "zh"))
+    return Names(_ANTIGEN_SUPERSCRIPT.sub(r"(\1)", display), _facets(row, english, "zh"))
 
 
 @lru_cache(maxsize=8192)
@@ -121,7 +126,7 @@ def english_names(code: str) -> Names | None:
     row = _row(_english_parts(), code)
     if english is None or row is None:
         return None
-    return Names(row[_CONSUMER], _facets(row, english, "en"))
+    return Names(_ANTIGEN_SUPERSCRIPT.sub(r"(\1)", row[_CONSUMER]), _facets(row, english, "en"))
 
 
 def label_for(system: str, code: str, language: str) -> str:

@@ -222,13 +222,14 @@ _DRAWS: list[tuple[Timing, tuple[str, ...], tuple[str, ...]]] = [
     (Timing("peak", None, ""), ("{en} peak",), ("{zh}峰浓度",)),
 ]
 
-#: 734 of 766 when this was written. Raise it when more answer; never lower it
-#: to make a red build green. The other 32 refuse as `timing`, rightly: LOINC
-#: codes those draws in another specimen or property than the analyte's own
-#: name reaches (fasting ketones only in urine, `肾上腺素` answers urine
-#: epinephrine and its challenge draws are plasma), and answering across that
-#: would file a reading under a specimen nobody printed.
-DRAW_COVERAGE_FLOOR = 734 / 766
+#: Draws answered, of 768. Raise it when more answer; never lower it to make
+#: a red build green. A count, not a share: the 2026-12 cut added imaging
+#: codes whose `diameter` has a baseline draw, two cases that refuse rightly,
+#: and a share fell with no answer lost (#449). The other 34 refuse as
+#: `timing`: LOINC codes those draws in another specimen or property than the
+#: analyte's own name reaches (fasting ketones only in urine), and answering
+#: across that would file a reading under a specimen nobody printed.
+DRAWS_ANSWERED_FLOOR = 734
 
 
 def _chinese_names(resolver) -> dict[str, str]:
@@ -286,4 +287,4 @@ def test_a_drawn_name_never_answers_another_series(resolver):
     print(f"\ndraws: {answered}/{total} answered, {total - answered - len(wrong)} refused as timing")
     assert total > 500
     assert not wrong, wrong[:20]
-    assert answered / total >= DRAW_COVERAGE_FLOOR
+    assert answered >= DRAWS_ANSWERED_FLOOR

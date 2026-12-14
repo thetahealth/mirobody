@@ -1960,6 +1960,16 @@ LIP	lipase
 # `酸碱度` answered ionized calcium adjusted to pH 7.4 (19072-8). The bare
 # word names no specimen; urine prints 尿酸碱度, which already answers 2756-5.
 酸碱度	!ambiguous
+# `视力` alone posts only LOINC's NEAR acuity codes (by phoropter, corrected
+# or not), and a report's 视力 is a distance chart read (#449).
+视力	!ambiguous
+視力	!ambiguous
+# Every bone-density T-score code names a site (calcaneus, spine, hip,
+# femur, forearm) and none is site-unspecified; once imaging joined the
+# bundle, `骨密度` answered the heel (101804-3) and `T-score` the hip.
+骨密度	!ambiguous
+T-score	!ambiguous
+T score	!ambiguous
 # The English name of 基础代谢率, which abstains for the reason given in
 # test_engine_coverage_devices.py; it answered the MET-and-RMR panel.
 Basal metabolic rate	!uncoded

@@ -187,6 +187,33 @@ model can name until the OCR says which tab is shown; and `mirobody parse`,
 which has its own prompt and no table rules, and keeps only `初始体重` from
 these screens on 1.6.3.
 
+### What is left of a reading's side of the body
+
+**Status:** open. Found by #449, whose eye biometry report the fixes for it
+were measured on.
+
+* **One eye's repeat scan of an equal value is still folded.** The report
+  prints axial length 23.47 twice for one eye (two scans), and the left
+  eye's third keratometry round equals its first. `same_reading` reads
+  those as one printing read twice, by the table rules and the model. A
+  scan's ordinal is not in the row, so nothing tells the two apart yet.
+* **`K1`, `K2`, `AL` and `Comp. AL` have no code.** Under an eye heading
+  they are keratometry and axial length; elsewhere `K1` is vitamin K1 and
+  `AL` an antigen. They belong in `res/loinc/panel_terms.tsv` under an eye
+  panel, which needs a heading rule for eye reports first.
+* **`Axial length` alone is body height** (8302-2): LOINC lists it among
+  that code's related names. A side moves it to the eye; with no side it
+  stays the person-level answer the patient guard in `_pick` protects.
+* **A bare organ guesses its measure.** `左肾` answers one of the left
+  kidney's ultrasound measures (11826-5 now, 15286-8 before the cut added
+  more of them). An organ is not a measurement and should abstain.
+* **`standardize_reading` over MCP takes no heading.** A client can state
+  the side in the name (`IOP OS`); it cannot pass the column heading the
+  file pipeline reads.
+* **A tie between two specimens is broken by code order.** `稠度` and
+  `能量含量` name no specimen and two codes tie at rank 0; the cut's added
+  code changed which one comes first. Both answers are guesses.
+
 ## Structural work
 
 ### Store each coded series in its reference unit

@@ -1,6 +1,56 @@
 ## Unreleased
 
+### Upgrade notes
+
+- **A file uploaded before this release may be missing readings: read it
+  again.** The left eye of an eye report, every repeat measurement after the
+  first and a urine 白细胞 printed after a blood 白细胞 were dropped as
+  repeats (below). `POST /api/v1/data/reprocess-file` with the file's
+  `file_key` (docs/file-processing.md) erases what the file stored and reads
+  it again. `mirobody recode` codes stored readings with the new vocabulary;
+  a reading with no side printed near it keeps the decision id it had.
+
 ### Fixed
+
+- **A document's second reading of one name, at one time, was dropped as a
+  repeat (#449).** Every row of a file had one identity per name and time,
+  so the database kept the first and counted the rest as replays: an eye
+  report's left eye, printed under the right eye's name with the side above
+  its column, the second and third keratometry rounds, and a check-up's
+  urine 白细胞 after its blood 白细胞. The upload still reported them
+  stored. The writer now numbers a file's repeats of one name and time
+  (`source_record_id` `repeat:2`, `repeat:3`), so each is stored, and a
+  replay of the same extraction is still skipped row for row. How to tell:
+  an eye report's `Comp. AL` shows two readings, one per eye.
+- **The vocabulary had no code for either eye, and no CD4 count (#449).**
+  The 2026-09-20 cut dropped nine LOINC families whole (eye, obstetrics,
+  audiology, cell markers, imaging, neonatal, genetics, GI, specimen) as
+  families that never hold a reading. Each holds readings beside its forms
+  and orders, and the resolver benchmark has no case from any of them, so
+  the loss did not show. The cut now keeps their codes that take a value
+  about the person and drops their orders, dates, spectacle prescriptions,
+  specimen paperwork and exam doses; it drops tests on a donated blood
+  product unit, volumes transfused and device attributes from every family;
+  and it keeps a code's left, right and unsided siblings together or fails
+  the build. 66,159 codes (was 63,416): 3,008 added, 265 removed. How to
+  tell: `mirobody resolve "CD4+ T cells"` answers 24467-3, not a SARS-CoV-2
+  stimulation assay (101644-3), and `IOP OS` answers 79893-4.
+- **A side of the body printed with a reading did not reach its code
+  (#449).** LOINC puts the side in the code (64742-0 is the right eye's
+  axial length, 66067-0 the left's). The resolver now reads a side from the
+  name (`右眼眼压`, `IOP OD`, `眼压(左)`) or, when the name has none, from
+  its section heading (`轴长值 OS | 左`), and answers that side's code. A
+  name with one code per side and no side printed anywhere (`眼轴长度`) is
+  `needs-input`, reason `side:unstated`, instead of the right eye's code
+  LOINC's Chinese variant happens to list it under. Uncoded readings of the
+  two sides keep two local series. The OCR and extraction prompts now keep
+  a column's side heading with every block under it, and two sides with one
+  value are no longer folded into one reading. `视力`, `骨密度` and
+  `T-score` abstain rather than answer a near-vision, heel or hip code. How
+  to tell: an eye report's two axial lengths chart as two series.
+- **A blood-group antigen read `Jk^a antibody`.** LOINC's newer consumer
+  names write the antigen with a caret; the label now reads `Jk(a)`, as
+  LOINC's older names and blood banks write it.
 
 - **The first-run recording still showed Qwen3.8-27B as the large local
   size.** `docs/images/setup-demo.gif` and its Chinese, Japanese and Russian

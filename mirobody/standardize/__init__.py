@@ -96,6 +96,7 @@ from .unit_spec import (
     unit_profile,
 )
 from mirobody.kernel.metrics import build_indicator_name
+from mirobody.lexical import SIDE_BOTH, SIDE_LEFT, SIDE_RIGHT, heading_side, printed_side
 
 #: The pure seam, imported above. `code` is the function, not the module;
 #: `from mirobody.standardize.code import code` still reaches the module.
@@ -143,6 +144,11 @@ _SEAM = [
     "series_id",
     "series_members",
     "series_of",
+    "SIDE_BOTH",
+    "SIDE_LEFT",
+    "SIDE_RIGHT",
+    "heading_side",
+    "printed_side",
     "symptom_series_id",
     "unit_key",
     "unit_label",

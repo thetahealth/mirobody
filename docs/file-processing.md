@@ -726,8 +726,8 @@ Authorization: Bearer <token>
 Reads a filed document again from its stored object: the retry for a file
 that failed, which could otherwise only be deleted and uploaded again. The
 readings taken from it before are erased first, because extraction does not
-overwrite: a reading with the same name, time and source is skipped, so a
-second read on top of the first would keep a wrong value and file a reading
+overwrite: a reading with the same name, time, source and place in the
+document is skipped, so a second read on top of the first would keep a wrong value and file a reading
 whose date moved beside the old one. The row turns `processing` and the
 outcome lands on it as an upload's does; a report date the person set stays.
 

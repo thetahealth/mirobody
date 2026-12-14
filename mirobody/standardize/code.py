@@ -31,6 +31,7 @@ import hashlib
 from functools import lru_cache
 
 from mirobody import units
+from mirobody.lexical import heading_side
 from .fold import unit_key
 from .outcome import (
     LOINC_SYSTEM,
@@ -75,13 +76,16 @@ def release() -> str:
         return "none"
 
 
-def decision_id(name_key: str, unit_ucum: str, value_kind: str, rel: str, rule: str) -> str:
+def decision_id(name_key: str, unit_ucum: str, value_kind: str, rel: str, rule: str, side: str = "") -> str:
     """Sixteen hex characters of SHA-256 over the inputs a coding depends
     on. Two readings that fold to the same key, unit and kind share one
     decision under one release and one rule, by construction. `code()`
     passes the printed unit's folded key as `unit_ucum` when it did not
-    normalize, as the writer's `local_key` does."""
-    joined = "\x1f".join((name_key, unit_ucum or "", value_kind, rel, rule))
+    normalize, as the writer's `local_key` does. `side` is the side a
+    heading lends the reading (`heading_side`): the left eye's `Comp. AL`
+    is another decision than the right eye's. Left out when empty, so every
+    decision made before it existed keeps its id."""
+    joined = "\x1f".join((name_key, unit_ucum or "", value_kind, rel, rule) + ((side,) if side else ()))
     return hashlib.sha256(joined.encode("utf-8")).hexdigest()[:16]
 
 
@@ -222,17 +226,20 @@ def code(
     """One reading to one `Coding`. See the module docstring for the order
     of authority. `local_key` is the series of the reading when it stays
     uncoded; `name_key` is what the decision is shared under; `panel_text`
-    is the section heading the reading was printed under, as printed."""
+    is the section heading the reading was printed under, as printed. A
+    side that heading states moves every route's code to the same
+    measurement on that side, when the bundle has one."""
     rel = release()
     local = local_series_id(local_key)
     # The unit a decision depends on: a printed unit that did not normalize
     # still decides (it is why a reading needs input), so it is told apart
     # from no unit at all, or the two outcomes would share one decision row.
     unit_part = unit_ucum or unit_key(unit_text)
+    side = heading_side(name_text, panel_text)
 
     if alias is not None:
         rule = f"{RULE_ALIAS}:{alias.scope}"
-        did = decision_id(name_key, unit_part, value_kind, rel, rule)
+        did = decision_id(name_key, unit_part, value_kind, rel, rule, side)
         if not alias.code:
             return Coding(OUTCOME_REFUSED, local, did, rule, rel, reason="alias:not-standard")
         if alias.code_system and alias.code_system != LOINC_SYSTEM:
@@ -255,6 +262,7 @@ def code(
             if verdict.outcome == "switched" and verdict.code:
                 evidence = ("alias", "unit=switched", f"variant_of={loinc}", f"why={verdict.rejected_reason}")
                 loinc = verdict.code
+        loinc, evidence = _on_side(loinc, side, evidence)
         return _coded(loinc, did, rule, rel, local, value_kind, value_num, unit_ucum, evidence, unit_text)
 
     from mirobody.engine import get_resolver, resolve_reading
@@ -263,7 +271,7 @@ def code(
     if scoped is not None:
         panel, loinc = scoped
         rule = f"{RULE_PANEL}:{panel}"
-        did = decision_id(name_key, unit_part, value_kind, rel, rule)
+        did = decision_id(name_key, unit_part, value_kind, rel, rule, side)
         evidence = (f"panel={panel}",)
         if unit_text or unit_ucum:
             # The unit is checked as the resolver checks its own answer: it
@@ -280,14 +288,23 @@ def code(
             if verdict.outcome == "switched" and verdict.code:
                 evidence += ("unit=switched", f"variant_of={loinc}")
                 loinc = verdict.code
+        loinc, evidence = _on_side(loinc, side, evidence)
         return _coded(loinc, did, rule, rel, local, value_kind, value_num, unit_ucum, evidence, unit_text)
 
-    hit = resolve_reading(name_text, value_text or None, unit_text or unit_ucum or None)
+    hit = resolve_reading(name_text, value_text or None, unit_text or unit_ucum or None, side=side)
     evidence = (
         f"term={name_text}", f"method={hit.method}", f"candidates={hit.candidates}",
         "axes=" + ",".join(hit.evidence), f"unit_recognized={hit.unit_recognized}",
-    )
-    did = decision_id(name_key, unit_part, value_kind, rel, RULE_ENGINE)
+    ) + ((f"side={side}",) if side else ())
+    did = decision_id(name_key, unit_part, value_kind, rel, RULE_ENGINE, side)
+    if hit.reason_kind == "side":
+        # `眼轴长度` with no OD or OS anywhere near it: LOINC has the right
+        # eye's code and the left eye's and no other, and the reading is one
+        # of them. A person can say which; the code is never guessed (#449).
+        return Coding(
+            OUTCOME_NEEDS_INPUT, local, did, RULE_ENGINE, rel, reason="side:unstated",
+            evidence=evidence + (f"rejected={hit.rejected_code}", f"why={hit.rejected_reason}"),
+        )
     if hit.rejected_code and not hit.loinc:
         # The name reached a code and the printed unit contradicts every code
         # of that analyte: one of the two was read wrong, and a person can say
@@ -314,6 +331,21 @@ def code(
         return Coding(OUTCOME_NEEDS_INPUT, local, did, RULE_ENGINE, rel, reason=f"engine:untrusted:{hit.method}", evidence=evidence)
     return _coded(hit.loinc, did, RULE_ENGINE, rel, local, value_kind, value_num, unit_ucum,
                   evidence + (f"canonical={hit.canonical}",), unit_text)
+
+
+def _on_side(loinc: str, side: str, evidence: tuple[str, ...]) -> tuple[str, tuple[str, ...]]:
+    """`loinc` moved to the heading's side when the bundle has that side's
+    code; unchanged otherwise. A confirmed alias names the analyte, as it
+    does for the unit: one confirmed on the right eye's `Comp. AL` still
+    codes the left eye's to the left eye."""
+    if not side:
+        return loinc, evidence
+    from mirobody.engine import get_resolver
+
+    moved = get_resolver().side_variant(loinc, side)
+    if moved and moved != loinc:
+        return moved, evidence + (f"side={side}", f"side_of={loinc}")
+    return loinc, evidence + (f"side={side}",)
 
 
 def _coded(

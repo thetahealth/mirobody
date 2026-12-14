@@ -32,7 +32,8 @@ from mirobody._bundle import (
 )
 from mirobody._strtab import StringTable
 from mirobody.lexical import (
-    SPECIMEN_SYSTEMS, fold_plural, index_fold, is_component_suffix, measure_stems, measure_synonyms, split_camel,
+    SIDE_LEFT, SIDE_RIGHT, SPECIMEN_SYSTEMS, fold_plural, index_fold, is_component_suffix, measure_stems,
+    measure_synonyms, printed_side, split_camel,
     split_specimen_prefix, split_trailing_hyphen, split_timing, split_trailing_latin, split_trailing_parenthetical,
     split_trailing_space_acronym, says_testing, strip_report_marks, surface_variants, Timing,
 )
@@ -170,6 +171,29 @@ _SPECIMEN_SYNONYMS: dict[str, tuple[str, ...]] = {
 # decoding is paid only for the row that wins.
 _PLAIN_SPECIMEN = re.compile(rb"in (Serum or Plasma|Blood)\b", re.I)
 _SPECIAL_SPECIMEN = re.compile(rb"\b(cord|capillary|venous|arterial|dialysis)\b", re.I)
+# A fetal ORGAN's measurement (SYSTEM `Kidney.left^Fetus`), kept behind the
+# person's own when the name does not say fetal: `左肾` answered a fetal
+# kidney's hilum-cortex diameter (11825-7) once obstetric ultrasound joined
+# the bundle (#449). The fetus as a whole (`^Fetus`: a neural tube defect
+# risk, a heart rate) is what such a name means, and keeps its rank.
+_FETAL_KEY = re.compile(r"胎|\bf(o)?etal\b|\bfetus\b|плод", re.I)
+
+# The side of the body in a SYSTEM (`Eye.right`, `Kidney.left^Fetus`,
+# `Upper extremity.bilateral`): the part before it, and the side.
+_SIDED_SYSTEM = re.compile(r"^(?P<base>.*?)\.(?P<side>left|right|bilateral)(?P<rest>(?:\.[^^]*)?(?:\^.*)?)$", re.I)
+_OPPOSITE = {SIDE_LEFT: SIDE_RIGHT, SIDE_RIGHT: SIDE_LEFT}
+# Structures whose left and right are two different things rather than one
+# thing twice: a bare `EF` is the left ventricle's by convention, so a name
+# that states no side is not refused on them, and a heading's side does not
+# move them.
+_UNPAIRED_SYSTEMS = ("Heart",)
+
+
+def _system_side(system: str) -> tuple[str, str]:
+    """`(base, side)` of a SYSTEM: `("Eye", "right")` for `Eye.right`, the
+    SYSTEM itself and "" when it names no side."""
+    m = _SIDED_SYSTEM.match(system)
+    return (m["base"] + m["rest"], m["side"].lower()) if m else (system, "")
 
 
 # An immunoassay's role: whether the test looks for the antigen or for the
@@ -330,8 +354,9 @@ class Resolution:
     #: `standardize_complaint`), ``ambiguous`` (a unit or the report's section
     #: decides), ``uncoded`` (a real measurement LOINC has no code for),
     #: ``timing`` (the name says when it was drawn and no code carries that),
-    #: ``unit_conflict``. Empty on an answer and on a plain miss;
-    #: `unresolved_kind` names the miss ``unknown``.
+    #: ``unit_conflict``, ``side`` (one code per side of the body and no side
+    #: printed, or a side its code has no counterpart on). Empty on an answer
+    #: and on a plain miss; `unresolved_kind` names the miss ``unknown``.
     reason_kind: str = ""
 
     @property
@@ -700,6 +725,7 @@ class OfflineResolver:
         rank = self._rank
         axis = self._axis
         exact = key.encode("utf-8")
+        fetal_key = bool(_FETAL_KEY.search(key))
         # Seeded from the first row rather than left at -1: a comparison
         # against -inf fails only on a NaN score, and a NaN rank must not turn
         # a hit into a miss. No shipped rank is NaN; the answer should not
@@ -720,6 +746,10 @@ class OfflineResolver:
                 score += 0.25
             if _SPECIAL_SPECIMEN.search(name):
                 score -= 0.25
+            if not fetal_key:
+                system = axis.field_raw(r, _SYSTEM)
+                if system.endswith(b"^Fetus") and not system.startswith(b"^"):
+                    score -= 0.5
             if axis.field_raw(r, _COMPONENT) == exact:
                 exact_matches.append((r, score))
             if score > best_score:
@@ -742,8 +772,20 @@ class OfflineResolver:
                 best_row, best_score = r, score
         return best_row
 
-    def resolve(self, term: str) -> Resolution:
-        """Resolve one free-text indicator name. Never raises on a miss."""
+    def resolve(self, term: str, *, side: str = "") -> Resolution:
+        """Resolve one free-text indicator name. Never raises on a miss.
+
+        `side` is the side of the body the reading's section heading states
+        (`lexical.heading_side`), for a name that does not state one
+        itself: an eye report prints `Comp. AL` for both eyes and OD or OS
+        above the column. A side the name states wins (`_on_side`)."""
+        term = (term or "").strip()
+        stated = printed_side(term)
+        hit = self._resolve_name(term)
+        want = stated.side or side
+        return self._on_side(term, hit, want, stated.rest if stated.side else "") if want else hit
+
+    def _resolve_name(self, term: str) -> Resolution:
         term = (term or "").strip()
         if not term:
             return Resolution(term=term)
@@ -816,6 +858,141 @@ class OfflineResolver:
             return specimen
 
         return self._resolve_seam(term)
+
+    def _side_rows(self, row: int, *, any_method: bool = False) -> dict[str, int]:
+        """The rows that measure what `row` measures on each side of the
+        body, keyed by side ("" for the code that names none): every axis
+        equal but the side in the SYSTEM. `row`'s own side included. With
+        `any_method`, the METHOD may differ, and a side two methods share
+        is left out: LOINC's eye-exam code for intraocular pressure (56844-4)
+        names no method, and its right- and left-eye codes say Tonometry."""
+        _code, component, prop, scale, system, method, _lcn = self._axis_row(row)
+        time = self._axis.field(row, _TIME)
+        base, _side = _system_side(system)
+        out: dict[str, int] = {}
+        shared: set[str] = set()
+        for i in self._component_index().get(component.encode("utf-8"), []):
+            r = self._axis_row(i)
+            if r[2] != prop or r[3] != scale or self._axis.field(i, _TIME) != time:
+                continue
+            if r[5] != method and not any_method:
+                continue
+            b, s = _system_side(r[4])
+            if b != base:
+                continue
+            if s in out and any_method and self._axis_row(out[s])[5] != r[5]:
+                shared.add(s)
+            out.setdefault(s, i)
+        return {s: i for s, i in out.items() if s not in shared}
+
+    def _unstated_side(self, term: str, rows: np.ndarray, chosen: int) -> tuple[int, Resolution | None]:
+        """`chosen`, or the row to answer with instead, or a refusal, when
+        `chosen` is one side of a paired structure, the bundle has the other
+        side, and the name states neither (`printed_side`). The code that
+        names no side answers when there is one; otherwise the reading needs
+        its side, never one guessed (#449): `眼轴长度` answered 64742-0, the
+        RIGHT eye's axial length, because LOINC's Chinese variant lists that
+        spelling under the right-eye code only."""
+        base, side = _system_side(self._axis_row(chosen)[4])
+        if side not in _OPPOSITE or base.startswith(_UNPAIRED_SYSTEMS) or printed_side(term).side:
+            return chosen, None
+        sides = self._side_rows(chosen)
+        if _OPPOSITE[side] not in sides:
+            return chosen, None
+        if "" in sides:
+            return sides[""], None
+        code = self._axis_row(chosen)[0]
+        return chosen, Resolution(
+            term=term, candidates=int(len(rows)), method="refused", reason_kind="side",
+            rejected_code=code,
+            rejected_reason=f"{term!r} names one measurement of the left and the right side; the side decides",
+        )
+
+    def side_variant(self, loinc: str, side: str) -> str:
+        """The code of `loinc`'s measurement on `side` (`lexical.SIDE_*`):
+        itself when it is on that side or its measurement has no sides, ""
+        when it is another side's and that side has no counterpart, or the
+        bundle lacks the code."""
+        row = self._row_for_code(loinc) if loinc else -1
+        if row < 0:
+            return ""
+        sides = self._side_rows(row)
+        if side not in sides and not _system_side(self._axis_row(row)[4])[1]:
+            sides = {**self._side_rows(row, any_method=True), **sides}
+        if side in sides:
+            return self._axis_row(sides[side])[0]
+        return loinc if set(sides) <= {""} else ""
+
+    def _exact_on_side(self, name: str, side: str) -> int:
+        """The one row on `side` whose COMPONENT is the alias key `name`
+        finds, or -1. A stated side is evidence the rank cannot weigh:
+        LOINC lists `Axial length` among Body height's related names, and the
+        patient-level guard in `_pick` keeps that answer over the eye's
+        (64742-0) whatever side is printed."""
+        for key in self._candidate_keys(name):
+            rows = self._posting(key)
+            if rows is None or not len(rows):
+                continue
+            exact = key.encode("utf-8")
+            found = {
+                int(r) for r in rows
+                if self._axis.field_raw(int(r), _COMPONENT) == exact
+                and _system_side(self._axis_row(int(r))[4])[1] == side
+            }
+            return found.pop() if len(found) == 1 else -1
+        return -1
+
+    def _as_side(self, term: str, row: int, hit: Resolution) -> Resolution:
+        code, _component, prop, scale, system, _method, lcn = self._axis_row(row)
+        return Resolution(
+            term=term, canonical=lcn, loinc=code, candidates=hit.candidates, resolved=True, method="lexical",
+            evidence=(*(hit.evidence or ("name",)), "side"), axes=(prop, scale, system),
+        )
+
+    def _on_side(self, term: str, hit: Resolution, side: str, rest: str) -> Resolution:
+        """`hit` on the side a reading states. The code of the same
+        measurement on that side when the bundle has one; `hit` itself when
+        its measurement has no sides; a refusal when its code is the other
+        side and that side has no counterpart. A name the index missed whole
+        is tried without its side words (`rest`: `右眼眼压` as `眼压`), and
+        answers only when what that finds has a code on the stated side, so
+        dropping a word never answers a name that had no answer."""
+        if hit.method == "refused" and hit.reason_kind != "side":
+            return hit
+        row = self._row_for_code(hit.loinc or hit.rejected_code)
+        exact = self._exact_on_side(rest or term, side)
+        if row < 0 and rest and rest != term:
+            found = self._resolve_name(rest)
+            row = self._row_for_code(found.loinc or found.rejected_code)
+            if row < 0:
+                return self._as_side(term, exact, found) if exact >= 0 else hit
+            sides = self._side_rows(row)
+            if side not in sides and not _system_side(self._axis_row(row)[4])[1]:
+                sides = {**self._side_rows(row, any_method=True), **sides}
+            if side in sides:
+                return self._as_side(term, sides[side], found)
+            return self._as_side(term, exact, found) if exact >= 0 else hit
+        if row < 0:
+            return self._as_side(term, exact, hit) if exact >= 0 else hit
+        sides = self._side_rows(row)
+        _base, own = _system_side(self._axis_row(row)[4])
+        if side not in sides and not own:
+            sides = {**self._side_rows(row, any_method=True), **sides}
+        if side in sides:
+            return self._as_side(term, sides[side], hit) if self._axis_row(sides[side])[0] != hit.loinc else hit
+        if exact >= 0:
+            return self._as_side(term, exact, hit)
+        if hit.loinc and not own and set(sides) <= {""}:
+            return hit
+        if hit.loinc and _base.startswith(_UNPAIRED_SYSTEMS):
+            # A heading's side does not move a heart reading: `EF` under a
+            # page set out OD | OS is still the left ventricle's.
+            return hit
+        return Resolution(
+            term=term, candidates=hit.candidates, method="refused", reason_kind="side",
+            rejected_code=self._axis_row(row)[0],
+            rejected_reason=f"{term!r} states the {side} side and {self._axis_row(row)[0]} has no code for it",
+        )
 
     def _specimen_sibling(self, code: str, systems: frozenset[str]) -> str:
         """The code of the same measurement in one of `systems`: same
@@ -1197,10 +1374,10 @@ class OfflineResolver:
     def _component_index(self) -> dict[bytes, list[int]]:
         """component -> its rows, built on first use and then cached.
 
-        Lazy because `resolve()` never needs it: a caller with no value and no
-        unit has nothing to pick a variant with, and paying for this index on
-        every import would tax the offline path that is the whole point of the
-        library.
+        Lazy because most names never need it: `resolve()` builds it only for
+        a name or a code that has a side (`_side_rows`), and paying for this
+        index on every import would tax the offline path that is the whole
+        point of the library.
         """
         if self._by_component is None:
             index: dict[bytes, list[int]] = {}
@@ -1532,6 +1709,9 @@ class OfflineResolver:
                 continue
             chosen = self._switch_from_procedure_specimen(term, key, self._pick(rows, key))
             chosen = self._switch_from_predicted(term, key, chosen)
+            chosen, refusal = self._unstated_side(term, rows, chosen)
+            if refusal is not None:
+                return refusal
             code, _component, prop, scale, system, _method, lcn = self._axis_row(chosen)
             return Resolution(
                 term=term,
@@ -1568,6 +1748,7 @@ _REASON_SENTENCES = {
     "uncoded": "a real measurement that the LOINC release this bundle is cut from has no code for",
     "timing": "the name says when the sample was drawn, and no code of its analyte carries that draw",
     "unit_conflict": "the unit contradicts every code of this analyte",
+    "side": "the measurement has a code for each side of the body, and nothing printed with it says which side",
     "unknown": "not in the lexical index, and no code is given rather than a guessed one",
 }
 
@@ -1659,7 +1840,7 @@ def _arbitrate_by_measurement(resolver: OfflineResolver, hit: Resolution, value:
     )
 
 
-def resolve_reading(name: str, value: str | None = None, unit: str | None = None) -> Resolution:
+def resolve_reading(name: str, value: str | None = None, unit: str | None = None, *, side: str = "") -> Resolution:
     """Resolve a reading, in the unit it was actually reported in.
 
     `resolve()` answers a NAME; this answers a MEASUREMENT, and the difference
@@ -1681,7 +1862,15 @@ def resolve_reading(name: str, value: str | None = None, unit: str | None = None
     name alone discards the strongest disambiguator available.
     """
     resolver = get_resolver()
-    hit = resolver.resolve(name)
+    found = _resolve_reading(resolver, name, value, unit, side)
+    # A unit's sibling may be found in a SYSTEM sharing a specimen word, and
+    # `Eye.left` shares one with `Eye.right`: the side is applied again after.
+    want = printed_side(name).side or side
+    return resolver._on_side(found.term, found, want, "") if want and found.loinc else found
+
+
+def _resolve_reading(resolver: OfflineResolver, name: str, value: str | None, unit: str | None, side: str) -> Resolution:
+    hit = resolver.resolve(name, side=side)
     if not hit.resolved or not hit.loinc:
         if hit.ambiguous:
             arbitrated = _arbitrate_by_measurement(resolver, hit, value, unit)

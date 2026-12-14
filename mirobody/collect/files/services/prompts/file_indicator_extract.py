@@ -46,6 +46,15 @@ def get_extract_indicators_prompt(language: str = "zh-cn") -> str:
     and BMI still were. The four lab reports in `demo/upload/` read the same
     50 rows, value for value, before and after.
 
+    Rule 11 and the side in `panel` are #449. An eye biometry report prints
+    `Comp. AL`, `K1` and `K2` once in an OD column and once in an OS column.
+    Through deepseek-flash, the keratometry rows came back with no side and
+    the left eye's K1 41.36 was folded into the right eye's: 36 rows read, 29
+    kept. With the rule and the OCR's repeated side heading (rule 7 of
+    `documents.ocr.OCR_PROMPT`), three runs over that page kept 30, every
+    row with its side; what the fold still takes is one eye's repeat scan of
+    an equal value.
+
     Args:
         language (str): User's preferred language code (e.g., 'zh-cn', 'en', 'ja', 'ko', 'es', etc.)
 
@@ -140,7 +149,7 @@ Dental, eye, ENT and other bedside examination written up as findings (`牙周`,
 | status | "high" / "low" as the report flags it (an arrow, H/L, 偏高/偏低), or by comparing with the reference range printed on this row; "normal" when neither says otherwise. Never judge a value from general knowledge |
 | notes | Clinical significance or abnormality explanation in user's language |
 | date_time | The date (and time) printed on THIS row, YYYY-MM-DD HH:MM:SS, when rows carry their own dates (a log, a table by day); empty string when the row has the document's date |
-| panel | The section heading this row is printed under, EXACTLY as printed (e.g., "心电图", "肝功能", "Lipid Panel"); empty string if the row is under no heading. Never the row's own name |
+| panel | The section heading this row is printed under, EXACTLY as printed (e.g., "心电图", "肝功能", "Lipid Panel"), followed by the side of the body its column or block prints when it has one ("轴长值 OD | 右", "角膜曲率值 OS"); empty string if the row is under no heading. Never the row's own name |
 
 ### Completeness Requirements:
 1. **Extract EVERY indicator** listed in the report, including normal results
@@ -153,6 +162,7 @@ Dental, eye, ENT and other bedside examination written up as findings (`牙周`,
 8. **Section headings**: A row printed under a section heading (心电图, 血常规, Lipid Panel) carries that heading in `panel`, never as the row's own name. Write one finding per organ, its description and its own conclusion together, and do not add the exam's overall conclusion or impression as an extra row when it only restates an organ already written (a `双肾彩超` row repeating what the `双肾` row already said is not a second finding). `甲状腺右叶结节` beside `甲状腺` stays two rows: a nodule is its own finding, not a restated organ. A conclusion that covers no organ already written (`结论：窦性心律，正常心电图` under an ECG panel with no organ row in it) is still its own row, with `panel` set
 9. **A chart on an app or device screen**: its points are named after what names the series: the tab or segment marked `[selected]`, the legend, or the axis title. Never after the page title, never a whole tab bar ("体重 | 脂肪 | 肌肉"), never a placeholder ("数值", "Value"). When nothing on the screen names the series, leave its points out
 10. **Not measurements**: a goal, a target, a starting or initial value and a recommended change (目标体重, 初始体重, 体重控制, Goal weight, Target, Baseline) are not readings of the person; leave them out
+11. **Each side of the body**: an eye, ear, kidney, breast or limb measured on both sides (a column or block for OD and one for OS, 右 and 左, Right and Left) gives one indicator per side for every name, even when the two values are equal. The side stays where it is printed: in `original_indicator` when the name carries it ("右眼眼压"), otherwise in `panel` after the heading ("角膜曲率值 OD"). Never leave one side's rows out as repeats of the other side's
 
 ---
 

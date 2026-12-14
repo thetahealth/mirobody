@@ -46,6 +46,8 @@ OCR_MAX_TOKENS = 8192
 #: 脂肪, and the fat and muscle charts were filed as body weight (#301, the
 #: synthetic screens in demo/screens/). Asked, it marked the selected tab on 6
 #: of 6 screens, and neither report photo in demo/upload/ gained a mark.
+#: Rule 7 is #449: an eye page heads its OD and OS columns once, and its
+#: keratometry blocks lost their side; asked, 3 of 3 passes kept it.
 OCR_PROMPT = """Extract and return ALL text content from this document/image.
 
 Requirements:
@@ -65,6 +67,10 @@ Requirements:
 6. On an app or device screen, mark what is shown as selected only by colour, weight or an
    underline: write the selected tab, segment or toggle as [selected] followed by its label,
    e.g. "Day | [selected] Week | Month"
+7. When a page sets the same measurements side by side for each side of the body (columns
+   headed OD | OS, 右 | 左, Right | Left), write the column's side heading again before every
+   block printed under it, e.g. "OD | 右" before the right eye's keratometry as well as its
+   axial length
 
 Return ONLY the extracted text content. Do not add any explanations, summaries, or commentary.
 If the image contains no text at all, reply with exactly NO_TEXT and nothing else."""

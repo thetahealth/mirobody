@@ -962,6 +962,95 @@ async def test_a_findings_verbatim_check_is_stored_beside_it_and_read_back(datab
     assert await database("SELECT 1 FROM th_check_result", log_sql=False) == []
 
 
+async def test_a_documents_second_reading_of_one_name_is_stored_not_skipped(database, monkeypatch):
+    """#449, at the writer: every row of one file shared one identity per
+    name and time, so the identity index kept the first and counted the rest
+    as replays. The eye report's left eye (printed under the right eye's
+    name, the side in the column), every keratometry round after the first,
+    and a check-up's urine 白细胞 after its blood 白细胞 were each skipped
+    while the upload said they were stored. Replaying the same extraction is
+    still a replay, row for row, and a device batch keeps its own rule."""
+    from mirobody.collect import observations
+    from mirobody.collect.files.services import indicator_store
+
+    monkeypatch.setattr(observations, "user_tz", AsyncMock(return_value="UTC"))
+    rows = [
+        {"original_indicator": "Comp. AL", "value": "23.47", "unit": "mm", "panel": "轴长值 OD | 右",
+         "detection_method": "Physiological"},
+        {"original_indicator": "Comp. AL", "value": "23.51", "unit": "mm", "panel": "轴长值 OS | 左",
+         "detection_method": "Physiological"},
+        {"original_indicator": "K1", "value": "41.36", "unit": "D", "panel": "角膜曲率值", "detection_method": "Physiological"},
+        {"original_indicator": "K1", "value": "41.39", "unit": "D", "panel": "角膜曲率值", "detection_method": "Physiological"},
+        {"original_indicator": "K1", "value": "41.33", "unit": "D", "panel": "角膜曲率值", "detection_method": "Physiological"},
+        {"original_indicator": "白细胞", "value": "6.1", "unit": "10^9/L", "reference_range": "3.5-9.5",
+         "panel": "血常规", "detection_method": "laboratory"},
+        {"original_indicator": "白细胞", "value": "2", "unit": "/HP", "reference_range": "0-5",
+         "panel": "尿常规", "detection_method": "laboratory"},
+    ]
+    at = datetime(2026, 11, 1, tzinfo=UTC)
+    report = await indicator_store.save_indicators_to_db("1", rows, at, "extracted", "synthetic-eye.pdf")
+    assert (report.inserted, report.skipped) == (7, 0)
+    stored = await database(
+        "SELECT id, value_text, panel_text, source_record_id FROM v_observation ORDER BY row_ix", log_sql=False)
+    assert [(r["value_text"], r["source_record_id"]) for r in stored] == [
+        ("23.47", None), ("23.51", "repeat:2"),
+        ("41.36", None), ("41.39", "repeat:2"), ("41.33", "repeat:3"),
+        ("6.1", None), ("2", "repeat:2"),
+    ]
+
+    again = await indicator_store.save_indicators_to_db("1", rows, at, "extracted", "synthetic-eye.pdf")
+    assert (again.inserted, again.skipped) == (0, 7)
+
+    # A correction keeps the row's place in its document: one visible row.
+    left_eye = stored[1]["id"]
+    assert await observations.amend("1", left_eye, value_text="23.52") not in (None, left_eye)
+    visible = await database("SELECT value_text, source_record_id FROM v_observation WHERE name_text = 'Comp. AL' "
+                             "ORDER BY value_text", log_sql=False)
+    assert [(r["value_text"], r["source_record_id"]) for r in visible] == [("23.47", None), ("23.52", "repeat:2")]
+
+    device = observations.Provenance("device-sensed", "device", "device:synthetic", vendor="synthetic")
+    steps = [observations.Draft(name_text="steps", value_text="10", observed_start=at)] * 2
+    sent = await observations.ingest("1", steps, device, user_tz="UTC")
+    assert (sent.inserted, sent.skipped) == (1, 1)
+
+    assert await observations.erase("1", source_ref="th_files:synthetic-eye.pdf") == 8
+
+
+async def test_each_eye_is_coded_to_its_own_series_and_a_recode_keeps_it(database, monkeypatch):
+    """#449, from the stored row to its series: a side the heading prints
+    picks the eye's code (64742-0 right, 66067-0 left), a name with no side
+    anywhere asks which, an uncoded name keeps one local series per eye, and
+    a recode replays all of it from `panel_text`."""
+    from mirobody.collect import observations
+    from mirobody.collect.files.services import indicator_store
+
+    monkeypatch.setattr(observations, "user_tz", AsyncMock(return_value="UTC"))
+    rows = [
+        {"original_indicator": "眼轴长度", "value": "23.47", "unit": "mm", "panel": "轴长值 OD | 右"},
+        {"original_indicator": "眼轴长度", "value": "23.51", "unit": "mm", "panel": "轴长值 OS | 左"},
+        {"original_indicator": "IOP OS", "value": "15", "unit": "mmHg", "panel": "眼压"},
+        {"original_indicator": "K1", "value": "41.36", "unit": "D", "panel": "角膜曲率值 OD | 右"},
+        {"original_indicator": "K1", "value": "41.39", "unit": "D", "panel": "角膜曲率值 OS | 左"},
+        {"original_indicator": "眼轴长度", "value": "23.50", "unit": "mm", "panel": "生物测量"},
+    ]
+    at = datetime(2026, 11, 1, tzinfo=UTC)
+    report = await indicator_store.save_indicators_to_db("1", rows, at, "extracted", "synthetic-eye.pdf")
+    assert (report.inserted, report.skipped) == (6, 0)
+    stored = await database(
+        "SELECT o.value_text, o.code, o.series_id, o.outcome, d.rule, o.reason FROM v_observation o "
+        "JOIN th_coding_decision d USING (decision_id) ORDER BY o.row_ix", log_sql=False)
+    codes = [(r["value_text"], r["code"]) for r in stored]
+    assert codes == [("23.47", "64742-0"), ("23.51", "66067-0"), ("15", "79893-4"),
+                     ("41.36", None), ("41.39", None), ("23.50", None)]
+    right_k, left_k, unsided = stored[3], stored[4], stored[5]
+    assert right_k["series_id"] != left_k["series_id"]
+    assert right_k["series_id"].endswith("|right") and left_k["series_id"].endswith("|left")
+    assert unsided["outcome"] == "needs-input" and unsided["reason"] == "side:unstated"
+
+    replay = await observations.recode("1")
+    assert replay.scanned == 6 and replay.changed == 0
+
+
 async def test_an_ecg_pages_abbreviations_are_coded_and_stay_coded_on_recode(database, monkeypatch):
     """#281 item 3, from the page's text to the stored coding: the table
     rules carry the `心电图` heading into `panel_text`, the writer codes `HR`
