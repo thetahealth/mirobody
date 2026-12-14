@@ -155,7 +155,7 @@ def is_safe_expr(node: ast.AST) -> bool:
         # prefix that answers "same stored value as last time?" and carries
         # none of it. Refusing it pushed one call site into logging
         # `ciphertext[:20]` instead, which the baseline then grandfathered.
-        if fn in ("secret_fingerprint", "log.secret_fingerprint", "utils.secret_fingerprint"):
+        if fn in ("secret_fingerprint", "ops.secret_fingerprint"):
             return True
         if fn in ("str", "int", "float", "bool", "repr", "round", "abs", "sorted", "list", "tuple"):
             return all(is_safe_expr(a) for a in node.args)

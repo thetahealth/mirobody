@@ -406,7 +406,7 @@ async def erase_extracted(message_id: str, deleted: list[tuple[dict[str, Any], s
 def _start_background_cascade_delete(message_id: str, deleted: list[tuple[dict[str, Any], str]]) -> None:
     """Start `erase_extracted` under `spawn`: a bare
     `asyncio.create_task` left the task GC-collectable mid-delete (the exact
-    failure mode utils/tasks.py documents)."""
+    failure mode kernel/tasks.py documents)."""
     from mirobody.kernel.tasks import spawn
 
     spawn(erase_extracted(message_id, deleted), name=f"cascade-delete-{message_id}")
