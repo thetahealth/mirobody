@@ -75,7 +75,7 @@ Resolver = Callable[[str], "str | None"]
 NON_INIT_CONFIG_KEYS = frozenset({
     "model", "llm_type", "response_with_tools",
     "profile", "supports_pdf", "supports_image",
-    "thinking_style", "thinking_level", "auth_type", "prompt_cache",
+    "thinking_style", "thinking_level", "thinking_replay", "auth_type", "prompt_cache",
     # read by the utility surfaces (config.llm), never by a chat constructor
     "chat", "response_format", "ocr_prompts",
     # read by config.llm.model_entries, which has already put its value in `model`
@@ -392,6 +392,60 @@ def reasoning_chat_openai() -> type:
 
         _REASONING_CHAT_OPENAI = ReasoningChatOpenAI
     return _REASONING_CHAT_OPENAI
+
+
+_THINKING_BLOCKS = frozenset({"thinking", "redacted_thinking"})
+_CHAT_ANTHROPIC_WITHOUT_THINKING_REPLAY: type | None = None
+
+
+def without_thinking_blocks(wire: Any) -> Any:
+    """Anthropic-format messages with no thinking block in an assistant turn.
+    An assistant turn that held nothing else is left out: the API rejects an
+    empty one, and takes the two user turns around it as one."""
+    if not isinstance(wire, list):
+        return wire
+    out = []
+    for message in wire:
+        content = message.get("content") if isinstance(message, dict) else None
+        if not isinstance(content, list) or message.get("role") != "assistant":
+            out.append(message)
+            continue
+        kept = [b for b in content if not (isinstance(b, dict) and b.get("type") in _THINKING_BLOCKS)]
+        if len(kept) == len(content):
+            out.append(message)
+        elif kept:
+            out.append({**message, "content": kept})
+    return out
+
+
+def chat_anthropic_without_thinking_replay() -> type:
+    """``ChatAnthropic`` that never sends a thinking block back
+    (``thinking_replay: false`` on the entry).
+
+    For an endpoint that rejects the blocks it issued. Through a new-api relay
+    to Bedrock (2026-12-14) Claude Fable 5.2 answered ``400 Invalid `signature`
+    in `thinking` block`` to a block returned unchanged whenever the request
+    that produced it carried a system prompt: 6 of 8 with one and 0 of 8
+    without, by the bare SDK, and every agent request carries one, so a turn
+    failed at its second or a later call. Sonnet 5.5 and Opus 5.5 took theirs
+    back there, 6 of 6 each. With the block left out the same request was accepted,
+    after a tool call too. The model then reads its earlier answers and tool
+    calls without the reasoning behind them, which Anthropic advises against
+    where the blocks are accepted; that is why this is an entry's choice and
+    not the default. Built lazily, as `reasoning_chat_openai` is.
+    """
+    global _CHAT_ANTHROPIC_WITHOUT_THINKING_REPLAY
+    if _CHAT_ANTHROPIC_WITHOUT_THINKING_REPLAY is None:
+        from langchain_anthropic import ChatAnthropic
+
+        class ChatAnthropicWithoutThinkingReplay(ChatAnthropic):
+            def _get_request_payload(self, input_, *, stop=None, **kwargs):
+                payload = super()._get_request_payload(input_, stop=stop, **kwargs)
+                payload["messages"] = without_thinking_blocks(payload.get("messages"))
+                return payload
+
+        _CHAT_ANTHROPIC_WITHOUT_THINKING_REPLAY = ChatAnthropicWithoutThinkingReplay
+    return _CHAT_ANTHROPIC_WITHOUT_THINKING_REPLAY
 
 
 # --- references -> values ----------------------------------------------------------------------
@@ -928,6 +982,12 @@ def build_chat_model(
     if require_thinking:
         entry, thinking = _chat_thinking_entry(entry, thinking, resolve)
     thinking_level = thinking or "-"
+    replays_thinking = _coerce_flag(entry.get("thinking_replay", True))
+    if not replays_thinking and family != "anthropic":
+        # Only the Anthropic format carries thinking blocks back; anywhere
+        # else the key would read as set and change nothing.
+        logger.warning("model %s: thinking_replay applies to llm_type anthropic only; ignored for llm_type=%s",  # phi: ok a MODELS entry name
+                       alias, llm_type)
 
     if family in OPENAI_COMPATIBLE_TYPES:
         client = reasoning_chat_openai()(**_openai_kwargs(alias, entry, thinking, resolve), model=model)
@@ -940,6 +1000,8 @@ def build_chat_model(
         from langchain_google_genai import ChatGoogleGenerativeAI
 
         client = ChatGoogleGenerativeAI(model=model, **_gemini_kwargs(alias, entry, thinking, resolve))
+    elif family == "anthropic" and not replays_thinking:
+        client = chat_anthropic_without_thinking_replay()(model=model, **_anthropic_kwargs(alias, entry, thinking, resolve))
     elif family == "anthropic":
         from langchain.chat_models import init_chat_model
 

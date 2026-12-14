@@ -74,6 +74,11 @@
 #                   `off` to the agent level. Utility entries may still disable thinking
 #   thinking_style  the thinking dialect when the name and URL do not tell it:
 #                   qwen | deepseek | openai | anthropic | gemini | openrouter | chat_template (llama.cpp)
+#   thinking_replay false = an `llm_type: anthropic` entry sends no thinking block back. Only for
+#                   an endpoint that rejects the blocks it issued: a relay to Bedrock answered
+#                   400 "Invalid `signature` in `thinking` block" to Claude Fable 5.2's own
+#                   (2026-12-14), and a turn failed at its second call. The model then reads
+#                   its earlier steps without their reasoning, so leave it unset elsewhere
 #   extra_body      vendor settings; chat overrides switches that hide/disable thinking
 #
 # The chat picker shows the entries whose key is present, in this order; the

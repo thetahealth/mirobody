@@ -47,6 +47,20 @@
   loading Qwen4-35B-A3B and GLM-OCR. How to tell: the recording's size
   cards read Small, Medium and Large, the last marked "Suits this computer".
 
+- **Claude Fable 5.2 through a relay to Bedrock failed a turn at its second
+  call.** The relay answered `400 Invalid `signature` in `thinking` block`
+  to a thinking block returned unchanged, whenever the request that produced
+  it carried a system prompt: 6 of 8 with one and 0 of 8 without, by the bare
+  SDK (2026-12-14); Sonnet 5.5 and Opus 5.5 took theirs back. Every agent
+  request carries a system prompt, so three of three sessions stopped at
+  their second or fifth model call. An `llm_type: anthropic` entry can now
+  set `thinking_replay: false`, and no thinking block is sent back: the same
+  three-turn session then completed three times of three, reading 61-80% of
+  its input from cache. The model reads its earlier steps without their
+  reasoning, so the default stays to send the blocks. How to tell: the turn
+  that ended in that 400 completes; on any other `llm_type` the key is
+  reported at startup and ignored.
+
 ### Changed
 
 - **The agent stack is installed at one set of versions everywhere.** The

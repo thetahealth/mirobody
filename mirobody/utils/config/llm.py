@@ -377,7 +377,7 @@ KNOWN_ENTRY_KEYS: frozenset[str] = frozenset({
     "profile", "thinking_style", "auth_type", "prompt_cache", "response_with_tools",
     "project", "location", "reasoning", "max_tokens", "max_output_tokens",
     "streaming", "stream_usage", "model_kwargs", "output_config", "stream_chunk_timeout",
-    "thinking_level", "use_responses_api", "output_version", "store", "include",
+    "thinking_level", "thinking_replay", "use_responses_api", "output_version", "store", "include",
 })
 
 
