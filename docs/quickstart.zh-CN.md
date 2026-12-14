@@ -162,7 +162,7 @@ docker compose exec mirobody mirobody doctor --probe
 git clone --depth 1 https://github.com/thetahealth/mirobody.git && cd mirobody
 git lfs install && git lfs pull
 python3.12 -m venv .venv && . .venv/bin/activate
-pip install -e '.[app]'
+pip install -e '.[app]' -c docker/constraints.txt
 ```
 
 启动支持 pgvector 的 Postgres，也可以使用已有数据库：

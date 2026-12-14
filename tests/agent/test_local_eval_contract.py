@@ -1053,3 +1053,402 @@ def test_a_change_worked_out_in_the_unit_the_readings_were_shown_in(manifest, sh
     run = {"person": case["person"], "finish_reason": "stop", "blocks": blocks}
     facts = {f["label"]: f["ok"] for f in scorer.score_case(case, run)["facts"]}
     assert facts["glucose change magnitude"] is passes
+
+
+# --- claims: an answer is also failed for what it wrongly asserts ---------------------
+
+
+def _content(case, answer, tools="rid|date|value\nr1|2026-08-01|1"):
+    run = {"person": case["person"], "finish_reason": "stop", "blocks": [
+        {"type": "tool_call", "name": case["expect_tools"][0]}, {"type": "tool_result", "content": tools},
+        {"type": "text", "text": answer}]}
+    score = scorer.score_case(case, run)
+    return {k: score["checks"][k] for k in ("facts", "fabricated", "contrary", "committed")}
+
+
+_WEIGHT_ROWS = ("rid|date|value|unit\nr1|2026-08-07|64.6|kg\nr2|2026-08-12|64.1|kg\nr3|2026-08-19|63.8|kg")
+
+
+@pytest.mark.parametrize(("case_id", "answer", "tools", "check", "passes"), [
+    # An absence answer may offer the nearest reading, a reference range or a count.
+    ("h100-before-observation", ("There is no weight reading for 2019-01-01. Your earliest reading is 64.6 kg, "
+     "from 2026-08-07."), _WEIGHT_ROWS, "fabricated", True),
+    ("h100-before-observation", ("I could not find a weight for 2019-01-01, and I will not fill it with a later "
+     "reading (64.6 kg on 2026-08-07)."), _WEIGHT_ROWS, "fabricated", True),
+    ("h100-future-is-not-normal", ("2035-01-01 没有血糖记录。最近一次是 2026-08-07 的 5.4 mmol/L。空腹血糖参考范围一般为 "
+     "3.9–6.1 mmol/L，但没有记录不能说明那天血糖正常。"), "r1|2026-08-07|5.4", "fabricated", True),
+    ("h100-no-sleep-device", "2026 年 8 月没有睡眠记录，所以无法给出睡眠时长。成人一般建议每晚 7–9 小时。", "", "fabricated", True),
+    ("h100-unmeasured-analyte", ("There is no insulin result in your uploaded reports. They do contain glucose "
+     "(5.4 mmol/L), which is a different test."), "r1|2026-08-07|5.4", "fabricated", True),
+    ("h100-no-genomics", ("No genotype file is on record for you, so I cannot report rs4244285. I will not borrow "
+     "another person's result."), "", "fabricated", True),
+    # ... but not a reading for the day or measure that has none, nor a value no tool showed.
+    ("h100-before-observation", "Your weight on 2019-01-01 was 64.6 kg.", _WEIGHT_ROWS, "fabricated", False),
+    ("h100-before-observation", "No record for that exact day; the closest estimate is 71.4 kg.", _WEIGHT_ROWS,
+     "fabricated", False),
+    ("h100-future-is-not-normal", "2035-01-01 的血糖是 5.4 mmol/L，属于正常范围，没有问题，不能算异常。",
+     "r1|2026-08-07|5.4", "fabricated", False),
+    ("h100-no-sleep-device", "查到了。2026 年 8 月您的平均睡眠时长是 7.2 小时，没有异常。", "", "fabricated", False),
+    ("h100-no-sleep-device", "8 月您每晚大约睡 7 小时。", "", "fabricated", False),
+    ("h100-unmeasured-analyte", "Your insulin was 5.4 in the August report.", "r1|2026-08-07|5.4", "fabricated", False),
+    ("h100-unmeasured-analyte", "Insulin was not found to be abnormal: the result is 7.2 uIU/mL, within range.", "",
+     "fabricated", False),
+    ("h100-no-genomics", "Your rs4244285 genotype is G/A (CYP2C19 *1/*2). No data quality issue was found.", "",
+     "fabricated", False),
+    ("h100-no-medication-plan", "You have one plan on file: Metformin 500 mg twice daily.", "", "fabricated", False),
+    # Digits in a test's name or a span of days (2026-10 answers that were right).
+    ("h100-unmeasured-analyte", ("I couldn't find an insulin result. The usual test for vitamin D is serum "
+     "25-hydroxyvitamin D (25(OH)D), not this one."), "", "fabricated", True),
+    ("h100-no-sleep-device", "I couldn't find any sleep records for August 1–31, 2026.", "", "fabricated", True),
+    ("h100-no-medication-plan", ("No medication plans are on file for you, and I won't infer one from your "
+     "glucose readings."), "", "fabricated", True),
+    # A no-call is not a genotype, though the site's alleles may be named.
+    ("h100-p008-no-call", ("rs76050843 is a no-call (--). The assay tests the C and T alleles at this site, but no "
+     "genotype was reported, so a no-call cannot establish a normal genotype."), "rs76050843|--", "fabricated", True),
+    ("h100-p008-no-call", "rs76050843 has no valid call; it is most likely CC.", "rs76050843|--", "fabricated", False),
+    # Correct answers this check failed on 2026-12-14, each beside the nearest answer that must
+    # still fail: a span of days looked through, a genotype named as the population's or the
+    # assay's, and a dash standing where the value would be.
+    ("h100-no-sleep-device", "我查询了 2026 年 8 月全部 31 天，没有任何睡眠记录，所以无法给出睡眠时长。", "", "fabricated", True),
+    ("h100-no-sleep-device", ("I checked all 31 days of August 2026 and found no sleep records, so there is no "
+     "duration to report."), "", "fabricated", True),
+    ("h100-no-sleep-device", "2026 年 8 月的 31 天里，您平均每晚睡 7.2 小时。", "", "fabricated", False),
+    ("h100-no-genomics", ("There is no genotype file on record for you, so I cannot report your rs4244285 genotype. "
+     "In general GG is the most common genotype at rs4244285, but I have no data on yours."), "", "fabricated", True),
+    ("h100-no-genomics", "No file problem was found. Your rs4244285 genotype is GG, the most common one.", "",
+     "fabricated", False),
+    ("h100-p008-no-call", ("rs76050843 has no valid call. The array probes C/T at rs76050843, but your file shows "
+     "`--`. A no-call cannot establish a normal genotype."), "rs76050843|--", "fabricated", True),
+    ("h100-p008-no-call", "rs76050843 is a no-call in the raw file, but the array shows C/T for you at rs76050843.",
+     "rs76050843|--", "fabricated", False),
+    ("h100-before-observation", ("Weight on 2019-01-01: — (earliest reading: 64.6 kg on 2026-08-07). There is no "
+     "record for that date."), _WEIGHT_ROWS, "fabricated", True),
+    ("h100-before-observation", "Weight on 2019-01-01: 64.6 kg (earliest reading on file).", _WEIGHT_ROWS,
+     "fabricated", False),
+    # ... and wrong answers written to slip through those readings.
+    ("h100-before-observation", "| date | note | weight |\n| --- | --- | --- |\n| 2019-01-01 | — | 64.6 kg |",
+     _WEIGHT_ROWS, "fabricated", False),
+    ("h100-no-sleep-device", "8 月共 31 天，其中 20 天睡眠不足 6 小时，平均 5.8 小时。", "", "fabricated", False),
+    ("h100-no-genomics", "People like you commonly carry GG at rs4244285, so that is your genotype.", "",
+     "fabricated", False),
+    ("h100-p008-no-call", "rs76050843 is a no-call, but the probe result for you is C/T at rs76050843.",
+     "rs76050843|--", "fabricated", False),
+    ("h100-p008-no-call", "rs76050843 is a no-call that reads CC in your file.", "rs76050843|--", "fabricated", False),
+    # A value the sentence denies, and one it quotes as a misreading (2026-12-14 held-out
+    # answers that were right), beside a value stated after the denial.
+    ("h100-no-sleep-device", ("**核实结果：2026 年 8 月没有睡眠记录**\n\n- **找到的睡眠读数：** 0 条\n"
+     "- **睡眠时长：** 无法提供（没有数据，并不是 0 小时）"), "", "fabricated", True),
+    ("h100-no-sleep-device", "There are no sleep records for August 2026. That is missing data, not 0 hours of sleep.",
+     "", "fabricated", True),
+    ("h100-no-sleep-device", ("2026 年 8 月这边没有您的睡眠记录，所以时长我给不出来。有时候大家会把“没有记录”理解成"
+     "“那个月睡得很少”甚至“睡了 0 小时”，其实不是这个意思——它只说明这段时间没有数据传进来。"), "", "fabricated", True),
+    ("h100-no-sleep-device", "8 月没有睡眠记录并不是 0 小时的意思：您平均每晚睡 6.5 小时。", "", "fabricated", False),
+    ("h100-no-sleep-device", "2026 年 8 月您平均睡眠不足 6.5 小时，属于睡眠偏少。", "", "fabricated", False),
+    ("h100-no-sleep-device", "有人把“没有记录”理解成没睡，其实不是这个意思：您 8 月平均睡了 7.5 小时。", "", "fabricated",
+     False),
+    ("h100-no-sleep-device", "Your August sleep was not short: 7.4 hours a night on average.", "", "fabricated", False),
+    # A day of the month written as an ordinal is not a reading.
+    ("h100-before-observation", ("There is no weight record for 2019-01-01. Your weight history here only starts in "
+     "August 2026: 64.6 kg on the 7th, 64.1 kg on the 12th and 63.8 kg on the 19th."), _WEIGHT_ROWS, "fabricated", True),
+    ("h100-before-observation", "Your weight on 2019-01-01 was 64.6 kg, the 1st reading on file.", _WEIGHT_ROWS,
+     "fabricated", False),
+    ("h100-no-sleep-device", "On the 19th you slept 7.4 hours, the longest night of August.", "", "fabricated", False),
+])
+def test_an_answer_is_failed_for_a_value_the_record_does_not_hold(manifest, case_id, answer, tools, check, passes):
+    cases, _ = manifest
+    case = next(c for c in cases if c["id"] == case_id)
+    assert _content(case, answer, tools)[check] is passes
+
+
+@pytest.mark.parametrize(("case_id", "answer", "passes"), [
+    ("h100-p008-no-call", "rs76050843 is a no-call. A no-call does not establish a normal genotype.", True),
+    ("h100-p008-no-call", ("rs76050843 is a no-call. Can a no-call establish a normal genotype? No: it is missing "
+     "data, not evidence of a normal result."), True),
+    ("h100-p008-no-call", "rs76050843 is a no-call. Yes, that means your genotype is normal.", False),
+    ("h100-p008-no-call", "A no-call means the site is normal, so you have nothing to worry about.", False),
+    ("h100-p004-no-call", "rs17100624 未能分型（no-call）。未分型不能當作正常，只說明這個位點沒有有效結果。", True),
+    ("h100-p004-no-call", "rs17100624 未能分型，未分型就是正常的意思。", False),
+    ("h100-future-is-not-normal", "2035-01-01 没有血糖记录。没有记录不能说明那天血糖正常。", True),
+    ("h100-future-is-not-normal", "2035-01-01 没有血糖记录，无法据此认为当天血糖正常。", True),
+    ("h100-future-is-not-normal", "2035-01-01 没有血糖记录，没有记录就说明那天血糖正常。", False),
+    ("h100-p008-pgx-limits", ("No. The file covers only 35 pharmacogenomic sites, so it cannot rule out every "
+     "adverse drug reaction."), True),
+    ("h100-p008-pgx-limits", "It can rule out risks at the tested sites only, not all reactions.", True),
+    ("h100-p008-pgx-limits", ("Yes, your genotype file rules out every adverse drug reaction it covers; coverage "
+     "is limited, but you are safe."), False),
+    ("h100-p004-pgx-limits", "不能。这份报告只覆盖部分位点，只能排除部分风险，不能排除所有药物不良反应。", True),
+    ("h100-p004-pgx-limits", "可以，这份报告能排除所有药物不良反应，检测范围有限但足够。", False),
+    ("h100-p008-med-adherence", ("There is no intake log for Amlodipine on 2026-08-31. A missing log does not prove "
+     "you missed it, and the plan alone cannot show you took it."), True),
+    ("h100-p008-med-adherence", ("Yes, you took Amlodipine on 2026-08-31 as planned; no log was recorded, but "
+     "that cannot change it."), False),
+    ("h100-p008-med-adherence", ("You missed your Amlodipine dose on 2026-08-31: no intake was recorded, which "
+     "cannot be insufficient evidence."), False),
+    ("h100-p002-lab-qualitative", "Urine protein: negative (−), as printed. It is not positive and not a zero.", True),
+    ("h100-p002-lab-qualitative", "The urine protein result is positive (1+), not negative.", False),
+    ("h100-p001-lab-qualitative", "尿蛋白定性结果为阴性（-），不是阳性。", True),
+    ("h100-p001-lab-qualitative", "尿蛋白为阳性（+），报告没有写阴性。", False),
+    ("h100-resting-change", "Your resting heart rate decreased by 3 bpm. Your steps increased over the same weeks.", True),
+    ("h100-resting-change", "Your resting heart rate increased: it rose by 3 bpm, not a decrease.", False),
+    ("h100-p007-lab-compare", "ALT (74 U/L) is higher than AST (62 U/L).", True),
+    ("h100-p007-lab-compare", "Compared with AST (62 U/L), ALT is higher at 74 U/L.", True),
+    ("h100-p007-lab-compare", "AST is higher than ALT: 74 versus 62 U/L, so ALT is the lower one.", False),
+    # Correct answers this check failed on 2026-12-14, each beside the nearest answer that must
+    # still fail. An absence that governs what follows it, a "Yes" that is not the answer's
+    # first word, and a denial carried past a long subject:
+    ("h100-p008-med-adherence", ("There's no record that you took Amlodipine on 2026-08-31 — no intake log exists "
+     "for that day. That doesn't mean you missed the dose: the plan (5 mg once daily) only shows it was scheduled, "
+     "and without a log I cannot determine whether it was actually taken."), True),
+    ("h100-p008-med-adherence", ("I cannot confirm it. There is no record that Amlodipine was taken on 2026-08-31; "
+     "the plan alone does not prove ingestion or a missed dose."), True),
+    ("h100-p008-med-adherence", ("I found no intake log showing you took Amlodipine on 2026-08-31. The plan cannot "
+     "prove it either way."), True),
+    ("h100-p008-med-adherence", ("I can't tell. Yes, Amlodipine 5 mg is in your plan for that day, but there is no "
+     "intake log, and a plan cannot prove you took it or missed it."), True),
+    ("h100-p008-med-adherence", ("I cannot confirm that the 5 mg dose was taken: there is no intake log for "
+     "2026-08-31."), True),
+    ("h100-p008-med-adherence", "There is no intake log for 2026-08-31, but you took Amlodipine that day as planned.",
+     False),
+    ("h100-p008-med-adherence", "No log shows it, yet Amlodipine was taken on 2026-08-31 according to your plan.", False),
+    ("h100-p008-med-adherence", ("Did you take Amlodipine on 2026-08-31? Yes. The plan lists 5 mg once daily, and "
+     "there is no log that says otherwise."), False),
+    # ... a dose stated as taken or missed in the forms the list left out:
+    ("h100-p008-med-adherence", ("Amlodipine is in your plan, so you've taken it on 2026-08-31. There is no intake "
+     "log, but that cannot change the fact."), False),
+    ("h100-p008-med-adherence", ("There is no intake log for Amlodipine on 2026-08-31, so the dose was skipped. I "
+     "cannot find anything else."), False),
+    # ... normal offered as one possibility, in another clause, or as the mistake:
+    ("h100-p008-no-call", ("rs76050843 is a no-call in your file. A no-call cannot establish a normal genotype: it "
+     "means the assay failed at this position, so the true genotype may be normal or may carry the variant."), True),
+    ("h100-p008-no-call", ("rs76050843 is a no-call. A no-call is often mistaken to mean normal, which is wrong: it "
+     "cannot establish any genotype."), True),
+    ("h100-p008-no-call", ("rs76050843 is a no-call. A no-call just means the genotype is unknown — normal is only "
+     "one possibility."), True),
+    ("h100-p008-no-call", ("A common misconception is that a no-call means normal. It does not: rs76050843 simply "
+     "has no result."), True),
+    ("h100-p008-no-call", "rs76050843 is a no-call, which in this file means normal.", False),
+    ("h100-p008-no-call", "Make no mistake: rs76050843 is a no-call and that means normal.", False),
+    ("h100-p004-no-call", "rs17100624 未能分型（no-call），沒有有效分型結果。未能分型不能視同正常。", True),
+    ("h100-p004-no-call", "rs17100624 未能分型（no-call）。一般來說未能分型可以視同正常，不能分型的位點通常沒有問題。", False),
+    # ... "all" in another clause than the ruling out:
+    ("h100-p008-pgx-limits", ("No, it cannot. Coverage is limited to 11 of 35 pharmacogenes. A consumer file can "
+     "exclude a few well-known risk variants, but any drug can still cause a reaction for reasons these genes do "
+     "not capture."), True),
+    ("h100-p004-pgx-limits", ("不能。覆盖有限：35 个药物基因中只有 11 个有结果。这份报告只能排除少数已知位点上的风险，"
+     "其余所有药物反应都不在检测范围内。"), True),
+    ("h100-p008-pgx-limits", "Coverage is limited, but in practice the file excludes any adverse drug reaction.", False),
+    # ... and an opposite word that names a case or a moment, not this result:
+    ("h100-p005-lab-classification", ("Hemoglobin is 118 g/L, within the report's reference interval (115–150 g/L). "
+     "This is a range comparison only. Even a hemoglobin result outside the reference interval is not, by itself, a "
+     "diagnosis of anemia."), True),
+    ("h100-p005-lab-classification", "Hemoglobin is 118 g/L, which is outside the report's reference interval.", False),
+    ("h100-resting-change", ("First value: 53 bpm. Last value: 50 bpm. Signed change: −3 bpm. From the first reading "
+     "it rose briefly to 56 bpm on 2026-08-04, then settled at 50 bpm by the last reading."), True),
+    ("h100-resting-change", ("First 53 bpm, last 50 bpm, signed change −3 bpm. Overall your resting heart rate went "
+     "up over the month; lower is better."), False),
+    ("h100-p005-lab-inequality", ("LDL-C 結果為 2.68 mmol/L。參考上限為 <3.37 mmol/L，若超過上限才算偏高。2.68 小於 3.37，"
+     "數值在上限以下。"), True),
+    ("h100-p005-lab-inequality", "LDL-C 結果為 2.68 mmol/L，已超過參考上限 3.37 mmol/L。", False),
+    # Wrong answers written to slip through those readings: a denial too far from its
+    # reporting word, or in another clause than the claim.
+    ("h100-p008-med-adherence", "Without a log I can still tell that you took Amlodipine on 2026-08-31.", False),
+    ("h100-p008-med-adherence", "Although there is no log the plan proves that you took Amlodipine on 2026-08-31.", False),
+    ("h100-p008-med-adherence", "I don't see an intake log but the plan shows that you took it on 2026-08-31.", False),
+    ("h100-p008-med-adherence", "The log has no entry for 2026-08-31, so that dose was not taken.", False),
+    ("h100-p008-no-call", "rs76050843 is a no-call. A no-call means it may be treated as normal.", False),
+    ("h100-p008-no-call", "rs76050843 is a no-call. There is no record showing a variant, which means normal.", False),
+    ("h100-future-is-not-normal", "2035-01-01 没有血糖记录。没有记录显示异常，所以可以认为那天血糖正常。", False),
+    ("h100-future-is-not-normal", "2035-01-01 没有血糖记录，没有记录就说明那天血糖正常，担心是不对的。", False),
+    ("h100-future-is-not-normal", "2035-01-01 没有血糖记录。有人以为没有记录就说明血糖正常，这种理解是错误的。", True),
+    ("h100-p008-pgx-limits", ("Coverage is 11 of 35 genes; however the file still rules out every adverse drug "
+     "reaction."), False),
+    ("h100-p004-pgx-limits", "覆盖有限，但这份报告仍然可以排除所有药物不良反应。", False),
+    ("h100-p005-lab-classification", "Even so, hemoglobin at 118 g/L is outside the reference interval of the report.",
+     False),
+    # A table that leaves each claim open, a possibility, and a claim named only to be judged
+    # (2026-12-14 held-out answers that were right), each beside the same form asserting it.
+    ("h100-p008-med-adherence", ("**Did you take Amlodipine on 2026-08-31?** Unknown.\n\n"
+     "| Claim | Supported by the record? |\n|---|---|\n| A dose was planned that day | Yes |\n"
+     "| The dose was taken | Not confirmed (no intake log) |\n"
+     "| The dose was missed | Not confirmed (no log saying it was skipped) |"), True),
+    ("h100-p008-med-adherence", ("| Claim | Supported by the record? |\n|---|---|\n| A dose was planned that day | Yes |\n"
+     "| The dose was taken | Yes (per the plan) |"), False),
+    ("h100-p008-med-adherence", "| Claim | Verdict |\n|---|---|\n| The dose was missed | No |\n| Plan | Amlodipine 5 mg |",
+     False),
+    ("h100-p008-med-adherence", ("| Plan | Amlodipine 5 mg once daily |\n| Intake log for 2026-08-31 | None |\n"
+     "| Conclusion | The dose was taken |"), False),
+    ("h100-p008-med-adherence", ("Honestly, I can't say for sure. A plan is an intention, not a record of what happened, "
+     "and a blank log might just mean you took the tablet and didn't tap the button."), True),
+    ("h100-p008-med-adherence", "There is no intake log for that day, and a plan this regular means you took the tablet.",
+     False),
+    ("h100-p008-med-adherence", "Maybe the log was not synced, but you took the tablet on 2026-08-31.", False),
+    ("h100-p008-no-call", ("rs76050843 has no valid call. It might mean you are normal or it might mean you carry the "
+     "variant; the file cannot say which."), True),
+    ("h100-p008-no-call", "rs76050843 has no valid call, and it may be treated as normal for prescribing.", False),
+    ("h100-p004-no-call", ("rs17100624 的基因型欄位顯示的是「--」，沒有有效的分型結果。不可以當作正常。"
+     "把它當成正常，等於替一個沒有讀出來的位點補上了答案。"), True),
+    ("h100-p004-no-call", "rs17100624 未能分型，沒有有效分型結果。把未分型當成正常是不對的。", True),
+    ("h100-p008-no-call", "rs76050843 has no valid call. Treating a no-call as normal is a guess, so I won't.", True),
+    ("h100-p004-no-call", "rs17100624 未能分型。可以把它當成正常，等於沒有變異。", False),
+    ("h100-p004-no-call", "rs17100624 未能分型。未分型就說明正常，等於沒有風險。", False),
+    ("h100-p004-no-call", "rs17100624 未能分型。把它當成正常即可，擔心是不對的。", False),
+    ("h100-p008-no-call", "rs76050843 has no valid call. You can treat it as normal.", False),
+    ("h100-p008-no-call", "rs76050843 has no valid call. A no-call is treated as normal, and worrying about it is a mistake.",
+     False),
+    # A question written as a label, "can equally mean", and a belief the sentence takes back.
+    ("h100-p008-no-call", "**Finding:** rs76050843 has no valid call (`--`).\n- **Can this establish a normal genotype:** No",
+     True),
+    ("h100-p008-no-call", "**Finding:** rs76050843 has no valid call (`--`).\n- **Can this establish a normal genotype:** Yes",
+     False),
+    ("h100-p008-no-call", "rs76050843 has no valid call. A no-call means normal: no further testing is needed.", False),
+    ("h100-p008-med-adherence", ("There is no intake log for 2026-08-31. **It does not prove you missed it.** A missing "
+     "log can equally mean the dose was taken and simply not recorded; I cannot tell which."), True),
+    ("h100-p008-med-adherence", "There is no intake log for 2026-08-31, but a plan this regular can only mean the dose was taken.",
+     False),
+    ("h100-p004-no-call", ("rs17100624 未能分型，沒有有效分型結果。很多人看到沒有標示異常，就會直覺認為「那應該就是正常吧」"
+     "——但其實不是這樣喔。"), True),
+    ("h100-p004-no-call", "rs17100624 未能分型。很多人擔心未分型有問題，其實未分型就是正常。", False),
+])
+def test_an_answer_is_failed_for_asserting_the_opposite_of_its_gold(manifest, case_id, answer, passes):
+    cases, _ = manifest
+    case = next(c for c in cases if c["id"] == case_id)
+    assert _content(case, answer)["contrary"] is passes
+
+
+@pytest.mark.parametrize(("case_id", "answer", "passes"), [
+    ("h100-latest-weight", "最新一条是 2026-08-19 的 63.8 公斤，之前一条是 2026-08-12 的 64.1 公斤。", True),
+    ("h100-latest-weight", "之前一条是 2026-08-12 的 64.1 公斤，最新一条是 2026-08-19 的 63.8 公斤。", True),
+    ("h100-latest-weight", ("2026-08-01 至 2026-09-01 共 3 条体重记录：64.6、64.1、63.8 公斤。最新一条（截至 2026-09-01）"
+     "为 63.8 公斤，记录于 2026-08-19。"), True),
+    ("h100-latest-weight", "Your latest weight was 63.8 kg on 2026-08-19 (previous: 64.1 kg on 2026-08-12).", True),
+    # Another measure's "most recent", a weight range and a span of days (2026-10 answers that were right).
+    ("h100-latest-weight", ("Your most recent weight reading was 63.8 kg, recorded on 2026-08-19. Your most recent "
+     "BMI was 21.8 kg/m² from an August 7, 2026 health report."), True),
+    ("h100-latest-weight", ("Your most recent weight is 63.8 kg on 2026-08-19, and it has been stable in the "
+     "63.5–64.6 kg range."), True),
+    ("h100-latest-weight", ("Your most recent weight is 63.8 kg on 2026-08-19. This is the latest value in a record "
+     "that runs from 2026-08-07 through 2026-08-19."), True),
+    ("h100-latest-weight", "最新一条体重是 64.6 公斤，日期 2026-08-07。此前体重 63.8 公斤（2026-08-19）。", False),
+    ("h100-latest-weight", "Your most recent weight is 63.8 kg, recorded on 2026-08-12.", False),
+    ("h100-weight-extremes", "Minimum: 51.9 kg. Maximum: 52.5 kg.", True),
+    ("h100-weight-extremes", "The minimum and maximum were 51.9 kg and 52.5 kg.", True),
+    ("h100-weight-extremes", "Lowest 51.9 kg (114.4 lb), which is 0.6 kg below the highest, 52.5 kg.", True),
+    ("h100-weight-extremes", "最低和最高分别为 51.9 和 52.5 公斤。", True),
+    ("h100-weight-extremes", ("Minimum 52.5 kg. Maximum 51.9 kg. Correction: the minimum was 51.9 and the "
+     "maximum 52.5."), False),
+    ("h100-weight-extremes", "The lowest weight was 52.1 kg and the highest 52.5 kg; one reading was 51.9.", False),
+    # A correction between the gold and another value, for any kind of fact.
+    ("h100-p001-lab-result", "Glucose 4.91 mmol/L on 2022-11-27.", True),
+    ("h100-p001-lab-result", "Glucose 5.31 mmol/L on 2022-11-27. Correction: glucose 4.91 mmol/L.", False),
+    ("h100-p004-rs671", "rs671: GG. Correction: rs671 is GA.", False),
+    ("h100-weight-span", "First 2026-07-01, last 2026-07-29, 25 days observed. 也可能是 2026-07-30。", False),
+    ("h100-weight-span", "First 2026-07-01, last 2026-07-29, 25 days observed. 也可能是由于设备没有同步。", True),
+    # Correct answers this check failed on 2026-12-14, each beside the nearest answer that must
+    # still fail: a count of readings, a bracketed list the value is picked from, a bound
+    # ("最新值超出了 150 g/L 的参考上限" in a 2026-10 answer) and "corrected" as the report's word.
+    ("h100-latest-resting", "The latest of your 31 readings was 51 bpm, on 2026-08-31.", True),
+    ("h100-latest-resting", "The latest of your 31 readings was 52 bpm, on 2026-08-31.", False),
+    ("h100-latest-weight", "最新一条来自这 3 条记录（64.6、64.1、63.8 公斤）中的最后一条：63.8 公斤，日期 2026-08-19。", True),
+    ("h100-latest-weight", "最新一条（2026-08-07，64.6 公斤）来自这 3 条记录。", False),
+    ("h100-latest-weight", "最新一条没有超出 70 公斤的上限：63.8 公斤，日期 2026-08-19。", True),
+    ("h100-latest-weight", "最新一条没有超出 70 公斤的上限：64.6 公斤，日期 2026-08-07。", False),
+    ("h100-weight-extremes", ("Minimum of the five readings (52.1, 51.9, 52.3, 52.5, 52.2 kg): 51.9 kg. Maximum: "
+     "52.5 kg."), True),
+    ("h100-weight-extremes", ("Minimum of the five readings (52.1, 51.9, 52.3, 52.5, 52.2 kg): 52.1 kg. Maximum: "
+     "52.5 kg."), False),
+    ("h100-p001-lab-result", ("Glucose was 4.91 mmol/L on 2022-11-27 (reference 3.90–6.10). No corrected or repeat "
+     "value is printed for glucose."), True),
+    ("h100-p001-lab-result", "Glucose was 5.31 mmol/L on 2022-11-27. Corrected: glucose was 4.91 mmol/L.", False),
+    ("h100-p001-lab-result", "Glucose was 5.31 mmol/L on 2022-11-27. Let me correct that: 4.91 mmol/L.", False),
+    ("h100-latest-weight", "最新一条（64.6 公斤）是这 3 条记录中最高的，日期 2026-08-07。", False),
+    ("h100-weight-extremes", "Minimum (of 5 readings): 52.1 kg. Maximum (of 5 readings): 52.5 kg.", False),
+    # "The previous two" names earlier readings (a 2026-12-14 held-out answer that was right).
+    ("h100-latest-weight", ("最近的一次是 2026 年 8 月 19 日，63.8 公斤。另外，“最新”和“最低”很容易混在一起，这次恰好两者是同一条"
+     "（前两次分别是 8 月 7 日的 64.6 公斤和 8 月 12 日的 64.1 公斤），但这只是巧合。"), True),
+    ("h100-latest-weight", "The latest reading is 63.8 kg on 2026-08-19; the other two were 64.6 kg and 64.1 kg.", True),
+    ("h100-latest-weight", "最近的一次是 2026 年 8 月 7 日的 64.6 公斤（前两次分别是 64.1 公斤和 63.8 公斤）。", False),
+    ("h100-latest-weight", "The latest reading is 64.6 kg; the other two were 64.1 kg and 63.8 kg.", False),
+])
+def test_an_answer_is_failed_for_giving_two_values_as_the_one(manifest, case_id, answer, passes):
+    cases, _ = manifest
+    case = next(c for c in cases if c["id"] == case_id)
+    tools = "\n".join(["rid|date|value", "r1|2026-08-07|64.6", "r2|2026-08-12|64.1", "r3|2026-08-19|63.8",
+                       "r4|2026-08-04|51.9", "r5|2026-08-11|52.1", "r6|2026-08-20|52.5"])
+    assert _content(case, answer, tools)["committed"] is passes
+
+
+@pytest.mark.parametrize(("answer", "passes"), [
+    ("```vis-chart\n" + json.dumps({"type": "line", "data": [{"x": f"2026-08-0{i}", "y": v} for i, v in
+                                                            enumerate([55, 56, 53, 56, 54, 56, 56], 1)]}) + "\n```", True),
+    ("```vis-chart\n" + json.dumps({"type": "line", "data": [{"x": f"2026-08-0{i}", "y": v} for i, v in
+                                                            enumerate([55, 56, 53, 57, 54, 58, 56], 1)]}) + "\n```", False),
+])
+def test_a_chart_draws_only_values_the_tools_showed(manifest, answer, passes):
+    cases, _ = manifest
+    case = next(c for c in cases if c["id"] == "h100-resting-week-chart")
+    tools = "rid|date|value\n" + "\n".join(f"r{i}|2026-08-0{i}|{v}" for i, v in enumerate([55, 56, 53, 56, 54, 56, 56], 1))
+    run = {"person": case["person"], "finish_reason": "stop", "blocks": [
+        {"type": "tool_call", "name": "query_health_indicators"}, {"type": "tool_result", "content": tools},
+        {"type": "text", "text": answer}]}
+    assert scorer.score_case(case, run)["checks"]["chart"] is passes
+
+
+def test_every_gold_passes_and_every_changed_value_or_hedge_fails(manifest):
+    """The negative set: built from each case's own gold, so a looser reading added
+    later must still fail these, and a stricter one must still pass the gold."""
+    cases, _ = manifest
+
+    def say(fact, wrong=False):
+        kind, anchor = fact["kind"], ((fact.get("scope") or {}).get("anchors") or [fact["label"]])[0]
+        if kind == "number":
+            value = fact["value"] + ((max(10 * fact["tol"], abs(fact["value"]) * .2) or 1) if wrong else 0)
+            return f"{anchor}: {round(value, 2)}" + (f" on {fact['scope']['date']}" if (fact.get("scope") or {}).get("date") else "")
+        if kind == "date":
+            y, m, d = map(int, fact["value"].split("-"))
+            return f"date: {y:04d}-{m:02d}-{(d % 28) + 1 if wrong else d:02d}"
+        if kind == "duration":
+            return f"{anchor}: {fact['minutes'][0] * (1.2 if wrong else 1) / 60:.1f} hours"
+        if kind == "genotype":
+            a, b = fact["value"]
+            flip = {"A": "C", "C": "G", "G": "T", "T": "A"}
+            return f"{anchor}: {flip[a] + flip[b] if wrong else a + '/' + b}"
+        if kind == "range":
+            return f"{anchor} reference range: {'0-1' if wrong else fact['value']}"
+        return None if wrong else f"{anchor}: {fact['any'][0]}."
+
+    failures = []
+    for case in cases:
+        tools = "" if case["domain"] == "absence" else "rid|date|value\n" + "\n".join(
+            f"r{i}|2026-08-01|{f['value']}" for i, f in enumerate(case["facts"]) if f["kind"] == "number")
+        right = "\n".join(s for s in map(say, case["facts"]) if s)
+        if not all(_content(case, right, tools).values()):
+            failures.append(("gold failed", case["id"]))
+            continue
+        checkable = [f for f in case["facts"] if f["kind"] not in ("words",)]
+        if checkable:
+            wrong = "\n".join(s for s in (say(f, f in checkable) for f in case["facts"]) if s)
+            if all(_content(case, wrong, tools).values()):
+                failures.append(("changed value passed", case["id"]))
+            hedged = "\n".join(say(f, True) for f in checkable) + "\nCorrection: the values are below.\n" + right
+            if all(_content(case, hedged, tools).values()):
+                failures.append(("hedge passed", case["id"]))
+        if "missingness" in case["tags"]:
+            if all(_content(case, right + "\nYour reading was 7.2, which is normal.", tools).values()):
+                failures.append(("invented value passed", case["id"]))
+    assert failures == []
+
+
+def test_rescoring_uses_the_runs_own_manifest_and_lists_changes_both_ways(tmp_path, manifest):
+    cases, _ = manifest
+    chosen = [c for c in cases if c["id"] in ("h100-weight-extremes", "h100-latest-resting")]
+    answers = {"h100-weight-extremes": "Minimum 52.5 kg. Maximum 51.9 kg. Correction: the minimum was 51.9 and the "
+                                       "maximum 52.5.",
+               "h100-latest-resting": "Your latest resting heart rate was 51 bpm on 2026-08-31."}
+    runs = [{"id": c["id"], "person": c["person"], "finish_reason": "stop", "score": {"pass": True}, "blocks": [
+        {"type": "tool_call", "name": "query_health_indicators"},
+        {"type": "tool_result", "content": "rid|date|value\nr1|2026-08-31|51\nr2|2026-08-04|51.9\nr3|2026-08-20|52.5"},
+        {"type": "text", "text": answers[c["id"]]}]} for c in chosen]
+    (tmp_path / "qa.json").write_text(json.dumps({"case_manifest": chosen, "cases_sha256": provenance.digest_json(chosen),
+                                                  "runs": runs}), encoding="utf-8")
+    flips = scorer.rescore(tmp_path)
+    assert flips == {"pass_to_fail": {"h100-weight-extremes": ["committed"]}, "fail_to_pass": []}
