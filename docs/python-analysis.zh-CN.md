@@ -34,7 +34,7 @@
 源码安装时，先安装应用依赖并下载计算镜像：
 
 ```bash
-pip install -e '.[app,test]'
+pip install -e '.[app,test]' -c docker/constraints.txt
 docker pull python:3.12-slim
 ```
 

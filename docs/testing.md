@@ -1,7 +1,7 @@
 # Testing
 
 ```bash
-pip install -e '.[app,test]'
+pip install -e '.[app,test]' -c docker/constraints.txt
 pytest                    # the whole suite — seconds, no DB, no network, no API key
 ```
 
