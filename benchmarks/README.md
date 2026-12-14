@@ -1,7 +1,8 @@
 # Benchmarks
 
-Public and runnable from a clone: `pip install -e '.[app,test]'`, then the
-commands below. Nothing here reads private data. Each suite has its own
+Public and runnable from a clone:
+`pip install -e '.[app,test]' -c docker/constraints.txt`, then the commands
+below. Nothing here reads private data. Each suite has its own
 `README.md` with the full detail; this page is the index.
 
 | Suite | Command | Proves |

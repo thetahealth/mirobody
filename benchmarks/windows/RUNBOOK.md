@@ -33,7 +33,7 @@ cd ~/mirobody
 git lfs install
 git lfs pull
 uv venv --python 3.12
-uv pip install -e '.[app,test]'
+uv pip install -e '.[app,test]' -c docker/constraints.txt
 ```
 
 Check out the branch or release under test before installing it. The original

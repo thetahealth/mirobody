@@ -33,7 +33,7 @@ The agent's config keys are `MODELS`, `PROMPTS`, `ALLOWED_TOOLS`,
 ```bash
 git lfs install && git lfs pull         # data bundles; without this `resolve` gets pointer stubs
 python -m venv .venv && . .venv/bin/activate
-pip install -e '.[app,test]'
+pip install -e '.[app,test]' -c docker/constraints.txt
 ```
 
 The extras are `[parse]`, `[agent]`, `[app]` and `[test]`.

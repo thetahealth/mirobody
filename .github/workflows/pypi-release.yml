@@ -64,7 +64,7 @@ jobs:
     # what stands between that and PyPI, so it runs, and it can fail.
     - name: Install package dependencies
       run: |
-        pip install -e '.[app,test]'
+        pip install -e '.[app,test]' -c docker/constraints.txt
 
     - name: Test suite and import contracts
       run: |

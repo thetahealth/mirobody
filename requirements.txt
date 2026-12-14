@@ -6,4 +6,6 @@
 # A bare `pip install mirobody` is the LIBRARY: ② Standardize (resolve, units,
 # lexical) on numpy alone. `pip install 'mirobody[parse]'` adds ① Collect's
 # single-file surface. See pyproject.toml for why there are only those two.
+# The agent stack's exact versions, the ones the image and CI install.
+-c docker/constraints.txt
 -e .[app]
