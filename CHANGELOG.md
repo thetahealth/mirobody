@@ -115,7 +115,23 @@
   setup page's medium and large sizes, and the quickstart's "Run it 100%
   locally" says which size the script selects. How to tell: in every README
   the first `## ` heading is the quick start and every in-page link lands on
-  a heading; `wc -l README.md` prints 184.
+  a heading; `wc -l README.md` printed 184, and 194 with the Docker Hub
+  route below.
+
+- **The quick start also starts from the Docker Hub image, with no clone.**
+  Every release publishes `thetahealth4mirobody/mirobody`, and since 1.6.4
+  the image writes its own stack (`mirobody init`), but the README showed
+  only the clone and `./deploy.sh`, so the route that needs Docker alone was
+  found only in docs/quickstart.md, "With Docker only". The Docker Hub page
+  offered a source tarball for "No Git?" instead. Each README edition now
+  gives three lines after the clone (`mkdir`, `init`, `docker compose up
+  -d`) and says that `./deploy.sh` is the route where Docker Hub cannot be
+  reached, since only it falls back to a mirror; the Docker Hub page gives
+  the same lines in place of the tarball and takes effect with the next
+  release's page sync. How to tell: in an empty folder the three lines start
+  the stack; on 1.6.5 (2026-12-14) every container was healthy 31 seconds
+  after `docker compose up -d`, the demo seed logged 2,022 readings, and
+  the setup link `init` printed opened the model choice.
 
 - **The agent stack is installed at one set of versions everywhere.** The
   image, the compose install, `scripts/install_native.sh` and both CI suites
