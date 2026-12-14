@@ -20,7 +20,7 @@ Mirobody 汇集你的全部健康数据——体检报告、穿戴设备、照�
 [![GitHub stars](https://badgen.net/github/stars/thetahealth/mirobody?icon=github&label=stars)](https://github.com/thetahealth/mirobody/stargazers)
 [![Glama](https://glama.ai/mcp/servers/thetahealth/mirobody/badges/score.svg)](https://glama.ai/mcp/servers/thetahealth/mirobody)
 
-**[▶ 在线体验](https://chat.mirobody.cn/demo?ref=github-readme&lang=zh-cn)** · **[快速开始](#快速开始用-docker-和一个-api-key)** · **[其他运行方式](#其他运行方式)** · **[Mirobody 与 Theta](#mirobody-与-theta)**
+**[▶ 在线体验](https://chat.mirobody.cn/demo?ref=github-readme&lang=zh-cn)** · **[快速开始](#快速开始用-docker-和一个-api-key)** · **[100% 本地部署](docs/quickstart.zh-CN.md#run-it-100-locally)** · **[其他运行方式](#其他运行方式)**
 
 </div>
 
@@ -140,7 +140,7 @@ resolve("血脂").resolved                                     # False    一个
 
 ## 什么留在你的机器上
 
-应用、你的记录，以及名称到编码的每一步转换，始终留在本机。用云端 Key 时，需要模型读的文档和提问会发给该服务商，受其条款约束；用本地模型时，这些也不离开本机。只有在你连接设备之后，设备厂商才会收到数据；Mirobody 不上报任何使用情况。→ [离开这台机器的数据](https://docs.mirobody.ai/zh/self-host#what-leaves-the-machine) · [服务端会访问的所有地址](SECURITY.md)（英文）
+应用、你的记录，以及名称到编码的每一步转换，始终留在本机（用 Codespaces 时则在 GitHub 云上你的 codespace 里）。用云端 Key 时，需要模型读的文档和提问会发给该服务商，受其条款约束；用本地模型时，这些也不离开本机。只有在你连接设备之后，设备厂商才会收到数据；Mirobody 不上报任何使用情况。→ [离开这台机器的数据](https://docs.mirobody.ai/zh/self-host#what-leaves-the-machine) · [服务端会访问的所有地址](SECURITY.md)（英文）
 
 ## Mirobody 与 Theta
 
@@ -150,10 +150,10 @@ resolve("血脂").resolved                                     # False    一个
 - **交给 [Theta](https://www.thetahealth.ai/) 保管。** Theta 是 Theta Health 的个人健康应用，有[网页版](https://dr.thetahealth.ai/?utm_source=mirobody&utm_medium=github&utm_campaign=mirobody-to-theta&utm_content=readme_theta&lang=zh-cn)和[移动 App](https://thetaai.onelink.me/RvwS?pid=mirobody&c=mirobody-to-theta&af_channel=github&af_sub1=readme_theta)，Mirobody 是它背后的健康数据引擎。中国大陆用户可以在微信中搜索「Mirobody」小程序。
 - **放在你的机构里。** Theta Health 可以把 Theta 私有化部署在你自己的云或机房里，也可以用 API 提供它的标准化能力，两种方式都用 Theta 自建的指标体系。请发邮件到 [support@thetahealth.ai](mailto:support@thetahealth.ai?subject=Theta%20for%20organizations)。
 
-**同一个引擎，两套标准。** 开源版与 Theta 的区别在标准化这一步：
+**同一个引擎，两套标准。** 开源版与 Theta 的区别在标准化这一步。两者都把读数对到一份整理好的清单上，不同的是清单本身和匹配方式：
 
-- **开源版 · 公开标准。** 化验用 LOINC，症状用 ICPC-3，单位用 UCUM。离线按规则匹配，每个代码人人可查。
-- **Theta · 闭源标准。** 医学团队整理的 1,000+ 项指标体系，更精细，聚焦核心指标。由模型匹配，经医生审核、用户确认。Theta 的高阶指标建立在这套体系之上，属于内部闭源的 Mirobody 能力，开源版不包含。
+- **开源版 · 公开标准。** 化验用 LOINC，症状用 ICPC-3，单位用 UCUM。离线按规则匹配，同样的输入每次得到同样的结果，每个代码人人可查。
+- **Theta · 闭源标准。** 医学团队整理的 1,000+ 项指标，覆盖真实数据里出现过的 600,000+ 个原始名称，每项都带单位、参考范围和换算规则。由模型把每个名称匹配到其中一项，经医生审核、用户确认。身体年龄、骨折风险等高阶指标建立在这套体系之上，属于内部闭源的 Mirobody 能力，开源版不包含。
 
 → [三者对照](https://docs.mirobody.ai/zh#mirobody-and-theta)
 

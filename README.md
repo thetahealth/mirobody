@@ -20,7 +20,7 @@ This repository is the open-source edition: run it on your own machine with one 
 [![GitHub stars](https://badgen.net/github/stars/thetahealth/mirobody?icon=github&label=stars)](https://github.com/thetahealth/mirobody/stargazers)
 [![Glama](https://glama.ai/mcp/servers/thetahealth/mirobody/badges/score.svg)](https://glama.ai/mcp/servers/thetahealth/mirobody)
 
-**[▶ Live demo](https://chat.mirobody.ai/demo?ref=github-readme&lang=en)** · **[Quick start](#quick-start-docker-and-one-api-key)** · **[Other ways to run it](#other-ways-to-run-it)** · **[Mirobody and Theta](#mirobody-and-theta)**
+**[▶ Live demo](https://chat.mirobody.ai/demo?ref=github-readme&lang=en)** · **[Quick start](#quick-start-docker-and-one-api-key)** · **[100% local](docs/quickstart.md#run-it-100-locally)** · **[Other ways to run it](#other-ways-to-run-it)**
 
 </div>
 
@@ -140,7 +140,7 @@ resolve("血脂").resolved                                     # False    a cate
 
 ## What stays on your machine
 
-The app, your records and every name-to-code step always do; with a cloud key, the documents and questions a model must read go to that vendor under its terms, and with local models they stay too. A device vendor sees data only once you link it, and Mirobody reports no usage anywhere. → [What leaves the machine](https://docs.mirobody.ai/en/self-host#what-leaves-the-machine) · [Every address the server can call](SECURITY.md)
+The app, your records and every name-to-code step always do, except in Codespaces, where they live in your codespace on GitHub's cloud; with a cloud key, the documents and questions a model must read go to that vendor under its terms, and with local models they stay too. A device vendor sees data only once you link it, and Mirobody reports no usage anywhere. → [What leaves the machine](https://docs.mirobody.ai/en/self-host#what-leaves-the-machine) · [Every address the server can call](SECURITY.md)
 
 ## Mirobody and Theta
 
@@ -150,10 +150,10 @@ Standardize enough of your data, for long enough, and something new appears: a c
 - **In [Theta](https://www.thetahealth.ai/), which keeps it for you.** Theta is Theta Health's personal health app, on the [web](https://dr.thetahealth.ai/?utm_source=mirobody&utm_medium=github&utm_campaign=mirobody-to-theta&utm_content=readme_theta) and on [mobile](https://thetaai.onelink.me/RvwS?pid=mirobody&c=mirobody-to-theta&af_channel=github&af_sub1=readme_theta); Mirobody is the health data engine behind it.
 - **At your organization.** Theta Health deploys Theta privately in your own cloud or data center, or offers its standardization as an API, both with Theta's in-house indicator system. Write to [support@thetahealth.ai](mailto:support@thetahealth.ai?subject=Theta%20for%20organizations).
 
-**One engine, two standards.** The open-source edition and Theta differ at one step, Standardize:
+**One engine, two standards.** The open-source edition and Theta differ at one step, Standardize. Both code a reading against a curated list; what differs is the list and what does the matching:
 
-- **Open-source edition · public standards.** LOINC for lab tests, ICPC-3 for symptoms, UCUM for units. Matched offline, by rules; anyone can look a code up.
-- **Theta · proprietary standard.** 1,000+ indicators curated by our medical team, finer-grained and focused on the core ones. Matched by a model, reviewed by doctors, confirmed by the user. Theta's advanced indicators are built on it, as internal, closed-source Mirobody capabilities, and are not in this edition.
+- **Open-source edition · public standards.** LOINC for lab tests, ICPC-3 for symptoms, UCUM for units. Rules match offline and give the same answer every time; anyone can look a code up.
+- **Theta · proprietary standard.** 1,000+ indicators curated by our medical team, covering 600,000+ names seen in real-world data, each with its unit, reference ranges and conversion rules. A model matches each name to one of them; doctors review the matches and the user confirms. Advanced indicators such as Body Age and Fracture Risk are built on it, as internal, closed-source Mirobody capabilities, and are not in this edition.
 
 → [The three side by side](https://docs.mirobody.ai/en#mirobody-and-theta)
 

@@ -20,7 +20,7 @@ Mirobody は、検査報告・ウェアラブル・写真・遺伝子ファイ�
 [![GitHub stars](https://badgen.net/github/stars/thetahealth/mirobody?icon=github&label=stars)](https://github.com/thetahealth/mirobody/stargazers)
 [![Glama](https://glama.ai/mcp/servers/thetahealth/mirobody/badges/score.svg)](https://glama.ai/mcp/servers/thetahealth/mirobody)
 
-**[▶ ライブデモ](https://chat.mirobody.ai/demo?ref=github-readme&lang=ja)** · **[クイックスタート](#クイックスタートdocker-と-api-キー1つ)** · **[ほかの動かし方](#ほかの動かし方)** · **[Mirobody と Theta](#mirobody-と-theta)**
+**[▶ ライブデモ](https://chat.mirobody.ai/demo?ref=github-readme&lang=ja)** · **[クイックスタート](#クイックスタートdocker-と-api-キー1つ)** · **[100% ローカル](docs/quickstart.ja.md#run-it-100-locally)** · **[ほかの動かし方](#ほかの動かし方)**
 
 </div>
 
@@ -140,7 +140,7 @@ resolve("血脂").resolved                                     # False    1つ�
 
 ## 手元のマシンに残るもの
 
-アプリ、あなたの記録、名称からコードへの変換は、つねに手元のマシンに残ります。クラウドのキーを使う場合、モデルが読む文書と質問はその提供元に送られ、提供元の規約に従います。ローカルモデルなら、それも外に出ません。デバイスのベンダーがデータを受け取るのは、あなたが連携したあとだけで、Mirobody が利用状況をどこかへ送ることはありません。→ [この端末の外に出るデータ](https://docs.mirobody.ai/ja/self-host#what-leaves-the-machine) · [サーバーが通信しうる宛先の一覧](SECURITY.md)（英語）
+アプリ、あなたの記録、名称からコードへの変換は、つねに手元のマシンに残ります（Codespaces の場合は、GitHub のクラウド上にあるあなたの codespace に置かれます）。クラウドのキーを使う場合、モデルが読む文書と質問はその提供元に送られ、提供元の規約に従います。ローカルモデルなら、それも外に出ません。デバイスのベンダーがデータを受け取るのは、あなたが連携したあとだけで、Mirobody が利用状況をどこかへ送ることはありません。→ [この端末の外に出るデータ](https://docs.mirobody.ai/ja/self-host#what-leaves-the-machine) · [サーバーが通信しうる宛先の一覧](SECURITY.md)（英語）
 
 ## Mirobody と Theta
 
@@ -150,10 +150,10 @@ resolve("血脂").resolved                                     # False    1つ�
 - **[Theta](https://www.thetahealth.ai/) に預ける。** Theta は Theta Health の個人向け健康アプリで、[Web](https://dr.thetahealth.ai/?utm_source=mirobody&utm_medium=github&utm_campaign=mirobody-to-theta&utm_content=readme_theta) と[モバイル](https://thetaai.onelink.me/RvwS?pid=mirobody&c=mirobody-to-theta&af_channel=github&af_sub1=readme_theta)で使えます。Mirobody はその背後にある健康データエンジンです。
 - **組織の中に。** Theta Health は、Theta を自組織のクラウドやデータセンターにプライベートデプロイする形と、その標準化を API で提供する形を用意しています。どちらも Theta 独自の指標体系を使います。[support@thetahealth.ai](mailto:support@thetahealth.ai?subject=Theta%20for%20organizations) までご連絡ください。
 
-**同じエンジン、2つの標準。** オープンソース版と Theta の違いは、標準化という1つのステップにあります：
+**同じエンジン、2つの標準。** オープンソース版と Theta の違いは、標準化という1つのステップにあります。どちらも整備されたリストに照らしてコードを付けますが、リストそのものと照合のしかたが異なります：
 
-- **オープンソース版 · 公開標準。** 検査は LOINC、症状は ICPC-3、単位は UCUM。オフラインでルールに沿って照合し、どのコードも誰でも確かめられます。
-- **Theta · 非公開の独自標準。** 医学チームが整備した 1,000 項目以上の指標体系で、より細かく、中核となる指標に絞っています。モデルが照合し、医師のレビューとユーザーの確認を経ます。Theta の高度な指標はこの体系の上に作られた社内のクローズドソースの Mirobody 機能で、オープンソース版には含まれません。
+- **オープンソース版 · 公開標準。** 検査は LOINC、症状は ICPC-3、単位は UCUM。オフラインでルールに沿って照合し、同じ入力には毎回同じ結果を返します。どのコードも誰でも確かめられます。
+- **Theta · 非公開の独自標準。** 医学チームが整備した 1,000 項目以上の指標で、実データに現れた 600,000 以上の名称をカバーし、それぞれに単位・基準範囲・換算規則を持たせています。モデルが各名称をそのいずれかに照合し、医師のレビューとユーザーの確認を経ます。身体年齢や骨折リスクなどの高度な指標はこの体系の上に作られた社内のクローズドソースの Mirobody 機能で、オープンソース版には含まれません。
 
 → [3つの比較](https://docs.mirobody.ai/ja#mirobody-and-theta)
 
