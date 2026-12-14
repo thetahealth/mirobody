@@ -41,7 +41,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-from mirobody.lexical import index_fold
+from mirobody.kernel.lexical import index_fold
 
 #: Words that describe how a value is reported rather than what was measured.
 #: RELATEDNAMES2 lists them for almost every term, and as alias keys they would
@@ -156,7 +156,7 @@ def main(argv: list[str] | None = None) -> int:
     class_names = class_words(args.loinc)
     claims, target_names = candidates(args.loinc, codes, class_names)
 
-    from mirobody.engine import get_resolver
+    from mirobody.kernel.resolver import get_resolver
     resolver = get_resolver()
 
     # one reachable target per code, most precise that the index actually answers

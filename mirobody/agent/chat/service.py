@@ -23,7 +23,7 @@ from mirobody.user import JwtTokenValidator
 from mirobody.user.auth.bearer import bearer_subject
 from mirobody.user.user import get_user_info
 from mirobody.user.care_circle import beneficiary_users
-from mirobody.utils.req_ctx import update_req_ctx
+from mirobody.kernel.req_ctx import update_req_ctx
 from mirobody.utils.sse import sse_headers
 from mirobody.utils import json_response_with_code, json_response, global_config, Request, Response, StreamingResponse, Route
 

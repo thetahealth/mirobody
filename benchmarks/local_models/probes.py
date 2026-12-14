@@ -22,7 +22,7 @@ from cases import ALIASES, device_series, metric_label
 from common import Corpus, read_json, write_json
 from provenance import AS_OF, digest_json, record_identity, validate_corpus
 import score
-from mirobody import units
+from mirobody.kernel import units
 
 ABSENCE = {"glu": ("blood glucose", "2345-7", "1558-6"),
            "insulin": ("insulin", "20448-7"), "peak_flow": ("peak flow", "19935-6")}

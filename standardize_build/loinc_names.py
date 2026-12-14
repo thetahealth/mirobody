@@ -37,7 +37,7 @@ import io
 import sys
 from pathlib import Path
 
-from mirobody._bundle import AXIS_CODE, RES_DIR, load_axis
+from mirobody.kernel.bundle import AXIS_CODE, RES_DIR, load_axis
 
 AXES = ("COMPONENT", "PROPERTY", "TIME_ASPCT", "SYSTEM", "SCALE_TYP", "METHOD_TYP")
 COLUMNS = ("LOINC_NUM", *AXES, "CONSUMER_NAME")

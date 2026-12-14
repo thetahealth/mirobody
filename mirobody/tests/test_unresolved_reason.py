@@ -16,8 +16,8 @@ now says which kind it is.
 
 import pytest
 
-from mirobody.engine.observation import decision, standardize_reading
-from mirobody.engine.resolver import _REASON_SENTENCES, resolve, resolve_reading, unresolved_kind, unresolved_reason
+from mirobody.standardize.observation import decision, standardize_reading
+from mirobody.kernel.resolver import _REASON_SENTENCES, resolve, resolve_reading, unresolved_kind, unresolved_reason
 from mirobody.standardize.terminology import resolve_indicators
 
 CATEGORY = "a category or several tests in one name, and no code is given rather than a guessed one"

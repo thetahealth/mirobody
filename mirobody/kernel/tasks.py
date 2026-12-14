@@ -18,7 +18,7 @@ The same docs note the second half of the problem: nobody awaits these, so a
 failure surfaces only as "Task exception was never retrieved" at GC time, if at
 all. `spawn` therefore logs failures itself.
 
-    from mirobody.utils.tasks import spawn
+    from mirobody.kernel.tasks import spawn
     spawn(self.process_files_async(...), name="file-processing")
 """
 
@@ -29,7 +29,7 @@ import logging
 from typing import Any
 from collections.abc import Coroutine
 
-from mirobody.kernel.ops import is_driver_exception
+from .ops import is_driver_exception
 
 logger = logging.getLogger(__name__)
 

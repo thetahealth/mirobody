@@ -464,8 +464,7 @@ def _cmd_resolve(args: argparse.Namespace) -> None:
     if args.symptom or args.condition:
         _print_icpc3(args.terms, width, condition=args.condition)
         return
-    from mirobody.engine import get_resolver
-    from mirobody.engine.resolver import unresolved_reason
+    from mirobody.kernel.resolver import get_resolver, unresolved_reason
 
     try:
         resolver = get_resolver()   # first call pays the bundle load (~seconds)
@@ -518,7 +517,7 @@ def _cmd_parse(args: argparse.Namespace) -> None:
     """
     _require_extra("parse", "parse", "pypdfium2", "the document extraction stack")
 
-    from mirobody.engine import parse_file
+    from mirobody.documents.parse import parse_file
 
     if not os.path.isfile(args.file):
         sys.exit(f"mirobody parse: no such file: {args.file}")

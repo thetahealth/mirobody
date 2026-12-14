@@ -3,7 +3,7 @@
 `electrocardiograms/ecg_YYYY-MM-DD.csv` inside an Apple Health export: a
 small header, then about 15,360 microvolt samples
 (`kernel.decoders.apple_ecg`). `FileHandlerFactory` routes a file here by
-content, before `documents.detect.kind` ever sees it (the precedent
+content, before `file_types.kind` ever sees it (the precedent
 `GeneticHandler` sets for a format recognised by bytes rather than
 extension), so the file never reaches `IndicatorExtractor._llm_extract`
 (issue #334).
@@ -27,8 +27,8 @@ from mirobody.collect.files.errors import UploadError
 from mirobody.collect.files.handlers.base import BaseFileHandler, FileProcessingContext
 from mirobody.collect.files.services.apple_ecg_store import save_ecg_reading
 from mirobody.kernel.decoders import apple_ecg
-from mirobody.utils.i18n import localize
-from mirobody.utils.req_ctx import request_language
+from mirobody.kernel.i18n import localize
+from mirobody.kernel.req_ctx import request_language
 
 #: Bytes read to sniff the format: comfortably past the eight metadata rows
 #: and the lead/unit pair that follow them, nowhere near the first sample.
@@ -41,7 +41,7 @@ class AppleEcgHandler(BaseFileHandler):
 
     @staticmethod
     async def is_apple_ecg_file(file: UploadFile) -> bool:
-        """A content sniff, ahead of `documents.detect.kind`: an ordinary CSV
+        """A content sniff, ahead of `file_types.kind`: an ordinary CSV
         never opens with a literal `Name` row, so this never claims one."""
         try:
             await file.seek(0)

@@ -61,7 +61,7 @@ A full reading, in Python, as a FHIR Observation that records how the code was
 chosen:
 
 ```python
-from mirobody.engine import resolve_reading, standardize_reading
+from mirobody import resolve_reading, standardize_reading
 
 resolve_reading("LDL-C", "2.48", "mmol/L").loinc   # '22748-8'  the unit picked moles
 resolve_reading("LDL-C", "96", "mg/dL").loinc      # '13457-7'  ...and mass here

@@ -44,10 +44,11 @@ from dataclasses import dataclass
 from datetime import datetime
 from importlib import resources
 
-from mirobody.kernel import metrics
-from mirobody import units
+from mirobody.kernel import metrics, units
+from mirobody.kernel.coerce import number
 from mirobody.kernel.series import Fact
-from ._common import number, parse_ts_smart
+
+from ._common import parse_ts_smart
 
 #: The API shapes this module reads. `timeseries` is the paged sample feed;
 #: `sleep` and `workouts` are the event endpoints.

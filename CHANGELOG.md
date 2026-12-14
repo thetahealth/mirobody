@@ -1,5 +1,86 @@
 ## Unreleased
 
+### Breaking
+
+- **One folder per stage, and the vocabulary moved into `kernel/`.** The
+  README's ② Standardize row pointed at two places, `engine/` and
+  `standardize/`, and the vocabulary sat beside them at the package's top
+  level (`units/`, `lexical.py`, `zh_fold.py`, `value_scale.py`, `_bundle.py`,
+  `_strtab.py`, `bundle.py`), so where a stage's code lived was a thing to
+  learn rather than to see. Now ① is `collect/`, ② is `standardize/`, ③ is
+  `agent/`, and all three build on `kernel/`, the library a `pip install
+  mirobody` ships. The resolver and the vocabulary joined the kernel, which
+  already imported `units` and `lexical`; `standardize_reading` joined
+  `standardize/`; `parse_file`, which reads a document with a model, joined
+  `documents/`. Nothing behaves differently. There are no forwarding modules,
+  so the old paths raise `ModuleNotFoundError`:
+
+  | Was | Is |
+  | --- | --- |
+  | `mirobody.engine` (`resolve`, `resolve_reading`, `get_resolver`, `Resolution`, `OfflineResolver`) | `mirobody.kernel.resolver`, or `from mirobody import resolve` as before |
+  | `mirobody.engine.standardize_reading` | `mirobody.standardize.observation`, or `from mirobody import standardize_reading` |
+  | `mirobody.engine.parse_file`, `parse_text`, `Reading` | `mirobody.documents.parse`, or `from mirobody import parse_file` |
+  | `mirobody.units`, `mirobody.lexical`, `mirobody.zh_fold`, `mirobody.value_scale` | `mirobody.kernel.units`, `.lexical`, `.zh_fold`, `.value_scale` |
+  | `mirobody.bundle` and `mirobody._bundle` | `mirobody.kernel.bundle`, one module; its `__all__` is the stable part |
+
+  The top-level names (`mirobody.resolve`, `resolve_reading`,
+  `standardize_reading`, `parse_file`, `BUNDLE_VERSION`) did not move, and
+  are the imports to prefer. The library contracts now name one package,
+  `mirobody.kernel`, and forbid it from importing `mirobody.standardize` as
+  well as the other stages, so a module added to the kernel is checked
+  without editing `pyproject.toml`. `standardize/` joins the contract that
+  keeps the agent layer out. How to tell: `mirobody/` holds `kernel/`,
+  `collect/`, `standardize/` and `agent/` and no `engine/`, and
+  `lint-imports` reports 6 contracts kept.
+- **Code more than one stage uses is in `kernel/`, once.** After the stage
+  folders, an import graph of the tree found ① and ③ still reaching into
+  each other and into `utils/` for helpers that are no stage's own work:
+  - ③'s request middleware validated a person's zone with
+    `standardize.zone_for`;
+  - the agent's file reader asked `documents.detect` which suffixes are
+    documents;
+  - a float coercion was written out twice, in `collect/query.py` and
+    `agent/chat/citations_auto.py`, beside a third in `kernel/decoders`.
+
+  Every such helper that needs only the standard library now lives in
+  `kernel/`:
+
+  | Was | Is |
+  | --- | --- |
+  | `mirobody.standardize.local_day` (`zone_for`, `resolve_tz`, `local_day`, `window_for`; no longer re-exported by `mirobody.standardize`) | `mirobody.kernel.local_day` |
+  | `mirobody.utils.req_ctx`, `.tasks`, `.plugin_dirs`, `.i18n` (with `utils/locales/`), `.coerce`, `.llm_output` | `mirobody.kernel.req_ctx`, `.tasks`, `.plugin_dirs`, `.i18n` (with `kernel/locales/`), `.coerce`, `.llm_output` |
+  | `mirobody.utils.file_types` and `mirobody.documents.detect` | `mirobody.kernel.file_types`, one module: a file's MIME type and its document kind |
+  | `mirobody.utils.log.secret_fingerprint` (and the `mirobody.utils` re-exports of it, `get_req_ctx` and `update_req_ctx`) | `mirobody.kernel.ops.secret_fingerprint`; `mirobody.kernel.req_ctx` |
+
+  Three things behave differently, all at the edges:
+  - **`coerce.number`:** the two `_number` copies read a boolean as 1.0
+    or 0.0. The one `coerce.number` reads it as `None`, as the decoders
+    always did; both callers read numeric columns, where a boolean does
+    not occur.
+  - **`IMAGE_EXTENSIONS`:** `file_types.IMAGE_EXTENSIONS` had no reader
+    and disagreed with the image suffixes the extractor uses (no `.tif`,
+    no `.heic`); it is gone.
+  - **`get_utc_now`:** it read the clock, which a kernel module does not,
+    so it moved to its one caller, `collect/files/services/report_date.py`.
+
+  What stays out, because it needs more than numpy, is in `utils/` and
+  says so in its docstring:
+  - `config` and `db` (psycopg, SQLAlchemy);
+  - `llm` (anthropic, openai);
+  - `http` (starlette), `net` (aiohttp), `prompts` (jinja2);
+  - the encrypted stores (cryptography);
+  - `config.served`, which asks a model server over HTTP.
+
+  A stage calling another stage's own work is not shared code and did not
+  move: ① parses and codes what it stores through `standardize`, and ③'s
+  tools answer from `standardize.terminology`, `.pgx` and `.devices`.
+
+  How to tell: in the import graph, the only module outside `kernel/` that
+  two stages use and that needs nothing beyond the standard library is
+  `utils.config.served`, which opens a connection. Everything else of that
+  kind is a `standardize` module ① or ③ calls for ②'s answer. `lint-imports`
+  checks every moved module under the numpy-only contracts.
+
 ### Changed
 
 - **The READMEs are a quarter shorter and start where most people start:

@@ -128,7 +128,7 @@ def test_every_new_reason_is_in_every_language_with_the_same_placeholders():
     import string
     from pathlib import Path
 
-    import mirobody.utils.i18n as i18n
+    import mirobody.kernel.i18n as i18n
 
     bundle = json.loads((Path(i18n.__file__).with_name("locales") / "file_processor.json").read_text("utf-8"))
     keys = ["with_reason", "document_not_read", "indicator_extraction_failed", "indicator_extraction_partial",
@@ -308,7 +308,7 @@ async def test_extraction_fails_with_the_reason_instead_of_waiting(monkeypatch, 
     assert written["indicators_count"] == 0
 
     from mirobody.collect.files.errors import say
-    from mirobody.utils.req_ctx import set_req_ctx
+    from mirobody.kernel.req_ctx import set_req_ctx
 
     with set_req_ctx({"language": "zh-CN"}):
         await handler._async_extract_indicators(original_text="Glucose 5.2 mmol/L", user_id=1, file_name="r.pdf",

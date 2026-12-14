@@ -75,10 +75,10 @@ Mirobody does not diagnose or prescribe, and its answers are not medical advice.
 | Stage | What it does | Where |
 | --- | --- | --- |
 | **① Collect** | Lab reports, devices, photos, genetic files and journal entries come in from every source; each reading keeps the file it came from. | [`collect/`](mirobody/collect/) |
-| **② Standardize** | `A1c`, `HbA1c` and `Glycated Hemoglobin` resolve to one code, units to one standard, offline: readings from scattered sources land as clean rows in one table. A name it cannot place stays unresolved. | [`engine/`](mirobody/engine/) · [`standardize/`](mirobody/standardize/) |
+| **② Standardize** | `A1c`, `HbA1c` and `Glycated Hemoglobin` resolve to one code, units to one standard, offline: readings from scattered sources land as clean rows in one table. A name it cannot place stays unresolved. | [`standardize/`](mirobody/standardize/) |
 | **③ Agent** | Answers come from tools that query that table, not from the model's memory: trends, comparisons across labs and devices, a chart. Every number traces to its file, so you can check it instead of taking it on trust. | [`agent/`](mirobody/agent/) |
 
-A 2019 checkup prints *Hemoglobin 13.5 g/dL*, a 2024 report from another hospital *血红蛋白 135 g/L*: two tests and a tenfold jump, to the eye, but one test with one value. Three public code systems say so, and the codes come from vocabularies bundled with the package, never from the model:
+A 2019 checkup prints *Hemoglobin 13.5 g/dL*, a 2024 report from another hospital *血红蛋白 135 g/L*: two tests and a tenfold jump, to the eye, but one test with one value. Three public code systems say so, and the codes come from vocabularies bundled with the package ([`kernel/`](mirobody/kernel/), the library all three stages share), never from the model:
 
 - **[LOINC](https://loinc.org/)** codes lab tests: `Hemoglobin`, `HGB`, `血红蛋白` and `ヘモグロビン` are all `718-7`.
 - **[UCUM](https://ucum.org/)** codes units and converts between them: `13.5 g/dL` and `135 g/L` are the same amount.
@@ -118,7 +118,7 @@ claude mcp add mirobody -- uvx --python 3.12 mirobody mcp
 Every MCP tool the app serves is scoped to the signed-in person. The stdio server is in the official MCP Registry as `ai.thetahealth/mirobody`; directories copy it on their own schedule, so take the install line from here.
 
 ```python
-from mirobody.engine import resolve, resolve_reading
+from mirobody import resolve, resolve_reading
 
 resolve("血红蛋白").loinc                                     # '718-7'   any language, one code
 resolve_reading("total cholesterol", "5.0", "mmol/L").loinc  # '14647-2' the unit picks the code...

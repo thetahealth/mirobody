@@ -2,7 +2,7 @@
 
 import pytest
 
-from mirobody.engine import resolve, resolve_reading
+from mirobody.kernel.resolver import resolve, resolve_reading
 
 
 @pytest.mark.parametrize(("name", "code"), [

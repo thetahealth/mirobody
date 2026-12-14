@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from mirobody.agent.chat import session as chat_session
 from mirobody.server.auth import verify_token
 from mirobody.server.envelope import ErrorResponse, StandardResponse, err, failed
-from mirobody.utils.log import secret_fingerprint
+from mirobody.kernel.ops import secret_fingerprint
 
 logger = logging.getLogger(__name__)
 

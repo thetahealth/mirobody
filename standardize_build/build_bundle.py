@@ -1,7 +1,7 @@
 """Build ``mirobody/res/loinc/fhir_loinc_bundle.tar.gz`` from a LOINC release.
 
 Build-time only. Reads the licensed release directory and writes the members
-``mirobody.engine`` reads at runtime, in the blob-plus-offsets shape that
+``mirobody.kernel.resolver`` reads at runtime, in the blob-plus-offsets shape that
 the 1.4.x runtime index established (one utf-8 blob per table, an
 int32 offset array, nothing allocated per entry):
 
@@ -39,8 +39,8 @@ from pathlib import Path
 
 import numpy as np
 
-from mirobody._bundle import AXIS_FIELDS, BUNDLE_PATH
-from mirobody.lexical import index_fold
+from mirobody.kernel.bundle import AXIS_FIELDS, BUNDLE_PATH
+from mirobody.kernel.lexical import index_fold
 from standardize_build.loinc_cut import gate, read_whitelist
 
 RELEASE_RE = re.compile(r"Loinc_(\d+\.\d+)")
@@ -192,7 +192,7 @@ def build_axis(kept: list[dict[str, str]]) -> tuple[bytes, bytes]:
         codes.append(r["LOINC_NUM"].encode("utf-8"))
         folded.append(fold_lcn.encode("utf-8"))
     if len(fields) != AXIS_FIELDS * len(kept):
-        raise SystemExit(f"axis row width is {len(fields) // len(kept)}, mirobody._bundle.AXIS_FIELDS is {AXIS_FIELDS}")
+        raise SystemExit(f"axis row width is {len(fields) // len(kept)}, mirobody.kernel.bundle.AXIS_FIELDS is {AXIS_FIELDS}")
     blob, off = pack(fields)
     order_code = np.array(sorted(range(len(codes)), key=lambda i: (codes[i], i)), dtype=np.int32)
     order_name = np.array(sorted(range(len(folded)), key=lambda i: (folded[i], i)), dtype=np.int32)

@@ -36,9 +36,10 @@ import sys
 import pytest
 
 import mirobody
-from mirobody.engine import resolve, resolve_reading, standardize_reading
+from mirobody.kernel.resolver import resolve, resolve_reading
+from mirobody.standardize.observation import standardize_reading
 from mirobody.standardize import resolve_condition, resolve_symptom
-from mirobody.units import convert_value, normalize_unit, parse_value_unit, unit_family
+from mirobody.kernel.units import convert_value, normalize_unit, parse_value_unit, unit_family
 
 # Through the package, never by walking up from this file: the module has moved
 # once and a `parents[n]` count is what breaks silently when it moves again.

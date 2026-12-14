@@ -30,8 +30,8 @@ from .registry import llm_client, llm_client_names
 from mirobody.kernel import query
 from mirobody.kernel.series import offset_name, zone
 from mirobody.kernel.ops import is_driver_exception
-from mirobody.utils.i18n import localize
-from mirobody.utils.req_ctx import get_req_ctx
+from mirobody.kernel.i18n import localize
+from mirobody.kernel.req_ctx import get_req_ctx
 from mirobody.utils.config import global_config, safe_read_cfg
 from mirobody.utils.config.llm import chat_entries, default_model
 from mirobody.utils.llm.answering import answering

@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from mirobody.units import normalize_unit
+from mirobody.kernel.units import normalize_unit
 
 _NUM = re.compile(r"(?<![A-Za-z0-9_.])[-+−]?\d+(?:,\d{3})*(?:\.\d+)?(?:[eE][-+]?\d+)?")
 _CITE = re.compile(r"<cite>.*?</cite>", re.S)

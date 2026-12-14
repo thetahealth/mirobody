@@ -13,7 +13,7 @@ normally the step that forces you to send it somewhere.
 
 import unicodedata
 
-from mirobody.engine import get_resolver, resolve_reading
+from mirobody import get_resolver, resolve_reading
 
 # One resolver, reused. Construction rebuilds the 921k-entry alias index and
 # costs a couple of seconds; lookups afterwards are microseconds. get_resolver()

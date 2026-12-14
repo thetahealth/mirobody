@@ -4,7 +4,7 @@
 because that is what `bodyMasss` is stored in. One target per indicator, and
 the target comes from the catalogue next door in `indicators_info`.
 
-The arithmetic is `mirobody.units`, the UCUM engine in the library layer: both
+The arithmetic is `mirobody.kernel.units`, the UCUM engine in the library layer: both
 spellings are normalized to UCUM there and converted with `convert_value`, so
 `mmol/l`, `lbs`, `beats/min` and `℉` convert exactly as `mmol/L`, `lb`, `bpm`
 and `°F` do. This module adds only what a unit cannot say: which LOINC code an
@@ -13,7 +13,7 @@ indicator's molar mass is keyed by, and that a mass of water is a volume.
 
 from __future__ import annotations
 
-from mirobody.units import conversion_factor, convert_value, normalize_unit
+from mirobody.kernel.units import conversion_factor, convert_value, normalize_unit
 
 from .indicators_info import StandardIndicator
 

@@ -28,7 +28,7 @@ import html
 import logging
 import re
 
-from mirobody.utils.llm_output import means_nothing_to_say
+from mirobody.kernel.llm_output import means_nothing_to_say
 
 logger = logging.getLogger(__name__)
 

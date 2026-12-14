@@ -7,9 +7,9 @@ Raw ROWS retain conflicting duplicate names that a first-wins index hides.
 
 from __future__ import annotations
 
-from mirobody.engine import get_resolver
+from mirobody.kernel.resolver import get_resolver
 from mirobody.kernel import metrics
-from mirobody.units import unit_families
+from mirobody.kernel.units import unit_families
 
 # LOINC 2.83: code, full component, property, scale, specimen, method, time.
 EXPECTED_AXES = {

@@ -170,7 +170,7 @@ jobs:
         "$VPY" -c "import mirobody; print(f'Version: {mirobody.__version__}')"
         "$VBIN/mirobody" resolve "LDL cholesterol" "hemoglobin" "血糖"
         "$VPY" -c "
-        from mirobody.engine import resolve
+        from mirobody import resolve
         r = resolve('hemoglobin')
         assert r.resolved and r.loinc, f'offline resolve is broken in the wheel: {r}'
         print('offline resolve OK:', r.loinc, r.canonical)
@@ -182,9 +182,10 @@ jobs:
         # the [parse] and [app] extras, and that were only importable before
         # because base carried 93 packages.
         "$VPY" -c "
-        import sys
-        import mirobody, mirobody.engine, mirobody.units, mirobody.lexical
-        import mirobody.value_scale, mirobody.zh_fold
+        import importlib, pkgutil, sys
+        import mirobody, mirobody.kernel
+        for m in pkgutil.walk_packages(mirobody.kernel.__path__, 'mirobody.kernel.'):
+            importlib.import_module(m.name)
         third = sorted({
             m.split('.')[0] for m in sys.modules
             if m.split('.')[0] not in sys.stdlib_module_names

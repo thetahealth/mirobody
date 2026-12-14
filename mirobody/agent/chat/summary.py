@@ -14,7 +14,7 @@ from mirobody.kernel.citations import strip as strip_citations
 from mirobody.kernel.ops import is_driver_exception
 from mirobody.utils import execute_query
 from mirobody.utils.llm import async_get_text_completion
-from mirobody.utils.llm_output import strip_code_fence, strip_wrapping
+from mirobody.kernel.llm_output import strip_code_fence, strip_wrapping
 
 logger = logging.getLogger(__name__)
 

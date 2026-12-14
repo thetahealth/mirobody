@@ -18,8 +18,7 @@ from __future__ import annotations
 import math
 from typing import NamedTuple
 
-from . import metrics, series
-from mirobody import units
+from . import metrics, series, units
 from .series import Fact
 
 #: Reason codes. Consumers persist these literals on quarantined rows.

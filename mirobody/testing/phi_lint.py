@@ -289,16 +289,15 @@ def lint_paths(paths: Iterable[Path | str], *, root: Path | None = None) -> tupl
 
 #: The trees the shipped baseline covers, and the ONE place that list lives.
 #:
-#: Every package that logs. Left out: `testing/` and `units/`, which log
-#: nothing, and the top-level modules, whose one logger (`_bundle.py`) names
-#: only the shipped data bundle's own files. CI, the test and the pre-commit
-#: hook all read this constant: `baseline_lines` over a different tree set
-#: writes a different file, and two copies of a list like this drift silently.
+#: Every package that logs. Left out: `testing/`, which logs nothing, and the
+#: top-level modules, whose one logging call (`cli.py`) sets the level. CI,
+#: the test and the pre-commit hook all read this constant: `baseline_lines`
+#: over a different tree set writes a different file, and two copies of a list
+#: like this drift silently.
 DEFAULT_TREES: tuple[str, ...] = (
     "mirobody/agent",
     "mirobody/collect",
     "mirobody/documents",
-    "mirobody/engine",
     "mirobody/kernel",
     "mirobody/mcp",
     "mirobody/server",

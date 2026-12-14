@@ -27,8 +27,8 @@ from mirobody.collect.files.services.table_indicators import printed_flag, same_
 from mirobody.collect.sentence import blood_pressure
 from mirobody.kernel.ops import is_driver_exception
 from mirobody.standardize import RANGE_SEPARATOR, name_key, parse_range, parse_value
-from mirobody.units import normalize_unit, numerals, unit_family
-from mirobody.zh_fold import fold_to_hans
+from mirobody.kernel.units import normalize_unit, numerals, unit_family
+from mirobody.kernel.zh_fold import fold_to_hans
 
 logger = logging.getLogger(__name__)
 
@@ -54,7 +54,7 @@ _NUMBER = re.compile(rf"(?<![\d.])({_NUMERIC_TOKEN})(?:\s*(?:{RANGE_SEPARATOR}|t
 _VALUE_HEAD = re.compile(rf"(?:[<>＜＞][=＝]?|[≤≥=＝])?\s*{_NUMERIC_TOKEN}")
 # A systolic/diastolic pair and whatever the model printed after it (its
 # unit, or nothing): "120/80", "111/65 mmHg". `standardize.parse_value`
-# reads it as narrative (`units/normalize.py` tries the slash as a
+# reads it as narrative (`kernel/units/normalize.py` tries the slash as a
 # rate-unit prefix and refuses it), so a pair is split before it is stored.
 _PAIR = re.compile(rf"^({_NUMERIC_TOKEN})\s*/\s*({_NUMERIC_TOKEN})\s*(.*)$")
 #: Marks the two readings `_split_blood_pressure` made out of one pair.

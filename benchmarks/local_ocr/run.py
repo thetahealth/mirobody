@@ -67,7 +67,7 @@ from mirobody.collect.files.services.table_indicators import (
 )
 from mirobody import standardize
 from mirobody.documents import extract, render
-from mirobody.units import normalize_unit
+from mirobody.kernel.units import normalize_unit
 
 try:
     from mirobody.documents.ocr import clean_answer

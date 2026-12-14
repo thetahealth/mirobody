@@ -75,7 +75,7 @@ def question_language(text: str) -> str:
     if script == "han":
         if units["han"] < 1.5:  # fewer than three characters
             return ""
-        from mirobody.zh_fold import fold_to_hans
+        from mirobody.kernel.zh_fold import fold_to_hans
 
         return "Traditional Chinese (繁體中文)" if fold_to_hans(text) != text else "Chinese (中文)"
     if script == "hangul":

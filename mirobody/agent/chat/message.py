@@ -155,7 +155,7 @@ async def _refresh_file_urls_in_content(content_json_obj: Any) -> None:
     """
     if not content_json_obj:
         return
-    from mirobody.utils.file_types import guess_mime
+    from mirobody.kernel.file_types import guess_mime
 
     async def _sign(file_key: str, file_name: str = "") -> str:
         if not file_key:

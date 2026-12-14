@@ -22,8 +22,8 @@ import math
 import re
 from dataclasses import dataclass
 
-from mirobody.units import normalize_unit, numerals, parse_value_unit
-from mirobody.value_scale import classify_value
+from mirobody.kernel.units import normalize_unit, numerals, parse_value_unit
+from mirobody.kernel.value_scale import classify_value
 
 KIND_QUANTITY = "quantity"
 KIND_ORDINAL = "ordinal"

@@ -15,11 +15,12 @@ from mirobody.collect.files.services.prompts.file_abstract_prompt import (
     FALLBACK_ABSTRACT_TEMPLATES,
     FILE_ABSTRACT_PROMPT,
 )
-from mirobody.documents import detect, extract as documents, render
+from mirobody.documents import extract as documents, render
+from mirobody.kernel import file_types
 from mirobody.documents.ocr import table_ocr, vision_ocr
 from mirobody.kernel.ops import is_driver_exception
-from mirobody.utils.file_types import with_extension
-from mirobody.utils.llm_output import parse_json_object
+from mirobody.kernel.file_types import with_extension
+from mirobody.kernel.llm_output import parse_json_object
 
 logger = logging.getLogger(__name__)
 
@@ -202,7 +203,7 @@ Return JSON format: {{"file_name": "...", "file_abstract": "..."}}"""
         extension = os.path.splitext(filename or "")[1].lower()
         prompt = (f"{FILE_ABSTRACT_PROMPT}\n\nFile context: Image file: {filename} "
                   f"({width}x{height}, {fmt or 'Unknown'} format)")
-        answer = await vision_extract(file_content, detect.image_mime(filename, None, file_content), prompt,
+        answer = await vision_extract(file_content, file_types.image_mime(filename, None, file_content), prompt,
                                       json_mode=True)
         parsed = parse_json_object(answer)
         if parsed is None:

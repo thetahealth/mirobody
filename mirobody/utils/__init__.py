@@ -1,9 +1,15 @@
-"""Shared helpers, imported one module at a time.
+"""Shared mechanisms that reach past the standard library, imported one module at a time.
+
+A helper more than one stage uses lives in `mirobody.kernel` when the standard
+library and numpy are enough. What is here cannot be: the config loader and
+the database (psycopg, SQLAlchemy), the model clients (anthropic, openai), the
+HTTP helpers (starlette), `net` (aiohttp), `prompts` (jinja2), the encrypted
+stores (cryptography), and `config.served`, which asks a local model server
+over HTTP.
 
 This package is consumed by two very different installs: the ``[app]`` server,
 which uses everything here, and the ``[agent]`` library extra, or a consumer
-that wants only ``utils.sse`` / ``utils.net`` / ``utils.llm_output`` /
-``utils.prompts``. A package ``__init__`` that eagerly imported the config
+that wants only ``utils.sse`` / ``utils.net`` / ``utils.prompts``. A package ``__init__`` that eagerly imported the config
 loader, the HTTP helpers and the database module would make ``import
 mirobody.utils.sse`` require ``ruamel.yaml``, ``starlette`` and a database
 driver. So the names this package re-exports are resolved lazily (PEP 562):
@@ -22,7 +28,6 @@ _EXPORTS = {
     "global_config": ".config",
     "safe_read_cfg": ".config",
     "JsonFormatter": ".log",
-    "secret_fingerprint": ".log",
     "init_log_console": ".log",
     "init_log_file": ".log",
     "init_log": ".log",
@@ -39,8 +44,6 @@ _EXPORTS = {
     "StreamingResponse": "starlette.responses",
     "Route": "starlette.routing",
     "execute_query": ".db",
-    "get_req_ctx": ".req_ctx",
-    "update_req_ctx": ".req_ctx",
 }
 
 
@@ -74,5 +77,4 @@ if TYPE_CHECKING:  # the same names, visible to type checkers and IDEs
         redirect,
         request_origin,
     )
-    from .log import JsonFormatter, init_log, init_log_console, init_log_file, secret_fingerprint
-    from .req_ctx import get_req_ctx, update_req_ctx
+    from .log import JsonFormatter, init_log, init_log_console, init_log_file

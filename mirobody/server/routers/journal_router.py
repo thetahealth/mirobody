@@ -34,12 +34,13 @@ from pydantic import BaseModel, Field
 from mirobody import standardize
 from mirobody.collect import PostgresMedicationStore, apply_medication_mentions, observations, sentence
 from mirobody.kernel import meds, series
+from mirobody.kernel.local_day import resolve_tz, zone_for
 from mirobody.kernel.ops import is_driver_exception
 from mirobody.server.auth import subject_for, verify_token
 from mirobody.server.envelope import ErrorResponse, StandardResponse
 from mirobody.user.care_circle import shared_with_me
 from mirobody.utils import execute_query
-from mirobody.utils.req_ctx import request_language
+from mirobody.kernel.req_ctx import request_language
 
 logger = logging.getLogger(__name__)
 
@@ -124,7 +125,7 @@ def _day(text: str | None) -> date | None:
     """`local_date` is a DATE column and the range arithmetic below is between
     days. `coerce.parse_date` answers a datetime, so one unconverted end of the
     range makes `end - start` a TypeError on the mixed call."""
-    from mirobody.utils.coerce import parse_date
+    from mirobody.kernel.coerce import parse_date
 
     when = parse_date(text) if text else None
     return when.date() if when else None
@@ -140,7 +141,7 @@ def _bad_zone(tz: str | None) -> bool:
     if not tz:
         return False
     try:
-        standardize.zone_for(tz)
+        zone_for(tz)
     except ValueError:
         return True
     return False
@@ -155,10 +156,10 @@ def _writer_zone(record_tz: str, *said: str | None) -> tuple[str, datetime]:
         if not tz or len(tz) > 64:
             continue
         try:
-            return tz, datetime.now(tz=standardize.zone_for(tz))
+            return tz, datetime.now(tz=zone_for(tz))
         except ValueError:
             continue
-    return "", datetime.now(tz=standardize.zone_for(standardize.resolve_tz("", record_tz)[0]))
+    return "", datetime.now(tz=zone_for(resolve_tz("", record_tz)[0]))
 
 
 async def _label(caller: str, owner: str) -> str:
@@ -427,7 +428,7 @@ async def _medications(owner: str, start: date, end: date, said: str) -> list[tu
     written in the reader's zone, as entries."""
     record_tz = await observations.user_tz(owner)
     zone_name, _ = _writer_zone(record_tz, said)
-    zone = standardize.zone_for(zone_name or standardize.resolve_tz("", record_tz)[0])
+    zone = zone_for(zone_name or resolve_tz("", record_tz)[0])
     since = datetime.combine(start, datetime.min.time(), tzinfo=zone)
     until = datetime.combine(end + timedelta(days=1), datetime.min.time(), tzinfo=zone)
     made = await PostgresMedicationStore().created_by(

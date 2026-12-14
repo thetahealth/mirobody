@@ -12,9 +12,9 @@ from __future__ import annotations
 
 import pytest
 
-from mirobody.engine import resolve, resolve_reading
-from mirobody.lexical import join_cjk_spaces, latin_greek_head, measure_synonyms, split_specimen_prefix, strip_report_marks
-from mirobody.units import normalize_unit
+from mirobody.kernel.resolver import resolve, resolve_reading
+from mirobody.kernel.lexical import join_cjk_spaces, latin_greek_head, measure_synonyms, split_specimen_prefix, strip_report_marks
+from mirobody.kernel.units import normalize_unit
 
 
 def code(name: str, value: str | None = None, unit: str | None = None) -> str:
@@ -162,6 +162,6 @@ class TestUnitSpelling:
 
     @pytest.mark.parametrize("printed", ["mmol/L", "mS/cm", "10^9/L", "U/L"])
     def test_a_unit_that_parsed_is_unchanged(self, printed):
-        from mirobody.units.normalize import _clean, _resolve_strict
+        from mirobody.kernel.units.normalize import _clean, _resolve_strict
 
         assert normalize_unit(printed) == _resolve_strict(_clean(printed))

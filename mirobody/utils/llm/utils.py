@@ -33,7 +33,7 @@ class NoResponse(RuntimeError):
     locale_key = "empty_response"
 
     def __init__(self, model: str) -> None:
-        from mirobody.utils.i18n import localize
+        from mirobody.kernel.i18n import localize
 
         self.model = model
         self.locale_params = {"model": model}

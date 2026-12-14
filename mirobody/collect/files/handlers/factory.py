@@ -16,20 +16,20 @@ from mirobody.collect.files.handlers.genetic import GeneticHandler
 from mirobody.collect.files.handlers.image import ImageHandler
 from mirobody.collect.files.handlers.pdf import PDFHandler
 from mirobody.collect.files.handlers.text import TextHandler
-from mirobody.documents import detect
+from mirobody.kernel import file_types
 
-#: The handler for each kind `detect.kind` names: the kinds `documents.extract`
+#: The handler for each kind `file_types.kind` names: the kinds `documents.extract`
 #: reads, so a file that reaches a handler is one its text can be read from.
 _HANDLERS: dict[str, type[BaseFileHandler]] = {
-    detect.KIND_PDF: PDFHandler,
-    detect.KIND_IMAGE: ImageHandler,
-    detect.KIND_XLSX: ExcelHandler,
-    detect.KIND_DOCX: DocumentHandler,
-    detect.KIND_PPTX: DocumentHandler,
-    detect.KIND_TEXT: TextHandler,
+    file_types.KIND_PDF: PDFHandler,
+    file_types.KIND_IMAGE: ImageHandler,
+    file_types.KIND_XLSX: ExcelHandler,
+    file_types.KIND_DOCX: DocumentHandler,
+    file_types.KIND_PPTX: DocumentHandler,
+    file_types.KIND_TEXT: TextHandler,
 }
 
-#: Bytes `detect.kind` reads: an Office file names its parts within them (`zip_kind`).
+#: Bytes `file_types.kind` reads: an Office file names its parts within them (`zip_kind`).
 _HEAD_BYTES = 64 * 1024
 
 
@@ -50,9 +50,9 @@ class FileHandlerFactory:
         """The handler for `file`, or None when nothing here reads it.
 
         A genotype export first, then an Apple Watch ECG export, both by
-        their content, ahead of `documents.detect.kind`: an upload that
+        their content, ahead of `file_types.kind`: an upload that
         reaches the model path (text, image, a document) has already failed
-        both sniffs. Every other kind is `detect.kind`'s, from the name, the
+        both sniffs. Every other kind is `file_types.kind`'s, from the name, the
         declared type and the first bytes: routing on the declared type
         alone refused a photo or a PDF a client sent as
         `application/octet-stream`, and took a legacy `.xls` that no parser
@@ -66,7 +66,7 @@ class FileHandlerFactory:
             await file.seek(0)
             head = await file.read(_HEAD_BYTES)
             await file.seek(0)
-            handler = _HANDLERS.get(detect.kind(file.filename, file.content_type, bytes(head)) or "")
+            handler = _HANDLERS.get(file_types.kind(file.filename, file.content_type, bytes(head)) or "")
         if handler is None:
             return None
         return handler(self.uploader, self.temp_manager, self.indicator_extractor, self.abstract_extractor)

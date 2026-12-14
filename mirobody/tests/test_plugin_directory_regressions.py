@@ -15,7 +15,7 @@ pytest.importorskip("mcp")
 
 import mirobody
 from mirobody.mcp.tool import load_tools_from_directory
-from mirobody.utils.plugin_dirs import import_plugin_module, resolve_plugin_dir
+from mirobody.kernel.plugin_dirs import import_plugin_module, resolve_plugin_dir
 
 REPO = Path(mirobody.__file__).resolve().parent.parent
 TOOLS = REPO / "mirobody/agent/tools"

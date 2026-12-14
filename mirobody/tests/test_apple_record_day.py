@@ -15,7 +15,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from mirobody.kernel.decoders import apple
-from mirobody.standardize import local_day
+from mirobody.kernel.local_day import local_day
 
 SHANGHAI_MORNING = "2026-11-01 07:10:00 +0800"
 

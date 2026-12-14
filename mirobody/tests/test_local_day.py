@@ -18,7 +18,7 @@ from datetime import datetime, UTC
 from zoneinfo import ZoneInfo
 
 from mirobody.kernel.series import day_bounds_ms, local_date
-from mirobody.standardize.local_day import local_day, resolve_tz, zone_for
+from mirobody.kernel.local_day import local_day, resolve_tz, zone_for
 
 NEW_YORK = "America/New_York"
 SHANGHAI = "Asia/Shanghai"

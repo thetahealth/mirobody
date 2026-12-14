@@ -11,7 +11,7 @@ file differs: after a bundle or an analyte table change, run
 
 A code is indexed when its PROPERTY is a mass or substance concentration,
 rate or content (`MCnc`/`SCnc`, `MRat`/`SRat`, `MCnt`/`SCnt`) and its analyte
-(`_bundle.AXIS_ANALYTE`: the COMPONENT, folded, any `^challenge` dropped) has a
+(`bundle.AXIS_ANALYTE`: the COMPONENT, folded, any `^challenge` dropped) has a
 row in the analyte table, a refused one included, so a refusal can say why.
 """
 
@@ -38,9 +38,9 @@ code\thead
 
 def rows() -> list[tuple[str, str]]:
     """(code, analyte head) for every indexed code, sorted by code."""
-    from mirobody._bundle import AXIS_ANALYTE
-    from mirobody.engine import get_resolver
-    from mirobody.units.convert import analyte_rows
+    from mirobody.kernel.bundle import AXIS_ANALYTE
+    from mirobody.kernel.resolver import get_resolver
+    from mirobody.kernel.units.convert import analyte_rows
 
     known = set(analyte_rows())
     resolver = get_resolver()

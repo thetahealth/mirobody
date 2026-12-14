@@ -75,10 +75,10 @@ Mirobody 不做诊断、不开处方，回答不构成医疗建议。
 | 阶段 | 做什么 | 在哪 |
 | --- | --- | --- |
 | **① 收集 Collect** | 化验单、设备、照片、基因文件和日记从各个来源汇入；每条读数都保留它来自的文件。 | [`collect/`](mirobody/collect/) |
-| **② 标准化 Standardize** | `A1c`、`HbA1c`、`糖化血红蛋白` 解析为同一个编码，单位统一到同一标准，全程离线：来源各异、写法杂乱的指标，清晰统一地落进同一张表。无法确定的名称保持未解析。 | [`engine/`](mirobody/engine/) · [`standardize/`](mirobody/standardize/) |
+| **② 标准化 Standardize** | `A1c`、`HbA1c`、`糖化血红蛋白` 解析为同一个编码，单位统一到同一标准，全程离线：来源各异、写法杂乱的指标，清晰统一地落进同一张表。无法确定的名称保持未解析。 | [`standardize/`](mirobody/standardize/) |
 | **③ 智能体 Agent** | 智能体调用工具查这张表来回答，而不是凭模型记忆：看趋势、跨医院和设备比较、画图。每个数字都能追溯到原始文件，可以核对，不必盲信。 | [`agent/`](mirobody/agent/) |
 
-2019 年的体检报告写着 *Hemoglobin 13.5 g/dL*，2024 年另一家医院的报告写着 *血红蛋白 135 g/L*：看上去是两项检查、数值差了十倍，其实是同一项检查、同一个数值。三套公开的医学编码能把这一点说清楚；编码来自随包发布的词表，不由模型生成：
+2019 年的体检报告写着 *Hemoglobin 13.5 g/dL*，2024 年另一家医院的报告写着 *血红蛋白 135 g/L*：看上去是两项检查、数值差了十倍，其实是同一项检查、同一个数值。三套公开的医学编码能把这一点说清楚；编码来自随包发布的词表（[`kernel/`](mirobody/kernel/)，三个阶段共用的库），不由模型生成：
 
 - **[LOINC](https://loinc.org/)** 给化验项目编码：`Hemoglobin`、`HGB`、`血红蛋白`、`ヘモグロビン` 都是 `718-7`。
 - **[UCUM](https://ucum.org/)** 给单位编码，并负责单位之间的换算：`13.5 g/dL` 和 `135 g/L` 是同一个量。
@@ -118,7 +118,7 @@ claude mcp add mirobody -- uvx --python 3.12 mirobody mcp
 应用通过 MCP 提供的每个工具，都限定在当前登录者的范围内。stdio 服务以 `ai.thetahealth/mirobody` 收录在官方 MCP Registry；各个目录按自己的节奏同步，安装命令请以这里为准。
 
 ```python
-from mirobody.engine import resolve, resolve_reading
+from mirobody import resolve, resolve_reading
 
 resolve("血红蛋白").loinc                                     # '718-7'   任何语言，同一个编码
 resolve_reading("total cholesterol", "5.0", "mmol/L").loinc  # '14647-2' 单位决定编码……
