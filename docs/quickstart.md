@@ -10,6 +10,7 @@ processing and health questions.
 | Standardize data in a terminal or Python | [Use the library](#a--the-library) | uv, or Python 3.12+; no API key |
 | Try the app in your browser | [Codespaces](#try-it-in-codespaces) | A GitHub account and a model API key |
 | Run the app and models locally | [Local Docker](#run-it-100-locally) | Docker Compose; 16 GB RAM, including 8 GB for Docker |
+| Run the app on a server without Docker | [Without Docker](#without-docker) | Debian 13, Ubuntu 24.04 or 26.04; a model API key |
 | Develop from source | [Source checkout](#c--a-checkout) | Python 3.12+, Postgres with pgvector, and a model API key or local model server |
 
 To explore a synthetic health record before installing, open the
@@ -109,6 +110,17 @@ The script generates secrets in `.env`, selects the local models and prints
 the app link. The prebuilt image includes the LOINC bundle, so Git LFS is not
 needed for Docker deployment.
 
+The models it selects are the small size, MiniCPM5-2B with GLM-OCR. The setup
+page also offers a medium size (MiniCPM5-15B-A2.5B) and a large one
+(Qwen4-35B-A3B), and marks the one that suits the machine;
+[local-models.md](local-models.md#choose-a-size) compares them. The recording
+below is a 48 GB Mac running llama.cpp on the host, where the page suggests
+the large size.
+
+<p align="center">
+  <img src="images/setup-demo.gif" alt="The first-run page: a model name edited beside an OpenRouter key, then 100% on this machine: on a 48 GB Mac the page suggests the large size, Qwen4-35B-A3B, finds the llama.cpp server, loads both models and is ready" width="880">
+</p>
+
 **To use a cloud model**, run `./deploy.sh` without a local profile. Open the
 setup link at `http://localhost:18060` and enter a model API key. Records stay
 on your host; documents and questions sent for model processing go to that
@@ -144,6 +156,31 @@ For the local models, add `COMPOSE_PROFILES=local-cpu` to `.env` before
 To upgrade, run `docker pull thetahealth4mirobody/mirobody` and the same
 `init` again: it replaces the stack files and keeps `.env`. Then run
 `docker compose up -d`.
+
+<a id="without-docker"></a>
+
+### Without Docker
+
+No container, and nothing pulled from a registry. On Debian 13 or Ubuntu 24.04
+or 26.04, PostgreSQL with pgvector comes from the distribution's own packages,
+in whichever major version the release ships (16 on Ubuntu 24.04, 17 on
+Debian 13, 18 on Ubuntu 26.04), and the app runs straight from the checkout.
+GitHub Codespaces runs the same install.
+
+```bash
+git clone --depth 1 https://github.com/thetahealth/mirobody.git && cd mirobody
+scripts/install_native.sh   # PostgreSQL, pgvector, the Python package, a .env
+scripts/start_native.sh     # the worker and the app on port 18060
+```
+
+Open the link it prints: the demo record is seeded already, and a model key
+from the printed setup link adds document extraction and answers.
+`install_native.sh` installs system packages with `sudo` and writes one sudoers
+rule for the `postgres` account, and says so as it runs.
+
+The local models belong to the Docker path, so this one answers through a
+model service. The records live in the PostgreSQL you just installed, and a
+name to a code never leaves the machine.
 
 ### Sign in and try an upload
 
@@ -216,9 +253,8 @@ placeholder (SECURITY.md).
 For deployment, `serve` reads the shipped configuration and
 `config.{ENV}.yaml` and expects persistent secrets.
 
-On Debian or Ubuntu, `scripts/install_native.sh` installs PostgreSQL, pgvector
-and a Python environment without Docker; `scripts/start_native.sh` starts the
-worker and server on port 18060.
+To run the app from a checkout without Docker and without setting up
+PostgreSQL yourself, see [Without Docker](#without-docker).
 
 <a id="when-it-does-not-come-up"></a>
 

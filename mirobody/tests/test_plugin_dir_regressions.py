@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from mirobody.utils.plugin_dirs import import_plugin_module, resolve_plugin_dir
+from mirobody.kernel.plugin_dirs import import_plugin_module, resolve_plugin_dir
 
 
 @pytest.fixture
@@ -124,7 +124,7 @@ def test_a_checkout_beside_an_installed_copy_loads_the_installed_package(
     run_from(monkeypatch, tmp_path / "checkout", tmp_path / "site")
     configured = f"{package}/tools" if spelling == "relative" else str(checkout)
 
-    with caplog.at_level(logging.WARNING, logger="mirobody.utils.plugin_dirs"):
+    with caplog.at_level(logging.WARNING, logger="mirobody.kernel.plugin_dirs"):
         directory, prefix = resolve_plugin_dir(configured)
 
     assert prefix == f"{package}.tools"
@@ -144,7 +144,7 @@ def test_an_explicit_path_is_never_swapped_for_the_installed_copy(tmp_path, monk
     elsewhere.mkdir()
     run_from(monkeypatch, elsewhere, tmp_path / "site")
 
-    with caplog.at_level(logging.WARNING, logger="mirobody.utils.plugin_dirs"):
+    with caplog.at_level(logging.WARNING, logger="mirobody.kernel.plugin_dirs"):
         directory, prefix = resolve_plugin_dir(str(checkout))
 
     assert (directory, prefix) == (str(checkout), None)
@@ -164,7 +164,7 @@ def test_a_directory_that_imports_as_itself_wins_over_an_installed_namesake(
     elsewhere.mkdir()
     run_from(monkeypatch, elsewhere, tmp_path / "checkout", tmp_path / "site")
 
-    with caplog.at_level(logging.WARNING, logger="mirobody.utils.plugin_dirs"):
+    with caplog.at_level(logging.WARNING, logger="mirobody.kernel.plugin_dirs"):
         directory, prefix = resolve_plugin_dir(str(checkout))
 
     assert (directory, prefix) == (str(checkout), f"{package}.tools")
@@ -184,7 +184,7 @@ def test_a_plain_directory_is_never_replaced_by_an_installed_namesake(
         roots.insert(0, tmp_path / "checkout")
     run_from(monkeypatch, tmp_path / "checkout", *roots)
 
-    with caplog.at_level(logging.WARNING, logger="mirobody.utils.plugin_dirs"):
+    with caplog.at_level(logging.WARNING, logger="mirobody.kernel.plugin_dirs"):
         directory, prefix = resolve_plugin_dir(f"{package}/tools")
 
     assert (directory, prefix) == (str(plain), None)

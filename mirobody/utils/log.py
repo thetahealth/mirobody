@@ -8,24 +8,7 @@ import secrets
 from collections.abc import Callable
 
 from mirobody.kernel.ops import PHIPolicy
-from .req_ctx import get_req_ctx
-
-#-----------------------------------------------------------------------------
-
-# A process-local key prevents offline guessing of names and short credentials.
-_fingerprint_key = secrets.token_bytes(32)
-
-
-def secret_fingerprint(secret: str | None) -> str:
-    """A keyed log handle that correlates only within this process.
-
-    Plain SHA-256 prefixes let a log reader test guesses for file keys or
-    short credentials. The random key never leaves this process, so logs
-    expose neither a credential fragment nor a reusable unkeyed digest.
-    """
-    if not secret or not isinstance(secret, str):
-        return "<none>"
-    return "hmac-sha256:" + hmac.digest(_fingerprint_key, secret.encode("utf-8"), "sha256").hex()[:12]
+from mirobody.kernel.req_ctx import get_req_ctx
 
 #-----------------------------------------------------------------------------
 

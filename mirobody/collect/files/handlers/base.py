@@ -29,9 +29,9 @@ from mirobody.documents.extract import PartialText
 from mirobody.kernel.ops import is_driver_exception
 from mirobody.utils.config.llm import no_provider_message, resolve_route
 from mirobody.utils.config.served import ModelNotReady, still_loading, wait_until_loaded
-from mirobody.utils.i18n import localize
-from mirobody.utils.req_ctx import request_language
-from mirobody.utils.tasks import spawn
+from mirobody.kernel.i18n import localize
+from mirobody.kernel.req_ctx import request_language
+from mirobody.kernel.tasks import spawn
 
 logger = logging.getLogger(__name__)
 

@@ -2,10 +2,33 @@
 
 Offline and key-free: `resolve` answers a name, `resolve_reading` a
 measurement (the unit picks the LOINC PROPERTY), and a term the tables do not
-hold comes back unresolved rather than guessed. See the package docstring for
-what the bundle holds.
-"""
+hold comes back unresolved rather than guessed.
 
+    from mirobody import resolve
+
+    resolve("血红蛋白").loinc          # -> "718-7", no key, no network
+
+What answers a term:
+
+* **The bundle** (:mod:`.bundle`): a multilingual alias index of LOINC's own
+  designations, the long name of every code the cut keeps, a per-row
+  commonness prior, and the LOINC axis table each posting row is. Plus
+  ``res/loinc/resolver_overrides.tsv``, hand-written corrections for terms the
+  index gets wrong (measured by ``test_engine_coverage.py``).
+* **The surface algebra** (:mod:`.lexical`, :mod:`.zh_fold`) that turns what a
+  report printed into the keys the index was folded with, and :mod:`.units`
+  and :mod:`.value_scale`, which let a reading's unit and value rule out codes
+  of the wrong property or scale.
+* **Not** an embedding pipeline. A term that misses here returns
+  ``unresolved``, not a guess. 1.4.x shipped an opt-in semantic tier behind a
+  matrix that was never published; measured in both a wheel and a source tree,
+  it loaded nothing and answered nothing, so 1.5.0 removed it.
+
+The candidate picker is a heuristic: commonness prior, then a preference for
+plain Serum/Plasma/Blood variants over cord/capillary specials. It gives one
+default answer; ``candidates`` carries the match count so callers can tell
+when a term was ambiguous.
+"""
 
 from __future__ import annotations
 
@@ -18,8 +41,7 @@ from dataclasses import dataclass, replace
 from functools import cache, lru_cache
 from typing import TYPE_CHECKING
 
-from mirobody._bundle import BUNDLE_PATH as _BUNDLE
-from mirobody._bundle import (
+from .bundle import (
     AXIS_ANALYTE as _ANALYTE,
     AXIS_CLASS as _CLASS,
     AXIS_CODE as _CODE,
@@ -27,13 +49,14 @@ from mirobody._bundle import (
     AXIS_LCN as _LCN,
     AXIS_SYSTEM as _SYSTEM,
     AXIS_TIME as _TIME,
+    BUNDLE_PATH as _BUNDLE,
     bundle_version,
     load_alias_sources,
     load_axis,
     read_members,
 )
-from mirobody._strtab import StringTable
-from mirobody.lexical import (
+from ._strtab import StringTable
+from .lexical import (
     SPECIMEN_SYSTEMS, antibody_class, fold_ocr_immunoglobulin, fold_plural, hpv_genotype, index_fold, is_component_suffix,
     measure_stems, measure_synonyms, says_antibody, split_camel, split_specimen_prefix, split_trailing_hyphen,
     split_timing, split_trailing_latin, split_trailing_parenthetical, split_trailing_space_acronym, says_testing,
@@ -41,14 +64,13 @@ from mirobody.lexical import (
 )
 
 if TYPE_CHECKING:  # `_posting` names np.ndarray in its annotation; numpy itself
-    import numpy as np  # is imported lazily so `import mirobody.engine` stays cheap
+    import numpy as np  # is imported lazily so `import mirobody.kernel.resolver` stays cheap
 
 logger = logging.getLogger(__name__)
 
 
 #: Everything `OfflineResolver.__init__` reads, fetched in one tar pass. The
-#: axis field positions live in `_bundle` beside the loader, which
-#: `mirobody.bundle` also offers to build-time tools.
+#: axis field positions live in `bundle` beside the loader.
 _RUNTIME_MEMBERS = (
     "alias_keys.bin", "alias_index.npz",
     "corpus_names.bin", "corpus_names.npz",
@@ -315,7 +337,7 @@ def _value_scales(value: str | None) -> frozenset[str]:
     `尿蛋白` + `见报告` an axis-conflict against its own `PrThr/Ord` code; as
     evidence it claimed the value had confirmed a scale.
     """
-    from mirobody.value_scale import scales_for_value
+    from .value_scale import scales_for_value
 
     scales = scales_for_value(value) or frozenset()
     return frozenset() if scales <= _NARRATIVE_SCALES else scales
@@ -450,7 +472,7 @@ class OfflineResolver:
         self._by_component: dict[bytes, list[int]] | None = None
 
         # term -> a target the index resolves, from two sources in precedence
-        # order (`_bundle.alias_source_files` has the ordering rule):
+        # order (`bundle.alias_source_files` has the ordering rule):
         #   1. res/loinc/resolver_overrides.tsv, whose targets are index keys.
         #   2. res/loinc/aliases_src/*.tsv: zh.tsv and the curated corrections,
         #      ~23k terms since 1.5.0 dropped ja and the five machine-derived
@@ -573,7 +595,7 @@ class OfflineResolver:
         ``血红蛋白 -> Hemoglobin``. test_engine_coverage.py guards the class.
 
         Both hops then repeat for each surface variant from
-        :func:`mirobody.lexical.surface_variants`. The bundle normalizer is
+        :func:`mirobody.kernel.lexical.surface_variants`. The bundle normalizer is
         NFKC + casefold and nothing more (it folded the index keys at build
         time), so a full-width ``ＦＢＧ``, an en-dashed ``LDL–C`` and a
         snake_case ``fasting_glucose`` each sat one codepoint away from an
@@ -1401,7 +1423,7 @@ class OfflineResolver:
         """
         if not loinc:
             return UnitVerdict(code=loinc, outcome="no-signal")
-        from mirobody.units import normalize_unit, parse_value_unit, unit_families
+        from .units import normalize_unit, parse_value_unit, unit_families
 
         # `20%` and `("20", "%")` are the same reading written two ways, and a
         # stored value routinely carries its unit inline: `th_series_data.value`

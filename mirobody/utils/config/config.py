@@ -581,10 +581,10 @@ class Config:
 
     def get_postgresql(self, key: str="") -> "PostgreSQLConfig":
         # Imported here, not at module scope. `mirobody.utils.config` is on the
-        # import path of the whole ENGINE (`mirobody.engine`, `indicator`,
-        # `pulse`) so a module-level `from .postgresql import …` made psycopg +
-        # SQLAlchemy a hard requirement of `resolve()`, which touches no
-        # database at all. Only a caller that actually wants a DB handle pays.
+        # import path of `parse_file` (the [parse] extra), so a module-level
+        # `from .postgresql import …` made psycopg + SQLAlchemy a hard
+        # requirement of reading a document, which touches no database at all.
+        # Only a caller that actually wants a DB handle pays.
         from .postgresql import PostgreSQLConfig
 
         upper_key = key.strip().upper()

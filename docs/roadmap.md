@@ -283,7 +283,7 @@ A 55-agent audit of `utils/` produced 42 findings that survived adversarial
 verification (8 were refuted). Rechecked 2026-09-29: the dead code it listed is
 deleted (`PgStore`, the sync client family, `LoggedConnection`,
 `set_id_decoder`, the magic-byte sniffer and the rest), the MIME lookups are one
-(`utils/file_types.guess_mime`), and the Gemini, Ark and Qwen client copies went
+(`kernel/file_types.guess_mime`), and the Gemini, Ark and Qwen client copies went
 with their providers. Rechecked 2026-12-02: the two hand-written "strip a
 ```json fence, then json.loads" copies are gone too
 (`file_abstract_extractor.py` calls `llm_output.parse_json_object`, and
@@ -302,7 +302,7 @@ PostgreSQL with data to fix *honestly* — the failure modes are all "silently
 wrong numbers", which is exactly what you cannot verify by reading:
 
 * **`convert_to_standard` fails silent.** Spelling variants now convert
-  through `mirobody.units`; a unit that does not convert is kept as given, with
+  through `mirobody.kernel.units`; a unit that does not convert is kept as given, with
   no log line at all (`collect/ingest/services/upload_health.py:_to_standard_unit`).
   One row stored in kOhm among mg/dL is invisible to every downstream
   aggregate. Fixing it means choosing between raising and quarantining, which
@@ -414,7 +414,7 @@ fix is here.
 
   `resolve_reading` cannot fix this and should not: it walks to siblings sharing
   the **full** COMPONENT, and `Neutrophils` and `Neutrophils/Leukocytes` are
-  genuinely different measurements — `units/convert.py` refuses `%` ↔ `10*9/L`
+  genuinely different measurements — `kernel/units/convert.py` refuses `%` ↔ `10*9/L`
   for the same reason.
 
   The mechanism that would fix it: LOINC writes a ratio into COMPONENT as

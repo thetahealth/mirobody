@@ -60,7 +60,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from importlib import resources
 
-from mirobody.zh_fold import fold_to_hans
+from mirobody.kernel.zh_fold import fold_to_hans
 
 from .fold import name_key
 from .outcome import (
@@ -312,7 +312,7 @@ def resolve(text: str, component: str, *, alias: Alias | None = None) -> Coding:
         # resolver applies (`lexical`), which this axis lacked, so 血紅蛋白
         # resolved and 發燒 did not. A Taiwan word that differs from the
         # mainland one is curated under its own spelling and wins, because the
-        # term as written is looked up first. See `mirobody.zh_fold`.
+        # term as written is looked up first. See `mirobody.kernel.zh_fold`.
         hans = name_key(fold_to_hans(text))
         if hans != key:
             found = _find(hit, hans)

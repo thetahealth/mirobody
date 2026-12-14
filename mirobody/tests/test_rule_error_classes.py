@@ -12,10 +12,10 @@ from __future__ import annotations
 
 import pytest
 
-from mirobody.engine import get_resolver, resolve, resolve_reading
-from mirobody.lexical import antibody_class, fold_ocr_immunoglobulin, hpv_genotype, says_antibody
-from mirobody.units import normalize_unit
-from mirobody.value_scale import classify_value
+from mirobody.kernel.lexical import antibody_class, fold_ocr_immunoglobulin, hpv_genotype, says_antibody
+from mirobody.kernel.resolver import get_resolver, resolve, resolve_reading
+from mirobody.kernel.units import normalize_unit
+from mirobody.kernel.value_scale import classify_value
 
 
 def code(name: str, value: str | None = None, unit: str | None = None) -> str:

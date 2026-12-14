@@ -102,7 +102,7 @@ worth re-measuring when the catalogue grows:
 
 ```python
 from mirobody.kernel import metrics
-from mirobody.engine import resolve
+from mirobody import resolve
 [m.name for m in metrics.ROWS if resolve(m.name).resolved]
 ```
 

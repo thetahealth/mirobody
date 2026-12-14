@@ -410,7 +410,7 @@ def surface_variants(term: str) -> list[str]:
     ``res/loinc/resolver_overrides.tsv`` are Simplified too, so a Traditional
     spelling found little: measured when the fold was added, of eight common
     indicators whose Traditional spelling differs, two resolved and six
-    returned nothing. See :mod:`mirobody.zh_fold` for why folding is a script
+    returned nothing. See :mod:`mirobody.kernel.zh_fold` for why folding is a script
     transform and never a translation.
     """
     from .zh_fold import fold_to_hans

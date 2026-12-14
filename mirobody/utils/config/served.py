@@ -226,7 +226,7 @@ class ModelNotReady(RuntimeError):
     in the language of whoever reads the row."""
 
     def __init__(self, model: str, *, failed: bool = False) -> None:
-        from mirobody.utils.i18n import localize
+        from mirobody.kernel.i18n import localize
 
         self.model = model
         self.locale_key = "model_failed_to_load" if failed else "model_still_loading"

@@ -10,7 +10,7 @@ from starlette.routing import Route
 
 from mirobody import standardize
 from mirobody.utils.http import META_PROTOCOL_VERSION, request_origin
-from mirobody.utils.req_ctx import scoped_req_ctx
+from mirobody.kernel.req_ctx import scoped_req_ctx
 
 from mirobody.utils import get_jwt_token, json_response, json_response_with_code, jsonrpc_result, jsonrpc_error
 

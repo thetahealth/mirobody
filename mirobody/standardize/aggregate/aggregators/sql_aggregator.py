@@ -19,7 +19,8 @@ from mirobody.standardize.aggregate import windows
 from mirobody.standardize.aggregate.models import CalculationTask
 from mirobody.standardize.aggregate.rule_generator import get_rules_by_source_indicator
 from .source_id_priority import APPLE_SOURCES, build_apple_priority_case
-from mirobody.standardize import StandardIndicator, zone_for
+from mirobody.kernel.local_day import zone_for
+from mirobody.standardize import StandardIndicator
 
 logger = logging.getLogger(__name__)
 

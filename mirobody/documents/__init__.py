@@ -7,8 +7,9 @@ agent's virtual filesystem, a search index) it has to become text, and every
 consumer used to do that itself with its own detection table, its own PDF
 library and its own idea of a table.
 
-`detect` answers "what is this file" from extension, content type and, when
-those lie (a multipart part with a generic type and no name), the bytes.
+`mirobody.kernel.file_types` answers "what is this file" from extension,
+content type and, when those lie (a multipart part with a generic type and no
+name), the bytes: the agent asks the same question, so it lives in the kernel.
 `extract` turns it into text: the PDF text layer page by page, with only the
 scanned pages rendered and handed to an injected OCR callable; images
 downscaled and OCR'd; spreadsheets as markdown tables under a row budget; Word

@@ -551,7 +551,7 @@ AMBIGUOUS_UNITS: dict[str, frozenset[str]] = {
     "[IU]/L": frozenset({"ACnc", "CCnc"}),
     # MCV and MPV are `EntMeanVol` since LOINC 2.7x. RDW-SD is a `DistWidth`
     # by standard deviation since 2.83, which the resolver's unit gate reads
-    # as `EntVol` (`engine.resolver._gate_property`).
+    # as `EntVol` (`resolver._gate_property`).
     "fL":    frozenset({"EntVol", "EntMeanVol"}),
     # MCHC is a mass concentration that LOINC files under `EntMCnc`, per red
     # cell rather than per volume of blood. All four EntMCnc codes in the cut

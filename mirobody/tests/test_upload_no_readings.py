@@ -159,7 +159,7 @@ async def test_a_document_read_with_no_reading_is_not_blamed_on_the_vision_model
 
 @pytest.mark.parametrize("language", ["en", "zh", "fr", "ja", "es"])
 def test_every_notice_phrase_is_said_in_every_bundle_language(language):
-    from mirobody.utils.i18n import localize
+    from mirobody.kernel.i18n import localize
 
     for key in ("no_readings_found", "image_text_has_no_numbers"):
         assert localize(key, language, "file_processor") != key
@@ -169,7 +169,7 @@ async def test_the_file_list_tells_a_file_with_no_reading_apart(monkeypatch):
     """`processed: true` is all the status cell read, and `indicators_count`
     is 0 for a genotype file too, which loads variants, not readings."""
     from mirobody.collect.files.services import file_db_service
-    from mirobody.utils.req_ctx import set_req_ctx
+    from mirobody.kernel.req_ctx import set_req_ctx
 
     def row(n: int, scene: str, content: dict) -> dict:
         return {"id": n, "user_id": 1, "query_user_id": 1, "file_name": f"f{n}", "file_type": "image/jpeg",

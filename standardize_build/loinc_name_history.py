@@ -65,7 +65,7 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     codes = catalogue_codes(args.catalog)
-    from mirobody.engine import get_resolver
+    from mirobody.kernel.resolver import get_resolver
     resolver = get_resolver()
 
     # One reachable target per code. "Reachable" means the index answers the
@@ -73,7 +73,7 @@ def main(argv: list[str] | None = None) -> int:
     # consults this same override table, and a target that only resolves
     # through an override leaves the new row dead (411 rows were written that
     # way before this check existed).
-    from mirobody.lexical import index_fold
+    from mirobody.kernel.lexical import index_fold
 
     def index_code(name: str) -> str | None:
         posting = resolver._posting(index_fold(name))

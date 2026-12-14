@@ -57,14 +57,14 @@ classifiers = [
 # lying about it.
 #
 # So: base is what `resolve()` and the vocabulary modules actually need, which
-# is numpy and nothing else (measured — `import mirobody.engine` pulls zero
-# third-party packages; numpy is imported inside `OfflineResolver.__init__`).
+# is numpy and nothing else (measured: `import mirobody.kernel.resolver` pulls
+# zero third-party packages; numpy is imported inside `OfflineResolver.__init__`).
 dependencies = [
-    # ② Standardize. `_bundle` and `_strtab` read the shipped offset arrays with
-    # it, and the resolver builds its lookup orders from them. It went
-    # undeclared for a long time and worked only because pandas (since
-    # removed) happened to pull it in, i.e. `mirobody resolve` depended on a
-    # transitive accident.
+    # The resolver. `kernel.bundle` and `kernel._strtab` read the shipped
+    # offset arrays with it, and the resolver builds its lookup orders from
+    # them. It went undeclared for a long time and worked only because pandas
+    # (since removed) happened to pull it in, i.e. `mirobody resolve` depended
+    # on a transitive accident.
     "numpy",
     # zoneinfo's data where the OS has none. Without it a Windows library
     # install resolved no named zone, UTC included, and the minimal test
@@ -337,8 +337,8 @@ include = ["mirobody", "mirobody.*"]
     "**/*.jinja",
     "**/*.so",
     # ── engine data bundles (Git LFS) ────────────────────────────────────────
-    # These are not optional extras: `mirobody.engine.resolve` — the front door
-    # of ② Standardize, and the one line the README leads with — reads
+    # These are not optional extras: `mirobody.resolve` (kernel/resolver.py), the
+    # one line the README leads with, reads
     # res/loinc/fhir_loinc_bundle.tar.gz and res/loinc/aliases_src/*.tsv
     # at import time. Until 1.0.62 only *.bin was listed here, so every published
     # wheel shipped an engine that could not resolve anything. Keep .gz/.npy/.tsv
@@ -427,32 +427,11 @@ include_external_packages = true
 name = "engine is agent-framework-free (the langchain-core rule)"
 type = "forbidden"
 source_modules = [
-    # The LIBRARY — what `pip install mirobody` ships and a consumer imports.
-    "mirobody._bundle",
-    "mirobody._strtab",
-    "mirobody.engine",
-    "mirobody.lexical",
+    # The LIBRARY: what `pip install mirobody` ships and a consumer imports.
+    # A package, so every module under kernel/ is a source, a new one included.
     "mirobody.kernel",
-    "mirobody.kernel.citations",
-    "mirobody.kernel.connect",
-    "mirobody.kernel.events",
-    "mirobody.kernel.evidence",
-    "mirobody.kernel.meds",
-    "mirobody.kernel.memory",
-    "mirobody.kernel.metrics",
-    "mirobody.kernel.ops",
-    "mirobody.kernel.query",
-    "mirobody.kernel.overlay",
-    "mirobody.kernel.quality",
-    "mirobody.kernel.series",
-    "mirobody.kernel.sink",
-    "mirobody.kernel.tools",
-    "mirobody.units",
-    "mirobody.kernel.decoders",
-    "mirobody.value_scale",
-    "mirobody.zh_fold",
+    # The stages and the infrastructure under them.
     "mirobody.standardize",
-    # The rest of the engine.
     "mirobody.collect",
     "mirobody.documents",
     "mirobody.utils",
@@ -476,49 +455,23 @@ forbidden_modules = [
 [[tool.importlinter.contracts]]
 name = "the library layer stands alone (the numpy-only rule)"
 # What makes `dependencies = ["numpy"]` true, and the only way to keep it true.
-# These modules are everything a default `pip install mirobody` is for, and
-# every import they add is a package somebody who only wanted `unit_family` has
-# to download. They may import each other and nothing else in this package —
+# The kernel is everything a default `pip install mirobody` is for, and every
+# import it adds is a package somebody who only wanted `unit_family` has to
+# download. Its modules may import each other and nothing else in this package:
 # `mirobody.utils` alone would put starlette, ruamel, aiohttp and cryptography
-# back in base.
-#
-# `mirobody.engine` is deliberately NOT in this list: `parse_file` reaches into
-# `utils.llm`, which is the [parse] extra, and does so inside the function so
-# `resolve` never pays for it. That seam is the exception that needs the rule
-# written down. `mirobody.standardize` codes through the engine and inherits
-# the same exemption; it is held to the agent-framework rule above instead.
+# back in base. `mirobody.standardize` is forbidden as well, so the vocabulary
+# the three stages share cannot come to depend on one of them.
 type = "forbidden"
 source_modules = [
-    "mirobody._bundle",
-    "mirobody._strtab",
-    "mirobody.lexical",
     "mirobody.kernel",
-    "mirobody.kernel.citations",
-    "mirobody.kernel.connect",
-    "mirobody.kernel.events",
-    "mirobody.kernel.evidence",
-    "mirobody.kernel.meds",
-    "mirobody.kernel.memory",
-    "mirobody.kernel.metrics",
-    "mirobody.kernel.ops",
-    "mirobody.kernel.query",
-    "mirobody.kernel.overlay",
-    "mirobody.kernel.quality",
-    "mirobody.kernel.series",
-    "mirobody.kernel.sink",
-    "mirobody.kernel.tools",
-    "mirobody.units",
-    "mirobody.kernel.decoders",
-    "mirobody.value_scale",
-    "mirobody.zh_fold",
 ]
 forbidden_modules = [
     "mirobody.agent",
-    "mirobody.engine",
     "mirobody.mcp",
     "mirobody.collect",
     "mirobody.documents",
     "mirobody.server",
+    "mirobody.standardize",
     "mirobody.task",
     "mirobody.user",
     "mirobody.utils",
@@ -533,28 +486,7 @@ name = "the library layer is stdlib + numpy (third-party packages are forbidden)
 # fails when a new dependency is missing below.
 type = "forbidden"
 source_modules = [
-    "mirobody._bundle",
-    "mirobody._strtab",
     "mirobody.kernel",
-    "mirobody.kernel.citations",
-    "mirobody.kernel.connect",
-    "mirobody.kernel.events",
-    "mirobody.kernel.evidence",
-    "mirobody.lexical",
-    "mirobody.kernel.meds",
-    "mirobody.kernel.memory",
-    "mirobody.kernel.metrics",
-    "mirobody.kernel.ops",
-    "mirobody.kernel.overlay",
-    "mirobody.kernel.quality",
-    "mirobody.kernel.query",
-    "mirobody.kernel.series",
-    "mirobody.kernel.sink",
-    "mirobody.kernel.tools",
-    "mirobody.units",
-    "mirobody.value_scale",
-    "mirobody.kernel.decoders",
-    "mirobody.zh_fold",
 ]
 forbidden_modules = [
     "PIL",
@@ -617,30 +549,10 @@ forbidden_modules = [
 name = "engine does not import the agent layer"
 type = "forbidden"
 source_modules = [
-    # The LIBRARY — what `pip install mirobody` ships and a consumer imports.
-    "mirobody._bundle",
-    "mirobody._strtab",
-    "mirobody.engine",
-    "mirobody.lexical",
+    # The LIBRARY: what `pip install mirobody` ships and a consumer imports.
+    # A package, so every module under kernel/ is a source, a new one included.
     "mirobody.kernel",
-    "mirobody.kernel.citations",
-    "mirobody.kernel.connect",
-    "mirobody.kernel.events",
-    "mirobody.kernel.evidence",
-    "mirobody.kernel.meds",
-    "mirobody.kernel.memory",
-    "mirobody.kernel.metrics",
-    "mirobody.kernel.ops",
-    "mirobody.kernel.query",
-    "mirobody.kernel.overlay",
-    "mirobody.kernel.quality",
-    "mirobody.kernel.series",
-    "mirobody.kernel.sink",
-    "mirobody.kernel.tools",
-    "mirobody.units",
-    "mirobody.kernel.decoders",
-    "mirobody.value_scale",
-    "mirobody.zh_fold",
+    "mirobody.standardize",
     "mirobody.collect",
     "mirobody.documents",
     "mirobody.utils",

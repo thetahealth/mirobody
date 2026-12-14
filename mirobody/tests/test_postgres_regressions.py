@@ -151,7 +151,8 @@ async def database(monkeypatch):
     from sqlalchemy.ext.asyncio import create_async_engine
     from mirobody.collect import observations
     from mirobody.task import ProfileRefreshTask
-    from mirobody.utils import db, tasks
+    from mirobody.utils import db
+    from mirobody.kernel import tasks
 
     schema = "regression_" + uuid4().hex
     driver_url = make_url(DSN).set(drivername="postgresql")
@@ -273,7 +274,7 @@ async def test_confirmed_unit_preserves_original_and_both_readings_enter_statist
     from mirobody.collect import observations
     from mirobody.collect.query import PostgresHealthQuery
     from mirobody.kernel import query
-    from mirobody.utils.req_ctx import set_req_ctx
+    from mirobody.kernel.req_ctx import set_req_ctx
 
     router = importlib.import_module("mirobody.server.routers.indicator_router")
     report = await _write_glucose()
@@ -303,7 +304,7 @@ async def test_confirmed_unit_preserves_original_and_both_readings_enter_statist
 
 
 async def test_a_mixed_unit_mean_keeps_its_precision_and_a_single_basis(database):
-    from mirobody import units
+    from mirobody.kernel import units
     from mirobody.collect import observations
     from mirobody.collect.query import PostgresHealthQuery
     from mirobody.kernel import query
@@ -360,7 +361,7 @@ async def test_a_series_printed_in_two_units_is_answered_in_one(database):
     from mirobody.agent.tools.health_indicators_service import HealthIndicatorsService
     from mirobody.collect import observations
     from mirobody.collect.query import PostgresHealthQuery
-    from mirobody.utils.req_ctx import set_req_ctx
+    from mirobody.kernel.req_ctx import set_req_ctx
 
     labs = {
         "th_files:synthetic-us-lab": (datetime(2025, 3, 10, tzinfo=UTC), (
@@ -601,9 +602,9 @@ async def test_median_and_sample_spread_use_every_numeric_reading(database, valu
 async def test_a_reading_of_exactly_one_enters_the_statistics(database):
     from mirobody.collect import observations
     from mirobody.collect.query import PostgresHealthQuery
-    from mirobody.engine import resolve_reading
+    from mirobody.kernel.resolver import resolve_reading
     from mirobody.kernel import query
-    from mirobody.utils.req_ctx import set_req_ctx
+    from mirobody.kernel.req_ctx import set_req_ctx
 
     drafts = [observations.Draft(name_text="Glucose", value_text=value, unit_text="mmol/L",
                                  observed_start=datetime(2026, 1, day, tzinfo=UTC))
@@ -804,7 +805,7 @@ async def test_one_reading_is_one_number_in_every_view_whatever_its_stored_pair_
     from mirobody.collect import observations
     from mirobody.collect.query import PostgresHealthQuery
     from mirobody.kernel import query
-    from mirobody.utils.req_ctx import set_req_ctx
+    from mirobody.kernel.req_ctx import set_req_ctx
 
     written = await observations.ingest("1", [
         observations.Draft(name_text="Urea nitrogen", value_text="14", unit_text="mg/dL",
@@ -839,7 +840,7 @@ async def test_a_converted_reading_counts_as_the_number_it_is_shown_as(database)
     from mirobody.collect import observations
     from mirobody.collect.query import PostgresHealthQuery
     from mirobody.kernel import query
-    from mirobody.utils.req_ctx import set_req_ctx
+    from mirobody.kernel.req_ctx import set_req_ctx
 
     for value, hour in (("69.2", 8), ("70.0", 20), ("71.4", 32)):
         await observations.ingest("1", [
@@ -917,7 +918,7 @@ async def test_a_findings_verbatim_check_is_stored_beside_it_and_read_back(datab
     from mirobody.collect import observations
     from mirobody.collect.files.services import indicator_store
     from mirobody.collect.query import PostgresHealthQuery, export_row
-    from mirobody.utils.req_ctx import set_req_ctx
+    from mirobody.kernel.req_ctx import set_req_ctx
 
     monkeypatch.setattr(observations, "user_tz", AsyncMock(return_value="UTC"))
     printed = "Both kidneys are normal in size and echotexture. No calculus, mass or hydronephrosis is seen."
@@ -2033,7 +2034,7 @@ async def test_the_model_reads_each_series_once_and_nothing_the_report_printed(d
     from mirobody.collect import observations
     from mirobody.collect.query import PostgresHealthQuery
     from mirobody.kernel import query
-    from mirobody.utils.req_ctx import set_req_ctx
+    from mirobody.kernel.req_ctx import set_req_ctx
 
     labs = {
         "th_files:synthetic-us-panel": (datetime(2025, 3, 10, tzinfo=UTC), (
@@ -2409,7 +2410,7 @@ async def test_a_chinese_request_names_coded_readings_in_chinese(database):
     from mirobody.agent.tools._render import render_rest
     from mirobody.collect import observations
     from mirobody.server.routers.indicator_router import _service
-    from mirobody.utils.req_ctx import set_req_ctx
+    from mirobody.kernel.req_ctx import set_req_ctx
 
     at = datetime(2026, 7, 23, tzinfo=UTC)
     report = await observations.ingest("1", [
@@ -2450,7 +2451,7 @@ async def test_a_cite_names_its_reading_in_the_readers_language(database):
     An English one carries LOINC's consumer name, which 8480-6 does not have, so
     there it keeps the long name."""
     from mirobody.collect import citations, observations
-    from mirobody.utils.req_ctx import set_req_ctx
+    from mirobody.kernel.req_ctx import set_req_ctx
 
     at = datetime(2026, 7, 23, tzinfo=UTC)
     report = await observations.ingest("1", [
@@ -2476,7 +2477,7 @@ async def test_a_failed_files_reason_is_said_in_the_language_of_the_page_reading
     row keeps the reason as phrases and the files list says them in the
     reading request's language; a row from before phrases keeps its text."""
     from mirobody.collect.files.services.file_db_service import FileDbService
-    from mirobody.utils.req_ctx import set_req_ctx
+    from mirobody.kernel.req_ctx import set_req_ctx
 
     model_failed = [{"key": "document_not_read"}, {"key": "model_failed_to_load", "params": {"model": "glm-ocr"}}]
     await FileDbService.insert_file("1", "web_uploads/scan.png", "scan.png", "image/png", {
@@ -2620,7 +2621,7 @@ async def test_a_file_reads_processing_until_its_readings_are_extracted(database
     untouched for an hour."""
     from mirobody.collect.files.handlers.pdf import PDFHandler
     from mirobody.collect.files.services.file_db_service import FileDbService
-    from mirobody.utils.req_ctx import set_req_ctx
+    from mirobody.kernel.req_ctx import set_req_ctx
 
     keys = ["web_uploads/r1.pdf", "web_uploads/r2.pdf"]
     manager = _upload_manager(monkeypatch, _Storage(), keys)
@@ -2718,7 +2719,7 @@ async def test_reprocessing_a_file_replaces_its_readings(database, monkeypatch):
     from mirobody.collect import observations
     from mirobody.collect.files.services import file_processing_service as fps
     from mirobody.collect.files.services.file_db_service import FileDbService
-    from mirobody.utils import tasks
+    from mirobody.kernel import tasks
 
     storage = _Storage({"web_uploads/failed.pdf": b"%PDF-1.4 synthetic"})
     monkeypatch.setattr(fps, "get_storage_client", lambda: storage)

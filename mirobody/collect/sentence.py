@@ -39,7 +39,7 @@ from typing import Any
 from mirobody import standardize
 from mirobody.collect import observations as obs
 from mirobody.kernel import meds
-from mirobody.zh_fold import fold_to_hans
+from mirobody.kernel.zh_fold import fold_to_hans
 
 logger = logging.getLogger(__name__)
 

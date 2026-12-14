@@ -20,16 +20,16 @@ What is here, and in what state
                     SHA-256 dfccea1b5dc284245ebae97edd1dc03c45864da4e87df55bc9851797b4fd0b61
                     Retrieved 2026-09-25. Not modified: the License (Section
                     3.a.iv) forbids adding, deleting or modifying its content,
-                    and mirobody.units.essence refuses a file whose digest
+                    and mirobody.kernel.units.essence refuses a file whose digest
                     differs.
   UCUM-LICENSE.md   the UCUM Copyright Notice and License, Version 1.1 (June
                     2024), as published in the same repository and tag.
 
 How mirobody uses it
 
-  mirobody.units is hand-written software that interoperates with UCUM: it
-  maps printed unit spellings to UCUM expressions, classifies them by LOINC
-  PROPERTY and converts between them. It does not reproduce the
+  mirobody.kernel.units is hand-written software that interoperates with
+  UCUM: it maps printed unit spellings to UCUM expressions, classifies them
+  by LOINC PROPERTY and converts between them. It does not reproduce the
   specification. ucum-essence.xml is read to check that every unit those
   tables name is one UCUM defines and that every conversion factor agrees
-  with UCUM's own definitions (mirobody/units/essence.py).
+  with UCUM's own definitions (mirobody/kernel/units/essence.py).

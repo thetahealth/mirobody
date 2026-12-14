@@ -21,8 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from cases import ALIASES
 from common import read_json, write_json
 
-from mirobody import units
-from mirobody.kernel import citations
+from mirobody.kernel import citations, units
 from mirobody.standardize import unit_spec
 
 # --- text ----------------------------------------------------------------------------

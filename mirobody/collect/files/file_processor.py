@@ -20,8 +20,8 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from fastapi import UploadFile
-from mirobody.utils.i18n import localize
-from mirobody.utils.req_ctx import request_language
+from mirobody.kernel.i18n import localize
+from mirobody.kernel.req_ctx import request_language
 
 from mirobody.collect.files.services.file_uploader import FileUploader
 from mirobody.collect.files.services.indicator_extractor import IndicatorExtractor

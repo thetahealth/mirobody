@@ -29,7 +29,7 @@ from mirobody.utils.config.llm import (
 from mirobody.utils.config.served import ModelNotReady, failed_to_load, served_vision, wait_until_loaded
 from mirobody.utils.llm import backends_anthropic
 from mirobody.utils.llm.answering import wait_for_answers
-from mirobody.utils.llm_output import strip_code_fence
+from mirobody.kernel.llm_output import strip_code_fence
 
 from .backends_openai import image_extract
 from .media import model_ready
@@ -49,7 +49,7 @@ class ImageNotRead(RuntimeError):
     locale_params: dict[str, str] = {}
 
     def __init__(self) -> None:
-        from mirobody.utils.i18n import localize
+        from mirobody.kernel.i18n import localize
 
         super().__init__(localize(self.locale_key, "en", "file_processor"))
 

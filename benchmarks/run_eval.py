@@ -82,7 +82,7 @@ def _analyte_table() -> dict[str, str]:
     `loinc_axis.csv`, a whole second copy of the table that the 1.5.0 cut stopped
     shipping; `AXIS_ANALYTE` is the same COMPONENT head, folded at build time.
     """
-    from mirobody._bundle import AXIS_ANALYTE, AXIS_CODE, load_axis
+    from mirobody.kernel.bundle import AXIS_ANALYTE, AXIS_CODE, load_axis
 
     axis, _order_code, _order_name = load_axis()
     out = {}
@@ -106,8 +106,7 @@ SCOPES = ["checkup", "clinical-extended", "device", "out", "deprecated", "sympto
 
 def _scope_table():
     """`(class_of, skipped)` for deriving a case's scope from the bundle."""
-    from mirobody._bundle import AXIS_CLASS, AXIS_CODE, read_member
-    from mirobody.bundle import load_axis
+    from mirobody.kernel.bundle import AXIS_CLASS, AXIS_CODE, load_axis, read_member
 
     axis, by_code, _by_name = load_axis()
     class_of = {axis.field(i, AXIS_CODE): axis.field(i, AXIS_CLASS) for i in range(len(by_code))}
@@ -240,7 +239,7 @@ async def main() -> int:
     class_of, skipped = _scope_table()
     scopes = [scope_of(c, class_of, skipped) for c in cases]
 
-    from mirobody.engine import resolve, resolve_reading
+    from mirobody.kernel.resolver import resolve, resolve_reading
 
     # ── tier decisions, computed once each ───────────────────────────────────
     t0 = time.time()
