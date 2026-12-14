@@ -555,6 +555,52 @@ def _profile_override(entry: dict) -> dict[str, Any]:
     return override
 
 
+def _claude_spellings(model_name: str) -> list[str]:
+    """Shorter spellings of a Claude model name, longest first: from `claude`
+    on, dots as hyphens, then without its trailing segments down to family and
+    generation. `claude-fable-5.2-th` gives `claude-fable-5-2-th`,
+    `claude-fable-5-2`, `claude-fable-5`."""
+    name = model_name.lower()
+    start = name.find("claude")
+    if start < 0:
+        return []
+    parts = [part for part in re.split(r"[-.]", re.split(r"[:@]", name[start:])[0]) if part]
+    return ["-".join(parts[:count]) for count in range(len(parts), 2, -1)]
+
+
+@lru_cache(maxsize=64)
+def _known_claude(model_name: str) -> tuple[str, dict[str, Any]] | None:
+    """The model langchain-anthropic knows that `model_name` is a spelling
+    of, and its profile. None when the package knows `model_name` itself, or
+    no shorter spelling of it.
+
+    langchain-anthropic finds a model's limits by its exact name, and a name
+    it does not know gets `max_tokens` 4096 and no profile. A gateway renames
+    models: through a relay to Bedrock (2026-12-14, langchain-anthropic 1.9.1)
+    `claude-sonnet-5-5-th` was sent `max_tokens` 4096 where `claude-sonnet-5-5`
+    is sent 128000, and a long answer stopped at 4096 output tokens, thinking
+    included, with `stop_reason: max_tokens`. A model newer than the installed
+    package is the same case: 1.7.10 has no `claude-fable-5-2` and gives it
+    the limits of `claude-fable-5`. The guess is a fallback: an entry's own
+    `max_tokens` and `profile` stand.
+    """
+    try:
+        from langchain_anthropic import ChatAnthropic
+    except ImportError:
+        return None
+
+    def profile(name: str) -> dict[str, Any]:
+        return dict(getattr(ChatAnthropic(model=name, api_key="unused"), "profile", None) or {})
+
+    if profile(model_name):
+        return None
+    for name in _claude_spellings(model_name):
+        found = profile(name) if name != model_name else {}
+        if found:
+            return name, found
+    return None
+
+
 def _base_kwargs(entry: dict) -> dict[str, Any]:
     return {k: v for k, v in entry.items() if k not in NON_INIT_CONFIG_KEYS}
 
@@ -792,6 +838,9 @@ def _anthropic_kwargs(alias: str, entry: dict, thinking: str | None, resolve: Re
     kwargs = _generic_kwargs(alias, entry, resolve)
     _apply_anthropic_thinking(kwargs, entry, str(entry["model"]), thinking, request=kwargs)
     _drop_rejected_sampling(kwargs, alias)
+    known = _known_claude(str(entry["model"]))
+    if known and "max_tokens" not in kwargs and known[1].get("max_output_tokens"):
+        kwargs["max_tokens"] = known[1]["max_output_tokens"]
     return kwargs
 
 
@@ -952,6 +1001,14 @@ def build_chat_model(
         client = init_chat_model(model=model, model_provider=family, **_generic_kwargs(alias, entry, resolve))
 
     override = _profile_override(entry)
+    known = _known_claude(model) if family == "anthropic" else None
+    if known:
+        # The rest of the profile too: without `max_input_tokens` the
+        # summarisation and the tool-result paging fall back to their
+        # no-profile defaults, as for a model nothing is known about.
+        override = {**known[1], **override}
+        logger.info("model %s: %s is not a name langchain-anthropic knows; limits taken from %s",  # phi: ok model names
+                    alias, model_name, known[0])
     if override:
         try:
             client.profile = {**(getattr(client, "profile", None) or {}), **override}

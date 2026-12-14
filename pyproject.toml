@@ -230,19 +230,25 @@ agent = [
     # (breaking change, May 2026) and now requires the 2.x 'steps' schema,
     # which only the >=2.0 SDK can send/parse. No upper cap.
     "google-genai>=2.0.0",
-    # Floor at 0.7.5. 0.7 is where the BackendProtocol settled: the deprecated
-    # `*_info` / `grep_raw` shims are gone (we never used them), `glob`/`grep`
-    # take `path: str | None`, `grep` gained a `max_count` cap that
-    # CompositeBackend splits across mounts, and `delete` arrived as an optional
-    # protocol method (PgFilesystemBackend does not implement it; the tool is
-    # excluded by name — see agent/agent.py `_EXCLUDED_NATIVE_TOOLS`).
+    # 0.7 is where the BackendProtocol settled: the deprecated `*_info` /
+    # `grep_raw` shims are gone (we never used them), `glob`/`grep` take
+    # `path: str | None`, `grep` gained a `max_count` cap that CompositeBackend
+    # splits across mounts, and `delete` arrived as an optional protocol method
+    # (PgFilesystemBackend does not implement it; the tool is excluded by name:
+    # see agent/agent.py `_EXCLUDED_NATIVE_TOOLS`).
     # NOTE 0.7 also DROPPED `TodoListMiddleware` from the default middleware
     # stack, so `write_todos` no longer exists unless a caller adds it back.
     # the agent intentionally does not — see agent/agent.py `_build_agent`.
-    # Floor raised to 0.7.14 on 2026-09-16; the API this repository binds
-    # (`create_deep_agent`, `HarnessProfile`, the backends, `get_model_provider`)
-    # is byte-identical across 0.7.5..0.7.14, and 0.7.14 pulls langchain 1.4.
-    "deepagents>=0.7.19",
+    # The floor is 0.7.33 for two reasons. `agent/middleware/no_vision.py`
+    # imports `deepagents.middleware.unsupported_content`, which first ships in
+    # 0.7.19. And deepagents is what brings langchain-anthropic: 0.7.33 is the
+    # first to require one (>=1.7.10) that reads a usage naming a single
+    # cache-write lifetime. Before langchain-anthropic 1.7.8 a whole (not
+    # streamed) answer that wrote to the cache through a relay to Bedrock
+    # raised TypeError (2026-12-14: 5 of 9 calls on 1.7.4, none on 1.7.10).
+    # `docker/constraints.txt` pins the versions the suite runs on, and
+    # `test_pinned_agent_stack.py` fails when a pin falls below a floor here.
+    "deepagents>=0.7.33",
     # Conversation memory: the agent graph is compiled with an AsyncPostgresSaver
     # keyed on thread_id = session_id, so LangGraph replays the real message
     # objects. This replaced a hand-rolled rebuild of history from persisted UI

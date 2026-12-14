@@ -10,9 +10,12 @@ hold `docker/constraints.txt` as the one place they are chosen.
 """
 
 import re
+import tomllib
 from pathlib import Path
 
 import pytest
+from packaging.requirements import Requirement
+from packaging.version import Version
 
 ROOT = Path(__file__).resolve().parents[2]
 CONSTRAINTS = ROOT / "docker" / "constraints.txt"
@@ -76,3 +79,19 @@ def test_every_documented_source_install_reads_the_pins():
         if re.match(r"\s*(uv )?pip install -e '\.\[app", line) and "-c docker/constraints.txt" not in line
     ]
     assert not bare, f"installs [app] from a clone without docker/constraints.txt: {bare}"
+
+
+def test_no_pin_is_below_the_range_pyproject_declares():
+    """The pins are the versions the suite runs on and the ranges are what a
+    library install may resolve, so a pin outside its range means the range
+    was never run. The ranges had also drifted the other way: with
+    `deepagents>=0.7.19` an install could hold langchain-anthropic 1.7.4,
+    which raised on a relay's usage that the pinned 1.9.1 reads."""
+    extras = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["optional-dependencies"]
+    pins = _pins()
+    outside = [
+        f"{requirement.name}=={pins[requirement.name.lower()]} is outside {requirement.specifier}"
+        for requirement in (Requirement(line) for lines in extras.values() for line in lines)
+        if requirement.name.lower() in pins and not requirement.specifier.contains(Version(pins[requirement.name.lower()]))
+    ]
+    assert not outside, outside
