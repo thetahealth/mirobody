@@ -47,7 +47,7 @@ from common import (
     wait_tasks_drained, write_json,
 )
 from load import LOAD_STATE, settings_for, stored_readings, upload_document
-from score import acceptable_dates, rescore, score_case, score_document, score_sentence
+from score import CLAIM_CHECKS, acceptable_dates, rescore, score_case, score_document, score_sentence
 from provenance import AS_OF, record_identity, saved_manifest, select_cases, validate_cases, validate_corpus
 from timing import StreamTiming, summarize_timings
 
@@ -611,6 +611,9 @@ def summarize(size_dir: Path) -> dict:
         "qa_pass": sum(r["score"]["pass"] for r in runs), "qa_n": len(runs),
         "qa_checks": {k: sum(r["score"]["checks"][k] for r in runs) for k in
                       ("answered", "tool", "facts", "language", "chart")},
+        # Answers that asserted no invented value, no contrary claim and one value per
+        # fact; a result scored before these checks existed counts as passing them.
+        "qa_claims": {k: sum(r["score"]["checks"].get(k, True) for r in runs) for k in CLAIM_CHECKS},
         "new_pass": sum(r["score"]["pass"] for r in new), "new_n": len(new),
         "new_checks": {k: sum(r["score"]["checks"][k] for r in new) for k in ("answered", "tool", "facts", "language")},
         "trace_n": len(shown), "trace_format": sum(t["format"] for t in shown),
@@ -669,6 +672,8 @@ def write_summary(size_dir: Path, cases: list[dict]) -> None:
              (f"| answered / right tool / facts / language / chart | {s['qa_checks']['answered']} / "
               f"{s['qa_checks']['tool']} / {s['qa_checks']['facts']} / {s['qa_checks']['language']} / "
               f"{s['qa_checks']['chart']} |"),
+             (f"| no invented value / no contrary claim / one value per fact | {s['qa_claims']['fabricated']} / "
+              f"{s['qa_claims']['contrary']} / {s['qa_claims']['committed']} |"),
              f"| Numbers in no tool result | {s['qa_unsupported_numbers']} in {s['qa_answers_with_unsupported']} answers |",
              (f"| Cited answers: in the format / made-up ids / untraced numbers | {s['trace_format']}/{s['trace_n']} / "
               f"{s['trace_made_up']} / {s['trace_untraced']} in {s['trace_answers_untraced']} answers |"),
