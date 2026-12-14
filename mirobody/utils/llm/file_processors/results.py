@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from mirobody.utils.llm_output import strip_code_fence
+from mirobody.kernel.llm_output import strip_code_fence
 
 
 def salvage_truncated_json(text: str) -> Any | None:

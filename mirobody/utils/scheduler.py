@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 from enum import Enum
 
 from mirobody.kernel.ops import is_driver_exception
-from mirobody.utils.tasks import spawn
+from mirobody.kernel.tasks import spawn
 
 from .distributed_lock import pull_task_lock_manager
 

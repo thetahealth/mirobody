@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from mirobody.engine import get_resolver, resolve_reading
+from mirobody.kernel.resolver import get_resolver, resolve_reading
 from mirobody.kernel import metrics
 
 MANIFEST = Path(__file__).resolve().parents[2] / "standardize_build" / "universal_order_manifest.tsv"
@@ -58,10 +58,10 @@ def test_each_unit_matches_its_code_property():
     EXPECTED_PROPERTY names the units the first batch used. The later batches
     take their units from LOINC's own EXAMPLE_UCUM_UNITS, so a unit the table
     does not name falls back to the repository's mapping
-    (mirobody.units.families), which is the same authority the generator reads
+    (mirobody.kernel.units.families), which is the same authority the generator reads
     and which test_unit_families_vs_loinc.py guards against the LOINC release.
     """
-    from mirobody.units import unit_families
+    from mirobody.kernel.units import unit_families
 
     resolver = get_resolver()
     for expected in _manifest():

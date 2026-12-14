@@ -160,7 +160,7 @@ async def reprocess_file(row: dict[str, Any], owner: str) -> str | None:
         "error": "", "error_phrases": None, "notice_phrases": None,
     })
     name = content.get("original_filename") or row.get("file_name") or file_key.rsplit("/", 1)[-1]
-    from mirobody.utils.tasks import spawn
+    from mirobody.kernel.tasks import spawn
 
     # Its own id: `FileDbService.rows_ready` waits on it, and the upload's
     # message id may still name a batch in flight.
@@ -407,7 +407,7 @@ def _start_background_cascade_delete(message_id: str, deleted: list[tuple[dict[s
     """Start `erase_extracted` under `spawn`: a bare
     `asyncio.create_task` left the task GC-collectable mid-delete (the exact
     failure mode utils/tasks.py documents)."""
-    from mirobody.utils.tasks import spawn
+    from mirobody.kernel.tasks import spawn
 
     spawn(erase_extracted(message_id, deleted), name=f"cascade-delete-{message_id}")
 

@@ -23,8 +23,8 @@ Every value below is synthetic.
 import pytest
 
 from mirobody import standardize
-from mirobody.engine.observation import decision, standardize_reading
-from mirobody.engine.resolver import get_resolver, resolve, resolve_reading
+from mirobody.standardize.observation import decision, standardize_reading
+from mirobody.kernel.resolver import get_resolver, resolve, resolve_reading
 from mirobody.standardize.parse import KIND_NOMINAL
 from mirobody.standardize.terminology import resolve_indicators
 

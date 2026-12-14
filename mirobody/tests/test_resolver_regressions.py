@@ -7,7 +7,7 @@ the observation writer. These tests need only the library and its LFS bundle.
 import pytest
 
 from mirobody import standardize
-from mirobody.engine import get_resolver, resolve_reading
+from mirobody.kernel.resolver import get_resolver, resolve_reading
 
 
 def _coding(name: str, value: str, unit: str) -> standardize.Coding:

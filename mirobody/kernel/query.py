@@ -44,7 +44,7 @@ from decimal import Decimal
 from importlib import resources
 from typing import Protocol
 
-from mirobody import lexical, units
+from . import lexical, units
 from .series import zone
 
 logger = logging.getLogger(__name__)

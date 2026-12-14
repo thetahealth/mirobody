@@ -22,7 +22,7 @@ stamp keeps honest.
 
 Every reading, whatever brought it in, passes through one writer,
 `collect/observations.py` (`ingest()`), in one transaction. The steps it calls
-live in `mirobody/standardize/`, `mirobody/engine/` and `mirobody/units/` and
+live in `mirobody/standardize/` and `mirobody/kernel/` and
 touch no database, clock or model, so the same input gets the same coding on
 every machine. The running example is three reports of one test:
 `LDL-C 2.48 mmol/L`, `低密度脂蛋白胆固醇 96 mg/dL` and
@@ -57,7 +57,7 @@ series into two.
 
 A value is a `quantity` (always with a number), `ordinal` (`++`), `nominal`
 (`阴性`), `narrative` or `absent`. A comparator is kept apart (`<0.5` is 0.5 and
-`<`), the unit is normalized to UCUM by `mirobody.units`, and a unit printed
+`<`), the unit is normalized to UCUM by `mirobody.kernel.units`, and a unit printed
 inside the value cell still counts as the printed unit. `120/80` stays
 narrative: it is two readings the extractor should split, not a 120.
 
@@ -88,10 +88,10 @@ a measurement goes to `code()`, which asks in this order of authority:
    heading is the row's `panel_text`, which the file extraction fills from
    the section a row was printed under. The printed unit is checked against
    the code as the resolver checks its own: `RV5 18 mm` needs input.
-4. **The lexical resolver**, `engine.resolve_reading`, whose only accepted
+4. **The lexical resolver**, `kernel.resolver.resolve_reading`, whose only accepted
    method is `lexical`.
 
-Inside the resolver (`engine/resolver.py`):
+Inside the resolver (`kernel/resolver.py`):
 
 - **Deliberate non-answers refuse, and say why.** A term whose target in
   `resolver_overrides.tsv` starts with `!` is refused, and the target is the
@@ -187,7 +187,7 @@ of another property picks another code.
 | Name and abbreviation | `空腹血糖(GLU)`, `癌胚抗原CEA` | answer only when the two halves agree | `_resolve_seam` |
 | Vocabulary | `癌胚抗原`, `胆碱脂酶`, `大型血小板比率` | one reviewed row per spelling, its target the code's own long name | `resolver_overrides.tsv` |
 | Context only | `比重`, `HR` | answer only under the section heading that says what it is | `panel_terms.tsv` |
-| Unit spelling | `mmol/1`, `mlU/ml`, `X10^9/L`, `S`, `/LP` | repair to the unit the tables know, kept only when the repair parses | `units.normalize_unit`, `units/tokens.py` |
+| Unit spelling | `mmol/1`, `mlU/ml`, `X10^9/L`, `S`, `/LP` | repair to the unit the tables know, kept only when the repair parses | `units.normalize_unit`, `kernel/units/tokens.py` |
 | Unit of the same dimension | `mg/dL` against `g/L` | convert the value; the code stays | `units.convert` |
 | Unit of another property | `mmol/L` against `mg/dL`, `%` against `10^9/L` | pick the sibling code; the value converts only through a molar mass (#382) | `variant_for_reading` |
 
@@ -218,7 +218,7 @@ extraction.
 The library returns the same decision without a database, as a FHIR R4
 Observation: the printed name stays in `code.text`, the coding is present only
 when the resolver answered, and an extension records how
-(`engine/observation.py`, `standardize_reading("LDL-C", "2.48", "mmol/L")`):
+(`standardize/observation.py`, `standardize_reading("LDL-C", "2.48", "mmol/L")`):
 
 ```json
 {
@@ -425,7 +425,7 @@ pytest mirobody/tests/test_engine_coverage.py -s   # offline, about a second
 
 ### Nothing embeds at runtime
 
-`mirobody.bundle` exposes the vocabulary to build-time tools, so you can embed
+`mirobody.kernel.bundle` exposes the vocabulary to build-time tools, so you can embed
 the LOINC rows with your own model if you want a recall index of your own, but
 neither `resolve()` nor the app reads one. A question about a person's own
 readings goes through `query_health_indicators`, which ranks that person's

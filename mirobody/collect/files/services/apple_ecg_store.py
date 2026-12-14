@@ -60,7 +60,7 @@ def draft_for(reading: EcgReading, *, row_ix: int = 0) -> observations.Draft:
 
 
 def _offset_text(reading: EcgReading) -> str:
-    """`reading.recorded_at`'s own offset, as `standardize.resolve_tz` reads
+    """`reading.recorded_at`'s own offset, as `local_day.resolve_tz` reads
     one (`"+08:00"`): the watch's clock, not the upload's connection or the
     person's saved zone. Left as `""` is read as "the source did not say"
     and falls back to the person's zone: the exact loss the first comment

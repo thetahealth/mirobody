@@ -17,7 +17,7 @@ from mirobody.collect.observations import (
     MODALITY_UNVERIFIED,
 )
 from mirobody.collect.query import PostgresHealthQuery
-from mirobody.utils.req_ctx import scoped_req_ctx
+from mirobody.kernel.req_ctx import scoped_req_ctx
 from mirobody.kernel.ops import is_driver_exception
 from mirobody.utils import execute_query
 from mirobody.utils.llm import async_get_text_completion

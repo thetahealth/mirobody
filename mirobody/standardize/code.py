@@ -15,7 +15,7 @@ The order of authority:
    `心电图` is a heart rate, and the same `HR` with no such heading falls
    through to the resolver, which does not guess it. The printed unit is
    checked against the code as the resolver checks its own;
-3. the lexical resolver, `mirobody.engine.resolve_reading`, which picks the
+3. the lexical resolver, `mirobody.kernel.resolver.resolve_reading`, which picks the
    analyte by name and the variant by unit. Only its `lexical` method is
    accepted as an identity; a semantic guess cannot abstain and is not one;
 4. the scale gate: a number is not coded to an ordinal presence code, and a
@@ -30,7 +30,7 @@ from __future__ import annotations
 import hashlib
 from functools import lru_cache
 
-from mirobody import units
+from mirobody.kernel import units
 from .fold import unit_key
 from .outcome import (
     LOINC_SYSTEM,
@@ -69,7 +69,7 @@ def release() -> str:
     string, or `none` when no bundle is installed: a coding made without
     a vocabulary must say so rather than claim one."""
     try:
-        from mirobody._bundle import bundle_version
+        from mirobody.kernel.bundle import bundle_version
         return bundle_version() or "none"
     except Exception:
         return "none"
@@ -90,7 +90,7 @@ def axes_for(loinc: str) -> tuple[Axes, str] | None:
 
     All six axes come from the bundle since the 1.5.0 cut, TIME included.
     """
-    from mirobody.engine import get_resolver
+    from mirobody.kernel.resolver import get_resolver
 
     row = get_resolver().axes_of(loinc)
     if row is None:
@@ -127,7 +127,7 @@ _LOINC_UNIT_OVERRIDES: dict[str, tuple[str, ...]] = {
 
 @lru_cache(maxsize=1)
 def _declared_loinc_units() -> dict[str, str]:
-    from mirobody._bundle import read_member
+    from mirobody.kernel.bundle import read_member
 
     raw = read_member("loinc_units.tsv")
     if not raw:
@@ -249,7 +249,7 @@ def code(
             # specimen, other property: the unit picks the sibling. Anything
             # short of a clean switch keeps the alias's code, so a person's
             # word is never overridden by a unit that merely disagrees.
-            from mirobody.engine import get_resolver
+            from mirobody.kernel.resolver import get_resolver
 
             verdict = get_resolver().variant_for_reading(loinc, value_text or None, unit_text or unit_ucum)
             if verdict.outcome == "switched" and verdict.code:
@@ -257,7 +257,7 @@ def code(
                 loinc = verdict.code
         return _coded(loinc, did, rule, rel, local, value_kind, value_num, unit_ucum, evidence, unit_text)
 
-    from mirobody.engine import get_resolver, resolve_reading
+    from mirobody.kernel.resolver import get_resolver, resolve_reading
 
     scoped = panel_code(panel_text, name_key)
     if scoped is not None:
@@ -350,7 +350,7 @@ def _coded(
         # A confirmed analyte does not supply its missing unit: FPG 4.76
         # entered the standard series with NULL canonical value, then AVG
         # silently omitted it alongside mmol/L readings (PR145 review).
-        from mirobody.engine import get_resolver
+        from mirobody.kernel.resolver import get_resolver
 
         siblings = get_resolver().unit_variants(loinc)
         if siblings:

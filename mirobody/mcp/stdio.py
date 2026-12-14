@@ -251,7 +251,7 @@ def _readings(args: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _tool_standardize_reading(args: dict[str, Any]) -> dict[str, Any]:
-    from mirobody.engine.observation import standardize_reading
+    from mirobody.standardize.observation import standardize_reading
 
     observations = [
         standardize_reading(str(r["name"]), r.get("value"), r.get("unit")) for r in _readings(args)
@@ -282,8 +282,8 @@ def _tool_standardize_report(args: dict[str, Any]) -> dict[str, Any]:
             "reading a document needs the [parse] extra: pip install 'mirobody[parse]', then set one model "
             f"key (OPENAI_API_KEY, OPENROUTER_API_KEY, ...). Missing: {e.name}"
         ) from e
-    from mirobody.engine import parse_file, parse_text
-    from mirobody.engine.observation import observation
+    from mirobody.documents.parse import parse_file, parse_text
+    from mirobody.standardize.observation import observation
 
     try:
         readings = asyncio.run(parse_file(str(path)) if path else parse_text(str(text)))
@@ -376,7 +376,7 @@ def _resource_text(uri: str) -> tuple[str, str]:
         import mirobody
         from mirobody import standardize
         from mirobody.kernel.metrics import TERMINOLOGY_VERSION
-        from mirobody.units import essence
+        from mirobody.kernel.units import essence
 
         notices = {
             "loinc": res.joinpath("loinc", "fhir_loinc_bundle.NOTICE").read_text(encoding="utf-8"),

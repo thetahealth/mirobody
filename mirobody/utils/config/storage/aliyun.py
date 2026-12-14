@@ -5,7 +5,7 @@ from typing import IO
 from functools import partial
 
 from mirobody.kernel.ops import is_driver_exception
-from mirobody.utils.log import secret_fingerprint
+from mirobody.kernel.ops import secret_fingerprint
 
 from .abstract import AbstractStorage, storage_failure
 

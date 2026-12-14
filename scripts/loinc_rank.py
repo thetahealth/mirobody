@@ -43,7 +43,7 @@ def _loinc_csv(source: Path) -> str:
 
 
 def render(source: Path) -> str:
-    from mirobody.engine import get_resolver
+    from mirobody.kernel.resolver import get_resolver
 
     resolver = get_resolver()
     rows = []

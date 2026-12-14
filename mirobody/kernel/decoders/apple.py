@@ -16,10 +16,11 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from mirobody import units
-from mirobody.kernel import metrics
+from mirobody.kernel import metrics, units
+from mirobody.kernel.coerce import number
 from mirobody.kernel.series import Fact, offset_name, zone
-from ._common import fact, number
+
+from ._common import fact
 
 #: Apple writes `"2014-09-13 10:27:54 +0100"`: a space, and a numeric offset
 #: rather than an IANA zone. The offset is what the device's clock said, so
@@ -134,7 +135,7 @@ METRICS: frozenset[str] = (
     | {ASLEEP_TOTAL}
 )
 
-#: The one conversion `mirobody.units` declines: `mi` folds to the US survey
+#: The one conversion `mirobody.kernel.units` declines: `mi` folds to the US survey
 #: mile, which has no metre factor there, while Apple means the international
 #: mile.
 _MI_TO_M = 1609.344

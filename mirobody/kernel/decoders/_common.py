@@ -12,6 +12,7 @@ from datetime import UTC, datetime, time
 from typing import Any
 
 from mirobody.kernel import metrics
+from mirobody.kernel.coerce import number
 from mirobody.kernel.series import Fact, day_bounds_ms, zone
 
 MS = 1000
@@ -25,17 +26,6 @@ def dig(obj: Any, path: str) -> Any:
             return None
         cur = cur.get(part)
     return cur
-
-
-def number(value: Any) -> float | None:
-    """A float, or ``None`` for anything that is not a number (booleans are
-    not numbers here: a ``True`` steps count is a schema drift, not a 1)."""
-    if value is None or isinstance(value, bool):
-        return None
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return None
 
 
 def parse_ts_smart(text: str | None, tz: str) -> int:

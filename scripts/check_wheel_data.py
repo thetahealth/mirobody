@@ -169,7 +169,7 @@ BUNDLE_FORBIDDEN = (
 )
 
 #: UCUM ships verbatim; a different digest is an edited copy, which its License
-#: forbids distributing. Kept equal to `mirobody.units.essence.UCUM_ESSENCE_SHA256`
+#: forbids distributing. Kept equal to `mirobody.kernel.units.essence.UCUM_ESSENCE_SHA256`
 #: (the local suite compares them); read here without importing the package.
 UCUM_ESSENCE = "mirobody/res/ucum/ucum-essence.xml"
 UCUM_ESSENCE_SHA256 = "dfccea1b5dc284245ebae97edd1dc03c45864da4e87df55bc9851797b4fd0b61"

@@ -165,7 +165,7 @@ def test_a_catalogue_label_speaks_for_a_series_only_when_the_catalogue_agrees():
 def test_identity_carries_the_readers_name_and_a_catalogue_row_its_facets():
     pytest.importorskip("fastapi")
     from mirobody.collect.query import _identity
-    from mirobody.utils.req_ctx import set_req_ctx
+    from mirobody.kernel.req_ctx import set_req_ctx
 
     row = {"display": "Cholesterol in LDL [Moles/volume] in Serum or Plasma", "series_id": series_of("22748-8"),
            "code_system": LOINC_SYSTEM, "code": "22748-8"}
@@ -247,7 +247,7 @@ def _journal_answers(monkeypatch, language: str) -> tuple[dict, dict]:
     import asyncio
 
     from mirobody.collect import observations
-    from mirobody.utils.req_ctx import set_req_ctx
+    from mirobody.kernel.req_ctx import set_req_ctx
 
     journal = _journal()
 

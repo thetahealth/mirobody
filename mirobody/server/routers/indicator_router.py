@@ -328,8 +328,8 @@ async def confirm_code(body: CodeConfirmation, user_id: str = Depends(verify_tok
     file-date route; an id the caller may not write reads as not found.
     """
     from mirobody.collect import observations
-    from mirobody.engine import get_resolver
-    from mirobody.units import normalize_unit
+    from mirobody.kernel.resolver import get_resolver
+    from mirobody.kernel.units import normalize_unit
     from mirobody.utils import execute_query
 
     rows = await execute_query(
@@ -402,7 +402,7 @@ async def patch_file_date(patch: FileDatePatch, user_id: str = Depends(verify_to
     has a row on the target date staying put and being counted as `skipped`) 
     is `services.report_date.set_file_report_date`, shared with the agent tool.
     """
-    from mirobody.utils.coerce import parse_date
+    from mirobody.kernel.coerce import parse_date
     from mirobody.collect import FileDbService
     from mirobody.collect import set_file_report_date
 

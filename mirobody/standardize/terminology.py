@@ -25,8 +25,7 @@ def resolve_indicators(names: list[str]) -> dict[str, Any]:
         return {"success": False, "error": "names must be a non-empty list of strings."}
     if len(names) > MAX_BATCH:
         return {"success": False, "error": f"Too many names in one call (max {MAX_BATCH})."}
-    from mirobody.engine import get_resolver
-    from mirobody.engine.resolver import unresolved_kind, unresolved_reason
+    from mirobody.kernel.resolver import get_resolver, unresolved_kind, unresolved_reason
 
     resolver = get_resolver()
     results = []
@@ -55,7 +54,7 @@ def normalize_units(units: list[str]) -> dict[str, Any]:
         return {"success": False, "error": "units must be a non-empty list of strings."}
     if len(units) > MAX_BATCH:
         return {"success": False, "error": f"Too many units in one call (max {MAX_BATCH})."}
-    from mirobody.units import normalize_unit, unit_family
+    from mirobody.kernel.units import normalize_unit, unit_family
 
     results = []
     for raw in units:
@@ -69,7 +68,7 @@ def normalize_units(units: list[str]) -> dict[str, Any]:
 
 def convert_unit(value: float, from_unit: str, to_unit: str, loinc_code: str = "") -> dict[str, Any]:
     """One value between two units; `converted` is None when they do not convert."""
-    from mirobody.units import (
+    from mirobody.kernel.units import (
         MOLAR_MASS, convert_value, molar_refusal, needs_molar_mass, normalize_unit, scale, unit_family,
     )
 
@@ -155,7 +154,7 @@ def standardize_complaint(text: str, kind: str = "symptom") -> dict[str, Any]:
     code: dict[str, Any] = {"text": words}
     if coding.outcome == "coded" and coding.code:
         code["coding"] = [{"system": ICPC3_SYSTEM, "code": coding.code, "display": coding.display}]
-    from mirobody.engine.observation import decision_extension
+    from mirobody.standardize.observation import decision_extension
 
     fields = {
         "kind": kind,

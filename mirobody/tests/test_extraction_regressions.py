@@ -739,7 +739,7 @@ def test_a_screen_names_its_chart_by_the_selected_tab_and_stores_no_goal():
     parse`'s) name a chart after it and leave a goal or a start out."""
     from mirobody.collect.files.services.prompts import file_indicator_extract as prompt
     from mirobody.documents.ocr import OCR_PROMPT
-    from mirobody.engine.parse import _EXTRACT_PROMPT
+    from mirobody.documents.parse import _EXTRACT_PROMPT
 
     assert "[selected]" in OCR_PROMPT
     for text in (prompt.get_extract_indicators_prompt("en"), _EXTRACT_PROMPT):

@@ -52,7 +52,7 @@ uvx --python 3.12 mirobody resolve LDL-C 低密度脂蛋白胆固醇 血脂
 查一条完整读数，在 Python 里得到 FHIR Observation，其中记着编码是怎么选出来的：
 
 ```python
-from mirobody.engine import resolve_reading, standardize_reading
+from mirobody import resolve_reading, standardize_reading
 
 resolve_reading("LDL-C", "2.48", "mmol/L").loinc   # '22748-8'  单位选了摩尔浓度
 resolve_reading("LDL-C", "96", "mg/dL").loinc      # '13457-7'  这里是质量浓度

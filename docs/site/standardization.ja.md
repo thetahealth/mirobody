@@ -56,7 +56,7 @@ uvx --python 3.12 mirobody resolve LDL-C 低密度脂蛋白胆固醇 血脂
 読み取り1件をまるごと扱うなら、Python で FHIR Observation として、コードがどう選ばれたかも記録されます。
 
 ```python
-from mirobody.engine import resolve_reading, standardize_reading
+from mirobody import resolve_reading, standardize_reading
 
 resolve_reading("LDL-C", "2.48", "mmol/L").loinc   # '22748-8'  単位がモル濃度を選んだ
 resolve_reading("LDL-C", "96", "mg/dL").loinc      # '13457-7'  ここでは質量濃度

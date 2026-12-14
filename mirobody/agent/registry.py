@@ -30,7 +30,7 @@ from types import ModuleType
 from typing import Any
 
 from mirobody.utils import Config, global_config
-from mirobody.utils.plugin_dirs import GROUP_AGENTS, entry_point_modules, import_plugin_module, resolve_plugin_dir
+from mirobody.kernel.plugin_dirs import GROUP_AGENTS, entry_point_modules, import_plugin_module, resolve_plugin_dir
 
 logger = logging.getLogger(__name__)
 

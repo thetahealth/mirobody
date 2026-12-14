@@ -84,8 +84,9 @@ from decimal import ROUND_HALF_UP, Context, Decimal
 from fractions import Fraction
 from typing import Any, NamedTuple
 
-from mirobody import standardize, units
-from mirobody.kernel import metrics, query
+from mirobody import standardize
+from mirobody.kernel import metrics, query, units
+from mirobody.kernel.local_day import zone_for
 from mirobody.kernel.ops import is_driver_exception
 from mirobody.kernel.tools import PROVENANCE_REPORTED
 from mirobody.collect.observations import (
@@ -102,7 +103,7 @@ from mirobody.collect.observations import (
     user_tz,
 )
 from mirobody.utils import execute_query
-from mirobody.utils.req_ctx import get_req_ctx, request_language
+from mirobody.kernel.req_ctx import get_req_ctx, request_language
 
 logger = logging.getLogger(__name__)
 
@@ -937,7 +938,7 @@ class PostgresHealthQuery:
         without a method."""
         named: set[str] = set()
         try:
-            from mirobody.engine import resolve
+            from mirobody.kernel.resolver import resolve
             hit = resolve(keyword)
             if hit.resolved and hit.loinc and hit.method == "lexical":
                 series = standardize.series_of(hit.loinc)
@@ -1136,7 +1137,7 @@ def _subday_window_clause(params: dict[str, Any], window: query.Window | None) -
 
 
 def _date_of(ms: int, tz: str) -> date:
-    return datetime.fromtimestamp(ms / 1000, standardize.zone_for(tz)).date()
+    return datetime.fromtimestamp(ms / 1000, zone_for(tz)).date()
 
 
 def _identity(r: dict, facets: bool = False) -> dict:

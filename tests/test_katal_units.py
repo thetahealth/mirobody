@@ -1,7 +1,7 @@
 import pytest
 
 from mirobody import standardize
-from mirobody.units import convert_value, normalize_unit, unit_family
+from mirobody.kernel.units import convert_value, normalize_unit, unit_family
 
 
 @pytest.mark.parametrize(

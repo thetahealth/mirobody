@@ -22,7 +22,9 @@ from typing import Any
 
 import pytest
 
-from mirobody import standardize, units
+from mirobody import standardize
+from mirobody.kernel import units
+from mirobody.kernel.local_day import zone_for
 from mirobody.agent.chat.citations_auto import attach_citations, rows_from_result
 from mirobody.agent.tools._render import render_compact, render_rest
 from mirobody.collect import observations
@@ -42,7 +44,7 @@ from mirobody.collect.query import (
 )
 from mirobody.kernel import metrics, query, tools
 from mirobody.kernel.decoders import apple, garmin
-from mirobody.utils.req_ctx import set_req_ctx
+from mirobody.kernel.req_ctx import set_req_ctx
 
 GARMIN_SAMPLES = Path(garmin.__file__).resolve().parent / "samples" / "garmin"
 APPLE_SAMPLES = Path(apple.__file__).resolve().parent / "samples" / "apple"
@@ -61,7 +63,7 @@ def _store_drafts(
     for offset, draft in enumerate(drafts):
         prepared = observations.prepare(draft, provenance, "1", user_tz, now=NOW)
         coding = observations.coding_for(prepared, {})
-        dt_local = prepared["observed_start"].astimezone(standardize.zone_for(prepared["tz"]))
+        dt_local = prepared["observed_start"].astimezone(zone_for(prepared["tz"]))
         out.append({
             **prepared,
             "id": start_id + offset,

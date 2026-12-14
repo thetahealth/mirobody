@@ -38,8 +38,8 @@ from mirobody.collect.files.services.table_indicators import (
     value_key,
     without_rows,
 )
-from mirobody.utils.coerce import parse_date
-from mirobody.utils.req_ctx import request_language
+from mirobody.kernel.coerce import parse_date
+from mirobody.kernel.req_ctx import request_language
 
 logger = logging.getLogger(__name__)
 
@@ -124,7 +124,7 @@ def names_a_reading(name: str) -> bool:
     By the listed label, not its length: `K`, `Na` and `Ca` are analytes.
     The list is the resolver's, so `standardize_reading` refuses the same
     names this drops."""
-    from mirobody.engine import get_resolver
+    from mirobody.kernel.resolver import get_resolver
 
     return not get_resolver().not_a_reading(name) and not _is_unlabelled_tab_bar(name)
 

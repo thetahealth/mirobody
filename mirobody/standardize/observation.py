@@ -15,9 +15,10 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import Any
 
-from mirobody.engine.resolver import Resolution, resolve_reading, unresolved_kind, unresolved_reason
+from mirobody.kernel.resolver import Resolution, resolve_reading, unresolved_kind, unresolved_reason
 
-LOINC_SYSTEM = "http://loinc.org"
+from .outcome import LOINC_SYSTEM
+
 UCUM_SYSTEM = "http://unitsofmeasure.org"
 DECISION_URL = "https://mirobody.ai/fhir/StructureDefinition/coding-decision"
 
@@ -52,7 +53,7 @@ def standardize_reading(name: str, value: str | float | None = None, unit: str |
 def _complaint(name: str, value: str) -> dict[str, Any] | None:
     """What `standardize_complaint` would answer, when the name is a complaint
     (or a bare diagnosis) rather than something measured."""
-    from mirobody.standardize.icpc3 import resolve_condition, resolve_symptom
+    from .icpc3 import resolve_condition, resolve_symptom
 
     for kind, coding in (("symptom", resolve_symptom(name)), ("condition", None if value else resolve_condition(name))):
         if coding is not None and coding.outcome == "coded" and coding.code:
@@ -95,7 +96,7 @@ def decision(resource: dict[str, Any]) -> dict[str, Any]:
 
 def observation(name: str, value: str, unit: str, resolution: Resolution) -> dict[str, Any]:
     """The Observation for a reading already resolved (`parse_file`'s rows)."""
-    from mirobody._bundle import bundle_version
+    from mirobody.kernel.bundle import bundle_version
 
     code: dict[str, Any] = {"text": name}
     if resolution.resolved and resolution.loinc:
@@ -124,7 +125,7 @@ def _value(value: str, unit: str) -> dict[str, Any]:
     """`valueQuantity` for a number, `valueString` for anything else. The unit
     carries its UCUM code only when it normalizes; otherwise it is kept as
     printed and nothing claims it is UCUM."""
-    from mirobody.units import normalize_unit, parse_value_unit
+    from mirobody.kernel.units import normalize_unit, parse_value_unit
 
     if not value:
         return {}

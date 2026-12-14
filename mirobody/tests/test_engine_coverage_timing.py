@@ -29,7 +29,7 @@ import os
 import pytest
 
 import mirobody
-from mirobody.lexical import Timing, split_timing
+from mirobody.kernel.lexical import Timing, split_timing
 
 _BUNDLE = os.path.join(os.path.dirname(os.path.abspath(mirobody.__file__)), "res", "loinc", "fhir_loinc_bundle.tar.gz")
 pytestmark = pytest.mark.skipif(
@@ -40,7 +40,7 @@ pytestmark = pytest.mark.skipif(
 
 @pytest.fixture(scope="module")
 def resolver():
-    from mirobody.engine import get_resolver
+    from mirobody.kernel.resolver import get_resolver
 
     return get_resolver()
 
@@ -106,14 +106,14 @@ RELEASE_TEST = [
 
 @pytest.mark.parametrize(("name", "value", "unit", "code", "component"), RELEASE_TEST)
 def test_each_draw_of_a_release_test_is_its_own_code(resolver, name, value, unit, code, component):
-    from mirobody.engine.resolver import resolve_reading
+    from mirobody.kernel.resolver import resolve_reading
 
     found = resolve_reading(name, value, unit)
     assert (found.loinc, _component(resolver, found.loinc)) == (code, component)
 
 
 def test_no_draw_lands_in_the_plain_series(resolver):
-    from mirobody.engine.resolver import resolve_reading
+    from mirobody.kernel.resolver import resolve_reading
 
     plain = {"insulin", "c peptide", "glucose"}
     landed = [(n, resolve_reading(n, v, u).loinc) for n, v, u, _c, _k in RELEASE_TEST]
@@ -146,7 +146,7 @@ def test_a_drawn_name_answers_its_sibling(resolver, name, code):
 
 
 def test_the_unit_still_picks_the_property_of_the_draw():
-    from mirobody.engine.resolver import resolve_reading
+    from mirobody.kernel.resolver import resolve_reading
 
     assert resolve_reading("空腹胰岛素", "58", "pmol/L").loinc == "59179-2"
     assert resolve_reading("空腹C肽", "0.6", "nmol/L").loinc == "42180-0"
@@ -177,9 +177,9 @@ def test_the_rule_never_disagrees_with_a_curated_row(resolver):
     rule would answer a row's name differently, the same draw written another
     way (`空腹葡萄糖`) would land in another series. With each row taken out in
     turn, the rule gives the row's code or no code at all."""
-    from mirobody._bundle import alias_source_files
-    from mirobody.engine.resolver import OfflineResolver
-    from mirobody.lexical import index_fold
+    from mirobody.kernel.bundle import alias_source_files
+    from mirobody.kernel.resolver import OfflineResolver
+    from mirobody.kernel.lexical import index_fold
 
     fresh = OfflineResolver()  # its alias table is edited below; the shared one must not be
     rows = []
@@ -232,7 +232,7 @@ DRAW_COVERAGE_FLOOR = 734 / 766
 
 
 def _chinese_names(resolver) -> dict[str, str]:
-    from mirobody._bundle import ALIAS_SRC_DIR
+    from mirobody.kernel.bundle import ALIAS_SRC_DIR
 
     out: dict[str, str] = {}
     with open(os.path.join(ALIAS_SRC_DIR, "zh.tsv"), encoding="utf-8") as f:
@@ -249,7 +249,7 @@ def _chinese_names(resolver) -> dict[str, str]:
 def _generated(resolver):
     """`(name, analyte, the components that are right)` for every analyte whose
     own name resolves to it and that LOINC codes with one of `_DRAWS`."""
-    from mirobody.engine.resolver import _loinc_challenges
+    from mirobody.kernel.resolver import _loinc_challenges
 
     index = resolver._component_index()
     zh = _chinese_names(resolver)

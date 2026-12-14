@@ -13,7 +13,9 @@ This module is the runtime layer. Stdlib only.
 
 from __future__ import annotations
 
+import hmac
 import logging
+import secrets
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 
@@ -75,6 +77,23 @@ _STANDARD_ATTRS = frozenset(vars(logging.LogRecord("", 0, "", 0, "", (), None)).
     "asctime",
     "taskName",
 }
+
+
+#: A process-local key, so a log handle cannot be tested offline against a
+#: guessed file key or a short credential.
+_fingerprint_key = secrets.token_bytes(32)
+
+
+def secret_fingerprint(secret: str | None) -> str:
+    """A keyed log handle for a secret that correlates only within this process.
+
+    Plain SHA-256 prefixes let a log reader test guesses for file keys or
+    short credentials. The random key never leaves this process, so logs
+    expose neither a credential fragment nor a reusable unkeyed digest.
+    """
+    if not secret or not isinstance(secret, str):
+        return "<none>"
+    return "hmac-sha256:" + hmac.digest(_fingerprint_key, secret.encode("utf-8"), "sha256").hex()[:12]
 
 
 def safe_error_text(exc: BaseException) -> str:
@@ -188,4 +207,5 @@ __all__ = [
     "is_driver_exception",
     "redact",
     "safe_error_text",
+    "secret_fingerprint",
 ]

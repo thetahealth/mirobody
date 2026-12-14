@@ -15,7 +15,6 @@ from __future__ import annotations
 import json
 from datetime import datetime
 from typing import Any
-from zoneinfo import ZoneInfo
 
 #: Tried in order. Both separators, with and without seconds, because a report
 #: date is typed by a person and an export date is written by a machine. The
@@ -37,6 +36,17 @@ DATE_FORMATS = (
     "%Y.%m.%d %H:%M",
     "%Y%m%d",
 )
+
+
+def number(value: Any) -> float | None:
+    """A float, or ``None`` for anything that is not a number (booleans are
+    not numbers here: a ``True`` steps count is a schema drift, not a 1)."""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
 
 
 def safe_json_dumps(data: Any, default: str = "{}") -> str:
@@ -88,8 +98,3 @@ def parse_date(date_str: str, default: datetime | None = None) -> datetime | Non
         except ValueError:
             continue
     return default
-
-
-def get_utc_now() -> datetime:
-    """Now in UTC, naive: the shape the timestamp columns store."""
-    return datetime.now(ZoneInfo("UTC")).replace(tzinfo=None)

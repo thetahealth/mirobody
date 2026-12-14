@@ -48,7 +48,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from mirobody.lexical import index_fold
+from mirobody.kernel.lexical import index_fold
 
 #: LOINC PROPERTY -> the unit dimensions that may carry it.
 PROPERTY_UNITS = {
@@ -117,8 +117,8 @@ def main(argv: list[str] | None = None) -> int:
              / "LoincUniversalLabOrdersValueSet.csv").open(encoding="utf-8"))
     }
 
-    from mirobody.engine import get_resolver
-    from mirobody.units import normalize_unit, unit_families
+    from mirobody.kernel.resolver import get_resolver
+    from mirobody.kernel.units import normalize_unit, unit_families
 
     resolver = get_resolver()
     rows: list[dict] = []
@@ -147,7 +147,7 @@ def main(argv: list[str] | None = None) -> int:
             continue
         # The hand-written table above only knows the units this catalogue
         # happened to use. The repository already carries the LOINC PROPERTY
-        # family of every UCUM unit it understands (mirobody.units.families),
+        # family of every UCUM unit it understands (mirobody.kernel.units.families),
         # and it is what test_unit_families_vs_loinc.py guards. Accepting the
         # union admits k[IU]/L, [arb'U]/mL and the other units LOINC declares
         # for a property without loosening anything: a unit still has to name

@@ -12,7 +12,11 @@
 > tests were abnormal"); pass totals of the four are not comparable.
 > `harness100-20261208` keeps `-20261023c`'s questions and automatic facts and adds a
 > second reading to four journal questions for the jury (README, "A jury of judges"),
-> so its automatic totals are comparable with `-20261023c`.
+> so its automatic totals are comparable with `-20261023c`. `harness100-20261210` keeps
+> those questions and facts and also fails an answer that invents a reading for what
+> the record lacks, asserts the opposite of an expected conclusion, or gives a second
+> value for the newest reading, an extreme or any fact it corrects; its totals are not
+> comparable with `-20261208`'s, and saved transcripts rescore against it.
 
 # Local model sizes: an evaluation you can rerun
 
