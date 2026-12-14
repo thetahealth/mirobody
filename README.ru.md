@@ -40,7 +40,17 @@ git clone --depth 1 https://github.com/thetahealth/mirobody.git && cd mirobody
 ./deploy.sh
 ```
 
-1. **Вставьте один ключ.** Откройте ссылку настройки, которую выведет скрипт, и введите ключ [OpenRouter](https://openrouter.ai/keys), [OpenAI](https://platform.openai.com/api-keys), [Gemini](https://aistudio.google.com/apikey), [Anthropic](https://platform.claude.com/settings/keys), DeepSeek, DashScope или любого OpenAI-совместимого шлюза, чья модель читает изображения. Ключ сохраняется только после успешного настоящего запроса. Чтобы пропустить страницу, передайте ключ при первом запуске: `OPENROUTER_API_KEY=sk-or-... ./deploy.sh`.
+Можно обойтись без клонирования и начать с образа, который публикуется на Docker Hub с каждым релизом:
+
+```bash
+mkdir mirobody && cd mirobody
+docker run --rm --user "$(id -u):$(id -g)" -v "${PWD}:/out" thetahealth4mirobody/mirobody mirobody init /out
+docker compose up -d
+```
+
+`init` записывает `compose.yaml` и `.env` с новыми ключами для этой установки ([подробности и обновление](docs/quickstart.md#docker-only)). Если Docker Hub недоступен, используйте `./deploy.sh`: он переключится на зеркало.
+
+1. **Вставьте один ключ.** Откройте ссылку настройки, которую выведет `deploy.sh` или `init`, и введите ключ [OpenRouter](https://openrouter.ai/keys), [OpenAI](https://platform.openai.com/api-keys), [Gemini](https://aistudio.google.com/apikey), [Anthropic](https://platform.claude.com/settings/keys), DeepSeek, DashScope или любого OpenAI-совместимого шлюза, чья модель читает изображения. Ключ сохраняется только после успешного настоящего запроса. Чтобы пропустить страницу, передайте ключ при первом запуске: `OPENROUTER_API_KEY=sk-or-... ./deploy.sh`.
 2. **Войдите и спросите.** Откройте `http://localhost:18060` и войдите как `you@mirobody.ai` с кодом `111111` на вкладке «Код по почте»; язык интерфейса переключается на «Русский» на той же странице. Спросите **«Как менялся мой холестерин?»** В демо **2 022 измерений** — в вашей карте и в карте `mom@mirobody.ai`, открытой вам только для просмотра.
 3. **Добавьте отчёт.** Загрузите синтетический пример из [`demo/upload/`](demo/) на странице «Данные» и посмотрите, как он встаёт в тот же тренд. Прежде чем добавлять настоящие данные, примените [настройки для сервера](https://docs.mirobody.ai/en/deployment/production).
 
