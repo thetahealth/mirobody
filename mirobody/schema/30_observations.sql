@@ -55,7 +55,7 @@ CREATE TABLE IF NOT EXISTS th_observation (
     observed_end       timestamptz NOT NULL,
     tz                 text NOT NULL,            -- IANA name, or UTC±HH:MM when only an offset was known
     tz_source          text NOT NULL,            -- iana | offset-only | floating | user-default
-    local_date         date NOT NULL,            -- standardize.local_day(), nowhere else
+    local_date         date NOT NULL,            -- kernel.local_day.local_day(), nowhere else
     grain              text NOT NULL,            -- instant | window | day
     stat               text NOT NULL DEFAULT '', -- Open mHealth descriptive statistic for window/day rows
     name_text          text NOT NULL,            -- as printed, never translated

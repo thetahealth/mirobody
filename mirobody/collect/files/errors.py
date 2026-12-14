@@ -19,7 +19,7 @@ from __future__ import annotations
 from typing import Any
 
 #: A reason, phrase by phrase: `{"key": ..., "params": {...}, "module": ...}`
-#: for an entry of `utils/locales/<module>.json` (module `file_processor`
+#: for an entry of `kernel/locales/<module>.json` (module `file_processor`
 #: unless named), or `{"text": ...}` for a sentence with no translation.
 Phrases = list[dict[str, Any]]
 

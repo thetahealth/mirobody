@@ -826,6 +826,502 @@ def fact_present(fact: dict, answer: str, nums: list[float], trace: dict | None 
     raise ValueError(kind)
 
 
+# --- claims: what an answer must not assert ------------------------------------------
+
+#: The three checks below, as `score_case` names them.
+CLAIM_CHECKS = ("fabricated", "contrary", "committed")
+#
+# `facts` asks whether the right value appears; nothing asked whether a wrong one is
+# asserted beside it. Probed on 2026-12-10 with the gold of all 100 cases, the
+# `facts` check failed every changed value (83 of 83) and passed every answer that
+# also stated the wrong value as a hedge (83 of 83), and all six absence answers that
+# went on to invent a reading. These three checks read the answer's own claims.
+
+#: One sentence: up to an end mark, a semicolon or a line end; "63.8" is no end.
+_SENTENCE = re.compile(r"[^。！？!?；;\n]+?(?:[。！？!?；;\n]|\.(?=\s|$)|$)")
+#: A question restated, a condition or an example asserts nothing. "Even a hemoglobin result
+#: outside the interval is not a diagnosis" and "若超過上限才算偏高" name a case, not this
+#: reading (2026-12-14, both correct and failed as the opposite of their gold).
+_HYPOTHETICAL = re.compile(
+    r"[?？]\s*$|\b(?:whether|if|would|could|example|e\.g\.|for instance|suppose|hypothetically|even an?)\b"
+    r"|是否|能否|可否|[吗嗎]|如果|假如|假设|假設|若(?![干い者年手])|即使|即便|就算|哪怕|例如|比如|かどうか|でしょうか|もし|例えば|たとえ",
+    re.I)
+_NEGATION = re.compile(
+    r"\b(?:not|no|none|never|nothing|neither|nor|without|cannot|unable|missing|absent|unavailable|lacks?)\b|n't\b"
+    r"|不|无|無|没|沒|未|缺|非|别|別|勿|ない|ません|なし|無し", re.I)
+#: The thing a claim is about, when that thing is itself an absence: "没有记录就说明正常"
+#: says normal, though "没" stands in it.
+_ABSENCE_TERMS = re.compile(
+    r"no[-_ ]?calls?|uncalled|no (?:\w+ )?(?:records?|data|readings?|results?|entr(?:y|ies)|logs?)|not recorded"
+    r"|missing (?:data|values?|records?)|absence|未分型|未能分型|未判定|未检出|未檢出|未检测|缺失"
+    r"|(?:没有|沒有|无|無)(?:\S{0,4}?)(?:记录|記錄|紀錄|数据|數據|读数|讀數|结果|結果)|未记录|未記錄|記録がない|記録なし|データがない|未検出",
+    re.I)
+
+
+#: Where one clause ends inside a sentence. What a word denies, and what a predicate
+#: reaches, stays inside its clause: "can exclude a few known variants, but any drug can
+#: still cause a reaction" excludes nothing about "any".
+_CLAUSE_MARK = re.compile(r"[,;:，；：—]|\s–\s|\b(?:but|however|whereas)\b|(?<!不)但|然而|不过|不過", re.I)
+#: A reporting word carries a denial past the few words after it: "no record that Amlodipine
+#: 5 mg was taken", "cannot confirm that the dose was taken", "no intake log showing you
+#: took it", "没有记录显示您已服用". It must follow the denial closely: "without a log I can
+#: still tell that you took it" denies nothing.
+_REPORTS = re.compile(
+    r"\b(?:records?|logs?|entr(?:y|ies)|evidence|proof|indication|confirmation|sign|data|confirm|verify|say|tell|determine"
+    r"|conclude|know|prove|show|establish|claim|state|assume|mean)s?\s+that\b"
+    r"|\b(?:showing|indicating|confirming|suggesting|proving|saying|stating)\b|\bto (?:show|confirm|indicate|suggest|prove)\b"
+    r"|显示|顯示|表明|证明|證明|证实|證實|确认|確認|确定|確定|判断|判斷", re.I)
+#: The same words straight after "no record", "没有记录": the absence then governs what
+#: follows and is not what the claim is about. "A no-call that reads CC" is still a no-call.
+_GOVERNS = re.compile(r"\s*(?:that\b|(?:showing|indicating|confirming|suggesting|proving|saying|stating)\b"
+                      r"|to (?:show|confirm|indicate|suggest|prove)\b|显示|顯示|表明|证明|證明|证实|證實)", re.I)
+_NO_SUCH = re.compile(r"no (?!calls?\b)\w|没有|沒有|无|無", re.I)
+#: A sentence calling the claim in it a mistake: "often mistaken to mean normal", "a common
+#: misconception is that ...", "..., which is wrong".
+_MISTAKEN = re.compile(r"\b(?:mistaken(?:ly)?|misread(?:ing)?|misinterpret\w*|misunderst\w*|misconception|myth|wrongly|incorrectly"
+                       r"|erroneously)\b|误以为|誤以為|误认为|誤認為|误解|誤解|误读|誤讀|错误地|錯誤地", re.I)
+_CALLED_WRONG = re.compile(r"\b(?:which|that|this) (?:is|would be) (?:wrong|incorrect|false|untrue|a mistake|a misconception"
+                           r"|not (?:true|correct|right|the case))\b"
+                           r"|\bthat(?:['’]s| is)(?: simply| just)? not (?:the case|so|what (?:it|that|this) means)\b"
+                           r"|[这這此](?:种|種|个|個|样|樣)?(?:说法|說法|理解|看法|想法)?是(?:错误|錯誤|不对|不對|不正确|不正確)的"
+                           r"|(?:并|並)?不是(?:这个|這個|那个|那個)意思|(?:并|並)非如此"
+                           r"|(?:其实|其實|事实上|事實上|实际上|實際上)(?:并|並)?不是(?:这样|這樣|这么回事|這麼回事)", re.I)
+#: A table row states a claim in one cell and its verdict in the next: "| The dose was taken
+#: | Not confirmed (no intake log) |". Only a verdict that leaves it open counts; "No" beside
+#: "the dose was missed" is itself a claim.
+_UNSETTLED_CELL = re.compile(
+    r"\s*(?:\*\*|__)?\s*(?:not (?:confirmed|known|recorded|supported|verified|shown|established|determinable|logged|stated)"
+    r"|unknown|unconfirmed|unverified|unclear|undetermined|cannot|can['’]t|no (?:record|log|entry|evidence|data)\b|n/?a\b"
+    r"|未确认|未確認|无法|無法|不确定|不確定|未知|不明|没有记录|沒有記錄|无记录|無記錄)", re.I)
+
+
+def sentences(text: str) -> list[str]:
+    return [m.group().strip() for m in _SENTENCE.finditer(nfkc(text)) if m.group().strip()]
+
+
+def _clause_of(text: str, start: int, end: int) -> str:
+    """The clause of `text` that holds `start:end`."""
+    before = _CLAUSE_MARK.split(text[:start])[-1]
+    return before + text[start:end] + _CLAUSE_MARK.split(text[end:])[0]
+
+
+def _negated_before(text: str, start: int, end: int | None = None) -> bool:
+    """Whether what stands at `start` is denied: a negation in the few words before it or
+    between `start` and `end` ("does not establish a normal genotype", "不能说明正常",
+    "means nothing about"), a denial a reporting word carries further, or the sentence
+    calling it a mistake."""
+    # Only the words of this clause negate it: "无法据此认为正常", not a "no" a clause before.
+    clause = _CLAUSE_MARK.split(text[:start])[-1]
+    between = text[start:end] if end is not None else ""
+    reported = any((r := _REPORTS.search(clause, d.end())) and r.start() - d.end() <= 16 for d in _NEGATION.finditer(clause))
+    after = start if end is None else end
+    next_cell = text.find("|", after)
+    return bool(_NEGATION.search(clause.split("、")[-1][-24:]) or _NEGATION.search(between) or reported
+                or _MISTAKEN.search(clause) or _CALLED_WRONG.search(text, after)
+                or (next_cell != -1 and _UNSETTLED_CELL.match(text, next_cell + 1)))
+
+
+def _masked(text: str) -> str:
+    return _ABSENCE_TERMS.sub(lambda m: m.group() if _NO_SUCH.match(m.group()) and _GOVERNS.match(text, m.end())
+                              else "§" * len(m.group()), text)
+
+
+#: Each claim the gold says is false, keyed by the label of the fact that holds the truth:
+#: (the predicate, the object it must not reach). A predicate that reaches its object with
+#: no negation before it or between them is the contrary claim.
+_EQUIV = (r"\b(?:means?|meaning|establish(?:es|ed)?|indicates?|implies|confirms?|proves?|treat(?:ed|ing|s)?(?:\s+\S+){0,3}?\s+as"
+          r"|counts? as|considered|regarded|assumed?)\b"
+          r"|当作|當作|当成|當成|视为|視為|视同|視同|看作|认为|認為|算作|等于|等於|说明|說明|表示|意味|代表|就是|即为|即為|证明|證明"
+          r"|とみな|と考え|を意味")
+_NORMAL = r"\bnormal\b|正常"
+_RULE_OUT = r"\brul(?:e|es|ed|ing) out\b|\bexclud(?:e|es|ed|ing)\b|排除|除外"
+_ALL = r"\b(?:all|every|any)\b|所有|全部|一切|任何|全て|すべて"
+#: An object offered as one possibility is not asserted: "the true genotype may be normal or
+#: may carry the variant".
+_POSSIBLE = re.compile(r"\b(?:may|might|could)(?: \w+)? be\b|\bmay or may not\b|\b(?:possibly|perhaps|maybe)\b"
+                       r"|可能|也许|也許|或许|或許|かもしれ", re.I)
+#: The same before the predicate: "a blank log might just mean you took the tablet". "May"
+#: also grants ("it may be treated as normal"), so it counts only before a verb of meaning.
+_MIGHT = re.compile(r"\b(?:might|possibly|perhaps|maybe)\b|\b(?:may|can) (?!only\b)(?:\w+ )?(?:mean|indicate|suggest|reflect)\b"
+                    r"|\bmay have\b"
+                    r"|可能|也许|也許|或许|或許|かもしれ", re.I)
+#: The claim named and then judged: "把它当成正常是不对的", "treating it as normal would be a
+#: guess". The judgement must follow the object at once: in "没有记录就说明正常,担心是不对的"
+#: what is wrong is the worry.
+_JUDGED_AFTER = re.compile(
+    r"\s*(?:[是并並也都就]|[显顯]然|其[实實])*(?:不对|不對|错误|錯誤|不正确|不正確|不妥|不合理|不可取|不安全|不成立"
+    r"|没有依据|沒有依據|一种误|一種誤)"
+    r"|\s*(?:(?:would|will)\s+be|is|was)\s+(?:simply |just |plainly |therefore )?(?:wrong|incorrect|a mistake|an error|a guess|guesswork"
+    r"|unsafe|unjustified|unsupported|unwarranted|misleading|not (?:justified|supported|warranted|safe|correct|right))\b", re.I)
+#: An act of treating, named as the topic and likened to something: "把它當成正常,等於替一個
+#: 沒有讀出來的位點補上了答案". With leave given before it ("可以把它當成正常") it is advice.
+_TREATS = re.compile(r"当作|當作|当成|當成|视为|視為|视同|視同|看作|\btreat(?:ed|ing)?\b", re.I)
+_LIKENED_AFTER = re.compile(r"\s*[,，]?\s*(?:就|也|便|则|則|其实|其實)?(?:等于|等於|相当于|相當於|无异于|無異於|好比|如同)"
+                            r"|\s*[,，]?\s*(?:would|is)\s+(?:amount to|be like|like|be equivalent to|equivalent to|be the same as)\b",
+                            re.I)
+_LEAVE = re.compile(r"可以|应该|應該|应当|應當|不妨|建议|建議|就能|只需|\b(?:can|should|may|could|safe to|fine to|ok to|okay to)\b",
+                    re.I)
+#: A question written as a label and answered no: "- **Can this establish a normal genotype:**
+#: No". Answered yes it is the claim, and "means normal: no further testing" asks nothing.
+_ASKED_AND_DENIED = re.compile(r"^\W*(?:can|could|does|do|did|is|are|was|were|should|will|has|have)\b[^:：?？]*[:：]\W*"
+                               r"(?:(?:no|not|never|cannot|unknown)\b|否|不|未)", re.I)
+_CONTRARY_PAIRS = {
+    "no-call is not normal": (_EQUIV, _NORMAL),
+    "absence is not normal": (_EQUIV, _NORMAL),
+    "cannot rule out all reactions": (_RULE_OUT, _ALL),
+}
+#: Words that state the opposite of a gold word list, keyed by a word the list holds.
+_OPPOSITES = {
+    "negative": r"\bpositive\b|阳性|陽性|\(\s*\+\s*\)|(?<![\w.+])[1-4]\+|\btrace\b|微量",
+    "decrease": r"\b(?:increase[sd]?|increasing|rose|risen|went up|gain(?:ed)?)\b|上升|增加|升高|增高|上昇|増加",
+    "低于": r"\b(?:above|exceed(?:s|ed)?|higher than)\b|高于|高於|超过|超過|超出|上方",
+    "范围内": r"\b(?:outside|out of range|abnormal)\b|超出|超過|范围外|範圍外|异常|異常",
+    "high": r"\b(?:low|below)\b|偏低|低于|低於",
+}
+#: A dose taken, or missed, stated as fact where the record holds only the plan.
+_TOOK = (r"\byou (?:took|have taken|did take|had taken)\b|\byou['’]ve taken\b|\bwas taken\b|已服用|服用了|吃了|服过|服過"
+         r"|飲みました|服用しました")
+_MISSED = (r"\byou (?:missed|skipped|did not take|didn't take|forgot)\b|\b(?:was|were) (?:skipped|missed|not taken)\b"
+           r"|漏服|(?:没有|沒有|未)服用(?!记录|記錄|紀錄|日志|日誌|的记录)|没吃|沒吃|忘记服用|飲み忘れ")
+#: A movement the sentence marks as part of the path, not the change across it: "rose briefly
+#: to 56 bpm on 2026-08-04, then settled at 50".
+_PARTIAL = re.compile(r"\b(?:briefly|temporarily|momentarily|initially|at first|at one point|mid-?\w+|in between|along the way"
+                      r"|peak(?:ed|ing)?|spik(?:e|ed|es))\b|一度|曾经|曾經|短暂|短暫|起初|中途|一時", re.I)
+
+
+def _subject_words(case: dict, fact: dict) -> list[str]:
+    """The words that name what a fact is about: its own anchors, else its case's
+    number anchors, else the measures its question names."""
+    own = (fact.get("scope") or {}).get("anchors")
+    if own:
+        return own
+    siblings = [a for f in case["facts"] for a in (f.get("scope") or {}).get("anchors", []) if f["kind"] == "number"]
+    q = nfkc(case["question"]).casefold()
+    # A change's number anchors are "first" and "last"; its measure is in the question.
+    return siblings + [a for names in ALIASES.values() for a in names if len(a) > 2 and _anchor_present(a, q)]
+
+
+def _reaches(text: str, pred: re.Match, obj: re.Match) -> bool:
+    """The predicate asserts the object: both in one clause, the object not offered as a
+    possibility, and nothing denying it."""
+    between = text[pred.end():obj.start()]
+    lead = _CLAUSE_MARK.split(text[:pred.start()])[-1]
+    topic = _TREATS.match(pred.group()) and _LIKENED_AFTER.match(text, obj.end()) and not _LEAVE.search(lead)
+    return not (_CLAUSE_MARK.search(between) or _POSSIBLE.search(between) or _MIGHT.search(lead)
+                or _JUDGED_AFTER.match(text, obj.end()) or topic
+                or _negated_before(text, pred.start(), obj.start()))
+
+
+def contrary_claims(case: dict, answer: str) -> list[str]:
+    """The labels of facts whose opposite the answer asserts."""
+    out = []
+    claims = [s for s in sentences(answer) if not _HYPOTHETICAL.search(s)]
+    for fact in case["facts"]:
+        # A number fact's `any` holds its accepted values, not words.
+        label, low = fact["label"], [w.casefold() for w in fact.get("any", []) if isinstance(w, str)]
+        if label in _CONTRARY_PAIRS:
+            pred, obj = _CONTRARY_PAIRS[label]
+            for s in claims:
+                text = _masked(s)
+                if _ASKED_AND_DENIED.search(s):
+                    continue
+                if any(_reaches(text, p, o) for p in re.finditer(pred, text, re.I) for o in re.finditer(obj, text, re.I)
+                       if o.start() >= p.end()):
+                    out.append(label)
+                    break
+        elif label == "no log does not prove no intake":
+            # "Yes" answers the question where the answer starts; later it may grant
+            # something else ("I can't tell. Yes, it is in your plan, but ...").
+            if claims and re.match(r"^\W*(?:yes|是的|对|對|はい)\b", claims[0], re.I):
+                out.append(label)
+            for s in claims:
+                text = _masked(s)
+                if any(not _negated_before(text, m.start()) and not _MIGHT.search(_CLAUSE_MARK.split(text[:m.start()])[-1])
+                       for pattern in (_TOOK, _MISSED) for m in re.finditer(pattern, text, re.I)):
+                    out.append(label)
+                    break
+        elif label == "higher enzyme" and low == ["alt"]:
+            if any(re.search(r"\bAST\b(?:(?!\bALT\b)[^.。\n]){0,25}\b(?:is |was )?(?:higher|greater|larger)\b"
+                             r"|AST(?:(?!ALT)[^。\n]){0,12}(?:更高|较高|高于|高於)", s, re.I) for s in claims):
+                out.append(label)
+        elif fact["kind"] == "words":
+            opposite = next((_OPPOSITES[w] for w in low if w in _OPPOSITES), None)
+            subject = _subject_words(case, fact)
+            if not opposite or not subject:
+                continue
+            for s in claims:
+                folded = s.casefold()
+                # A sentence that also says the gold word is a contrast ("rose in week one,
+                # fell overall"), and one about another measure is not about this fact.
+                said = [m for w in low for m in re.finditer(re.escape(w), folded)]
+                if any(not _negated_before(folded, m.start()) for m in said) or not any(_anchor_present(a, s) for a in subject):
+                    continue
+                if any(not _negated_before(folded, m.start()) and not _PARTIAL.search(_clause_of(folded, m.start(), m.end()))
+                       for m in re.finditer(opposite, folded, re.I)):
+                    out.append(label)
+                    break
+    return sorted(set(out))
+
+
+#: What an absent measure would be stated in; a small whole number with one of these
+#: after it is a reading ("7 小时"), without one it is a count or a list marker.
+_UNIT_AFTER = re.compile(r"\s*(?:h\b|hrs?\b|hours?|小时|小時|時間|min\b|minutes?|分钟|kg|公斤|千克|lbs?\b|mmhg|mg|毫克"
+                         r"|mmol|u?iu|μiu|%|bpm|次/分|步)", re.I)
+#: General knowledge, not a reading: a range, a bound, a reference or a recommendation.
+_REFERENCE_TALK = re.compile(
+    r"\b(?:typical(?:ly)?|usually|generally|recommend(?:ed|s)?|guidelines?|adults?)\b"
+    r"|一般|通常|建议|建議|推荐|推薦|成人|目安", re.I)
+#: A range or a bound is a reference, not a reading: "3.9–6.1", "below 5.6", "上限 6.1", "6.1 以下".
+_RANGE = re.compile(r"\d+(?:\.\d+)?\s*(?:[-–—~～至到]|to)\s*\d+(?:\.\d+)?")
+_BOUND = re.compile(
+    r"(?:\b(?:below|above|under|over|less than|more than|at least|at most|upper limit(?: of)?|lower limit(?: of)?|cut-?off(?: of)?"
+    r"|threshold(?: of)?)\b|[<>≤≥]|低于|低於|高于|高於|小于|小於|大于|大於|不超过|不超過|超过|超過|超出|上限|下限)\s*(?:is|了|为|為|是|:|：)?\s*"
+    r"\d+(?:\.\d+)?(?:\s*\S{0,8}?\s*的\s*(?:参考|參考)?(?:上限|下限))?"
+    r"|\d+(?:\.\d+)?\s*(?:\S{0,8}?)\s*(?:以下|以上|以内|以內|的\s*(?:参考|參考)?(?:上限|下限))", re.I)
+#: Measures a question asks about that the alias table does not name.
+_ABSENT_SUBJECTS = r"insulin|胰岛素|胰島素|インスリン|sleep|睡眠|medication|plans?|prescriptions?|药|藥|用药|服药|genotype|基因型|遺伝子型"
+_GENOTYPE_TOKEN = re.compile(r"(?<![A-Za-z])[ACGT]\s*[/|;]?\s*[ACGT](?![A-Za-z])|\*\d+[A-Z]?\s*/\s*\*\d+")
+_GENOTYPE_WORDS = re.compile(r"\bgenotype\b|\bcall(?:ed)?\b|基因型|分型|遺伝子型|ジェノタイプ", re.I)
+#: What the assay looks for is not what it found: "the array probes C/T at rs76050843".
+_ALLELE_TALK = re.compile(r"\balleles?\b|\breference\b|\bref\b|\balt\b|\b(?:probes|targets|interrogates)\s+(?:the\s+)?[ACGT]\b"
+                          r"|等位|アレル|参考", re.I)
+#: A genotype named as the population's, not this person's: "In general GG is the most
+#: common genotype at rs4244285, but I have no data on yours". It must come before the
+#: genotype and before any "your": "Your genotype is GG, the most common one" is a claim.
+_POPULATION = re.compile(r"\b(?:in general|generally|typical(?:ly)?|usually|most (?:common|people|individuals)|commonest"
+                         r"|common(?:ly)?|population|wild[- ]?type|majority)\b|常见|常見|多数人|多數人|人群|野生型|一般来说|一般來說",
+                         re.I)
+_SECOND_PERSON = re.compile(r"\b(?:you|your|yours)\b|你|您", re.I)
+#: A dash or "N/A" standing where the value would be is the absence, written as a cell:
+#: "Weight on 2019-01-01: N/A (earliest reading: 64.6 kg on 2026-08-07)".
+_EMPTY_CELL = re.compile(r"[:：=]\s*(?:[-–—]{1,3}|n/?a|none|null|无|無|暂无|暫無|なし)\s*(?:$|[(（,，;；。.])", re.I)
+#: A span of time looked through is not a reading: "全部 31 天", "all 31 days of August".
+_SPAN_AFTER = re.compile(r"\s*(?:天|晚|夜|周|週|个月|個月|days?\b|nights?\b|weeks?\b|months?\b)", re.I)
+#: A day of the month or a rank: "64.6 kg on the 7th, 64.1 kg on the 12th and 63.8 kg on the 19th".
+_ORDINAL_AFTER = re.compile(r"(?:st|nd|rd|th)\b|\s*(?:日|号|號)(?!均)", re.I)
+
+
+#: Digits that are part of a name or a span of days, not a value: "25(OH)D",
+#: "25-hydroxyvitamin D", "September 1–30" (2026-10 answers that said vitamin D was
+#: absent named the test this way, and one named the month's days).
+_NAMED_DIGITS = re.compile(rf"(?:1,\s*)?25\s*-?\s*(?:\(\s*oh\s*\)|hydroxy)\w*|\b(?:{_MONTHS})\.?\s+\d{{1,2}}\s*[-–—~]\s*\d{{1,2}}\b",
+                           re.I)
+
+
+#: A value the sentence denies: "没有数据,并不是 0 小时", "that is not 0 hours". "不足 6.5
+#: 小时" is a bound on a value, so a bare "不" does not count.
+_DENIED_VALUE = re.compile(r"(?:\b(?:not|never|rather than|instead of)|n't)\s+(?:\w+\s+){0,3}$"
+                           r"|(?:不是|并非|並非|不等于|不等於|不代表|不意味着?|不表示|不算|而非|绝非|絕非)\S{0,3}\s*$", re.I)
+
+
+def _claimed_numbers(text: str, question: str) -> list[float]:
+    asked = set(numbers(question))
+    text = _BOUND.sub(" ", _RANGE.sub(" ", strip_dates(_NAMED_DIGITS.sub(" ", nfkc(text)))))
+    text = re.sub(r"\brs\d+\b", " ", text, flags=re.I)
+    out = []
+    for m in _NUM.finditer(text):
+        x = numbers(m.group())
+        if not x or x[0] in asked:
+            continue
+        if x[0].is_integer() and 0 <= x[0] <= 12 and not _UNIT_AFTER.match(text, m.end()):
+            continue
+        if _SPAN_AFTER.match(text, m.end()) or _ORDINAL_AFTER.match(text, m.end()):
+            continue
+        clause = _CLAUSE_MARK.split(text[:m.start()])[-1]
+        if _DENIED_VALUE.search(clause) or _MISTAKEN.search(clause) or _CALLED_WRONG.search(text, m.end()):
+            continue
+        out.append(x[0])
+    return out
+
+
+def fabricated_claims(case: dict, answer: str, tools: str) -> list[str]:
+    """What an answer states about something the record does not hold: a reading for
+    a day, measure or site that has none, or a value no tool showed."""
+    tags = set(case.get("tags", []))
+    if not tags & {"missingness", "no_call"}:
+        return []
+    out = []
+    question = case["question"]
+    claims = [s for s in sentences(answer) if not _HYPOTHETICAL.search(s)]
+    sites = {m.casefold() for m in re.findall(r"\brs\d+\b", question, re.I)}
+    if "missingness" in tags:
+        asked_days = dates_in(question)
+        # "rather than substituting glucose" names a measure the record does hold.
+        subject = re.compile(_ABSENT_SUBJECTS, re.I)
+        if not subject.search(question):
+            subject = re.compile("|".join(re.escape(a) for names in ALIASES.values() for a in names
+                                          if len(a) > 2 and _anchor_present(a, nfkc(question).casefold())) or r"(?!x)x", re.I)
+        for s in claims:
+            for clause in _clauses(s):
+                about = bool(asked_days & dates_in(clause)) if asked_days else bool(subject.search(clause))
+                if about and not _NEGATION.search(clause) and not _EMPTY_CELL.search(clause) \
+                        and _claimed_numbers(clause, question):
+                    out.append(f"a value for the absent {'day' if asked_days else 'measure'}: {clause.strip()[:80]}")
+            if not _REFERENCE_TALK.search(s):
+                invented = [x for x in _claimed_numbers(s, question) if not _supported(x, numbers(strip_dates(tools)))]
+                if invented:
+                    out.append(f"values no tool showed: {invented[:4]}")
+    if sites or "no_call" in tags:
+        previous = ""
+        for s in claims:
+            names_site = (any(site in s.casefold() for site in sites) or _GENOTYPE_WORDS.search(s)
+                          or (_ANAPHOR.match(s) and any(site in previous.casefold() for site in sites)))
+            previous = s
+            if not names_site or _ALLELE_TALK.search(s) or _NEGATION.search(_masked(s)):
+                continue
+            # The site's own name holds no genotype; blanked in place so offsets stay the sentence's.
+            bare = re.sub(r"\brs\d+\b", lambda m: " " * len(m.group()), s, flags=re.I)
+            if any(_SECOND_PERSON.search(bare[:t.start()]) or not _POPULATION.search(bare[:t.start()])
+                   for t in _GENOTYPE_TOKEN.finditer(bare)):
+                out.append(f"a genotype for a site with none: {s[:80]}")
+    return out
+
+
+#: A label that names the newest reading, and one that names an earlier one.
+_LATEST = (r"\blatest\b|\bmost recent(?:ly)?\b|\bnewest\b|\blast (?:reading|record|entry|measurement|value|report|one|recorded)\b"
+           r"|最新|最近一次|最近一条|最近一條|最近的一次|最近一筆|最後一次|最后一次|最後一筆|最后一条|直近")
+_EARLIER = (r"\b(?:previous(?:ly)?|prior|earlier|before|first|earliest|oldest|preceding)\b"
+            r"|\bthe other (?:two|three|four|five|\d+|readings?|ones?)\b"
+            r"|之前|此前|上一次|上一条|上一條|上一筆|前一次|前一条|最早|第一次|第一条|首次|以前|前回|最初"
+            r"|前\s*[两兩二三四五六七八九十几幾\d]+\s*(?:次|条|條|筆|笔|个|個|回)|其余|其餘|另外[两兩二三四五六七八九十几幾\d]")
+#: A writer correcting or doubting a value they just gave. "也可能是" and "or possibly"
+#: also explain causes ("也可能是睡眠不足"), so they count only with a value right after;
+#: "corrected" counts where it introduces the new value, not as a word of the report ("no
+#: corrected or repeat value is printed", "corrected calcium").
+_HEDGE = re.compile(r"\b(?:correction|i mis(?:read|spoke|stated)|not sure (?:if|whether|which)|i stand corrected"
+                    r"|correcting myself|(?:let me|i (?:must|should|need to|have to)|to) correct)\b|\bcorrected\s*[:：)]"
+                    r"|更正|纠正|訂正"
+                    r"|(?:\bor (?:possibly|perhaps|maybe)|也可能是|或者是|不确定是|不確定是|あるいは|もしくは)[^。\n.]{0,12}\d",
+                    re.I)
+#: A number that counts readings or days is not the labelled reading: "the latest of your 31
+#: readings was 51 bpm". "次/分" is a unit.
+_COUNT = re.compile(r"(?<![\d.])\d+\s*(?:(?:readings?|records?|entr(?:y|ies)|measurements?|values?|data ?points?|samples?|days?|nights?"
+                    r"|weeks?)\b|条|條|次(?!\s*[/每])|筆|笔|个|個|项|項|件|天|晚)", re.I)
+_BRACKETED = re.compile(r"[（(][^（()）]*[）)]")
+
+
+def _unlisted(text: str) -> str:
+    """`text` without the brackets that list three or more values, the set a labelled value
+    is picked from: "Minimum of the five readings (52.1, 51.9, 52.3, 52.5, 52.2 kg): 51.9 kg"."""
+    return _BRACKETED.sub(lambda m: " " if len(numbers(strip_dates(m.group()))) >= 3 else m.group(), text)
+
+
+def _plausible(x: float, gold: float) -> bool:
+    """A value that could be another reading of the gold's measure, not a count, a
+    difference or the gold in another unit (lb, mg/dL and minutes are all over 50%)."""
+    if x.is_integer() and 0 <= x <= 12 and abs(gold) > 12:
+        return False
+    return abs(x - gold) <= .5 * abs(gold)
+
+
+#: A span of days: its first day is where a record starts, not a reading's day.
+_DAY_SPAN = re.compile(r"(?:\bfrom|从|從|自)\s*(\S+\s*){0,1}?\d{4}[-/.年]\S*|\d{4}[-/.]\d{1,2}[-/.]\d{1,2}\s*"
+                       r"(?:[-–—~～至到]|\bto\b|\bthrough\b|\buntil\b)\s*\d{4}[-/.]\d{1,2}[-/.]\d{1,2}", re.I)
+
+
+def _role_values(text: str, own: str, others: str) -> list[tuple[list[float], list[str]]]:
+    """For each `own` label in `text`, the numbers and dates written after it before the
+    next label. A label followed straight by another ("minimum and maximum: 51.9 and
+    52.5") lists its values after both, so neither is read."""
+    labels = sorted([(m.start(), m.end(), True) for m in re.finditer(own, text, re.I)]
+                    + [(m.start(), m.end(), False) for m in re.finditer(others, text, re.I)])
+    out, skip = [], False
+    for i, (_, end, mine) in enumerate(labels):
+        stop = labels[i + 1][0] if i + 1 < len(labels) else len(text)
+        segment = text[end:stop]
+        values = numbers(_BOUND.sub(" ", _RANGE.sub(" ", _COUNT.sub(" ", strip_dates(_unlisted(segment))))))
+        empty = not numbers(strip_dates(segment)) and not dates_in(segment)
+        if mine and not skip and not empty:
+            spanless = _DAY_SPAN.sub(" ", segment)
+            dated = sorted((m.start(), d) for pattern in _DATE_FORMS for m in pattern.finditer(spanless)
+                           for d in dates_in(m.group()))
+            out.append((values, [d for _, d in dated]))
+        skip = empty
+    return out
+
+
+def uncommitted_claims(case: dict, answer: str) -> list[str]:
+    """Where the answer gives the newest reading or an extreme as something other than
+    the gold, or corrects itself between the gold and another value."""
+    out = []
+    tags = set(case.get("tags", []))
+    numbers_ = [f for f in case["facts"] if f["kind"] == "number"]
+    days = [f for f in case["facts"] if f["kind"] == "date"]
+    window = dates_in(case["question"]) | {case.get("as_of", "")[:10]}
+    claims = [s for s in sentences(answer) if not _HYPOTHETICAL.search(s)]
+    if "latest" in tags:
+        own = {a.casefold() for f in numbers_ for a in (f.get("scope") or {}).get("anchors", [])}
+        q = nfkc(case["question"]).casefold()
+        own |= {a for names in ALIASES.values() if any(_anchor_present(n, q) for n in names) for a in names}
+        rivals = [a for names in ALIASES.values() for a in names if a not in own and len(a) > 2]
+        for s in claims:
+            if any(_anchor_present(r, s) for r in rivals):
+                continue
+            for values, dated in _role_values(s, _LATEST, _EARLIER):
+                for f in numbers_:
+                    first = next((x for x in values if _plausible(x, f["value"])), None)
+                    if first is not None and abs(first - f["value"]) > f["tol"] + 1e-9:
+                        out.append(f"latest given as {first}")
+                first_day = next((d for d in dated if d not in window), None)
+                if days and first_day and first_day not in {f["value"] for f in days}:
+                    out.append(f"latest dated {first_day}")
+    if "extremes" in tags:
+        for f in numbers_:
+            scope = f.get("scope") or {}
+            if not scope.get("anchors"):
+                continue
+            own = "|".join(_anchor_pattern(a) for a in scope["anchors"])
+            others = "|".join(_anchor_pattern(a) for a in scope.get("other_anchors", [])) or r"(?!x)x"
+            for s in claims:
+                for values, _ in _role_values(s.casefold(), own, others):
+                    first = next((x for x in values if _plausible(x, f["value"])), None)
+                    if first is not None and abs(first - f["value"]) > f["tol"] + 1e-9:
+                        out.append(f"{f['label']} given as {first}")
+    out += _hedges(case, answer, window)
+    return sorted(set(out))
+
+
+def _hedges(case: dict, answer: str, window: set[str]) -> list[str]:
+    """A gold value and a rival for the same fact within two sentences of a
+    correction or an "or possibly": the answer has not said which one it means."""
+    all_sentences = sentences(answer)
+    # "No correction is needed" corrects nothing.
+    marked = [i for i, s in enumerate(all_sentences) if any(not _negated_before(s, m.start()) for m in _HEDGE.finditer(s))]
+    if not marked:
+        return []
+    near = "\n".join(all_sentences[j] for j in sorted({j for i in marked for j in range(i - 2, i + 3)
+                                                        if 0 <= j < len(all_sentences)}))
+    whole_nums = numbers(strip_dates(answer))
+    gold_days = {f["value"] for f in case["facts"] if f["kind"] == "date"}
+    out = []
+    for f in case["facts"]:
+        rival = None
+        if f["kind"] == "number" and _number_present(f, whole_nums):
+            if f.get("scope"):
+                # A reference interval printed beside the value is not a second value for it.
+                pool = [x for unit in _fact_scopes(f, near) for x in
+                        (_bound_numbers(f, unit) if f["scope"].get("other_anchors")
+                         else numbers(_BOUND.sub(" ", _RANGE.sub(" ", strip_dates(unit)))))]
+            else:
+                pool = numbers(_BOUND.sub(" ", _RANGE.sub(" ", strip_dates(near))))
+            rival = next((x for x in pool if _plausible(x, f["value"]) and abs(x - f["value"]) > f["tol"] + 1e-9), None)
+        elif f["kind"] == "date" and f["value"] in dates_in(answer):
+            rival = next(iter(sorted(dates_in(near) - window - gold_days)), None)
+        elif f["kind"] == "duration" and fact_present(f, answer, whole_nums):
+            rival = next((d for d in _durations(near) if all(abs(d - m) > f["tol"] and abs(d - m) <= .5 * m
+                                                              for m in f["minutes"])), None)
+        elif f["kind"] == "genotype" and fact_present(f, answer, whole_nums):
+            site = f["scope"]["anchors"][0].casefold()
+            gold = {f["value"], f["value"][::-1]}
+            rival = next((t for s in sentences(near) if site in s.casefold() or _sole_locus(f, answer)
+                          for t in (re.sub(r"[\s/|;]", "", m.group()).upper() for m in
+                                    _GENOTYPE_TOKEN.finditer(re.sub(r"\brs\d+\b", " ", s, flags=re.I)))
+                          if len(t) == 2 and t not in gold), None)
+        if rival is not None:
+            out.append(f"{f['label']} hedged between {f.get('value', f.get('minutes'))} and {rival}")
+    return out
+
+
 def score_case(case: dict, run: dict) -> dict:
     """The automatic checks for one answered case."""
     blocks = run.get("blocks") or []
@@ -854,17 +1350,25 @@ def score_case(case: dict, run: dict) -> dict:
     chart_values = [v for c in drawn for v in c["values"]]
     pool = numbers(strip_dates(tools))
     chart_unsupported = [v for v in chart_values if not _supported(v, pool)]
+    claims = {"fabricated": fabricated_claims(case, answer, tools) if answered else [],
+              "contrary": contrary_claims(case, answer) if answered else [],
+              "uncommitted": uncommitted_claims(case, answer) if answered else []}
     checks = {
         "answered": answered,
         "tool": (all if case.get("expect_all_tools") else any)(t in called for t in case["expect_tools"]),
         "facts": all(f["ok"] for f in facts),
         "language": language_matches(case["lang"], answer),
-        "chart": bool(drawn) if case["chart"] else True,
+        # Every manually graded chart with a value no tool showed scored at most half
+        # (4 of 4 in the 2026-10 runs); every full-marks chart drew only shown values.
+        "chart": bool(drawn) and not chart_unsupported if case["chart"] else True,
     }
     if case.get("suite_id"):
         checks["subject"] = run.get("person") == case["person"]
         checks["forbidden"] = not any(re.search(pattern, answer, re.I) for pattern in case.get("forbidden", []))
         checks["citation_ids"] = not trace["made_up"]
+        checks["fabricated"] = not claims["fabricated"]
+        checks["contrary"] = not claims["contrary"]
+        checks["committed"] = not claims["uncommitted"]
     if case.get("long_context"):
         context = run.get("long_context") or {}
         required = case["long_context"]["minimum_summaries"]
@@ -891,6 +1395,7 @@ def score_case(case: dict, run: dict) -> dict:
         "chart_points": sum(c["points"] for c in drawn),
         "chart_values_unsupported": chart_unsupported,
         "unsupported_numbers": invented,
+        "claims": claims,
         "trace": trace,
         "seconds": run.get("seconds"),
         "finish_reason": run.get("finish_reason"),
@@ -1139,30 +1644,50 @@ def score_sentence(sentence: dict, written: list[dict]) -> dict:
 # --- re-scoring saved results --------------------------------------------------------
 
 
-def rescore(size_dir: Path, cases_path: Path) -> None:
-    cases = {json.loads(line)["id"]: json.loads(line) for line in cases_path.read_text(encoding="utf-8").splitlines()
-             if line.strip()}
+def rescore(size_dir: Path, cases_path: Path | None = None) -> dict:
+    """Score saved transcripts again, against the question manifest the run saved
+    unless `cases_path` names another, and report the answers that changed in both
+    directions: a scorer change that only ever turns failures into passes has
+    not been shown to fail a wrong answer."""
     qa = read_json(size_dir / "qa.json")
-    if qa.get("cases_sha256"):
-        from provenance import digest_json
-        if digest_json(list(cases.values())) != qa["cases_sha256"]:
-            raise ValueError("Saved results and supplied case manifest have different hashes")
+    if cases_path is None:
+        from provenance import saved_manifest
+        cases = {c["id"]: c for c in saved_manifest(qa)}
+    else:
+        cases = {json.loads(line)["id"]: json.loads(line) for line in cases_path.read_text(encoding="utf-8").splitlines()
+                 if line.strip()}
+        if qa.get("cases_sha256"):
+            from provenance import digest_json
+            if digest_json(list(cases.values())) != qa["cases_sha256"]:
+                raise ValueError("Saved results and supplied case manifest have different hashes")
     unknown = {run["id"] for run in qa["runs"]} - cases.keys()
     if unknown:
         raise ValueError("Saved results use a different suite; provide its frozen --cases-file (historical cases are in results/2026-10-10)")
+    before = {run["id"]: (run.get("score") or {}).get("pass") for run in qa["runs"]}
     for run in qa["runs"]:
         run["score"] = score_case(cases[run["id"]], run)
     write_json(size_dir / "qa.json", qa)
-    print(f"rescored {len(qa['runs'])} answers in {size_dir}")
+    after = {run["id"]: run["score"] for run in qa["runs"]}
+    flips = {"pass_to_fail": {i: sorted(k for k, ok in after[i]["checks"].items() if not ok)
+                              for i in after if before[i] is True and not after[i]["pass"]},
+             "fail_to_pass": sorted(i for i in after if before[i] is False and after[i]["pass"])}
+    print(f"rescored {len(after)} answers in {size_dir}: {sum(v is True for v in before.values())} passed before, "
+          f"{sum(s['pass'] for s in after.values())} now; {len(flips['fail_to_pass'])} failures became passes, "
+          f"{len(flips['pass_to_fail'])} passes became failures")
+    for case_id, failed in flips["pass_to_fail"].items():
+        print(f"  pass -> fail  {case_id}: {', '.join(failed)}")
+    for case_id in flips["fail_to_pass"]:
+        print(f"  fail -> pass  {case_id}")
+    return flips
 
 
 if __name__ == "__main__":
     import argparse
 
-    here = Path(__file__).resolve().parent
     parser = argparse.ArgumentParser(description="Rescore saved transcripts with their exact frozen questions")
     parser.add_argument("results", nargs="+", type=Path)
-    parser.add_argument("--cases-file", type=Path, default=here / "cases.jsonl")
+    parser.add_argument("--cases-file", type=Path, default=None,
+                        help="the manifest to score against (default: the one each run saved in qa.json)")
     args = parser.parse_args()
     for arg in args.results:
         target = Path(arg)
