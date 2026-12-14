@@ -148,7 +148,7 @@ def thinking_dialect(entry: dict | None, model_name: str, base_url: str = "") ->
         return "qwen"
     if model.startswith("qwen") and not host:
         return "qwen"
-    if model.startswith(("gpt-", "o1", "o3", "o4")):
+    if model.startswith("gpt-"):
         return "openai"
     return "none"
 
@@ -894,7 +894,7 @@ def _chat_thinking_entry(
                 logger.warning("Chat Completions thinking is disabled by its tool-call contract; use a Responses entry")
                 return entry, None
             known_host = not base or urlparse(str(base)).hostname == "api.openai.com" or entry.get("auth_type") == "azure_wif"
-            known_model = model.lower().startswith(("gpt-5", "gpt-6", "o1", "o3", "o4"))
+            known_model = model.lower().startswith(("gpt-5", "gpt-6"))
             if (known_host and known_model) or entry.get("thinking_style") == "openai":
                 return entry, effort
     logger.warning("native thinking is unverified for this transport; run mirobody doctor --probe")

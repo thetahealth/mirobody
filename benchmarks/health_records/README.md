@@ -12,7 +12,8 @@ of acquiring guessed codes. The person's original phrase remains the display
 text of a reading; an application recording a complaint must retain that text
 beside the code.
 
-Run from a source clone with `pip install -e '.[app,test]'`:
+Run from a source clone with
+`pip install -e '.[app,test]' -c docker/constraints.txt`:
 
 ```bash
 python -m unittest benchmarks.health_records.test_cases

@@ -50,6 +50,39 @@
   because the default antibody code is drawn as blood and its qualitative
   siblings as serum.
 
+- **Prompt caching now covers the whole conversation wherever the provider
+  can cache it; on several paths most of it was billed in full on every
+  call.**
+  Through `ChatAnthropic`, the conversation was marked for caching only by
+  the request's top-level `cache_control`, which Anthropic's own API honours
+  and Bedrock, with any gateway relaying to it, drops without an error; the
+  last message now carries a block-level breakpoint, which every platform
+  honours. Through an OpenAI-compatible client (OpenRouter and
+  the like) the breakpoint went on the last message, and langchain-openai
+  removes `cache_control` from tool and assistant blocks, so no call in a
+  tool loop carried one; it now goes on the latest question, where it
+  survives. GPT on the Responses API now sends a `prompt_cache_key` derived
+  from the system prompt, which routes repeats to where the prefix is cached.
+  Human and tool messages are sent as blocks on every call, so a message does
+  not change form once it stops being last and break the prefix. Over a
+  three-turn session relayed to Bedrock, input read from cache went from
+  41-55% to 77-81% on Claude Sonnet 5.5 and Opus 5.5 and from 10-28% to 76%
+  on GPT (two runs, on langchain-openai 1.7.4 and on 1.8.9). A Claude model
+  that still cannot be cached, one behind an OpenAI-compatible endpoint
+  other than OpenRouter's, read nothing from cache and said nothing; it now
+  logs a warning naming the model, once a process, with the way out: the
+  gateway's Anthropic-format endpoint (`llm_type: anthropic`) or OpenRouter.
+  How to tell: from the second call of a turn, `cache_read_input_tokens` (or
+  `cached_tokens`) covers the earlier tool results, not only the system
+  prompt and tools.
+
+- **OpenAI's retired o-series names still chose OpenAI's request shape.**
+  `o1`, `o3` and `o4` no longer select OpenAI's thinking parameters or the
+  Responses cache key: OpenAI's API shut down `o1`, `o3-mini` and `o4-mini`
+  on 2026-10-23 and `o3` and `o3-pro` on 2026-12-11, and its models are
+  `gpt-` now. An entry that still reaches one of those names elsewhere keeps
+  its reasoning effort by setting `thinking_style: openai`.
+
 - **The first-run recording still showed Qwen3.8-27B as the large local
   size.** `docs/images/setup-demo.gif` and its Chinese, Japanese and Russian
   editions, under "Run everything 100% locally" in the four READMEs, were
@@ -61,6 +94,20 @@
   48 GB Mac suggesting the large size, finding llama.cpp on the host and
   loading Qwen4-35B-A3B and GLM-OCR. How to tell: the recording's size
   cards read Small, Medium and Large, the last marked "Suits this computer".
+
+### Changed
+
+- **The agent stack is installed at one set of versions everywhere.** The
+  image, the compose install, `scripts/install_native.sh` and both CI suites
+  now read `docker/constraints.txt`, which pins langchain, langgraph,
+  deepagents and the provider SDKs exactly. Each used to resolve whatever was
+  newest that day: on 2026-12-14 a fresh image got langchain-openai 1.8.9 and
+  deepagents 0.7.49 while a two-week-old venv held 1.7.4 and 0.7.34, and
+  these packages decide what reaches a provider's wire. A library install
+  (`pip install mirobody[agent]`) keeps the ranges in `pyproject.toml`. How
+  to tell: after `pip install -e '.[app,test]' -c docker/constraints.txt`,
+  `pip show langchain-openai` says 1.8.9; `test_pinned_agent_stack.py` fails
+  if an install path stops reading the file.
 
 ## 1.6.5
 

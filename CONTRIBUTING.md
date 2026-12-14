@@ -74,7 +74,7 @@ the mail client.
     you had broken something. The real gates:
 
     ```bash
-    pip install -e '.[app,test]'    # everything
+    pip install -e '.[app,test]' -c docker/constraints.txt   # everything, at the versions CI tests
 
     pytest                # the tests this repo ships: the resolver
                           # benchmark and the cross-language identity gate
