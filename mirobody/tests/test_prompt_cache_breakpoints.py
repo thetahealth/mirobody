@@ -135,6 +135,42 @@ def test_an_openai_compatible_client_is_not_tagged():
     assert "cache_control" not in seen["r"].model_settings
 
 
+@pytest.fixture
+def fresh_reports(monkeypatch):
+    from mirobody.agent.middleware import prompt_caching
+
+    monkeypatch.setattr(prompt_caching, "_UNCACHED_CLAUDE_REPORTED", set())
+
+
+def _uncached_warnings(caplog, model, calls=1):
+    caplog.clear()
+    middleware = UniversalPromptCachingMiddleware(ttl="5m")
+    for _ in range(calls):
+        request = ModelRequest(model=model, messages=[HumanMessage("Hi")], model_settings={})
+        middleware.wrap_model_call(request, lambda req: req)
+    return [r for r in caplog.records if r.levelname == "WARNING" and "prompt caching is off" in r.getMessage()]
+
+
+def test_claude_that_cannot_be_cached_is_reported_once(caplog, fresh_reports):
+    # A Claude behind a gateway's OpenAI-compatible endpoint ran uncached
+    # without a word; the warning names the model and the way out, once.
+    model = _chat_openai("claude-sonnet-5-5", "https://gateway.example/v1")
+    warnings = _uncached_warnings(caplog, model, calls=3)
+    assert len(warnings) == 1
+    assert "claude-sonnet-5-5" in warnings[0].getMessage()
+    assert "llm_type: anthropic" in warnings[0].getMessage()
+
+
+@pytest.mark.parametrize("where", ["openrouter", "anthropic", "gpt"])
+def test_nothing_is_reported_where_caching_applies(caplog, fresh_reports, claude, where):
+    model = {
+        "openrouter": lambda: _chat_openai("anthropic/claude-sonnet-5-5", "https://openrouter.ai/api/v1"),
+        "anthropic": lambda: claude,
+        "gpt": lambda: _chat_openai("gpt-6-luna", "https://gateway.example/v1"),
+    }[where]()
+    assert _uncached_warnings(caplog, model) == []
+
+
 def _chat_openai(model_name, base_url):
     pytest.importorskip("langchain_openai")
     from langchain_openai import ChatOpenAI

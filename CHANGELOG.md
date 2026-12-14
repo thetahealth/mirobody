@@ -18,10 +18,19 @@
   not change form once it stops being last and break the prefix. Over a
   three-turn session relayed to Bedrock, input read from cache went from
   41-55% to 77-81% on Claude Sonnet 5.5 and Opus 5.5 and from 10-28% to 76%
-  on GPT (two runs, on langchain-openai 1.7.4 and on 1.8.9).
+  on GPT (two runs, on langchain-openai 1.7.4 and on 1.8.9). A Claude model
+  that still cannot be cached, one behind an OpenAI-compatible endpoint
+  other than OpenRouter's, read nothing from cache and said nothing; it now
+  logs a warning naming the model, once a process, with the way out: the
+  gateway's Anthropic-format endpoint (`llm_type: anthropic`) or OpenRouter.
   How to tell: from the second call of a turn, `cache_read_input_tokens` (or
   `cached_tokens`) covers the earlier tool results, not only the system
   prompt and tools.
+
+- **OpenAI's retired o-series names still chose OpenAI's request shape.**
+  `o1`, `o3` and `o4` no longer select OpenAI's thinking parameters or the
+  Responses cache key; OpenAI's models are `gpt-` now. Name the model
+  `gpt-...`, or set `thinking_style: openai` on the entry.
 
 - **The first-run recording still showed Qwen3.8-27B as the large local
   size.** `docs/images/setup-demo.gif` and its Chinese, Japanese and Russian
@@ -34,13 +43,6 @@
   48 GB Mac suggesting the large size, finding llama.cpp on the host and
   loading Qwen4-35B-A3B and GLM-OCR. How to tell: the recording's size
   cards read Small, Medium and Large, the last marked "Suits this computer".
-
-### Changed
-
-- **OpenAI's o-series names are no longer recognised.** Those models are
-  retired; `o1`, `o3` and `o4` no longer select OpenAI's thinking parameters
-  or the Responses cache key. Name the model `gpt-...`, or set
-  `thinking_style: openai` on the entry.
 
 ## 1.6.5
 

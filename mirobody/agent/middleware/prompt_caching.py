@@ -63,6 +63,10 @@ AUTO_CACHE_MODELS = {"gpt", "openai", "deepseek", "qwen", "glm", "kimi", "doubao
 #: models whose Responses API takes `prompt_cache_key`.
 _OPENAI_FAMILY = re.compile(r"(^|/)gpt-")
 
+#: Claude models already reported as running uncached, so a process says so
+#: once per model rather than on every call of every turn.
+_UNCACHED_CLAUDE_REPORTED: set[str] = set()
+
 
 class UniversalPromptCachingMiddleware(AgentMiddleware):
     """Universal Prompt Caching Middleware.
@@ -271,6 +275,8 @@ class UniversalPromptCachingMiddleware(AgentMiddleware):
         """
         model_name = self._get_model_name(request.model)
         strategy, config = self._determine_cache_strategy(request.model, model_name)
+        if strategy == CacheStrategy.NONE and "claude" in model_name:
+            self._report_uncached_claude(model_name)
 
         if strategy == CacheStrategy.NONE and not self._has_auto_cache(model_name):
             model_config = self._get_model_config(model_name)
@@ -295,6 +301,30 @@ class UniversalPromptCachingMiddleware(AgentMiddleware):
             return CacheStrategy.NONE, None
 
         return strategy, config
+
+    @staticmethod
+    def _report_uncached_claude(model_name: str) -> None:
+        """Warn, once per model, that a Claude model runs with no cache.
+
+        Claude caches nothing without a breakpoint, and through an
+        OpenAI-compatible endpoint other than OpenRouter's this middleware has
+        none it knows will arrive: langchain-openai strips the marker from tool
+        and assistant blocks, and a gateway may drop the rest. Through one
+        relaying to Bedrock (2026-12-14) Claude read 0 of 73k input tokens from
+        cache over a three-turn session, with markers and without. That was
+        silent, so every call billed the whole conversation at full price for
+        as long as nobody read the usage.
+        """
+        if model_name in _UNCACHED_CLAUDE_REPORTED:
+            return
+        _UNCACHED_CLAUDE_REPORTED.add(model_name)
+        logger.warning(
+            "prompt caching is off for %s: a Claude model caches only through an Anthropic-format "
+            "endpoint, Vertex or OpenRouter, and this client is none of them, so every call is billed "
+            "in full; point the entry at the gateway's Anthropic endpoint (llm_type: anthropic) or at "
+            "OpenRouter",
+            model_name,
+        )
 
     def _build_cache_control(self, model_config: dict) -> dict:
         """Build cache control dict based on model capabilities."""
