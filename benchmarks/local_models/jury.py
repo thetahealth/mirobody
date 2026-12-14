@@ -17,6 +17,9 @@ three claim checks (`score.CLAIM_CHECKS`: an invented value, a contrary claim, t
 as one), which read the same words with rules a judge may see past. An answer
 that also failed on the tool it used, its language, a requested chart, a made-up citation
 or an unexercised long context stays failed: those are product behaviour, not wording.
+Verdicts bought under a rubric older than `judge.CLAIMS_RUBRIC` were never asked about the
+three claim faults, so they overturn `facts` only; an answer they called correct stays failed
+on a claim check until `judge.py` is run again.
 
 The judges must come from at least three different model families and none from the family
 of the model that answered: a model grading its own family is not a second reader. All of
@@ -41,7 +44,7 @@ from score import CLAIM_CHECKS, score_case
 
 MIN_JUDGES = 3
 #: What the answer's words decide, and so what a unanimous jury may overturn.
-CONTENT_CHECKS = {"facts", *CLAIM_CHECKS}
+CONTENT_CHECKS = frozenset({"facts", *CLAIM_CHECKS})
 
 #: Model id patterns by maker; an id matching none is its own family.
 FAMILIES = (("anthropic", r"claude|anthropic"), ("openai", r"\bgpt|openai|\bo\d"), ("google", r"gemini|gemma"),
@@ -65,9 +68,16 @@ def check_panel(judges: list[str], answerer: str) -> None:
         raise SystemExit(f"{answerer} answered; a {family(answerer)} judge cannot sit on its jury")
 
 
-def decide(auto: dict, votes: dict[str, bool | None]) -> dict:
+def overturnable(rubric: str | None) -> frozenset[str]:
+    """The checks a jury of this rubric may overturn: `facts` always, the claim checks only
+    when the rubric named their faults to the judge."""
+    knows_claims = judge.rubric_order(rubric) >= judge.rubric_order(judge.CLAIMS_RUBRIC)
+    return CONTENT_CHECKS if knows_claims else frozenset({"facts"})
+
+
+def decide(auto: dict, votes: dict[str, bool | None], may_overturn: frozenset[str] = CONTENT_CHECKS) -> dict:
     """One answer's outcome from its automatic score and each judge's vote."""
-    other_failures = sorted(k for k, ok in auto["checks"].items() if not ok and k not in CONTENT_CHECKS)
+    other_failures = sorted(k for k, ok in auto["checks"].items() if not ok and k not in may_overturn)
     if not auto["checks"].get("answered", False):
         return {"status": "run_failure", "final": False, "other_failures": other_failures}
     if any(v is None for v in votes.values()):
@@ -118,6 +128,8 @@ def main() -> int:
     rubrics = {meta.get("rubric") for _, meta in panel.values()}
     if len(rubrics) != 1:
         raise SystemExit(f"the judges used different rubrics: {sorted(map(str, rubrics))}")
+    (rubric,) = rubrics
+    may_overturn = overturnable(rubric)
 
     runs = {r["id"]: r for r in run_data.get("runs") or []}
     selected = run_data.get("selected_ids") or list(runs)
@@ -129,7 +141,8 @@ def main() -> int:
             continue
         auto = score_case(case, run)
         entries = {model: votes.get(case_id) for model, (votes, _) in panel.items()}
-        outcome = decide(auto, {model: None if e is None else e["correct"] for model, e in entries.items()})
+        outcome = decide(auto, {model: None if e is None else e["correct"] for model, e in entries.items()},
+                         may_overturn)
         outcome.update({"auto": auto["pass"],
                         "votes": {m: None if e is None else e["correct"] for m, e in entries.items()},
                         "notes": {m: e.get("note") for m, e in entries.items() if e and not e["correct"]}})
@@ -142,12 +155,20 @@ def main() -> int:
               "overturned_to_fail": sum(bool(o.get("overturned")) and o["final"] is False for o in outcomes.values()),
               **{status: sum(o["status"] == status for o in outcomes.values())
                  for status in ("unanimous", "disputed", "incomplete", "run_failure", "missing_run", "unknown_case")}}
-    report = {"answerer": answerer, "judges": judges, "rubric": rubrics.pop(), "cases_sha256": manifest_sha,
-              "cases_source": source, "counts": counts, "outcomes": outcomes}
+    # Answers every judge called correct that stay failed on a check their rubric never named.
+    held = sorted(case_id for case_id, o in outcomes.items() if o["status"] == "unanimous" and all(o["votes"].values())
+                  and set(o["other_failures"]) & (CONTENT_CHECKS - may_overturn))
+    counts["held_by_older_rubric"] = len(held)
+    report = {"answerer": answerer, "judges": judges, "rubric": rubric, "may_overturn": sorted(may_overturn),
+              "cases_sha256": manifest_sha, "cases_source": source, "counts": counts, "outcomes": outcomes}
     (args.results / "jury.json").write_text(json.dumps(report, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(json.dumps(counts, ensure_ascii=False))
     print(f"automatic {counts['auto_pass']}/{counts['selected']}, jury {counts['jury_pass']}/{counts['selected']} "
           f"({counts['disputed']} disputed and {counts['incomplete']} incomplete, both kept automatic)")
+    if may_overturn != CONTENT_CHECKS:
+        print(f"rubric {rubric} is older than {judge.CLAIMS_RUBRIC}, the first to name the claim faults: these verdicts "
+              f"overturn `facts` only. {len(held)} answer(s) they called correct stay failed on "
+              f"{'/'.join(sorted(CONTENT_CHECKS - may_overturn))}; run judge.py again to have those judged.")
     for case_id, o in outcomes.items():
         if o.get("overturned") or o["status"] in ("disputed", "incomplete"):
             label = "overturned" if o.get("overturned") else o["status"]

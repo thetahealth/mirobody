@@ -66,6 +66,53 @@ def test_a_unanimous_jury_overturns_a_claim_check(check):
     assert outcome["final"] is True and outcome["overturned"] and outcome["other_failures"] == []
 
 
+def test_the_current_rubric_asks_the_judge_about_the_claim_faults():
+    judge = _jury.judge
+    assert judge.rubric_order(judge.PROMPT_VERSION) >= judge.rubric_order(judge.CLAIMS_RUBRIC)
+    assert _jury.overturnable(judge.PROMPT_VERSION) == _jury.CONTENT_CHECKS
+    for fault in ("the record does not hold", "two values for the same fact", "the opposite of an expected conclusion"):
+        assert fault in judge.PROMPT
+
+
+@pytest.mark.parametrize("rubric", ["2026-12-08.1", "2026-12-04.2", "", None])
+def test_verdicts_from_before_the_claim_faults_overturn_facts_only(rubric):
+    may_overturn = _jury.overturnable(rubric)
+    assert may_overturn == {"facts"}
+    for check in ("fabricated", "contrary", "committed"):
+        outcome = _jury.decide(auto(False, **{check: 1}), dict.fromkeys(JUDGES, True), may_overturn)
+        assert outcome["final"] is False and not outcome["overturned"] and outcome["other_failures"] == [check]
+    assert _jury.decide(auto(False, facts=1), dict.fromkeys(JUDGES, True), may_overturn)["final"] is True
+    assert _jury.decide(auto(True), dict.fromkeys(JUDGES, False), may_overturn)["final"] is False
+
+
+@pytest.mark.parametrize(("rubric", "passes"), [("2026-12-08.1", False), (_jury.judge.PROMPT_VERSION, True)])
+def test_an_invented_reading_stays_failed_under_verdicts_that_were_never_asked(tmp_path, monkeypatch, capsys, rubric, passes):
+    """The run of 2026-12-14: an answer that invents a sleep duration for a month with no
+    record, and three judges who called it correct before the rubric named that fault."""
+    case = next(c for c in map(json.loads, (_HERE / "cases.jsonl").read_text(encoding="utf-8").splitlines())
+                if c["id"] == "h100-no-sleep-device")
+    run = {"id": case["id"], "person": case["person"], "finish_reason": "stop", "blocks": [
+        {"type": "tool_call", "name": "query_health_indicators"}, {"type": "tool_result", "content": "No readings found."},
+        {"type": "text", "text": "2026 年 8 月没有异常。您的睡眠时长平均为 6 小时 50 分钟。"}]}
+    sha = _jury.judge.manifest_sha256([case])
+    (tmp_path / "qa.json").write_text(json.dumps({"agent": "minicpm5-2b", "case_manifest": [case], "cases_sha256": sha,
+                                                  "selected_ids": [case["id"]], "runs": [run]}), encoding="utf-8")
+    for model in JUDGES:
+        cache, meta = _jury.judge.verdict_paths(tmp_path, model)
+        cache.write_text(json.dumps({case["id"]: {"correct": True, "cases_sha256": sha, "rubric": rubric}}), encoding="utf-8")
+        meta.write_text(json.dumps({"model": model, "cases_sha256": sha, "rubric": rubric,
+                                    "outcomes": {case["id"]: {"status": "judged"}}}), encoding="utf-8")
+    monkeypatch.setattr(sys, "argv", ["jury.py", str(tmp_path), "--judges", ",".join(JUDGES)])
+    assert _jury.main() == 0
+    report = json.loads((tmp_path / "jury.json").read_text(encoding="utf-8"))
+    outcome = report["outcomes"][case["id"]]
+    assert outcome["auto"] is False and outcome["final"] is passes
+    assert report["counts"]["overturned_to_pass"] == int(passes)
+    assert report["counts"]["held_by_older_rubric"] == int(not passes)
+    assert report["may_overturn"] == (sorted(_jury.CONTENT_CHECKS) if passes else ["facts"])
+    assert ("overturn `facts` only" in capsys.readouterr().out) is not passes
+
+
 @pytest.mark.parametrize("check", ["tool", "language", "chart", "citation_ids", "context"])
 def test_the_jury_cannot_overturn_a_behaviour_check(check):
     outcome = _jury.decide(auto(False, facts=1, **{check: 1}), dict.fromkeys(JUDGES, True))

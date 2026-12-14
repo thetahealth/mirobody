@@ -44,6 +44,17 @@ from typing import Any
 #: rubric are never reused under the new one.
 PROMPT_VERSION = "2026-12-10.1"
 
+#: The first rubric that names the three claim faults. A verdict bought under an earlier
+#: one was never asked about them: on 2026-12-14 three such verdicts turned an invented
+#: sleep duration the `fabricated` check had failed into a jury pass.
+CLAIMS_RUBRIC = "2026-12-10.1"
+
+
+def rubric_order(rubric: str | None) -> tuple[int, ...]:
+    """A rubric version as a sortable key; a missing or unreadable one sorts first."""
+    return tuple(int(n) for n in re.findall(r"\d+", rubric or ""))
+
+
 #: Reasoning judges spend completion tokens before the JSON (Gemini 3.8 Flash used 104
 #: to write `{"ok": true}`), and a reply cut at the cap is an evaluator failure.
 MAX_REPLY_TOKENS = 8000
