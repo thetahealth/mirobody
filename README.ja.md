@@ -143,10 +143,10 @@ Mirobody は診断や処方を行わず、回答は医学的な助言ではあ�
 | 段階 | 何をするか | 場所 |
 | --- | --- | --- |
 | **① 収集 Collect** | レポート、デバイス、写真、遺伝子ファイル、日記をあらゆる出どころから取り込みます。どの測定値も元のファイルを保持します。 | [`collect/`](mirobody/collect/) |
-| **② 標準化 Standardize** | `A1c`、`HbA1c`、`ヘモグロビンA1c` を同じコードに、単位を1つの標準にそろえます。すべてオフラインです。出どころも書き方もばらばらな指標が、1つの表に整った行として並びます。特定できない名前は未解決のまま残します。 | [`engine/`](mirobody/engine/) · [`standardize/`](mirobody/standardize/) |
+| **② 標準化 Standardize** | `A1c`、`HbA1c`、`ヘモグロビンA1c` を同じコードに、単位を1つの標準にそろえます。すべてオフラインです。出どころも書き方もばらばらな指標が、1つの表に整った行として並びます。特定できない名前は未解決のまま残します。 | [`standardize/`](mirobody/standardize/) |
 | **③ エージェント Agent** | モデルの記憶ではなく、この表を検索するツールを呼んで答えます。推移、検査機関やデバイスをまたいだ比較、グラフ。どの数値も元のファイルまでたどれるので、うのみにせず確かめられます。 | [`agent/`](mirobody/agent/) |
 
-モデルは文書を読み、推論します。コードと単位はパッケージに同梱された語彙から来るもので、モデルが生成することはありません。[測定値が1ステップずつ標準化される流れ](docs/site/standardization.ja.md) · [測定値がパイプラインをどう通るか](docs/pipeline.md)（英語）。
+モデルは文書を読み、推論します。コードと単位はパッケージに同梱された語彙（[`kernel/`](mirobody/kernel/)、3つの段階が共有するライブラリ）から来るもので、モデルが生成することはありません。[測定値が1ステップずつ標準化される流れ](docs/site/standardization.ja.md) · [測定値がパイプラインをどう通るか](docs/pipeline.md)（英語）。
 
 ## 家族を見守る
 
@@ -195,7 +195,7 @@ stdio サーバーはリリースごとに `ai.thetahealth/mirobody` として�
 `pip install mirobody` のあと、同じエンジンを Python から使えます：
 
 ```python
-from mirobody.engine import resolve, resolve_reading
+from mirobody import resolve, resolve_reading
 
 resolve("ヘモグロビン").loinc                                 # '718-7'   どの言語でも同じコード
 resolve_reading("総コレステロール", "5.0", "mmol/L").loinc    # '14647-2' 単位がコードを決める……

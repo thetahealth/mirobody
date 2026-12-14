@@ -44,8 +44,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from importlib import resources
 
-from mirobody.kernel import metrics
-from mirobody import units
+from mirobody.kernel import metrics, units
 from mirobody.kernel.series import Fact
 from ._common import number, parse_ts_smart
 

@@ -17,7 +17,7 @@ import pytest
 
 from mirobody import standardize
 from mirobody.kernel import citations
-from mirobody.units import numerals
+from mirobody.kernel.units import numerals
 
 #: printed digits, their plain reading (None: no reading as one number)
 READINGS = [

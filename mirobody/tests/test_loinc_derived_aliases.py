@@ -24,7 +24,7 @@ from pathlib import Path
 
 import pytest
 
-from mirobody.engine import get_resolver
+from mirobody.kernel.resolver import get_resolver
 
 MANIFEST = Path(__file__).resolve().parents[2] / "standardize_build" / "loinc_alias_manifest.tsv"
 CATALOGUE = Path(__file__).resolve().parents[1] / "res" / "catalog" / "metrics.tsv"
@@ -134,7 +134,7 @@ def test_generator_preserves_existing_hits_and_deliberate_refusals(synthetic_rel
 
 
 def test_generated_targets_are_raw_index_keys_and_reruns_are_empty(synthetic_release, monkeypatch):
-    from mirobody.lexical import index_fold
+    from mirobody.kernel.lexical import index_fold
 
     resolver = get_resolver()
     monkeypatch.setitem(resolver._src, index_fold("Synthetic reference alias"), "Glucose")

@@ -135,14 +135,13 @@ def test_storage_failure_log_never_includes_vendor_exception_text(caplog):
 
 
 def test_standardize_error_cannot_echo_an_arbitrary_extraction_exception(monkeypatch):
-    from mirobody import engine
-    from mirobody.engine.parse import ExtractionError
+    from mirobody.documents import parse
     records_router = importlib.import_module("mirobody.server.routers.records_router")
 
     async def fail(*args, **kwargs):
-        raise ExtractionError("synthetic-private-report-content")
+        raise parse.ExtractionError("synthetic-private-report-content")
 
-    monkeypatch.setattr(engine, "parse_text", fail)
+    monkeypatch.setattr(parse, "parse_text", fail)
     app = FastAPI()
     app.include_router(records_router.router)
     app.dependency_overrides[records_router.verify_token] = lambda: "1"

@@ -219,7 +219,7 @@ def test_device_coverage():
     """Score every device-vocabulary case, print the number, and list every
     miss — including the ones named as known in the module docstring, so
     they stay visible instead of silently passing or silently disappearing."""
-    from mirobody.engine import resolve
+    from mirobody.kernel.resolver import resolve
 
     misses = []
     for term, must, must_not in CASES:

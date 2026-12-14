@@ -18,7 +18,7 @@ from __future__ import annotations
 import re
 import unicodedata
 
-from mirobody.lexical import normalize
+from mirobody.kernel.lexical import normalize
 
 _CJK = "぀-ヿ㐀-䶿一-鿿豈-﫿ｦ-ﾟ가-힯"
 _CJK_SPACE = re.compile(rf"(?<=[{_CJK}])\s+|\s+(?=[{_CJK}])")

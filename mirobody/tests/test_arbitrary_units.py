@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 
-from mirobody.units import (
+from mirobody.kernel.units import (
     UCUM_FAMILY,
     canonicalize,
     convert_value,
@@ -65,7 +65,7 @@ def test_the_arbitrary_units_are_the_ones_ucum_marks_arbitrary():
     """The list in `convert.py` is hand-written and UCUM's own table ships
     beside it: every unit the family table uses that UCUM marks arbitrary has
     a dimension of its own, and nothing else does."""
-    from mirobody.units import convert, essence
+    from mirobody.kernel.units import convert, essence
 
     definitions = essence._table()[2]
     arbitrary = set()

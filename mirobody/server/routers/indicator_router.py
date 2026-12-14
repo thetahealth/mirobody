@@ -328,8 +328,8 @@ async def confirm_code(body: CodeConfirmation, user_id: str = Depends(verify_tok
     file-date route; an id the caller may not write reads as not found.
     """
     from mirobody.collect import observations
-    from mirobody.engine import get_resolver
-    from mirobody.units import normalize_unit
+    from mirobody.kernel.resolver import get_resolver
+    from mirobody.kernel.units import normalize_unit
     from mirobody.utils import execute_query
 
     rows = await execute_query(

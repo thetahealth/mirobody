@@ -11,7 +11,7 @@ the key below is the rule those groups follow, applied to the six axes:
 
 METHOD is rolled up (a calculated LDL and a direct LDL are one series),
 PROPERTY is folded to its dimension so that MCnc and SCnc agree, and the
-molar-mass bridge in `mirobody.units` is what makes the VALUES agree too.
+molar-mass bridge in `mirobody.kernel.units` is what makes the VALUES agree too.
 An uncoded reading has a series just the same, keyed by its own fold:
 
     series_id = local:<name_key>|<unit>

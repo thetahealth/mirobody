@@ -20,7 +20,7 @@ in 1.3.0. This page is the section that documented it there.
 This package parses free-text "value + unit" strings into structured `ParsedQuantity(comparator, value, canonical_ucum)` and looks up the corresponding LOINC PROPERTY family. Designed for ingesting clinical and wearable data where the same indicator gets written different ways across languages, locales, and devices. Pure local computation — no DB, no embedding API.
 
 ```python
-from mirobody.units import (
+from mirobody.kernel.units import (
     normalize_unit, parse_value_unit, unit_family, unit_families,
 )
 
@@ -64,7 +64,7 @@ next question: **is this number comparable to that one**, and it answers it as a
 value you can store rather than a conversion you have to run per query.
 
 ```python
-from mirobody.units import canonicalize, canonical_unit
+from mirobody.kernel.units import canonicalize, canonical_unit
 
 canonicalize(1000, "mm")                          # (1.0, 'm')
 canonicalize(5, "10*9/L")                         # (5000000000.0, '/L')

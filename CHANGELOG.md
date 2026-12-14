@@ -1,5 +1,38 @@
 ## Unreleased
 
+### Breaking
+
+- **One folder per stage, and the vocabulary moved into `kernel/`.** The
+  README's ② Standardize row pointed at two places, `engine/` and
+  `standardize/`, and the vocabulary sat beside them at the package's top
+  level (`units/`, `lexical.py`, `zh_fold.py`, `value_scale.py`, `_bundle.py`,
+  `_strtab.py`, `bundle.py`), so where a stage's code lived was a thing to
+  learn rather than to see. Now ① is `collect/`, ② is `standardize/`, ③ is
+  `agent/`, and all three build on `kernel/`, the library a `pip install
+  mirobody` ships. The resolver and the vocabulary joined the kernel, which
+  already imported `units` and `lexical`; `standardize_reading` joined
+  `standardize/`; `parse_file`, which reads a document with a model, joined
+  `documents/`. Nothing behaves differently. There are no forwarding modules,
+  so the old paths raise `ModuleNotFoundError`:
+
+  | Was | Is |
+  | --- | --- |
+  | `mirobody.engine` (`resolve`, `resolve_reading`, `get_resolver`, `Resolution`, `OfflineResolver`) | `mirobody.kernel.resolver`, or `from mirobody import resolve` as before |
+  | `mirobody.engine.standardize_reading` | `mirobody.standardize.observation`, or `from mirobody import standardize_reading` |
+  | `mirobody.engine.parse_file`, `parse_text`, `Reading` | `mirobody.documents.parse`, or `from mirobody import parse_file` |
+  | `mirobody.units`, `mirobody.lexical`, `mirobody.zh_fold`, `mirobody.value_scale` | `mirobody.kernel.units`, `.lexical`, `.zh_fold`, `.value_scale` |
+  | `mirobody.bundle` and `mirobody._bundle` | `mirobody.kernel.bundle`, one module; its `__all__` is the stable part |
+
+  The top-level names (`mirobody.resolve`, `resolve_reading`,
+  `standardize_reading`, `parse_file`, `BUNDLE_VERSION`) did not move, and
+  are the imports to prefer. The library contracts now name one package,
+  `mirobody.kernel`, and forbid it from importing `mirobody.standardize` as
+  well as the other stages, so a module added to the kernel is checked
+  without editing `pyproject.toml`. `standardize/` joins the contract that
+  keeps the agent layer out. How to tell: `mirobody/` holds `kernel/`,
+  `collect/`, `standardize/` and `agent/` and no `engine/`, and
+  `lint-imports` reports 6 contracts kept.
+
 ### Fixed
 
 - **Prompt caching now covers the whole conversation wherever the provider

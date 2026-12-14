@@ -44,7 +44,7 @@ from functools import lru_cache
 from importlib import resources
 from typing import NamedTuple
 
-from mirobody import units
+from mirobody.kernel import units
 from .code import axes_for, loinc_units, series_of
 
 PROFILE_REFERENCE = "reference"
@@ -172,7 +172,7 @@ def series_members(code: str) -> tuple[str, ...]:
         return ()
     found = _MEMBERS.get(series)
     if found is None:
-        from mirobody.engine import get_resolver
+        from mirobody.kernel.resolver import get_resolver
 
         siblings = get_resolver().component_codes(code)
         found = _MEMBERS[series] = tuple(sorted((c for c in siblings if series_of(c) == series), key=_order))

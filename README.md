@@ -144,10 +144,10 @@ Mirobody does not diagnose or prescribe, and its answers are not medical advice.
 | Stage | What it does | Where |
 | --- | --- | --- |
 | **① Collect** | Lab reports, devices, photos, genetic files and journal entries come in from every source; each reading keeps the file it came from. | [`collect/`](mirobody/collect/) |
-| **② Standardize** | `A1c`, `HbA1c` and `Glycated Hemoglobin` resolve to one code, units to one standard, offline: readings from scattered sources land as clean rows in one table. A name it cannot place stays unresolved. | [`engine/`](mirobody/engine/) · [`standardize/`](mirobody/standardize/) |
+| **② Standardize** | `A1c`, `HbA1c` and `Glycated Hemoglobin` resolve to one code, units to one standard, offline: readings from scattered sources land as clean rows in one table. A name it cannot place stays unresolved. | [`standardize/`](mirobody/standardize/) |
 | **③ Agent** | Answers come from tools that query that table, not from the model's memory: trends, comparisons across labs and devices, a chart. Every number traces to its file, so you can check it instead of taking it on trust. | [`agent/`](mirobody/agent/) |
 
-The model reads documents and reasons; the codes and units come from vocabularies bundled with the package, never from the model. [How a reading is standardized, step by step](docs/site/standardization.md) · [How a reading moves through the pipeline](docs/pipeline.md).
+The model reads documents and reasons; the codes and units come from vocabularies bundled with the package ([`kernel/`](mirobody/kernel/), the library all three stages share), never from the model. [How a reading is standardized, step by step](docs/site/standardization.md) · [How a reading moves through the pipeline](docs/pipeline.md).
 
 ## Care for your family
 
@@ -196,7 +196,7 @@ The stdio server is published to the official MCP Registry as `ai.thetahealth/mi
 After `pip install mirobody`, use the same engine from Python:
 
 ```python
-from mirobody.engine import resolve, resolve_reading
+from mirobody import resolve, resolve_reading
 
 resolve("血红蛋白").loinc                                     # '718-7'   any language, one code
 resolve_reading("total cholesterol", "5.0", "mmol/L").loinc  # '14647-2' the unit picks the code...

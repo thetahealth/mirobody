@@ -43,8 +43,7 @@ from dataclasses import replace
 from datetime import UTC, date, datetime
 from functools import lru_cache
 
-from mirobody import units
-from mirobody.kernel import metrics, series
+from mirobody.kernel import metrics, series, units
 from mirobody.utils import execute_query
 
 from .rule_generator import get_all_aggregation_rules

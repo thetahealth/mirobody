@@ -7,6 +7,8 @@
     outcome.py               what a coding attempt produced, and why
     code.py                  name + unit + value kind -> a Coding, never a guess
     names.py                 a LOINC code's names in the reader's language
+    observation.py           a reading as a FHIR Observation, its coding
+                             decision attached (`standardize_reading`)
     unit_spec.py             the unit a coded series is read in, and the
                              unit a reader of a language sees it in
     icpc3.py                 a complaint or a diagnosis in a person's words
@@ -23,7 +25,7 @@
     cpic_extract.py          CPIC's published data -> the runtime asset
     indicators_info.py       the indicator catalogue
     canonical_units.py       a reading in the unit the catalogue declares
-                             for its indicator, on `mirobody.units`
+                             for its indicator, on `mirobody.kernel.units`
     value_range_validator.py what counts as a plausible value
     aggregate/               a day of points to one number, and which source
                              publishes it

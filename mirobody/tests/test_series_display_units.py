@@ -22,7 +22,8 @@ from typing import Any
 
 import pytest
 
-from mirobody import standardize, units
+from mirobody import standardize
+from mirobody.kernel import units
 from mirobody.agent.chat.citations_auto import attach_citations, rows_from_result
 from mirobody.agent.tools._render import render_compact, render_rest
 from mirobody.collect import observations

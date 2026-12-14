@@ -17,7 +17,7 @@ how a reader comes to believe a boundary does not exist.
 | 1 | **Connect** | a credential, its state machine, when to stop retrying | `kernel/connect.py` |
 | 2 | **Pull** | ask the vendor for a window; keep the raw payload | `collect/providers/` |
 | 3 | **Decode** | vendor JSON → `series.Fact`, in the catalogue's units | `kernel/decoders/` |
-| 4 | **Resolve** | which metric IS this — name, code, shape | `kernel/metrics.py`, `engine/` |
+| 4 | **Resolve** | which metric IS this — name, code, shape | `kernel/metrics.py`, `kernel/resolver.py` |
 | 5 | **Gate** | reject the impossible; convert what is convertible | `kernel/quality.py`, applied in `collect/observations.py` |
 | 6 | **Store** | one writer, one day column, one fingerprint, the coding beside the row | `collect/observations.py`, `mirobody/standardize/` |
 | 7 | **Aggregate** | a day of points → one number, under the metric's policy | `kernel/series.py`, `standardize/aggregate/` |
@@ -74,7 +74,7 @@ nothing and is quarantined; it is never mapped to a neighbouring name.
 **Implemented.** `metrics.mapping_for(system, key)` answers name, canonical
 `(system, code)` — LOINC where the code is public and undisputed, this
 project's own namespace otherwise — `state_class`, `aggregation_policy` and the
-day `window`. Free text resolves through `engine.resolve` (the offline
+day `window`. Free text resolves through `kernel.resolver.resolve` (the offline
 921k-alias index).
 
 **Not implemented.** A confident code for a metric whose LOINC is disputed. The
@@ -92,7 +92,7 @@ is counted by reason code, on the extraction row and in the log, and not
 written. `reconcile_unit`,
 `overcount_suspect` and `is_echo` are the kernel's other gates, for a
 consumer's own decoders and aggregation; the reference application calls none
-of them. Its decoders convert with `mirobody.units`, and its aggregation pass
+of them. Its decoders convert with `mirobody.kernel.units`, and its aggregation pass
 applies the last two rules through `kernel/series.py`:
 `standardize/aggregate/election.py` rejects a duration longer than its window
 with `series.coverage_bound` rather than ranking it, and ranks a profile echo

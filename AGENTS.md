@@ -5,14 +5,15 @@ Read this before touching the tree. It is the short version of
 
 ## What this is
 
-A Python 3.12+ health-data engine in three layers, and the layering is
-machine-checked (`lint-imports`, contracts in `pyproject.toml`):
+A Python 3.12+ health-data engine: three stages, one folder each, on one
+library they share. The layering is machine-checked (`lint-imports`,
+contracts in `pyproject.toml`):
 
 | Layer | Where | Installs with | May import |
 |---|---|---|---|
-| ② Standardize + the kernel (the library) | vocabulary: `engine/`, `lexical.py`, `units/`, `value_scale.py`, `zh_fold.py`, `_bundle.py`, `_strtab.py`; the pure seam: **`standardize/`** (`fold`, `parse`, `local_day`, `series`, `code`, `names`, `devices`); semantics: **`kernel/`** (`metrics`, `series`, `quality`, `overlay`, `meds`, `query`, `tools`, `ops`, `connect`, `sink`, `events`, `evidence`, `memory`, `decoders/`); toolbox: `testing/` | `pip install mirobody` (numpy only) | each other, nothing else |
-| ② Standardize, the parts that reach a database | `standardize/aggregate/`, `standardize/derive/`, `standardize/indicators_info.py`, `standardize/canonical_units.py`, `standardize/value_range_validator.py` | `[app]` | no agent framework |
-| ① Collect + storage + MCP | `mirobody/documents/`, `collect/`, `utils/`, `user/`, `task/`, `mcp/` | `[parse]` / `[app]` | no `langchain*`, `langgraph`, `deepagents` |
+| The kernel (the library) | **`kernel/`**: the vocabulary (`resolver`, `units/`, `lexical`, `zh_fold`, `value_scale`, `bundle`, `_strtab`) and the rules a reading obeys (`metrics`, `series`, `quality`, `overlay`, `meds`, `query`, `tools`, `ops`, `connect`, `sink`, `events`, `evidence`, `memory`, `decoders/`); toolbox: `testing/` | `pip install mirobody` (numpy only) | each other, nothing else |
+| ① Collect + storage + MCP | **`collect/`**, `documents/` (a file to text, and `parse_file`: text to readings), `utils/`, `user/`, `task/`, `mcp/` | `[parse]` / `[app]` | no `langchain*`, `langgraph`, `deepagents` |
+| ② Standardize | **`standardize/`**: the pure seam (`fold`, `parse`, `local_day`, `series`, `outcome`, `code`, `names`, `unit_spec`, `observation`, `icpc3`, `devices`, `terminology`, `indicators_info`, `canonical_units`) and the parts that reach a database (`aggregate/`, `derive/`, `value_range_validator.py`) | the seam with the base install; the database parts `[app]` | no agent framework, not ③ |
 | ③ Agent | `mirobody/agent/` (one agent: `MirobodyAgent`, on `deepagents`), `server/` | `[agent]` (the harness as a library) / `[app]` | anything |
 
 There is one agent, and it is not switched at request time. `BaseAgent`,
@@ -82,12 +83,12 @@ wheel in the same venv — otherwise they pass vacuously.
   readings goes through `query.HealthQuery`. Don't add a sixth INSERT, a fourth
   envelope, or a second copy of the query — when there were two, the chat
   answer and the dashboard could disagree about the same Tuesday.
-- **A new LIBRARY-LAYER module goes under `mirobody/kernel/`, into all FOUR
-  import-linter contracts AND into `tests/test_library_layer.py::LIBRARY_MODULES`.** Miss either and the gate is
-  green for the wrong reason. That test is in the maintainers' gitignored suite, so a
-  clone can run only the contracts: name the new module in the PR. It may import stdlib, numpy and its siblings —
-  nothing else — and it must not contain a `test_*.py` (a test inside the
-  package drags pytest into the library layer).
+- **A new LIBRARY-LAYER module goes under `mirobody/kernel/`, and nowhere
+  else.** The library contracts name the package, so they check the new
+  module with no edit; a library module anywhere else is checked by nothing.
+  It may import stdlib, numpy and its siblings, nothing else (not even
+  `mirobody.standardize`), and it must not contain a `test_*.py` (a test
+  inside the package drags pytest into the library layer).
 - **Logs carry ids, counts, durations, status codes and type names. Never a
   value.** The local PHI baseline fails on anything new; it may only shrink. An indicator NAME is not a value but it is still the answer
   to "what was measured", so it does not go in either. In a broad `except`,

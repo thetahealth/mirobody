@@ -8,7 +8,7 @@ import re
 import unicodedata
 from collections import Counter
 
-from mirobody.units import normalize_unit
+from mirobody.kernel.units import normalize_unit
 
 from .schema import answer_packet, validate_case
 

@@ -13,7 +13,8 @@ from datetime import UTC, datetime
 
 import pytest
 
-from mirobody import standardize, units
+from mirobody import standardize
+from mirobody.kernel import units
 from mirobody.standardize import unit_spec
 from mirobody.standardize.code import axes_for
 

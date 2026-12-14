@@ -1,8 +1,12 @@
 """Document to readings: one LLM call, then the offline resolver.
 
-The only part of the engine that needs a model key. Its imports of the model
-clients and document extractors are inside the functions, so `import
-mirobody.engine` stays numpy-only.
+`mirobody.parse_file` and `parse_text`: the text :mod:`.extract` reads from a
+report goes to one model call that lists the readings it prints, and each
+name is then resolved offline by :mod:`mirobody.kernel.resolver`. It needs the
+``[parse]`` extra and one model key, for whichever provider
+``config.llm.yaml`` routes the text surface to (:mod:`mirobody.utils.config.llm`).
+Its imports of the model clients and the extractors are inside the functions,
+so importing this module costs no more than the resolver does.
 """
 
 from __future__ import annotations
@@ -15,7 +19,7 @@ from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
-from mirobody.engine.resolver import Resolution, resolve_reading
+from mirobody.kernel.resolver import Resolution, resolve_reading
 
 
 class ExtractionError(RuntimeError):
@@ -105,7 +109,7 @@ async def parse_file(path: str, *, resolve_names: bool = True) -> list[Reading]:
     """Parse a lab report / health document into readings, optionally resolving
     each indicator name to its canonical LOINC identity (offline).
 
-    The document becomes TEXT first (`mirobody.documents.extract`): a PDF's
+    The document becomes TEXT first (:mod:`.extract`): a PDF's
     embedded text layer page by page, a spreadsheet or Word file as a table,
     and only a scanned page or a photo through the vision provider: one image
     at a time, never the whole file. Then the same one extraction call as
@@ -115,11 +119,11 @@ async def parse_file(path: str, *, resolve_names: bool = True) -> list[Reading]:
     """
     await _ensure_config()
 
-    from mirobody.documents import extract as documents
-    from mirobody.documents.ocr import vision_ocr
+    from .extract import extract_text
+    from .ocr import vision_ocr
 
     data = await asyncio.to_thread(Path(path).read_bytes)
-    text = await documents.extract_text(os.path.basename(path), None, data, ocr=vision_ocr)
+    text = await extract_text(os.path.basename(path), None, data, ocr=vision_ocr)
     if not text.strip():
         raise ExtractionError("no readable text could be extracted from the file")
     return await parse_text(text, resolve_names=resolve_names)

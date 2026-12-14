@@ -16,8 +16,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from mirobody import units
-from mirobody.kernel import metrics
+from mirobody.kernel import metrics, units
 from mirobody.kernel.series import Fact, offset_name, zone
 from ._common import fact, number
 
@@ -134,7 +133,7 @@ METRICS: frozenset[str] = (
     | {ASLEEP_TOTAL}
 )
 
-#: The one conversion `mirobody.units` declines: `mi` folds to the US survey
+#: The one conversion `mirobody.kernel.units` declines: `mi` folds to the US survey
 #: mile, which has no metre factor there, while Apple means the international
 #: mile.
 _MI_TO_M = 1609.344

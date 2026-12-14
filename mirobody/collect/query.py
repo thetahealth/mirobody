@@ -84,8 +84,8 @@ from decimal import ROUND_HALF_UP, Context, Decimal
 from fractions import Fraction
 from typing import Any, NamedTuple
 
-from mirobody import standardize, units
-from mirobody.kernel import metrics, query
+from mirobody import standardize
+from mirobody.kernel import metrics, query, units
 from mirobody.kernel.ops import is_driver_exception
 from mirobody.kernel.tools import PROVENANCE_REPORTED
 from mirobody.collect.observations import (
@@ -937,7 +937,7 @@ class PostgresHealthQuery:
         without a method."""
         named: set[str] = set()
         try:
-            from mirobody.engine import resolve
+            from mirobody.kernel.resolver import resolve
             hit = resolve(keyword)
             if hit.resolved and hit.loinc and hit.method == "lexical":
                 series = standardize.series_of(hit.loinc)

@@ -303,7 +303,7 @@ async def test_confirmed_unit_preserves_original_and_both_readings_enter_statist
 
 
 async def test_a_mixed_unit_mean_keeps_its_precision_and_a_single_basis(database):
-    from mirobody import units
+    from mirobody.kernel import units
     from mirobody.collect import observations
     from mirobody.collect.query import PostgresHealthQuery
     from mirobody.kernel import query
@@ -601,7 +601,7 @@ async def test_median_and_sample_spread_use_every_numeric_reading(database, valu
 async def test_a_reading_of_exactly_one_enters_the_statistics(database):
     from mirobody.collect import observations
     from mirobody.collect.query import PostgresHealthQuery
-    from mirobody.engine import resolve_reading
+    from mirobody.kernel.resolver import resolve_reading
     from mirobody.kernel import query
     from mirobody.utils.req_ctx import set_req_ctx
 

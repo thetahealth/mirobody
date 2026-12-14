@@ -18,7 +18,7 @@ docker/*.ini text eol=lf
 # copy could leave a `\r` in the prompt the model was trained without.
 docker/*.jinja text eol=lf
 
-# Data files read as bytes. units/essence.py pins ucum-essence.xml by SHA-256,
+# Data files read as bytes. kernel/units/essence.py pins ucum-essence.xml by SHA-256,
 # and an autocrlf checkout's 2,058 CRLF endings changed the digest, so on a
 # Windows clone the UCUM gates failed and mirobody://bundle raised (Windows
 # verification, 2026-12-09). The tables beside it are held to the same bytes.

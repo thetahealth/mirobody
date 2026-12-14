@@ -15,19 +15,36 @@ resolver needs::
 
 Each table is one blob plus an offset array, so a lookup slices bytes and
 allocates nothing per entry. `standardize_build/build_bundle.py` mints them all
-from one LOINC release in one pass; before 1.5.0 they were repacked from a
-second set of members (`loinc_axis.csv`, `loinc_alias_index.npz`) that the cut
-no longer ships.
+from one LOINC release in one pass, outside the package: that release is
+licensed per user (see LICENSE-3RD-PARTY), so the script that reads it does not
+ship. Everything needed to CONSUME the bundle does.
 
-This is the read side, and it is runtime: `engine/resolver.py`, the front door
-of ② Standardize and the one thing a `pip install mirobody` actually runs, reads
-its data here. It used to read through the bundle-BUILD package, which tied
-the runtime to tooling that cannot ship. The write side is
-`standardize_build/build_bundle.py`, outside the package.
+Two readers use this module. :mod:`mirobody.kernel.resolver` answers "which
+LOINC code is this term". A build-time tool that generates a seed, a corpus or
+an embedding index from LOINC needs the axis table itself and the alias
+sources in their precedence order; ``__all__`` is that tool's stable surface,
+and everything else here may change shape:
 
-Everything needed to CONSUME the bundle ships. The script that mints it from
-a raw LOINC release does not, because that release is licensed per user (see
-LICENSE-3RD-PARTY).
+    from mirobody.kernel.bundle import bundle_version, load_axis
+
+    axis, by_code, by_name = load_axis()
+    assert bundle_version().startswith("loinc-2.83+")
+
+* :func:`load_axis` reads ``axis_fields.bin`` / ``axis_index.npz``: one row per
+  code, with LOINC_NUM, COMPONENT, PROPERTY, SCALE_TYP, SYSTEM, METHOD_TYP,
+  LONG_COMMON_NAME, TIME_ASPCT and CLASS (``AXIS_*`` name the fields).
+* the alias sources are loose files under ``res/loinc/aliases_src/``, not bundle
+  members, and the resolver reads them on every load, so they ship too.
+
+An installed package carries the same members a checkout does:
+``scripts/build_backend.py`` repacks the wheel's copy down to the runtime
+members, which since 1.5.0 are all of them, and ``scripts/check_wheel_data.py``
+enforces both directions. What neither carries is the rest of the LOINC
+release: ``CLASSTYPE``, ``STATUS`` and every code the cut leaves out
+(``loinc_skip.txt`` lists the ACTIVE ones). A tool that needs those reads the
+licensed release at build time and vendors what it derives;
+:func:`bundle_version` lets it assert that the vendored artifact and the
+installed package came from one corpus.
 """
 
 from __future__ import annotations
@@ -44,10 +61,23 @@ if TYPE_CHECKING:
 
     from ._strtab import FieldTable
 
+__all__ = [
+    "ALIAS_SRC_DIR",
+    "BUNDLE_PATH",
+    "RES_DIR",
+    "alias_source_files",
+    "bundle_version",
+    "is_lfs_pointer",
+    "list_members",
+    "load_alias_sources",
+    "load_axis",
+    "read_member",
+]
+
 logger = logging.getLogger(__name__)
 
-#: ``mirobody/res/``: one level up from this module.
-RES_DIR = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "res"))
+#: ``mirobody/res/``: the package's data directory, beside ``kernel/``.
+RES_DIR = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "res"))
 
 BUNDLE_BASENAME = "fhir_loinc_bundle.tar.gz"
 #: `res/` groups by vocabulary since 1.5.1; see `res/README.md`.
@@ -119,7 +149,7 @@ def read_member_from(name: str, path: str) -> bytes | None:
                 return None
             return f.read()
     except Exception as e:
-        from mirobody.kernel.ops import is_driver_exception
+        from .ops import is_driver_exception
 
         logger.error("bundle member read failed: error_type=%s", type(e).__name__,
                      exc_info=not is_driver_exception(e))
@@ -153,7 +183,7 @@ def read_members(names: Iterable[str], *, bundle_path: str | None = None) -> dic
                     if len(out) == len(wanted):
                         break
     except Exception as e:
-        from mirobody.kernel.ops import is_driver_exception
+        from .ops import is_driver_exception
 
         logger.error("bundle read failed: error_type=%s", type(e).__name__,
                      exc_info=not is_driver_exception(e))
@@ -169,7 +199,7 @@ def list_members(*, bundle_path: str | None = None) -> list[str]:
         with tarfile.open(path, "r:gz") as tf:
             return [m.name for m in tf.getmembers()]
     except Exception as e:
-        from mirobody.kernel.ops import is_driver_exception
+        from .ops import is_driver_exception
 
         logger.error("bundle listing failed: error_type=%s", type(e).__name__,
                      exc_info=not is_driver_exception(e))
@@ -197,8 +227,7 @@ def load_axis(
 ) -> tuple[FieldTable, np.ndarray, np.ndarray]:
     """The LOINC axis table as ``(FieldTable, order_by_code, order_by_name)``.
 
-    The one reader of the table: the resolver uses it, and build-time tools
-    reach it through :mod:`mirobody.bundle`.
+    The one reader of the table, for the resolver and build-time tools alike.
     """
     from ._strtab import FieldTable
 
@@ -268,7 +297,7 @@ def load_alias_sources(
     """Merge every alias TSV into one ``term -> target`` dict, first file wins.
 
     *fold* normalizes the key; the resolver passes
-    :func:`mirobody.lexical.index_fold` so the keys match the index, and the
+    :func:`mirobody.kernel.lexical.index_fold` so the keys match the index, and the
     lexicon build passes nothing when it wants the surfaces as written.
     """
     out: dict[str, str] = {}

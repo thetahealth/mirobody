@@ -52,7 +52,7 @@ import re
 from dataclasses import dataclass
 from functools import lru_cache
 
-from mirobody._bundle import RES_DIR, is_lfs_pointer
+from mirobody.kernel.bundle import RES_DIR, is_lfs_pointer
 
 logger = logging.getLogger(__name__)
 
@@ -280,7 +280,7 @@ def _load(path: str):
     as a blob ~7 MB and nothing per entry, the shape the resolver's own tables use."""
     import numpy as np
 
-    from mirobody._strtab import FieldTable
+    from mirobody.kernel._strtab import FieldTable
 
     try:
         with open(path, "rb") as f:

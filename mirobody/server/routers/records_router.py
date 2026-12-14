@@ -39,8 +39,8 @@ from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from mirobody.engine import resolve_reading as resolve_indicator_name
-from mirobody.units.normalize import normalize_unit, parse_value_unit
+from mirobody.kernel.resolver import resolve_reading as resolve_indicator_name
+from mirobody.kernel.units.normalize import normalize_unit, parse_value_unit
 from mirobody.kernel import series
 from mirobody.collect import PostgresHealthQuery, observations
 from mirobody.standardize import devices
@@ -133,7 +133,7 @@ class StandardizeRequest(BaseModel):
 async def standardize(body: StandardizeRequest, user_id: str = Depends(verify_token)):
     """Report text in, standardized readings out. Dry-run unless `store=true`.
 
-    Extraction is one LLM call (`engine.parse_text`); resolution and unit
+    Extraction is one LLM call (`documents.parse.parse_text`); resolution and unit
     normalization are offline. A deployment with no LLM key configured gets a
     plain 400 saying so rather than a stack trace.
 
@@ -143,8 +143,7 @@ async def standardize(body: StandardizeRequest, user_id: str = Depends(verify_to
     report uploaded a May report and an August one, and the August value came
     out older. A report that prints no date still falls back to now.
     """
-    from mirobody.engine import parse_text
-    from mirobody.engine.parse import ExtractionError
+    from mirobody.documents.parse import ExtractionError, parse_text
 
     try:
         readings = await parse_text(body.text)

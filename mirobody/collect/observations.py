@@ -42,8 +42,8 @@ from functools import lru_cache
 from datetime import date, datetime
 from typing import Any
 
-from mirobody import standardize, units
-from mirobody.kernel import metrics, quality, series
+from mirobody import standardize
+from mirobody.kernel import metrics, quality, series, units
 from mirobody.kernel.ops import is_driver_exception
 from mirobody.utils import db
 

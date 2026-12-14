@@ -1,11 +1,23 @@
 """The kernel: what health data *means*, as pure functions. stdlib + numpy.
 
-A reading travels through the reference application in `collect/` (collect,
-store, aggregate) and is answered from `agent/`; this package is the part of
-that path that is not a database or a model call: the rules, and only the
-rules, so any other application can run the same ones. Nothing here opens a
-connection, reads a clock it was not handed, or imports a third-party package
-(import-linter enforces it: `pyproject.toml`, four contracts).
+A reading is collected in `collect/` (① Collect), coded in `standardize/`
+(② Standardize) and answered from `agent/` (③ Agent); this package is the part
+of that path that is not a database or a model call: the vocabulary and the
+rules, and only those, so any other application can run the same ones.
+Nothing here opens a connection, reads a clock it was not handed, imports a
+third-party package other than numpy, or imports one of those three stages
+(import-linter enforces it: `pyproject.toml`).
+
+What a printed name or unit is, the vocabulary:
+
+    "血红蛋白" ───── resolver ─────────▶ LOINC 718-7      offline, from the shipped bundle;
+                                                          a miss is unresolved, never a guess
+    "mmol/l" ─────── units ────────────▶ UCUM mmol/L      normalize, family, convert, molar mass
+    any surface ──── lexical, zh_fold ─▶ index key        the folds the bundle was built with
+    "阴性" "5.6" ─── value_scale ──────▶ Ord / Qn         which LOINC scales a value admits
+
+`bundle` reads the LOINC tables those modules answer from; `_strtab` holds
+them as blobs plus offsets.
 
 What a reading passes through, and which module decides each step:
 
@@ -35,7 +47,4 @@ regenerates and an agent reads, with the watermark that says what is fresh),
 and `decoders/` (one decode table per vendor, with samples shipped for a
 consumer to run against its own decoder).
 
-The vocabulary layer (a lab name to a LOINC code) is the sibling
-`mirobody.engine` / `mirobody.units` / `mirobody.lexical`, older and larger;
-the kernel builds on `units` for dimensions and conversions.
 """
