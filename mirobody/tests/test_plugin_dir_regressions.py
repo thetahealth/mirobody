@@ -1,6 +1,6 @@
 """Plugin directories keep their package wherever they are configured.
 
-`utils/plugin_dirs.resolve_plugin_dir` turns an `MCP_TOOL_DIRS`, `AGENT_DIRS`
+`kernel/plugin_dirs.resolve_plugin_dir` turns an `MCP_TOOL_DIRS`, `AGENT_DIRS`
 or `TASK_DIRS` entry into a directory and a dotted prefix for all three
 loaders. Each case builds a toy package whose module uses a relative import,
 the thing a package directory loses when it is loaded file by file (4 of the

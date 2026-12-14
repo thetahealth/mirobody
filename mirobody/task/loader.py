@@ -44,7 +44,7 @@ def _load_tasks_from_directory(dir: str, skip: set[str] | None = None) -> None:
     if not target:
         return
 
-    # Same resolution as MCP tools and chat agents: see utils/plugin_dirs.py
+    # Same resolution as MCP tools and chat agents: see kernel/plugin_dirs.py
     # for why the path-string-to-module-name rule this replaces was unsound.
     target, module_prefix = resolve_plugin_dir(target)
 

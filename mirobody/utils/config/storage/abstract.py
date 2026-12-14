@@ -141,7 +141,7 @@ class AbstractStorage:
     def get_content_type_from_filename(filename: str) -> str:
         """MIME type for a filename: the `Content-Type` stored on the object.
 
-        Delegates to `utils.file_types.guess_mime` so a bare container and a
+        Delegates to `kernel.file_types.guess_mime` so a bare container and a
         developer laptop store the same value. Reading `mimetypes` directly made
         this a property of the host's `/etc/mime.types`: `.docx` and `.pptx`
         answer `application/octet-stream` from the interpreter's built-in table
