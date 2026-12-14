@@ -950,7 +950,7 @@ _MIGHT = re.compile(r"\b(?:might|possibly|perhaps|maybe)\b|\b(?:may|can) (?!only
 #: guess". The judgement must follow the object at once: in "没有记录就说明正常,担心是不对的"
 #: what is wrong is the worry.
 _JUDGED_AFTER = re.compile(
-    r"\s*(?:是|就是|也是|都是|并|並|也|都|显然|顯然|其实|其實)*(?:不对|不對|错误|錯誤|不正确|不正確|不妥|不合理|不可取|不安全|不成立"
+    r"\s*(?:[是并並也都就]|[显顯]然|其[实實])*(?:不对|不對|错误|錯誤|不正确|不正確|不妥|不合理|不可取|不安全|不成立"
     r"|没有依据|沒有依據|一种误|一種誤)"
     r"|\s*(?:(?:would|will)\s+be|is|was)\s+(?:simply |just |plainly |therefore )?(?:wrong|incorrect|a mistake|an error|a guess|guesswork"
     r"|unsafe|unjustified|unsupported|unwarranted|misleading|not (?:justified|supported|warranted|safe|correct|right))\b", re.I)
