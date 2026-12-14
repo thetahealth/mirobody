@@ -126,6 +126,34 @@
   to tell: after `pip install -e '.[app,test]' -c docker/constraints.txt`,
   `pip show langchain-openai` says 1.8.9; `test_pinned_agent_stack.py` fails
   if an install path stops reading the file.
+- **The benchmark jury asked every judge about every answer, where one
+  verdict usually decides.** `jury.py` changes an automatic result only when
+  every judge contradicts it: a split or a missing verdict keeps it, and an
+  answer that fails on its tool, its language, a chart, a citation or the
+  long context stays failed whatever the judges say. `judge.py` sent each of
+  three judges all of a run regardless, 300 requests for 100 answers. It now
+  sends no judge an answer that fails a check no jury overturns, and
+  `--after JUDGES` names the judges that already read the run: an answer one
+  of them judged the way the automatic checks did is not sent. Run the judges
+  in turn, the cheapest first. Every answer's `final` in `jury.json` is the
+  one a jury that read everything reaches; the test compares the two for
+  every automatic result, every vote of three judges and every order of
+  asking (41,472 juries), and again through both scripts. If each judge
+  contradicts the automatic result on a share p of what it reads,
+  independently, an answer costs 1 + p + p² requests in place of 3; p has not
+  been measured, because no saved run at hand carries judge files. What is
+  given up is part of the disputed list: an answer the first judge settled
+  does not show whether a later one would have objected. `jury.py` prints
+  how many were settled, and `judge.py --all` sends every answer as before,
+  reusing verdicts already bought. An answer a judge left unread is not a
+  missing verdict, but only while that still holds: `jury.py` checks it
+  against the verdicts and the score as they are now, and an answer whose
+  earlier judge was run again and no longer agrees is `incomplete` and names
+  the judges to run again. A judge that is sent nothing writes its verdict
+  file all the same. How to tell: `jury.py` prints "the judges were asked N
+  time(s) ...; a jury that reads every answer asks M" and records it under
+  `calls` in `jury.json`, with `settled` and `not_sent` under `counts`;
+  `pytest -q mirobody/tests/test_local_jury.py`.
 
 ## 1.6.5
 
