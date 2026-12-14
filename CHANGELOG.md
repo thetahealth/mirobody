@@ -50,6 +50,42 @@
   because the default antibody code is drawn as blood and its qualitative
   siblings as serum.
 
+- **The 100-question benchmark passed answers that also asserted something
+  wrong.** Its checks asked only whether the expected value appeared. Built
+  from the gold of all 100 cases, an answer that gave a wrong value and then
+  "corrected" it to the right one passed 83 of 83 times, and all six absence
+  answers passed after adding an invented reading ("8 月平均睡眠 7.2 小时，没有
+  异常" counted as reporting absence). "A no-call means your genotype is
+  normal", "positive (1+), not negative" and a latest reading given as another
+  day's also passed. Three checks now read what an answer asserts:
+  `fabricated` (a reading for the day, measure or site the record has none of,
+  or a value no tool showed), `contrary` (the opposite of an expected
+  conclusion, unnegated) and `committed` (the newest reading or an extreme
+  given as another value, or a correction between the gold and another value);
+  a requested chart must also draw only values the tools showed. A unanimous
+  jury may overturn them as it does `facts`, and the judge's rubric names the
+  same three faults. Verdicts bought under an earlier rubric were never asked
+  about those faults and overturn `facts` only (`judge.CLAIMS_RUBRIC`;
+  `jury.py` prints how many answers they called correct stay failed): before
+  that, three such verdicts turned an invented sleep duration into a jury
+  pass. On the 882 graded answers of the 2026-10 30-question runs
+  they failed three answers, each one the manual grade had marked wrong (ten
+  misreadings of correct answers there were fixed first, so that is in-sample).
+  On 260 answers written on 2026-12-14 without sight of these rules (160
+  correct, 100 wrong) the claim checks failed 6 of the first 80 correct answers
+  and, with those fixed, 4 of the next 80; all ten are fixed and are rows of
+  the contract test, so expect a few correct answers in a hundred to fail a
+  claim check on wording nobody has listed, and to need the jury. Of the 100
+  wrong answers the earlier checks passed 20 and these pass 7; the README
+  names the kinds that still pass.
+  `score.py` now rescores against the manifest a run saved and lists every
+  answer that changed in both directions. The suite is `harness100-20261210`,
+  with the questions and facts of `-20261208`; its totals are not comparable.
+  To check: `pytest -q tests/agent/test_local_eval_contract.py -k "assert or
+  record_does_not_hold or two_values or every_gold or rescoring"` and
+  `pytest -q mirobody/tests/test_local_jury.py`, then `score.py <results>` on
+  a saved run and read its `pass -> fail` lines.
+
 - **A Claude model under a gateway's name stopped answering at 4,096 output
   tokens.** langchain-anthropic finds a model's limits by its exact name and
   gives a name it does not know `max_tokens` 4096 and no profile. A gateway

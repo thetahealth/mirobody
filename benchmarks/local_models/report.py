@@ -21,7 +21,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import HERE, RESULTS, ROOT, SIZES, now_iso, read_json, read_jsonl, write_json
 from run import summarize
-from score import answer_of
+from score import CLAIM_CHECKS, answer_of
 from provenance import comparison_identity, saved_manifest
 
 CRITERIA = ("correct", "grounded", "range", "language", "useful", "chart")
@@ -122,6 +122,8 @@ def summary() -> str:
     row("Questions, automatic pass", lambda s: f"{rows[s]['qa_pass']}/{rows[s]['requested_n']}")
     row("… answered / right tool / facts / language / chart",
         lambda s: " / ".join(str(rows[s]["qa_checks"][k]) for k in ("answered", "tool", "facts", "language", "chart")))
+    row("… no invented value / no contrary claim / one value per fact",
+        lambda s: " / ".join(str(rows[s]["qa_claims"][k]) for k in CLAIM_CHECKS))
     row("… numbers in no tool result (answers with any)",
         lambda s: f"{rows[s]['qa_unsupported_numbers']} ({rows[s]['qa_answers_with_unsupported']})")
     row("… seconds per answer, median / p90", lambda s: f"{rows[s]['qa_median_s']} / {rows[s]['qa_p90_s']}")
@@ -283,6 +285,8 @@ def tiny_vs_small(rows: dict, totals: dict, runs: dict, cases: dict) -> list[str
     pair("Automatic pass", f"{t['qa_pass']}/{t['qa_n']}", f"{s['qa_pass']}/{s['qa_n']}")
     for k in ("answered", "tool", "facts", "language", "chart"):
         pair(f"… {k}", t["qa_checks"][k], s["qa_checks"][k])
+    for k in CLAIM_CHECKS:
+        pair(f"… {k}", t["qa_claims"][k], s["qa_claims"][k])
     pair("Numbers in no tool result (answers)", f"{t['qa_unsupported_numbers']} ({t['qa_answers_with_unsupported']})",
          f"{s['qa_unsupported_numbers']} ({s['qa_answers_with_unsupported']})")
     pair("Seconds per answer, median / p90", f"{t['qa_median_s']} / {t['qa_p90_s']}", f"{s['qa_median_s']} / {s['qa_p90_s']}")
