@@ -1,5 +1,53 @@
 ## Unreleased
 
+### Changed
+
+- **The READMEs are a quarter shorter and start where most people start:
+  Docker and one model API key.** The English README ran to 247 lines and
+  2,700 words, a third of them on how to run it: a table to choose a route,
+  then three install sections. Nearly all of the repository's traffic lands
+  on the README, much of it from social links, and a reader there met a
+  table of five routes before the first command. The route most issues
+  describe, `./deploy.sh` with a single cloud key, was not among the
+  choices; no README said what LOINC, UCUM or ICPC-3 are; and the only word
+  on Theta was one closing line. The English, Chinese, Japanese and Russian
+  READMEs now run to about 185 lines (English: 184 lines and 1,944 words,
+  from 247 and 2,700). After the first screen comes "Quick start: Docker and
+  one API key" (the key, the demo sign-in, a first upload, `mirobody
+  doctor`), then "Other ways to run it": one line each for local models, no
+  Docker, Codespaces, the engine alone and Theta. "Collect · Standardize ·
+  Agent" keeps its diagram and table and now shows the three code systems on
+  one example, one line each, with a link to the docs site's new "Medical
+  codes in plain words" page. "Mirobody and Theta" names the three places a
+  record can live: this repository, the Theta app, or an organization (Theta
+  privately deployed, or a standardization API), and then "One engine, two
+  standards": the open-source edition maps to public standards (LOINC,
+  ICPC-3, UCUM) offline, by rules; Theta to a proprietary standard of 1,000+
+  indicators curated by its medical team. The side-by-side table is on the
+  docs site's home page. What left the README is where each link points: the
+  no-Docker install is a new "Without Docker" section of docs/quickstart.md
+  and its Chinese and Japanese editions, the first-run recording sits in the
+  same guide under "Run it 100% locally", the care-circle diagram stays in
+  the walkthrough, and the table of what leaves the machine is on the docs
+  site's self-host page. The image index (docs/images/README.md) quotes the
+  new lines. The line on local models names MiniCPM5-2B with GLM-OCR and the
+  setup page's medium and large sizes, and the quickstart's "Run it 100%
+  locally" says which size the script selects. How to tell: in every README
+  the first `## ` heading is the quick start and every in-page link lands on
+  a heading; `wc -l README.md` prints 184.
+
+- **The agent stack is installed at one set of versions everywhere.** The
+  image, the compose install, `scripts/install_native.sh` and both CI suites
+  now read `docker/constraints.txt`, which pins langchain, langgraph,
+  deepagents and the provider SDKs exactly. Each used to resolve whatever was
+  newest that day: on 2026-12-14 a fresh image got langchain-openai 1.8.9 and
+  deepagents 0.7.49 while a two-week-old venv held 1.7.4 and 0.7.34, and
+  these packages decide what reaches a provider's wire. A library install
+  (`pip install mirobody[agent]`) keeps the ranges in `pyproject.toml`. How
+  to tell: after `pip install -e '.[app,test]' -c docker/constraints.txt`,
+  `pip show langchain-openai` says 1.8.9; `test_pinned_agent_stack.py` fails
+  if an install path stops reading the file.
+
 ### Fixed
 
 - **The 100-question benchmark passed answers that also asserted something
@@ -113,19 +161,10 @@
   loading Qwen4-35B-A3B and GLM-OCR. How to tell: the recording's size
   cards read Small, Medium and Large, the last marked "Suits this computer".
 
-### Changed
-
-- **The agent stack is installed at one set of versions everywhere.** The
-  image, the compose install, `scripts/install_native.sh` and both CI suites
-  now read `docker/constraints.txt`, which pins langchain, langgraph,
-  deepagents and the provider SDKs exactly. Each used to resolve whatever was
-  newest that day: on 2026-12-14 a fresh image got langchain-openai 1.8.9 and
-  deepagents 0.7.49 while a two-week-old venv held 1.7.4 and 0.7.34, and
-  these packages decide what reaches a provider's wire. A library install
-  (`pip install mirobody[agent]`) keeps the ranges in `pyproject.toml`. How
-  to tell: after `pip install -e '.[app,test]' -c docker/constraints.txt`,
-  `pip show langchain-openai` says 1.8.9; `test_pinned_agent_stack.py` fails
-  if an install path stops reading the file.
+- **The roadmap still called the large local size 27B.** Its "Out of scope"
+  said photo understanding stays with "the large 27B size"; since 1.6.5 the
+  large size is Qwen4-35B-A3B, which reads photos. How to tell: `grep -n
+  '27B size' docs/local-models-roadmap.md` prints nothing.
 
 ## 1.6.5
 
