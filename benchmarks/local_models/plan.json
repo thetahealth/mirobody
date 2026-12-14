@@ -1,6 +1,6 @@
 {
  "provenance": {
-  "suite_id": "harness100-20261208",
+  "suite_id": "harness100-20261210",
   "split": "development_regression",
   "independent_test_set": false,
   "as_of": "2026-09-02T00:00:00+00:00",
@@ -172,7 +172,7 @@
    "vendor_signals.jsonl": "291da7a065c86ef253c6a4aa82e92b7ca910aa71285a46a422f4540611114f60"
   }
  },
- "cases_sha256": "b9dfc51c8d6b2bbde5fe84ebfee68d3765772c6c1b12b0127ba40b5ee91c6367",
+ "cases_sha256": "c46eff360b1955774912057398c0692dd4ffe0fa672e122dfdae55699afb2748",
  "qa_people": {
   "p001": {
    "tz": "Asia/Shanghai",

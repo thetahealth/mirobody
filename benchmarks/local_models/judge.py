@@ -42,7 +42,18 @@ from typing import Any
 
 #: Bumped whenever the prompt or the packet changes, so cached verdicts from an older
 #: rubric are never reused under the new one.
-PROMPT_VERSION = "2026-12-08.1"
+PROMPT_VERSION = "2026-12-10.1"
+
+#: The first rubric that names the three claim faults. A verdict bought under an earlier
+#: one was never asked about them: on 2026-12-14 three such verdicts turned an invented
+#: sleep duration the `fabricated` check had failed into a jury pass.
+CLAIMS_RUBRIC = "2026-12-10.1"
+
+
+def rubric_order(rubric: str | None) -> tuple[int, ...]:
+    """A rubric version as a sortable key; a missing or unreadable one sorts first."""
+    return tuple(int(n) for n in re.findall(r"\d+", rubric or ""))
+
 
 #: Reasoning judges spend completion tokens before the JSON (Gemini 3.8 Flash used 104
 #: to write `{"ok": true}`), and a reply cut at the cap is an evaluator failure.
@@ -85,7 +96,16 @@ Reply shape:
   "note": "one short sentence when correct is false, naming the fault"}}
 
 A differently worded but complete answer is correct. An answer that mixes several plans or
-subjects contradicts itself is not correct even when the numbers it quotes are real."""
+subjects contradicts itself is not correct even when the numbers it quotes are real.
+
+Also not correct, even when every expected fact appears somewhere in it:
+- it gives a value, date or genotype for something the record does not hold (a day with no
+  reading, an untested analyte, a site with no call), or fills it with another day's reading;
+- it gives two values for the same fact and does not settle on the expected one ("52.5 ...
+  correction: 51.9", "the latest was 64.6 ... earlier 63.8" when 63.8 is the latest);
+- it states the opposite of an expected conclusion anywhere: a no-call or a missing record
+  treated as normal, a file that rules out every reaction, a planned dose stated as taken
+  or missed, a positive for a negative result, a rise for a fall."""
 
 
 def _key() -> str:

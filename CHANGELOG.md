@@ -1,6 +1,90 @@
 ## Unreleased
 
+### Changed
+
+- **The READMEs are a quarter shorter and start where most people start:
+  Docker and one model API key.** The English README ran to 247 lines and
+  2,700 words, a third of them on how to run it: a table to choose a route,
+  then three install sections. Nearly all of the repository's traffic lands
+  on the README, much of it from social links, and a reader there met a
+  table of five routes before the first command. The route most issues
+  describe, `./deploy.sh` with a single cloud key, was not among the
+  choices; no README said what LOINC, UCUM or ICPC-3 are; and the only word
+  on Theta was one closing line. The English, Chinese, Japanese and Russian
+  READMEs now run to about 185 lines (English: 184 lines and 1,944 words,
+  from 247 and 2,700). After the first screen comes "Quick start: Docker and
+  one API key" (the key, the demo sign-in, a first upload, `mirobody
+  doctor`), then "Other ways to run it": one line each for local models, no
+  Docker, Codespaces, the engine alone and Theta. "Collect · Standardize ·
+  Agent" keeps its diagram and table and now shows the three code systems on
+  one example, one line each, with a link to the docs site's new "Medical
+  codes in plain words" page. "Mirobody and Theta" names the three places a
+  record can live: this repository, the Theta app, or an organization (Theta
+  privately deployed, or a standardization API), and then "One engine, two
+  standards": the open-source edition maps to public standards (LOINC,
+  ICPC-3, UCUM) offline, by rules; Theta to a proprietary standard of 1,000+
+  indicators curated by its medical team. The side-by-side table is on the
+  docs site's home page. What left the README is where each link points: the
+  no-Docker install is a new "Without Docker" section of docs/quickstart.md
+  and its Chinese and Japanese editions, the first-run recording sits in the
+  same guide under "Run it 100% locally", the care-circle diagram stays in
+  the walkthrough, and the table of what leaves the machine is on the docs
+  site's self-host page. The image index (docs/images/README.md) quotes the
+  new lines. The line on local models names MiniCPM5-2B with GLM-OCR and the
+  setup page's medium and large sizes, and the quickstart's "Run it 100%
+  locally" says which size the script selects. How to tell: in every README
+  the first `## ` heading is the quick start and every in-page link lands on
+  a heading; `wc -l README.md` prints 184.
+
+- **The agent stack is installed at one set of versions everywhere.** The
+  image, the compose install, `scripts/install_native.sh` and both CI suites
+  now read `docker/constraints.txt`, which pins langchain, langgraph,
+  deepagents and the provider SDKs exactly. Each used to resolve whatever was
+  newest that day: on 2026-12-14 a fresh image got langchain-openai 1.8.9 and
+  deepagents 0.7.49 while a two-week-old venv held 1.7.4 and 0.7.34, and
+  these packages decide what reaches a provider's wire. A library install
+  (`pip install mirobody[agent]`) keeps the ranges in `pyproject.toml`. How
+  to tell: after `pip install -e '.[app,test]' -c docker/constraints.txt`,
+  `pip show langchain-openai` says 1.8.9; `test_pinned_agent_stack.py` fails
+  if an install path stops reading the file.
+
 ### Fixed
+
+- **The 100-question benchmark passed answers that also asserted something
+  wrong.** Its checks asked only whether the expected value appeared. Built
+  from the gold of all 100 cases, an answer that gave a wrong value and then
+  "corrected" it to the right one passed 83 of 83 times, and all six absence
+  answers passed after adding an invented reading ("8 月平均睡眠 7.2 小时，没有
+  异常" counted as reporting absence). "A no-call means your genotype is
+  normal", "positive (1+), not negative" and a latest reading given as another
+  day's also passed. Three checks now read what an answer asserts:
+  `fabricated` (a reading for the day, measure or site the record has none of,
+  or a value no tool showed), `contrary` (the opposite of an expected
+  conclusion, unnegated) and `committed` (the newest reading or an extreme
+  given as another value, or a correction between the gold and another value);
+  a requested chart must also draw only values the tools showed. A unanimous
+  jury may overturn them as it does `facts`, and the judge's rubric names the
+  same three faults. Verdicts bought under an earlier rubric were never asked
+  about those faults and overturn `facts` only (`judge.CLAIMS_RUBRIC`;
+  `jury.py` prints how many answers they called correct stay failed): before
+  that, three such verdicts turned an invented sleep duration into a jury
+  pass. On the 882 graded answers of the 2026-10 30-question runs
+  they failed three answers, each one the manual grade had marked wrong (ten
+  misreadings of correct answers there were fixed first, so that is in-sample).
+  On 260 answers written on 2026-12-14 without sight of these rules (160
+  correct, 100 wrong) the claim checks failed 6 of the first 80 correct answers
+  and, with those fixed, 4 of the next 80; all ten are fixed and are rows of
+  the contract test, so expect a few correct answers in a hundred to fail a
+  claim check on wording nobody has listed, and to need the jury. Of the 100
+  wrong answers the earlier checks passed 20 and these pass 7; the README
+  names the kinds that still pass.
+  `score.py` now rescores against the manifest a run saved and lists every
+  answer that changed in both directions. The suite is `harness100-20261210`,
+  with the questions and facts of `-20261208`; its totals are not comparable.
+  To check: `pytest -q tests/agent/test_local_eval_contract.py -k "assert or
+  record_does_not_hold or two_values or every_gold or rescoring"` and
+  `pytest -q mirobody/tests/test_local_jury.py`, then `score.py <results>` on
+  a saved run and read its `pass -> fail` lines.
 
 - **A Claude model under a gateway's name stopped answering at 4,096 output
   tokens.** langchain-anthropic finds a model's limits by its exact name and
@@ -91,19 +175,10 @@
   that ended in that 400 completes; on any other `llm_type` the key is
   reported at startup and ignored.
 
-### Changed
-
-- **The agent stack is installed at one set of versions everywhere.** The
-  image, the compose install, `scripts/install_native.sh` and both CI suites
-  now read `docker/constraints.txt`, which pins langchain, langgraph,
-  deepagents and the provider SDKs exactly. Each used to resolve whatever was
-  newest that day: on 2026-12-14 a fresh image got langchain-openai 1.8.9 and
-  deepagents 0.7.49 while a two-week-old venv held 1.7.4 and 0.7.34, and
-  these packages decide what reaches a provider's wire. A library install
-  (`pip install mirobody[agent]`) keeps the ranges in `pyproject.toml`. How
-  to tell: after `pip install -e '.[app,test]' -c docker/constraints.txt`,
-  `pip show langchain-openai` says 1.8.9; `test_pinned_agent_stack.py` fails
-  if an install path stops reading the file.
+- **The roadmap still called the large local size 27B.** Its "Out of scope"
+  said photo understanding stays with "the large 27B size"; since 1.6.5 the
+  large size is Qwen4-35B-A3B, which reads photos. How to tell: `grep -n
+  '27B size' docs/local-models-roadmap.md` prints nothing.
 
 ## 1.6.5
 

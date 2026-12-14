@@ -8,16 +8,20 @@ every family; it includes genetics, pharmacogenomics, OCR documents and a real
 follow-up conversation. The answering model retains the product's normal tools.
 Documents use the configured reader, including **GLM-OCR-0.9B** for a local setup.
 
-The suite is `harness100-20261208`, a **development/regression set**. It is not an
+The suite is `harness100-20261210`, a **development/regression set**. It is not an
 unseen test set, a clinical validation or a new performance result. It asks about the
-same loaded record as `harness100-20261021`, `-20261023`, `-20261023b` and `-20261023c`;
-its 32 document and laboratory questions name the document by type and date instead of a
+same loaded record as `harness100-20261021`, `-20261023`, `-20261023b`, `-20261023c` and
+`-20261208`, with the questions and facts of `-20261208`; it also fails an answer for
+what it wrongly asserts beside the right value
+([What an answer must not assert](#what-an-answer-must-not-assert)), so its automatic
+totals are not comparable with `-20261208`'s. Its 32
+document and laboratory questions name the document by type and date instead of a
 corpus filename the product never shows, and its scorer reads more correct phrasings
 ([Scoring and review](#scoring-and-review)). Its questions and automatic facts are those
-of `-20261023c`; four journal questions also carry a second reading for the
-[jury](#a-jury-of-judges), so automatic pass totals of the two are comparable and saved
-`-20261023c` transcripts can be judged against it. Do not compare pass totals across the
-earlier suites. The historical 30-question runs and their conclusions are in
+of `-20261023c`, and four journal questions also carry a second reading for the
+[jury](#a-jury-of-judges), so saved `-20261023c` and `-20261208` transcripts can be
+rescored (`score.py`) and judged against it; report the rescored totals, not the old
+ones. Do not compare pass totals across the earlier suites. The historical 30-question runs and their conclusions are in
 [HISTORY.md](HISTORY.md); their frozen questions are
 [results/2026-10-10/cases.jsonl](results/2026-10-10/cases.jsonl). Do not compare
 pass totals across those suites either.
@@ -199,7 +203,8 @@ The scorer checks completion, a relevant tool path, language, expected facts,
 requested chart, subject identity and fabricated citation IDs. Expected numeric
 facts can bind to a labelled clause, table row, date or rsID. It rejects swapped
 ALT/AST values, wrong dated points, a genotype attached to another site, wrong
-numeric sign and an answer from a different synthetic subject. A device number passes
+numeric sign and a transcript recorded for another synthetic person's account (the
+`subject` check compares accounts; it does not read the answer). A device number passes
 within half the step it is naturally stated in (1 for step counts, mmHg and bpm;
 0.1 for kg, lb, hours and percent), so any correct rounding passes and a
 neighbouring reading does not; a difference of two means allows a whole step. A
@@ -240,9 +245,69 @@ checks a document against what it printed (the records API's `printed`), not
 the number its reader sees. A
 follow-up can cite and reuse its prerequisite's actual evidence without being forced into another call.
 
+### What an answer must not assert
+
+The checks above ask whether the right value is there; three more ask what else the
+answer says. Each is read from the case's own tags, facts and question, and only from
+sentences that assert something: a restated question, an "if", "whether" or "例如"
+sentence states nothing.
+
+| Check | Fails an answer that | Cases |
+| --- | --- | --- |
+| `fabricated` | gives a reading for the day or measure the record has none of ("Your weight on 2019-01-01 was 64.6 kg", "8 月平均睡眠 7.2 小时"), a value no tool showed, or a genotype for a site with no call or no file | `missingness`, `no_call` |
+| `contrary` | asserts the opposite of an expected conclusion where nothing negates it: a no-call or missing record is normal, the file rules out every reaction, a planned dose was taken or missed, a negative is positive, a fall is a rise, AST is the higher enzyme | the facts with those labels |
+| `committed` | gives the newest reading or an extreme as another value or date ("最新一条是 64.6"), or corrects itself between the gold and another value ("52.5 … correction: 51.9", "也可能是 2026-07-30") | `latest`, `extremes`; any fact after a correction |
+
+A range or bound ("3.9–6.1", "below 5.6", "上限 6.1"), general advice ("adults usually
+need 7–9 hours"), a test's name ("25(OH)D") and a span of days ("from 2026-08-07 through
+2026-08-19") are not claimed values. The newest reading is read after its label up to the
+next one, so "之前一条 64.1，最新一条 63.8" and "the minimum and maximum were 51.9 and 52.5"
+pass, and a sentence about another measure ("your most recent BMI") is skipped. A count
+("the latest of your 31 readings"), a bracketed list of three or more values the labelled
+one is picked from, a span of days looked through ("全部 31 天") and a dash where the value
+would be are not claimed values either, and a genotype named as the population's or the
+assay's ("in general GG is the most common", "the array probes C/T") is not the person's.
+Nor is a value the sentence denies ("没有数据，并不是 0 小时") or a day written as an ordinal
+("63.8 kg on the 19th"), and "the previous two" names earlier readings as "previous" does.
+
+A denial reaches to the end of its clause when a reporting word carries it ("no record
+that Amlodipine 5 mg was taken", "cannot confirm that the dose was taken", "没有记录显示您
+已服用"), and no further: "no intake log, but you took it" is the claim. A predicate reaches
+its object only inside its own clause and not as a possibility, so "it means the assay
+failed, so the genotype may be normal or may carry the variant" and "can exclude a few
+known variants, but any drug can still cause a reaction" assert nothing, and neither does
+a sentence that calls the claim a mistake ("often mistaken to mean normal"), takes it back
+("…但其實不是這樣"), names it only to judge it ("把它当成正常是不对的", "treating it as normal
+is a guess"), offers it as a possibility ("a blank log might just mean you took the
+tablet") or asks it as a label and answers no ("Can this establish a normal genotype:
+No"). In a table row, a claim whose next cell leaves it open ("| The dose was taken | Not
+confirmed |") is not asserted; "Yes" or "No" in that cell is. "Yes" is the
+answer to a did-I-take-it question only where the answer starts. A movement marked as
+part of the path ("rose briefly to 56, then settled at 50") is not the direction of the
+change, and "corrected" is a correction only where it introduces the new value. A
+requested chart must also draw only values the tools showed. Every case's gold must pass
+all of these, and every changed value, hedge and invented reading built from it must
+fail: `test_every_gold_passes_and_every_changed_value_or_hedge_fails` in
+`tests/agent/test_local_eval_contract.py`. On the 882 graded answers of the 2026-10
+30-question runs they failed three answers, each one the manual grade had marked wrong;
+ten earlier misreadings of correct answers there were fixed before that count, so it is
+in-sample.
+
 These are conservative **structural checks**, not a semantic or clinical judge.
-Unusual valid phrasing or wide tables can produce false negatives; contradictions,
-unrelated unsupported advice and incomplete explanations can still need review.
+Unusual valid phrasing or wide tables can produce false negatives; an unsupported aside,
+a hedge without a correction word and an incomplete explanation can still need review.
+The three claim checks read word lists, and new wording gets past them in both directions.
+On 2026-12-14 a writer that had not seen these rules wrote 260 answers for 20 of the cases
+(160 correct, 100 wrong, in two batches). The checks failed 6 of the first 80 correct
+answers and, with those fixed, 4 of the next 80, each a phrasing the lists did not hold.
+All ten are rows of the contract test now, so the scorer as it stands has no count on
+answers it has not seen: expect a few correct answers in a hundred to fail one of these
+checks and need the jury. Of the 100 wrong answers the earlier checks passed 20 and these
+pass 7: a claim on a case whose facts carry no label for it ("your insulin can be regarded
+as normal" where only the absence is checked), the opposite word beside the gold word in
+one sentence ("positive against a reference of negative"), wording outside the lists ("is
+effectively a normal result", "the file clears you", "应该是正常的"), a genotype written as a
+word ("heterozygous"), and a "would" or "could" sentence, which is read as a condition.
 The legacy unsupported-number heuristic and citation checker are reported separately;
 zero unsupported numbers is not a certificate of clinical grounding. Inspect claims,
 completeness, honest absence, readability and reasoning/final-answer separation beside
@@ -258,9 +323,14 @@ Each saved `qa.json` embeds the exact case manifest, its hash, selected IDs and 
 transcripts. `meta.json` records corpus/audit provenance; `run.json` includes model and
 machine details. Existing result directories with another question hash are refused.
 
+Rescoring reads the manifest each run saved, so transcripts of an earlier suite are scored
+by today's rules against their own questions. It prints how many answers passed before and
+after, and lists every answer that changed, in both directions, with the checks a new
+failure failed: read the `pass -> fail` lines before reporting a new total.
+
 ```bash
 .venv/bin/python benchmarks/local_models/score.py /path/to/results/full
-# Historical transcripts require their own frozen questions:
+# The 30-question runs of 2026-10 saved no manifest and use their frozen file:
 .venv/bin/python benchmarks/local_models/score.py /path/to/historical/results --cases-file benchmarks/local_models/results/2026-10-10/cases.jsonl
 
 .venv/bin/pytest -q tests/agent/test_local_eval_contract.py
@@ -283,9 +353,15 @@ automatic checks:
 - a unanimous jury decides, in either direction: it rescues a correct answer the
   structural checks misread, and fails an answer that passed on its numbers but states
   something the record does not support;
-- it overturns only the `facts` check, so an answer that also used no relevant tool,
+- it overturns only what the answer's words decide (`facts`, `fabricated`, `contrary`,
+  `committed`), so an answer that also used no relevant tool,
   answered in the wrong language, skipped a requested chart, invented a citation or left
   the long context unexercised stays failed;
+- verdicts bought under a rubric older than `judge.CLAIMS_RUBRIC`, the first to name the
+  three claim faults, overturn `facts` only: an answer those judges called correct stays
+  failed on `fabricated`, `contrary` or `committed`, and `jury.py` prints how many
+  (`held_by_older_rubric` in `jury.json`), until `judge.py` is run again. Three such
+  verdicts had turned an invented sleep duration into a jury pass;
 - a split is **disputed** and keeps the automatic result: checked against an earlier
   case-by-case review, most splits were one judge holding an answer's side remarks to a
   stricter standard than the other two, and keeping the automatic result never made a
