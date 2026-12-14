@@ -117,9 +117,37 @@ def test_a_tool_result_is_sent_the_same_after_it_stops_being_last(claude):
         [_without_breakpoints(m) for m in next_turn["messages"][:3]]
 
 
-def test_an_empty_tail_falls_back_to_the_top_level_field(claude):
+def test_an_empty_tool_result_at_the_tail_changes_nothing_before_it(claude):
+    """A tail that takes no breakpoint must not change how the rest is sent.
+
+    It did: that call went out with every earlier human and tool message as a
+    string, not the blocks the call before had cached, and with no block
+    breakpoint at all, the only kind a relay to Bedrock honours. Through one
+    (2026-12-14) it was billed 12,424 input tokens in full. The breakpoint now
+    falls back to the last message that takes one, which is where the previous
+    call wrote the cache, and the same call read 12,371 of them.
+    """
+    call = AIMessage("", tool_calls=[{"name": "query_health_indicators", "args": {"indicator": "LDL"},
+                                      "id": "toolu_1"}])
+    result = ToolMessage("| 2026-12-01 | LDL-C | 2.9 | mmol/L |", tool_call_id="toolu_1")
+    again = AIMessage("", tool_calls=[{"name": "query_health_indicators", "args": {"indicator": "ApoB"},
+                                       "id": "toolu_2"}])
+    turn = [HumanMessage("Latest LDL?"), call, result]
+    _, before = _payload(claude, turn)
+    _, at_empty = _payload(claude, [*turn, again, ToolMessage("", tool_call_id="toolu_2")])
+    assert [_without_breakpoints(m) for m in before["messages"]] == \
+        [_without_breakpoints(m) for m in at_empty["messages"][:3]]
+    assert at_empty["messages"][2]["content"][-1]["cache_control"] == FIVE_MIN
+    assert "cache_control" not in json.dumps(at_empty["messages"][3:])
+    # On the direct API the top-level field is then a breakpoint of its own:
+    # system, tools, this one and that one, Anthropic's four.
+    assert _breakpoints(at_empty) <= 4
+
+
+def test_an_empty_question_at_the_tail_leaves_the_breakpoint_on_the_one_before(claude):
     req, payload = _payload(claude, [HumanMessage("Hi"), AIMessage("Hello."), HumanMessage("")])
     assert req.messages[-1].content == ""
+    assert req.messages[0].content == [{"type": "text", "text": "Hi", "cache_control": FIVE_MIN}]
     assert payload["cache_control"] == FIVE_MIN
 
 
@@ -220,6 +248,14 @@ def test_an_openai_compatible_question_is_sent_the_same_after_it_stops_being_lat
     later = _openai_wire(model, [HumanMessage("Latest LDL?"), AIMessage("2.9 mmol/L."), HumanMessage("And HbA1c?")])
     assert _without_breakpoints(first[1]) == _without_breakpoints(later[1])
     assert _marks(later[1]) == [None] and _marks(later[3]) == [FIVE_MIN]
+
+
+def test_an_openai_compatible_question_that_takes_no_breakpoint_changes_nothing_before_it():
+    model = _chat_openai("anthropic/claude-sonnet-5.5", "https://openrouter.ai/api/v1")
+    first = _openai_wire(model, [HumanMessage("Latest LDL?")])
+    later = _openai_wire(model, [HumanMessage("Latest LDL?"), AIMessage("2.9 mmol/L."), HumanMessage("")])
+    assert _without_breakpoints(first[1]) == _without_breakpoints(later[1])
+    assert _marks(later[1]) == [FIVE_MIN]
 
 
 def _settings_after(model, system="You are a health assistant. Profile: LDL 2.9.", **settings):

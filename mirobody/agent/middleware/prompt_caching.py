@@ -56,11 +56,13 @@ MANUAL_CACHE_MODELS = {
 # with breakpoints as without (within five points), and Qwen read less with
 # them (48-49% against 63-73%): Alibaba's explicit cache replaces the implicit
 # one for the request, and langchain-openai drops the breakpoint a tool result
-# would need. OpenAI's o-series is gone; its models are `gpt-` now.
+# would need.
 AUTO_CACHE_MODELS = {"gpt", "openai", "deepseek", "qwen", "glm", "kimi", "doubao"}
 
 #: OpenAI's own model names, bare or behind a gateway's `openai/` prefix: the
-#: models whose Responses API takes `prompt_cache_key`.
+#: models whose Responses API takes `prompt_cache_key`. No o-series: OpenAI's
+#: API shut down `o1`, `o3-mini` and `o4-mini` on 2026-10-23 and `o3` and
+#: `o3-pro` on 2026-12-11 (developers.openai.com/api/docs/deprecations).
 _OPENAI_FAMILY = re.compile(r"(^|/)gpt-")
 
 #: Claude models already reported as running uncached, so a process says so
@@ -358,16 +360,18 @@ class UniversalPromptCachingMiddleware(AgentMiddleware):
         On the direct API the two coincide: an explicit marker on the last
         block with the same TTL makes the top-level one a no-op. That holds
         while this TTL equals the 5m deepagents' caching middleware sends
-        (a different TTL there is a 400).
+        (a different TTL there is a 400). When the last message takes no
+        breakpoint and an earlier one carries it (`_tag_last`), the top-level
+        field is a breakpoint of its own there: with the system prompt's and
+        the tools', Anthropic's limit of four, so a stack that tags a second
+        system block has none to spare.
         """
         cache_control = self._build_cache_control(model_config)
         overrides: dict[str, Any] = {
             "model_settings": {**request.model_settings, "cache_control": cache_control},
         }
         if self._get_client_type(request.model) == "anthropic":
-            messages = self._tag_conversation_tail(request.messages, cache_control)
-            if messages is not None:
-                overrides["messages"] = messages
+            overrides["messages"] = self._tag_conversation_tail(request.messages, cache_control)
 
         model_name = self._get_model_name(request.model)
         logger.debug(f"Applying model_settings cache for model: {model_name}")
@@ -413,26 +417,44 @@ class UniversalPromptCachingMiddleware(AgentMiddleware):
         return None
 
     @classmethod
-    def _tag_conversation_tail(cls, messages: list, cache_control: dict) -> list | None:
-        """`messages` with a breakpoint on the last message, for a client that
-        speaks Anthropic's format; None when that message takes none.
+    def _tag_last(cls, messages: list, roles: tuple[str, ...], cache_control: dict) -> list:
+        """`messages` with every message of `roles` in blocks, and a breakpoint
+        on the last of them that takes one.
+
+        The block form is returned whether or not the last message took the
+        breakpoint; when it takes none (an empty tool result, an empty
+        question) the last message that does carries it. Returning the
+        messages untouched there sent that call with no block breakpoint and
+        its earlier messages as strings, not the blocks the call before had
+        cached. Through a relay to Bedrock (2026-12-14, Sonnet 5.5) a call
+        ending on an empty tool result was billed 12,424 input tokens in
+        full; with the breakpoint on the tool result before it, it read
+        12,371 of them from the cache the previous call wrote.
+        """
+        out = cls._as_text_blocks(messages, roles)
+        for i in range(len(out) - 1, -1, -1):
+            if getattr(out[i], "type", None) not in roles:
+                continue
+            tagged = cls._with_breakpoint(out[i], cache_control)
+            if tagged is not None:
+                out[i] = tagged
+                break
+        return out
+
+    @classmethod
+    def _tag_conversation_tail(cls, messages: list, cache_control: dict) -> list:
+        """`messages` with a breakpoint on the conversation's tail, for a
+        client that speaks Anthropic's format.
 
         Only a human or tool message is tagged, the two a request ends with;
         an assistant message can end in a thinking block.
         """
-        if not messages or getattr(messages[-1], "type", None) not in ("human", "tool"):
-            return None
-        out = cls._as_text_blocks(messages, ("human", "tool"))
-        tagged = cls._with_breakpoint(out[-1], cache_control)
-        if tagged is None:
-            return None
-        out[-1] = tagged
-        return out
+        return cls._tag_last(messages, ("human", "tool"), cache_control)
 
     @classmethod
-    def _tag_latest_question(cls, messages: list, cache_control: dict) -> list | None:
+    def _tag_latest_question(cls, messages: list, cache_control: dict) -> list:
         """`messages` with a breakpoint on the latest human message, for an
-        OpenAI-compatible client; None when there is none to tag.
+        OpenAI-compatible client.
 
         Not on the last message: langchain-openai keeps `cache_control` on
         system and user text blocks only and rebuilds a tool or assistant text
@@ -441,15 +463,7 @@ class UniversalPromptCachingMiddleware(AgentMiddleware):
         wire and a call made in a tool loop carried none at all. On the latest
         question it does, and caches everything before the current turn.
         """
-        out = cls._as_text_blocks(messages, ("human",))
-        for i in range(len(out) - 1, -1, -1):
-            if getattr(out[i], "type", None) == "human":
-                tagged = cls._with_breakpoint(out[i], cache_control)
-                if tagged is None:
-                    return None
-                out[i] = tagged
-                return out
-        return None
+        return cls._tag_last(messages, ("human",), cache_control)
 
     def _convert_to_content_blocks(self, content: Any) -> list[dict]:
         """Convert message content to content blocks format."""
@@ -479,7 +493,7 @@ class UniversalPromptCachingMiddleware(AgentMiddleware):
            any PDF or image blocks in them are read at the cache price.
         """
         cache_control = self._build_cache_control(model_config)
-        overrides: dict[str, Any] = {}
+        overrides: dict[str, Any] = {"messages": self._tag_latest_question(request.messages, cache_control)}
         system_message = request.system_message
         if system_message is not None:
             tagged = self._with_breakpoint(
@@ -487,12 +501,6 @@ class UniversalPromptCachingMiddleware(AgentMiddleware):
                 cache_control)
             if tagged is not None:
                 overrides["system_message"] = tagged
-        messages = self._tag_latest_question(request.messages, cache_control)
-        if messages is not None:
-            overrides["messages"] = messages
-        if not overrides:
-            logger.debug("message_content cache: no block to tag")
-            return request
         return request.override(**overrides)
 
     def _with_prompt_cache_key(self, request: ModelRequest) -> ModelRequest:

@@ -2,8 +2,9 @@
 
 ### Fixed
 
-- **Prompt caching now holds on every way the agent calls a model; on
-  several, most of the conversation was billed in full on every call.**
+- **Prompt caching now covers the whole conversation wherever the provider
+  can cache it; on several paths most of it was billed in full on every
+  call.**
   Through `ChatAnthropic`, the conversation was marked for caching only by
   the request's top-level `cache_control`, which Anthropic's own API honours
   and Bedrock, with any gateway relaying to it, drops without an error; the
@@ -29,8 +30,10 @@
 
 - **OpenAI's retired o-series names still chose OpenAI's request shape.**
   `o1`, `o3` and `o4` no longer select OpenAI's thinking parameters or the
-  Responses cache key; OpenAI's models are `gpt-` now. Name the model
-  `gpt-...`, or set `thinking_style: openai` on the entry.
+  Responses cache key: OpenAI's API shut down `o1`, `o3-mini` and `o4-mini`
+  on 2026-10-23 and `o3` and `o3-pro` on 2026-12-11, and its models are
+  `gpt-` now. An entry that still reaches one of those names elsewhere keeps
+  its reasoning effort by setting `thinking_style: openai`.
 
 - **The first-run recording still showed Qwen3.8-27B as the large local
   size.** `docs/images/setup-demo.gif` and its Chinese, Japanese and Russian
