@@ -86,6 +86,7 @@ from typing import Any, NamedTuple
 
 from mirobody import standardize
 from mirobody.kernel import metrics, query, units
+from mirobody.kernel.coerce import number
 from mirobody.kernel.local_day import zone_for
 from mirobody.kernel.ops import is_driver_exception
 from mirobody.kernel.tools import PROVENANCE_REPORTED
@@ -1234,7 +1235,7 @@ def _reading_row(r: dict, su: SeriesUnit | None = None) -> dict:
         # against the stored range, else as the report printed it (`_flag_of`).
         **shown,
         "flag": _flag_of(r),
-        "value_canonical": _number(r.get("value_canonical")),
+        "value_canonical": number(r.get("value_canonical")),
         "unit_canonical": r.get("unit_canonical") or "",
         # `file_key` opens the document; `file` is what a person calls it. The
         # model used to be handed only the key and cited
@@ -1257,12 +1258,12 @@ def _bucket_row(r: dict, su: SeriesUnit | None = None) -> dict:
     return {
         **_identity(_as_series(r, su)),
         "period": r.get("period") or "",
-        "avg": _number(r.get("avg")),
-        "min": _number(r.get("min")),
-        "max": _number(r.get("max")),
+        "avg": number(r.get("avg")),
+        "min": number(r.get("min")),
+        "max": number(r.get("max")),
         # The local clock time (HH:MM) the minimum/maximum occurred, "hour"
         # buckets only (absent from `r` otherwise); a text field, never run
-        # through `_number()` or a series unit - a time of day is not a
+        # through `number()` or a series unit - a time of day is not a
         # quantity to convert.
         "min_at": _text(r.get("min_at")),
         "max_at": _text(r.get("max_at")),
@@ -1286,7 +1287,7 @@ def _end(r: dict, end: str, su: SeriesUnit | None) -> str:
     beside min..max in mol/L: `first=212, last=4.90, unit=mol/L` was the fall
     from 212 to 4.9 the web chart drew as well (#271). A text result
     ("Negative") stays as printed."""
-    text, std, ucum = r.get(end), _number(r.get(f"{end}_std")), r.get(f"{end}_ucum") or ""
+    text, std, ucum = r.get(end), number(r.get(f"{end}_std")), r.get(f"{end}_ucum") or ""
     if su is None or std is None or not ucum or ucum == su.ucum:
         return _shown(text, su.label if su else r.get("unit"))
     return _like(std, _text(text), stored=bool(su.from_storage) and ucum == su.from_storage)
@@ -1308,12 +1309,12 @@ def _stats_row(r: dict, su: SeriesUnit | None = None) -> dict:
         # count that is only the whole count again.
         "count_in_range": _count(r.get("count_in_range")),
         "days_in_range": _count(r.get("days_in_range")),
-        "min": _number(r.get("min")),
-        "max": _number(r.get("max")),
-        "avg": _number(r.get("avg")),
-        "median": _number(r.get("median")),
-        "stddev": _number(r.get("stddev")),
-        "sum": _number(r.get("sum")),
+        "min": number(r.get("min")),
+        "max": number(r.get("max")),
+        "avg": number(r.get("avg")),
+        "median": number(r.get("median")),
+        "stddev": number(r.get("stddev")),
+        "sum": number(r.get("sum")),
         "first": _end(r, "first", su),
         "first_date": r.get("first_date") or "",
         "last": _end(r, "last", su),
@@ -1332,7 +1333,7 @@ def _stats_row(r: dict, su: SeriesUnit | None = None) -> dict:
     }
     # `change` only when both ends are numbers: across "Positive" and
     # "Negative" there is no delta. Both are in the series' unit.
-    first, last = _number(r.get("first_std")), _number(r.get("last_std"))
+    first, last = number(r.get("first_std")), number(r.get("last_std"))
     if first is not None and last is not None:
         out["change"] = round(last - first, 4)
     return out
@@ -1366,13 +1367,6 @@ def _shown(value: object, unit: object) -> str:
         if head[-1:].isdigit():
             return head
     return _text(value)
-
-
-def _number(value: object) -> float | None:
-    try:
-        return float(value)  # type: ignore[arg-type]
-    except (TypeError, ValueError):
-        return None
 
 
 def _flag_of(r: dict) -> str:
@@ -1409,8 +1403,8 @@ def _flag_of(r: dict) -> str:
     outright (this fix's other piece of evidence: a triglyceride's printed
     `↑` lost, storing no flag although its value and range both stored
     cleanly) is no less likely to misread than invert."""
-    value, comparator = _number(r.get("value_num")), str(r.get("comparator") or "")
-    low, high = _number(r.get("ref_low")), _number(r.get("ref_high"))
+    value, comparator = number(r.get("value_num")), str(r.get("comparator") or "")
+    low, high = number(r.get("ref_low")), number(r.get("ref_high"))
     if value is None or comparator or (low is None and high is None):
         return str(r.get("flag_text") or "")
     if high is not None and value > high:
@@ -1601,7 +1595,7 @@ def _in_series_unit(r: dict, su: SeriesUnit | None) -> dict:
         return {"value": printed["value"], "unit": su.label if su else printed["unit"], "ref": printed["ref"],
                 "printed": printed}
     line = _ratio(ucum, r.get("code") or "", r.get("code_system") or "", su)
-    value = _number(r.get("value_num"))
+    value = number(r.get("value_num"))
     if line is None or value is None:
         return {"value": printed["value"], "unit": printed["unit"], "ref": printed["ref"], "printed": printed,
                 "unit_differs": True}
@@ -1625,7 +1619,7 @@ def _range_in(r: dict, line: tuple[int, int, float]) -> str:
     """The printed range, its bounds through `line`, with the bound sign the
     report used. A range that is words ("阴性") stays as printed."""
     text = r.get("ref_text") or ""
-    low, high = _number(r.get("ref_low")), _number(r.get("ref_high"))
+    low, high = number(r.get("ref_low")), number(r.get("ref_high"))
     lo = _like(_convert(line, low), text) if low is not None else ""
     hi = _like(_convert(line, high), text) if high is not None else ""
     if lo and hi:
@@ -1655,7 +1649,7 @@ def _ranges_differ(variants: Any, su: SeriesUnit | None) -> bool:
     seen = set()
     for variant in variants or []:
         low_s, high_s, unit, code, system = (str(variant).split("|") + [""] * 5)[:5]
-        low, high = _number(low_s), _number(high_s)
+        low, high = number(low_s), number(high_s)
         if low is None and high is None:
             continue
         if su is not None and unit and unit != su.ucum:
