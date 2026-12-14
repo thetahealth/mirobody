@@ -14,6 +14,20 @@
   loading Qwen4-35B-A3B and GLM-OCR. How to tell: the recording's size
   cards read Small, Medium and Large, the last marked "Suits this computer".
 
+### Changed
+
+- **The agent stack is installed at one set of versions everywhere.** The
+  image, the compose install, `scripts/install_native.sh` and both CI suites
+  now read `docker/constraints.txt`, which pins langchain, langgraph,
+  deepagents and the provider SDKs exactly. Each used to resolve whatever was
+  newest that day: on 2026-12-14 a fresh image got langchain-openai 1.8.9 and
+  deepagents 0.7.49 while a two-week-old venv held 1.7.4 and 0.7.34, and
+  these packages decide what reaches a provider's wire. A library install
+  (`pip install mirobody[agent]`) keeps the ranges in `pyproject.toml`. How
+  to tell: after `pip install -e '.[app,test]' -c docker/constraints.txt`,
+  `pip show langchain-openai` says 1.8.9; `test_pinned_agent_stack.py` fails
+  if an install path stops reading the file.
+
 ## 1.6.5
 
 ### Upgrade notes

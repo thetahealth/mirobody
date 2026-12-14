@@ -107,7 +107,7 @@ echo "== Python package =="
 # `start_native.sh`, which is simpler to arrange than to explain.
 python3 -m venv .venv
 .venv/bin/pip install --quiet --upgrade pip
-.venv/bin/pip install --quiet -e '.[app]'
+.venv/bin/pip install --quiet -e '.[app]' -c docker/constraints.txt
 
 # `.env` is gitignored and `Config.init` reads it first, which is where
 # `deploy.sh` keeps its settings too. The keys are written once: regenerating
