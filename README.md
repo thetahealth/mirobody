@@ -56,7 +56,7 @@ git clone --depth 1 https://github.com/thetahealth/mirobody.git && cd mirobody
 
 - **Compare reports across labs.** PDFs, phone photos and spreadsheets, 23 file types in all, land in one history; every reading links to the page it came from.
 - **Bring in everyday data.** Import an Apple Health export, or connect Garmin, Oura and Whoop.
-- **Look after your family.** Each member decides who may view or edit their record, and you can keep a parent's record until they sign in and claim it ([walkthrough](docs/walkthrough.md)).
+- **Look after your family.** Each member chooses who sees their record; you can keep one for a parent who never signs in ([walkthrough](docs/walkthrough.md)).
 - **Write a health journal.** `headache since last night, BP 150/95, no fever` becomes one coded complaint and two coded readings; "no fever" is not logged as a fever.
 - **Explore genetic data.** Upload a 23andMe, AncestryDNA or WeGene export, or a VCF, and ask by rsID, gene or region; drug questions get [CPIC](https://cpicpgx.org/) guideline coverage, never a change of medication.
 - **Use your own agent.** Connect Claude Code, Codex or Cursor over MCP, or embed the offline engine in Python.

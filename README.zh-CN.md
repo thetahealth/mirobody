@@ -56,7 +56,7 @@ git clone --depth 1 https://github.com/thetahealth/mirobody.git && cd mirobody
 
 - **跨医院比较报告。** PDF、手机照片、表格等 23 种文件类型汇入同一份记录，每条读数都能回到它所在的那一页。
 - **汇入日常数据。** 导入 Apple Health 导出包，或连接 Garmin、Oura、Whoop。
-- **照顾家人。** 每位成员自己决定谁能查看或编辑自己的档案；不登录的长辈可以先由你代管，等本人登录后接管（[完整演示](docs/walkthrough.zh-CN.md)）。
+- **照顾家人。** 每位成员自己决定谁能看自己的档案；不登录的长辈可以由你代管（[完整演示](docs/walkthrough.zh-CN.md)）。
 - **记健康日记。** 一句 `昨晚开始头疼，血压150/95，没发烧` 会变成一条带编码的症状和两条带编码的读数，「没发烧」不会被记成发烧。
 - **查询基因数据。** 上传 23andMe、AncestryDNA、WeGene 的原始数据或 VCF，按 rsID、基因或区间查询；用药相关问题只给出 [CPIC](https://cpicpgx.org/) 指南的覆盖情况，不建议调整用药。
 - **接入你自己的 agent。** 通过 MCP 连接 Claude Code、Codex 或 Cursor，或在 Python 里直接调用离线引擎。
