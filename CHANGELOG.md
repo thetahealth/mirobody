@@ -50,6 +50,36 @@
   because the default antibody code is drawn as blood and its qualitative
   siblings as serum.
 
+- **A Claude model under a gateway's name stopped answering at 4,096 output
+  tokens.** langchain-anthropic finds a model's limits by its exact name and
+  gives a name it does not know `max_tokens` 4096 and no profile. A gateway
+  renames models, so an `llm_type: anthropic` entry for `claude-sonnet-5-5-th`
+  was sent 4096 where `claude-sonnet-5-5` is sent 128000: a long answer ended
+  mid-sentence with `stop_reason: max_tokens`, thinking counted against the
+  same 4,096, and with no input window declared the summarisation and the
+  tool-result paging ran on their no-profile defaults. Such an entry now
+  takes the limits of the model it names, found by dropping the name's
+  trailing segments (`claude-fable-5.2-th`, then `claude-fable-5-2`, then
+  `claude-fable-5`), which also covers a model newer than the installed
+  package. The gateway is still asked for its own name, and an entry's
+  `max_tokens:` and `profile:` stand. How to tell: the log line
+  `limits taken from claude-sonnet-5-5` when the model is built, and
+  `test_claude_gateway_names.py`.
+- **`deepagents>=0.7.19` admitted a langchain-anthropic that raised on a
+  gateway's usage.** deepagents is what brings langchain-anthropic, and
+  before 0.7.33 it accepted releases older than 1.7.8, which add up the two
+  cache-write lifetimes and raise `TypeError: unsupported operand type(s)
+  for +=: 'int' and 'NoneType'` when a usage names only one. A relay to
+  Bedrock answers that way: 5 of 9 whole (not streamed) answers that wrote
+  to the cache failed on langchain-anthropic 1.7.4, none on 1.7.10
+  (2026-12-14). A chat turn streams and was not affected; `agent.ainvoke`
+  and any other whole answer were. The floor is now `deepagents>=0.7.33`,
+  the first release that requires langchain-anthropic 1.7.10. The Docker
+  image and a source install with `docker/constraints.txt` already held
+  1.9.1 and do not change; this is for `pip install 'mirobody[agent]'`
+  beside older packages. `test_pinned_agent_stack.py` now also fails when a
+  pinned version is outside the range `pyproject.toml` declares. How to
+  tell: `pip show langchain-anthropic` says 1.7.10 or later.
 - **Prompt caching now covers the whole conversation wherever the provider
   can cache it; on several paths most of it was billed in full on every
   call.**
