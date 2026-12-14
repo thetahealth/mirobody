@@ -15,10 +15,14 @@ boto3==1.40.61
 # reading this file, the versions tested are the versions shipped. pyproject
 # keeps ranges, for `pip install mirobody[agent]` beside other packages.
 #
-# To move them: resolve with
+# To move them: delete the pins to move from this file, resolve with
 #   uv pip compile pyproject.toml --extra app --extra test --python-version 3.12 \
-#     --python-platform x86_64-manylinux_2_28 -c docker/constraints.txt --upgrade-package <name>
-# copy the new versions here, and run the full suite on them before merging.
+#     --python-platform x86_64-manylinux_2_28 -c docker/constraints.txt
+# copy the versions it prints for those packages back here, and run the full
+# suite on them before merging. A pin left in this file is a constraint on the
+# resolve, so `--upgrade-package` cannot move it: with langchain-openai pinned
+# at 1.8.8 here, that flag still resolved 1.8.8 on 2026-12-14, when 1.8.9 was
+# the newest.
 anthropic==2.20.0
 deepagents==0.7.49
 google-genai==3.9.0

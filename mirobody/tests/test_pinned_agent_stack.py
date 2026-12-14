@@ -33,6 +33,13 @@ APP_INSTALLS = {
     ".github/workflows/pypi-release.yml": r"pip install -e '\.\[app,test\]' -c docker/constraints\.txt",
 }
 
+#: Where a reader is told how to install from a clone. The CHANGELOG and the
+#: benchmark result files record what was run on their day and are not read.
+INSTALL_DOCS = (
+    *sorted(ROOT.glob("*.md")), *sorted((ROOT / "docs").rglob("*.md")),
+    ROOT / "benchmarks" / "windows" / "RUNBOOK.md",
+)
+
 pytestmark = pytest.mark.skipif(not CONSTRAINTS.is_file(), reason="needs a source checkout")
 
 
@@ -56,3 +63,16 @@ def test_every_package_of_the_agent_stack_is_pinned_exactly():
 def test_every_app_install_reads_the_pins(path):
     text = (ROOT / path).read_text(encoding="utf-8")
     assert re.search(APP_INSTALLS[path], text, re.MULTILINE), f"{path} installs [app] without docker/constraints.txt"
+
+
+def test_every_documented_source_install_reads_the_pins():
+    """A command copied from the docs installs what CI tested. The three
+    editions of docs/python-analysis.md and the Windows runbook kept the bare
+    command when the other install paths moved to the pins."""
+    bare = [
+        f"{path.relative_to(ROOT).as_posix()}:{number}"
+        for path in INSTALL_DOCS if path.is_file() and path.name != "CHANGELOG.md"
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+        if re.match(r"\s*(uv )?pip install -e '\.\[app", line) and "-c docker/constraints.txt" not in line
+    ]
+    assert not bare, f"installs [app] from a clone without docker/constraints.txt: {bare}"
