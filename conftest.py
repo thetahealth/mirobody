@@ -81,6 +81,7 @@ _AGENT_ONLY = [
     "tests/test_plugin_entry_points.py",
     "tests/server/test_htdoc.py",
     "mirobody/tests/test_written_call.py",
+    "mirobody/tests/test_prompt_cache_breakpoints.py",
 ]
 
 # Tests that import the server layer, directly or through their parent package.

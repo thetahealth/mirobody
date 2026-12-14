@@ -2,6 +2,27 @@
 
 ### Fixed
 
+- **Prompt caching now holds on every way the agent calls a model; on
+  several, most of the conversation was billed in full on every call.**
+  Through `ChatAnthropic`, the conversation was marked for caching only by
+  the request's top-level `cache_control`, which Anthropic's own API honours
+  and Bedrock, with any gateway relaying to it, drops without an error; the
+  last message now carries a block-level breakpoint, which every platform
+  honours. Through an OpenAI-compatible client (OpenRouter and
+  the like) the breakpoint went on the last message, and langchain-openai
+  removes `cache_control` from tool and assistant blocks, so no call in a
+  tool loop carried one; it now goes on the latest question, where it
+  survives. GPT on the Responses API now sends a `prompt_cache_key` derived
+  from the system prompt, which routes repeats to where the prefix is cached.
+  Human and tool messages are sent as blocks on every call, so a message does
+  not change form once it stops being last and break the prefix. Over a
+  three-turn session relayed to Bedrock, input read from cache went from
+  41-55% to 77-81% on Claude Sonnet 5.5 and Opus 5.5 and from 10-28% to 76%
+  on GPT (two runs, on langchain-openai 1.7.4 and on 1.8.9).
+  How to tell: from the second call of a turn, `cache_read_input_tokens` (or
+  `cached_tokens`) covers the earlier tool results, not only the system
+  prompt and tools.
+
 - **The first-run recording still showed Qwen3.8-27B as the large local
   size.** `docs/images/setup-demo.gif` and its Chinese, Japanese and Russian
   editions, under "Run everything 100% locally" in the four READMEs, were
@@ -13,6 +34,13 @@
   48 GB Mac suggesting the large size, finding llama.cpp on the host and
   loading Qwen4-35B-A3B and GLM-OCR. How to tell: the recording's size
   cards read Small, Medium and Large, the last marked "Suits this computer".
+
+### Changed
+
+- **OpenAI's o-series names are no longer recognised.** Those models are
+  retired; `o1`, `o3` and `o4` no longer select OpenAI's thinking parameters
+  or the Responses cache key. Name the model `gpt-...`, or set
+  `thinking_style: openai` on the entry.
 
 ## 1.6.5
 
