@@ -214,8 +214,8 @@ the model it replaces.
 
 - **Understanding photos.** MiniCPM5-2B is text-only and GLM-OCR reads text.
   With the small pair, a meal photo is answered with a request to describe the
-  meal; photo understanding stays with a model that sees (the large 27B size,
-  or a hosted key). A small vision model is a separate project.
+  meal; photo understanding stays with a model that sees (the large size,
+  Qwen4-35B-A3B, or a hosted key). A small vision model is a separate project.
 - **One merged model.** The two tasks need different data and different tests,
   and a regression in a merged model is hard to place. Mirobody already routes
   the agent and documents to separate entries, so two models drop in. A single
