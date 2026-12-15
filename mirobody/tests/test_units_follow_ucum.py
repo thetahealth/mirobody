@@ -198,8 +198,10 @@ def test_every_family_unit_reads_as_ucum_reads_it():
 #: Distinct `EXAMPLE_UCUM_UNITS` spellings in the shipped bundle that do not
 #: normalize. 250 before the engine read annotations (4,557 uses); what is
 #: left is units the family table has no row for (`cm[H2O]/(L/s)`, `mg/(2.h)`).
-#: Only ever lowered.
-UNREAD_EXAMPLE_UNITS_CEILING = 197
+#: Only ever lowered. The 2026-12 cut (#449) took two away with the codes it
+#: dropped (`10^6`, `10*8`) and brought eight only its added codes declare
+#: (`[hnsf'U]`, `cd.s/m2`, `mL/(72.h)`, `umho/cm`): 197 -> 203.
+UNREAD_EXAMPLE_UNITS_CEILING = 203
 
 
 def test_loinc_example_units_this_engine_cannot_read_only_shrink():

@@ -17,7 +17,7 @@ long-lived venv:
 | `'.[test,app]'` | 147 | 3701 passed, 199 skipped, 16 xfailed |
 
 The extras change less of what a clone can run than the package counts
-suggest. Eighty-seven public modules are kept in `mirobody/tests`, described
+suggest. Ninety-four public modules are kept in `mirobody/tests`, described
 below, and most need no extra, so every install runs them in a clone.
 `[parse]` adds 220 tests, most of them the capability probes (48), which
 import the parser's dependencies, the machine's size suggestion (26), which
@@ -130,6 +130,7 @@ a clone can re-run it.
 | Module | Covers | Notes |
 | --- | --- | --- |
 | `test_engine_coverage.py` | **the published accuracy number** | 803 cases: the panels an ordinary checkup prints, in English, 简体中文, 繁體中文, 日本語, Russian, Estonian and Turkish, plus device vocabulary, report shapes (`名称(缩写)`, `Name-ABBREV`, snake_case, full-width), unit-dependent codes and non-numeric readings. Run with `-s` to print the score; `COVERAGE_FLOOR = 1.0` |
+| `test_answer_snapshot.py` | every vocabulary name answers what `standardize_build/answer_snapshot.tsv` says | 40,532 names: every alias and override row, every reviewed Chinese display name, the long name of every top-5,000 code. A cut or an alias row that moves one fails here; `python -m standardize_build.answer_snapshot` lists the moves, `--write` accepts them |
 | `test_engine_coverage_timing.py` | a name that says when its sample was drawn | 766 names generated from the axis table: every analyte LOINC codes fasting, after a meal, at a challenge's 0/30/60/120/180-minute draw, or at a trough or peak, written the way a report prints it. None may answer the plain analyte or another one; `DRAW_COVERAGE_FLOOR` holds the share that answers (734/766). Run with `-s` to print it |
 | `test_cross_language_identity.py` | one analyte, one code, in every language | `SAME_ANALYTE` rows must agree; `KNOWN_SPLITS` are the rows that do not yet, each a strict xfail that fails once fixed, so the row moves up |
 | `test_skills.py` | agent skill commands, frontmatter, Compose names and resolver examples | ships in the wheel and sdist as public evidence; it skips the repository-only skill files when run from `site-packages` |

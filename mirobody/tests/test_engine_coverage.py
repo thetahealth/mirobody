@@ -2017,8 +2017,10 @@ def test_a_qualitative_cre_does_not_borrow_creatinines_scale():
 #: ratchet: lower it when a fix lands. Most of the rest needs more than a
 #: family entry: `%` admitted for `RelTime` would switch `PT 62 %` to an INR
 #: code, and `/mL` is declared on log counts. `%` for `VRto`/`RelVol` came
-#: in with the measured spirometry codes (#343): 1087 -> 1066.
-REFUSED_OWN_UNIT_CEILING = 1066
+#: in with the measured spirometry codes (#343): 1087 -> 1066. The 2026-12
+#: cut added 2,695 codes (#449), 49 of them refusing a unit they declare and
+#: none of the codes kept before: 1066 -> 1115.
+REFUSED_OWN_UNIT_CEILING = 1115
 
 
 def test_the_unit_gate_admits_the_units_loinc_declares(resolver):
@@ -2257,7 +2259,10 @@ def test_every_override_row_does_its_job(resolver):
                 problems.append(f"line {number}: {term!r} refuses as {found.reason_kind!r}, not {target!r}")
         elif not resolver.resolve(target).loinc:
             problems.append(f"line {number}: target {target!r} resolves to nothing")
-        elif not resolver.resolve(term).loinc:
+        elif not (hit := resolver.resolve(term)).loinc and not (
+                hit.reason_kind == "side" and hit.rejected_code == resolver.resolve(target).loinc):
+            # A target that is one eye's code works by asking which eye when
+            # the name states none (`Comp. AL`, #449).
             problems.append(f"line {number}: {term!r} still resolves to nothing")
     assert not problems, "\n".join(problems)
 

@@ -183,10 +183,10 @@ resolve("血脂").resolved                                     # False    1つ�
 | 主張 | 確かめ方 |
 | --- | --- |
 | 一般的な健康診断に載る検査名で **803/803**（英語、中国語、日本語、ロシア語、エストニア語、トルコ語） | [`test_engine_coverage.py`](mirobody/tests/test_engine_coverage.py) がスコアを表示します |
-| LOINC 2.83 の **63,416 個のコード**と、それを指す **1,023,273 個の名称**。LOINC 自身の21言語に、レビューを経て1行ずつ追加した報告書の表記を加えたものです | [`fhir_loinc_bundle.NOTICE`](mirobody/res/loinc/fhir_loinc_bundle.NOTICE) · [`resolver_overrides.tsv`](mirobody/res/loinc/resolver_overrides.tsv)（英語） |
+| LOINC 2.83 の **65,841 個のコード**と、それを指す **1,059,621 個の名称**。LOINC 自身の21言語に、レビューを経て1行ずつ追加した報告書の表記を加えたものです | [`fhir_loinc_bundle.NOTICE`](mirobody/res/loinc/fhir_loinc_bundle.NOTICE) · [`resolver_overrides.tsv`](mirobody/res/loinc/resolver_overrides.tsv)（英語） |
 | 次元解析つきの **UCUM 単位 345 個**と、デバイス・臨床検査指標の**カタログ項目 902 件** | [標準化の詳細](docs/standardization.md) · [デバイス対応表](docs/device-crosswalk.md)（英語） |
 | 23andMe、AncestryDNA、WeGene、MyHeritage、FamilyTreeDNA のエクスポートと GRCh37/GRCh38 の VCF から、パッケージ同梱の 1000 Genomes 公開サンプルで**同じ 13 サイト（12 遺伝子）**の判定が得られます | [`test_packaged_examples.py`](benchmarks/genomics/test_packaged_examples.py) · [公開遺伝子サンプル](mirobody/testing/genomics/README.md)（英語） |
-| パッケージは自分の語彙を名乗ります：`mirobody.BUNDLE_VERSION` は `loinc-2.83+2026.10.27-126ecba69782` | `python -c "import mirobody; print(mirobody.BUNDLE_VERSION)"` |
+| パッケージは自分の語彙を名乗ります：`mirobody.BUNDLE_VERSION` は `loinc-2.83+2026.12.15-ec3372e434ed` | `python -c "import mirobody; print(mirobody.BUNDLE_VERSION)"` |
 | 公開している健康エージェントのベンチマーク：[ESL-Bench](https://huggingface.co/datasets/mirobody/ESL-Bench)、[MedHall-Bench](https://huggingface.co/datasets/mirobody/MedHall-Bench)、[MedHarm-Bench](https://huggingface.co/datasets/mirobody/MedHarm-Bench) | [`mirobody-eval`](https://github.com/thetahealth/mirobody-eval) · [`benchmarks/`](benchmarks/README.md) |
 
 ## 手元のマシンに残るもの

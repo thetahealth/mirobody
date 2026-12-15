@@ -69,7 +69,7 @@ TOOLS: list[dict[str, Any]] = [
             "LOINC code and UCUM unit, offline and without a key. The unit takes part in choosing the code "
             "(cholesterol in mmol/L and in mg/dL are different codes), so pass it. An Observation without "
             "`coding` means no code was chosen: the coding-decision extension's `reasonKind` says why (category, "
-            "condition, ambiguous, uncoded, timing, not_reading, unit_conflict, unknown) and `rejectedReason` or "
+            "condition, ambiguous, uncoded, timing, not_reading, unit_conflict, side, unknown) and `rejectedReason` or "
             "`reason` in a sentence. A blood pressure such as 120/80 mmHg is two readings (systolic, diastolic). Pass "
             "one reading (name, value, unit) or up to 200 as `readings`."
         ),

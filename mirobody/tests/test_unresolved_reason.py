@@ -66,7 +66,9 @@ def test_a_unit_that_fits_no_code_is_its_own_kind():
 def test_every_kind_has_a_sentence():
     # A refusal without a `rejected_reason` falls back to its kind's sentence;
     # a kind missing from the table would raise for that name.
-    assert set(_REASON_SENTENCES) == {"category", "condition", "ambiguous", "uncoded", "timing", "unit_conflict", "unknown", "not_reading"}
+    assert set(_REASON_SENTENCES) == {
+        "category", "condition", "ambiguous", "uncoded", "timing", "unit_conflict", "side", "unknown", "not_reading",
+    }
 
 
 def test_resolve_indicator_carries_the_kind_and_reason_only_when_unresolved():

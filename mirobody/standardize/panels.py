@@ -32,6 +32,7 @@ PANEL_TERMS_FILE = "panel_terms.tsv"
 PANEL_ECG = "ecg"
 PANEL_URINE = "urine"
 PANEL_THYROID = "thyroid"
+PANEL_EYE_BIOMETRY = "eye-biometry"
 
 #: What a printed heading says, after NFKC, casefold and the Traditional fold.
 #: `心电` covers `心电图`, `心电图检查` and, folded, `心電圖`/`心電図`; the Latin
@@ -44,13 +45,20 @@ _HEADINGS = {
     PANEL_ECG: re.compile(r"心电|electrocardiogra|(?<![a-z])(?:ecg|ekg)(?![a-z])"),
     PANEL_URINE: re.compile(r"尿常规|尿液(?!沉渣)|尿干化学|尿检|urinalysis|(?<![a-z])urine(?![a-z])"),
     PANEL_THYROID: re.compile(r"甲状腺|甲功|thyroid"),
+    # An eye biometer prints `轴长值` and `角膜曲率值` over OD and OS columns
+    # (#449), or `眼轴`, `IOLMaster`, `Keratometry`. A fetal ultrasound's
+    # `生物测量` is not it, nor an echo's `长轴` (long-axis view).
+    PANEL_EYE_BIOMETRY: re.compile(
+        r"眼轴|轴长|角膜曲率|光学生物测量|眼(?:部|科)?生物测量|keratometr|axial length|iolmaster|lenstar"
+        r"|(?:optical|ocular) biometr|(?<![a-z])iol(?![a-z])"
+    ),
 }
 
 
 def panel_of(panel_text: str) -> str:
     """The panel a printed section heading names (`PANEL_ECG`,
-    `PANEL_URINE`, `PANEL_THYROID`), or `""` when it names none this module
-    has terms for."""
+    `PANEL_URINE`, `PANEL_THYROID`, `PANEL_EYE_BIOMETRY`), or `""` when it
+    names none this module has terms for."""
     if not panel_text:
         return ""
     folded = fold_to_hans(unicodedata.normalize("NFKC", panel_text).casefold())
@@ -77,4 +85,6 @@ def panel_code(panel_text: str, key: str) -> tuple[str, str] | None:
     return (panel, loinc) if loinc else None
 
 
-__all__ = ["PANEL_ECG", "PANEL_TERMS_FILE", "PANEL_THYROID", "PANEL_URINE", "panel_code", "panel_of"]
+__all__ = [
+    "PANEL_ECG", "PANEL_EYE_BIOMETRY", "PANEL_TERMS_FILE", "PANEL_THYROID", "PANEL_URINE", "panel_code", "panel_of",
+]

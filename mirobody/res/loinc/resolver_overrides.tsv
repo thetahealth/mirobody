@@ -2042,6 +2042,16 @@ LIP	lipase
 # `酸碱度` answered ionized calcium adjusted to pH 7.4 (19072-8). The bare
 # word names no specimen; urine prints 尿酸碱度, which already answers 2756-5.
 酸碱度	!ambiguous
+# `视力` alone posts only LOINC's NEAR acuity codes (by phoropter, corrected
+# or not), and a report's 视力 is a distance chart read (#449).
+视力	!ambiguous
+視力	!ambiguous
+# Every bone-density T-score code names a site (calcaneus, spine, hip,
+# femur, forearm) and none is site-unspecified; once imaging joined the
+# bundle, `骨密度` answered the heel (101804-3) and `T-score` the hip.
+骨密度	!ambiguous
+T-score	!ambiguous
+T score	!ambiguous
 # The English name of 基础代谢率, which abstains for the reason given in
 # test_engine_coverage_devices.py; it answered the MET-and-RMR panel.
 Basal metabolic rate	!uncoded
@@ -2648,3 +2658,102 @@ AVERAGE BLOOD GLUCOSE	Glucose mean value [Mass/volume] in Blood Estimated from g
 HbA1c (GLYCOSYLATED HEMOGLOBIN), BLOOD	HbA1c
 Testosterone, Total	Testosterone [Mass/volume] in Serum or Plasma
 LH:FSH Ratio	Lutropin/Follitropin [Ratio] in Serum or Plasma
+
+# ── Names the 2026-12 cut's new codes took over (#449) ───────────────────
+# Keeping both eyes also brought in fetal ultrasound, cell-marker and
+# specimen codes. Their related names carry everyday words, so an
+# aliases_src/ row whose English side had matched no code now matched one:
+# `头围 → Head circumference` answered a fetal circumference derived from two
+# diameters, `转铁蛋白受体` the CD71 cell count, `BPD` the femur/BPD ratio.
+# Each row pins the code the name means; a name that means one of several
+# tests refuses instead. Every reviewed display name pins its own code.
+头围	Head Occipital-frontal circumference
+頭圍	Head Occipital-frontal circumference
+head circumference	Head Occipital-frontal circumference
+腹圍	Waist Circumference at umbilicus by Tape measure
+二顶径	Fetal Head Diameter.biparietal US
+二頂徑	Fetal Head Diameter.biparietal US
+BPD	Fetal Head Diameter.biparietal US
+biparietal diameter	Fetal Head Diameter.biparietal US
+股骨长	Fetal Femur diaphysis [Length] US
+股骨长度	Fetal Femur diaphysis [Length] US
+股骨長	Fetal Femur diaphysis [Length] US
+femur length	Fetal Femur diaphysis [Length] US
+羊水指数	Fetal Amniotic fluid index.sum derived by US
+羊水指數	Fetal Amniotic fluid index.sum derived by US
+AFI	Fetal Amniotic fluid index.sum derived by US
+孕龄（产科估计）	Obstetric estimation of gestational age
+CD4计数	CD3+CD4+ (T4 helper) cells [#/volume] in Blood
+CD4細胞計數	CD3+CD4+ (T4 helper) cells [#/volume] in Blood
+CD4细胞计数	CD3+CD4+ (T4 helper) cells [#/volume] in Blood
+CD4百分比	CD3+CD4+ (T4 helper) cells/cells in Blood
+转铁蛋白受体	Transferrin receptor.soluble [Mass/volume] in Serum or Plasma
+轉鐵蛋白受體	Transferrin receptor.soluble [Mass/volume] in Serum or Plasma
+全血细胞计数（手工分类）	CBC W Ordered Manual Differential panel - Blood
+全血细胞计数（伴手工分类）	CBC W Reflex Manual Differential panel - Blood
+# A child's weight percentile, not the fetus's: the cut's fetal codes were
+# the only ones the name reached.
+体重百分位数	Body weight [Percentile] Per age
+體重百分位數	Body weight [Percentile] Per age
+# Unranked ties go to the lower code number, and the cut added a lower one:
+# cervical mucus took `稠度` from the lymph node, wet stool took `能量含量`
+# from dried stool. The answers they had stay theirs.
+稠度	Consistency of Lymph node
+黏稠度	Consistency of Lymph node
+粘稠度	Consistency of Lymph node
+能量含量	Energy content [Energy/mass] in 24 hour Stool.dried
+能量含量组套	Energy content [Energy/mass] in 24 hour Stool.dried
+能量含量組套	Energy content [Energy/mass] in 24 hour Stool.dried
+# A colony count names no specimen, and LOINC has one code per specimen;
+# multidrug resistance names no organism (the cut added a flow-cytometry one).
+菌落计数	!ambiguous
+菌落計數	!ambiguous
+菌落	!ambiguous
+多重耐药性	!ambiguous
+多重耐藥性	!ambiguous
+# A resistive or pulsatility index names no vessel; turbidity names no
+# specimen.
+阻力指数	!ambiguous
+阻力指數	!ambiguous
+搏动指数	!ambiguous
+搏動指數	!ambiguous
+浊度	!ambiguous
+濁度	!ambiguous
+# A tonometry set is several readings, two per eye; `Tonometry` alone
+# answered gastric tonometry's pCO2 gap.
+眼压测量组套	!category
+眼壓測量組套	!category
+# A biophysical profile is five scores, and LOINC codes no total.
+生物物理概况	!category
+生物物理概況	!category
+生物物理概况组套	!category
+生物物理概況組套	!category
+# Yellow skin is a sign, not CSF xanthochromia; an ectopic pregnancy is a
+# diagnosis, not the count of them.
+皮肤黄染	!condition
+皮膚黃染	!condition
+异位妊娠	!condition
+異位妊娠	!condition
+# Cutting the blood-product-unit and device-inventory codes left their names
+# to fall onto whatever shared a word (an APOE allele, an endoscopy type) or
+# to a plain miss where they had been refused as no reading.
+blood product unit [identifier]	!not_reading
+blood product disposition [type]	!not_reading
+制造商名称	!not_reading
+製造商名稱	!not_reading
+装置名称	!not_reading
+裝置名稱	!not_reading
+机构库存编号	!not_reading
+機構庫存編號	!not_reading
+清洁方法	!not_reading
+清潔方法	!not_reading
+# ── An eye biometer's composite axial length (#449) ──────────────────────
+# An IOLMaster prints `Comp. AL` per eye, the composite of its scans; no other
+# test prints it. It answered 1003-3, an antiglobulin test's complement
+# reagent, through `Comp`. The target is the right eye's code and the side
+# decides it: `Comp. AL OS` and a left-eye column answer 66067-0, and with no
+# side stated it asks which. A bare `AL` and the biometer's `K1`/`K2` are only
+# the eye's under its heading (panel_terms.tsv).
+Comp. AL	Right eye Axial length
+Comp AL	Right eye Axial length
+

@@ -38,11 +38,16 @@ import unicodedata
 from typing import NamedTuple
 
 __all__ = [
+    "SIDE_BOTH",
+    "SIDE_LEFT",
+    "SIDE_RIGHT",
     "SPECIMEN_SYSTEMS",
+    "Side",
     "TRAILING_PARENTHETICAL",
     "Timing",
     "fold_plural",
     "fold_script_boundary",
+    "heading_side",
     "index_fold",
     "is_component_suffix",
     "join_cjk_spaces",
@@ -51,6 +56,7 @@ __all__ = [
     "measure_stems",
     "measure_synonyms",
     "normalize",
+    "printed_side",
     "says_testing",
     "split_camel",
     "split_specimen_prefix",
@@ -468,6 +474,98 @@ def measure_synonyms(term: str) -> list[str]:
         if respelled != text and respelled not in out:
             out.append(respelled)
     return out
+
+
+# The side of the body a printed name or section heading states, in the words
+# LOINC's SYSTEM axis uses for it (`Eye.right`, `Kidney.left`,
+# `Eye.bilateral`). An eye, ear, limb or breast is measured on each side under
+# one name, and the side decides which reading it is: an eye report prints
+# `Comp. AL` for both eyes and puts OD and OS in the column heading (#449).
+SIDE_RIGHT = "right"
+SIDE_LEFT = "left"
+SIDE_BOTH = "bilateral"
+
+_CJK_SIDE = {"右": SIDE_RIGHT, "左": SIDE_LEFT, "双": SIDE_BOTH, "雙": SIDE_BOTH, "両": SIDE_BOTH}
+# What a bare 左/右 is followed by when it names a side rather than starting a
+# word of its own: 左旋/右旋 (levo-/dextro-), 左甲状腺素, 右美沙芬 and 左氧氟沙星
+# begin drug names a drug-level report prints.
+_CJK_BODY = "眼耳侧側肾腎乳上下手足臂腿膝髋髖肩肘腕踝肺心颈頸股胫脛桡橈尺叶葉卵睾冠锁鎖"
+# A side marker that names nothing but the side: 右眼眼压 keeps 眼压, 右肾长径 keeps 肾长径.
+_CJK_MARKER = "眼耳侧側"
+_DELIMIT = r"\s()（）\[\]【】|/,，;；:：\-"
+_SIDE_PATTERNS: tuple[tuple[re.Pattern[str], str | None], ...] = (
+    (re.compile(rf"左右(?=[{_CJK_BODY}])"), SIDE_BOTH),
+    (re.compile(rf"[（(]\s*([右左双雙両])\s*[{_CJK_MARKER}]?\s*[)）]"), None),
+    (re.compile(rf"([右左双雙両])(?=[{_CJK_BODY}])"), None),
+    (re.compile(rf"(?:^|(?<=[{_DELIMIT}]))([右左双雙両])(?=$|[{_DELIMIT}])"), None),
+    # Not the second half of 左右, which closes a phrase as "about" (`血糖5.6左右`,
+    # `病程10天左右`): read as a side, it split an unsided reading's series.
+    (re.compile(rf"(?<=[㐀-鿿A-Za-z0-9{_DELIMIT}])(?<![左右])[{_DELIMIT}]*([右左])\s*$"), None),
+    # Oculus dexter, sinister, uterque: only a token of its own, so `OD值`
+    # (an assay's optical density) is not an eye.
+    (re.compile(rf"(?:^|(?<=[{_DELIMIT}]))(OD|OS|OU)(?=$|[{_DELIMIT}])"), None),
+    (re.compile(rf"(?:^|(?<=[{_DELIMIT}]))(Rt|Lt)\.?(?=$|[{_DELIMIT}])"), None),
+    (re.compile(r"\b(right|left)\b(?:\s+(?:eye|ear|side))?", re.I), None),
+    (re.compile(r"\b(?:bilateral|both\s+(?:eyes|ears|sides))\b", re.I), SIDE_BOTH),
+    (re.compile(r"(?<![а-яё])(прав|лев)(?:ый|ая|ое|ого|ой|ом|ые|ых)(?![а-яё])(?:\s+глаз[а-яё]*)?", re.I), None),
+    (re.compile(r"(?<![а-яё])об(?:а|оих)\s+глаз[а-яё]*", re.I), SIDE_BOTH),
+)
+_SIDE_WORD = {"右": SIDE_RIGHT, "左": SIDE_LEFT, "OD": SIDE_RIGHT, "OS": SIDE_LEFT, "OU": SIDE_BOTH,
+              "RT": SIDE_RIGHT, "LT": SIDE_LEFT, "RIGHT": SIDE_RIGHT, "LEFT": SIDE_LEFT,
+              "ПРАВ": SIDE_RIGHT, "ЛЕВ": SIDE_LEFT, **_CJK_SIDE}
+
+
+class Side(NamedTuple):
+    """`side` is `SIDE_RIGHT`, `SIDE_LEFT`, `SIDE_BOTH` or ""; `rest` is the
+    text with the words that stated it taken out."""
+
+    side: str
+    rest: str
+
+
+def printed_side(text: str) -> Side:
+    """The one side `text` states, and `text` less the words that state it.
+
+    ``"右眼眼压"`` → ``Side("right", "眼压")``; ``"眼压(左)"`` → ``("left",
+    "眼压")``; ``"IOP OD"`` → ``("right", "IOP")``; ``"轴长值 OS | 左"`` →
+    ``("left", "轴长值")``. Two sides (``"OD/OS"``, ``"右 左"``) or none answer
+    ``Side("", text)``: a heading over both columns says nothing about either.
+
+    Narrow on purpose. A side is never inferred from anatomy (`LV EF` is the
+    left ventricle by convention, not by a word on the page), a single letter
+    is never a side (`FVC(L)` is litres), and a side glued to a word of
+    another script is not read (`OD值` is optical density).
+    """
+    text = text or ""
+    found: list[tuple[int, int, str]] = []
+    for pattern, fixed in _SIDE_PATTERNS:
+        for m in pattern.finditer(text):
+            if any(m.start() < end and start < m.end() for start, end, _ in found):
+                continue
+            word = m.group(1) if m.groups() and m.group(1) else m.group(0)
+            side = fixed or _SIDE_WORD.get(word.upper()) or _SIDE_WORD.get(word[:4].upper(), "")
+            if side:
+                found.append((m.start(), m.end(), side))
+    if len({side for _, _, side in found}) != 1:
+        return Side("", text)
+    rest = text
+    for start, end, _ in sorted(found, reverse=True):
+        before, after = rest[:start], rest[end:]
+        # 右眼眼压 and 乳腺左侧 drop the marker with the side; 右眼压 keeps it,
+        # because 眼压 is the word and 压 alone is not.
+        if after[:1] and after[0] in _CJK_MARKER and len(after[1:].strip()) != 1 and rest[start] in _CJK_SIDE:
+            after = after[1:]
+        rest = before + " " + after
+    rest = re.sub(rf"(^[{_DELIMIT}]+|[{_DELIMIT}]+$)", "", re.sub(r"\s+", " ", rest)).strip()
+    rest = re.sub(r"[（(]\s*[)）]", "", rest).strip()
+    return Side(found[0][2], rest)
+
+
+def heading_side(name: str, heading: str) -> str:
+    """The side a section heading lends a reading whose name states none:
+    an eye report prints `Comp. AL` in both columns and OD or OS above each
+    (#449). "" when the name states its own side or the heading states none."""
+    return "" if printed_side(name).side else printed_side(heading).side
 
 
 # A specimen word printed before the analyte: `血清促甲状腺激素`, `尿肌酐`,

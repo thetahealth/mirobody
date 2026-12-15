@@ -14,7 +14,9 @@ What one `ingest()` call does, in ONE transaction:
    replayed against exactly what was read;
 2. for each draft, inside its own savepoint: folds, parses, places the day,
    inserts the observation (a collision on the identity index is a retry,
-   not a duplicate, and is counted as skipped), then codes it and writes
+   not a duplicate, and is counted as skipped; a document's second reading
+   of one name at one time is told apart first, `REPEAT_RECORD_ID`), then
+   codes it and writes
    `th_coding_current`, `th_coding_history`, `th_coding_decision` and, for any
    code that carries a display name, `th_concept`;
 3. records the batch's verdict on the extraction row.
@@ -37,7 +39,7 @@ import hashlib
 import json
 import logging
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from datetime import date, datetime
 from typing import Any
@@ -150,6 +152,16 @@ REJECT_WRITE_ERROR = "write-error"
 #: A typed reading outside the ingestion range a device reading of the same
 #: code is held to (`indicator_valid_rules`): 血压 400/300.
 REJECT_OUT_OF_RANGE = "out-of-range"
+
+#: The `source_record_id` of a file's second, third... reading of one name at
+#: one time. A file has no record ids, so the identity index kept the first
+#: and counted the rest as stored replays: an eye report's left eye, printed
+#: under the right eye's name, and every keratometry round after the first
+#: (#449). Numbered by distinct printed reading (value, unit, side) in batch
+#: order, so a replay meets the same identities; the first keeps no id, as
+#: every file row before this did. A copy (a summary page repeating a detail
+#: row) takes its original's number and is skipped as before.
+REPEAT_RECORD_ID = "repeat:{n}"
 
 #: The fields that carry meaning for `fingerprint`: the verbatim layer and
 #: the time. Not the row id, not the coding, not `created_at`.
@@ -307,7 +319,10 @@ def prepare(
         raise Rejected(code)
 
     unit_part = parsed.unit_ucum or standardize.unit_key(unit_text)
-    local_key = f"{name_key}|{unit_part}"
+    # A side only the heading states keeps an uncoded left and right apart:
+    # both eyes' `Comp. AL` would otherwise be one local series (#449).
+    side = standardize.heading_side(name, _clean(draft.panel_text))
+    local_key = f"{name_key}|{unit_part}" + (f"|{side}" if side else "")
     stream_key = f"{local_key}|{provenance.source_kind}:{provenance.vendor or ''}"
     window = draft.window or window_for(name)
     ref_low, ref_high = standardize.parse_range(_clean(draft.ref_text))
@@ -795,9 +810,20 @@ async def ingest(
 
         aliases = await _load_aliases(tx, str(user_id))
         ranges = await value_ranges() if any(p.source_class == series.SOURCE_MANUAL for p in sources) else None
+        repeats: dict[tuple[Any, ...], dict[tuple[Any, ...], int]] = {}
         for ix, (draft, row_source) in enumerate(zip(drafts, sources, strict=True)):
             try:
                 row = prepare(draft, row_source, str(user_id), user_tz, now=now)
+                if row_source.source_kind == SOURCE_FILE and row["source_record_id"] is None:
+                    identity = (row["source_ref"], row["name_key"], row["observed_start"], row["observed_end"],
+                                row["member_of"])
+                    printed = repeats.setdefault(identity, {})
+                    n = printed.setdefault((row["value_text"], row["unit_text"], row["local_key"]), len(printed) + 1)
+                    if n > 1:
+                        # Prepared again rather than patched: the record id
+                        # is one of the fingerprint's fields.
+                        repeat = REPEAT_RECORD_ID.format(n=n)
+                        row = prepare(replace(draft, source_record_id=repeat), row_source, str(user_id), user_tz, now=now)
             except Rejected as e:
                 report.reject(e.reason)
                 continue
@@ -1637,6 +1663,7 @@ __all__ = [
     "REJECT_NO_TIME",
     "REJECT_WRITE_ERROR",
     "Rejected",
+    "REPEAT_RECORD_ID",
     "RETIRED_READINGS",
     "Report",
     "SOURCE_API",
