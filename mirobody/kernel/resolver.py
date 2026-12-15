@@ -45,6 +45,7 @@ from .bundle import (
     AXIS_CODE as _CODE,
     AXIS_COMPONENT as _COMPONENT,
     AXIS_LCN as _LCN,
+    AXIS_PROPERTY as _PROPERTY,
     AXIS_SYSTEM as _SYSTEM,
     AXIS_TIME as _TIME,
     BUNDLE_PATH as _BUNDLE,
@@ -84,7 +85,19 @@ _BLOCK_KINDS = {
     "!condition": "condition",
     "!ambiguous": "ambiguous",
     "!uncoded": "uncoded",
+    "!not_reading": "not_reading",
 }
+
+# Codes whose axes say they are about someone or something else: a name,
+# address, telephone or link; the room, the community's air, the clinician;
+# which device took a reading (device SYSTEM, Type or ID PROPERTY). Report
+# chrome reached them by its words: `Name` 19132-0 Mother's name, `室温`
+# 60832-3 Room temperature, `仪器` 41960-6 the type of an HbA1c device. Other
+# device properties stay answerable (a culture of an implanted device is the
+# person's result), as does an `[Identifier]` on a specimen (an APOE allele).
+_NOT_OF_THE_PERSON_PROPERTIES = frozenset({"Pn", "Addr", "Tele", "EmailAddr", "URI"})
+_NOT_OF_THE_PERSON_SYSTEMS = frozenset({"Room", "^Community", "Provider"})
+_DEVICE_METADATA_PROPERTIES = frozenset({"Type", "ID"})
 
 # A printed name that asks for the predicted (reference) value itself, which
 # `_switch_from_predicted` then leaves alone. `推算` is LOINC's Chinese for it.
@@ -650,9 +663,9 @@ class OfflineResolver:
 
     def _block_kind(self, term: str) -> str:
         """The `reason_kind` of a deliberate non-answer (a ``!category``,
-        ``!condition``, ``!ambiguous`` or ``!uncoded`` target in
-        resolver_overrides.tsv) when ANY surface variant of the term is one;
-        ``""`` when none is.
+        ``!condition``, ``!ambiguous``, ``!uncoded`` or ``!not_reading``
+        target in resolver_overrides.tsv) when ANY surface variant of the term
+        is one; ``""`` when none is.
 
         Every variant, not only the term as written: variant lookup is a new
         route into the index, so a block that knew one spelling would simply be
@@ -764,20 +777,59 @@ class OfflineResolver:
                 best_row, best_score = r, score
         return best_row
 
+    def not_a_reading(self, term: str) -> bool:
+        """Whether ``term`` is listed in resolver_overrides.tsv as printed on a
+        page but never a reading of the person (``!not_reading``): a report's
+        header or column title, an identifier, a scanner's setting, a record's
+        heading. The upload path drops such a row; `resolve` refuses it.
+
+        Only the listed names, not every name `resolve` refuses as
+        ``not_reading``: a name that merely REACHED a code about someone else
+        (`_not_of_the_person`) abstains and is kept, because a misread
+        analyte can land there too, and dropping it would lose the reading."""
+        term = (term or "").strip()
+        if not term:
+            return False
+        return self._block_kind(term) == "not_reading"
+
     def resolve(self, term: str) -> Resolution:
         """Resolve one free-text indicator name. Never raises on a miss."""
+        return self._not_of_the_person(self._resolve_name(term))
+
+    def _not_of_the_person(self, hit: Resolution) -> Resolution:
+        """``hit``, or a refusal when its code is about somebody or something
+        other than the person (`_NOT_OF_THE_PERSON_PROPERTIES` and its
+        neighbours). The code is kept as `rejected_code`, so the decision can
+        be audited, and the refusal carries no `rejected_reason`, which a
+        caller reads as two analytes disagreeing (`standardize.code`)."""
+        if not hit.resolved or not hit.loinc:
+            return hit
+        row = self._row_for_code(hit.loinc)
+        if row < 0:
+            return hit
+        prop, system = self._axis.field(row, _PROPERTY), self._axis.field(row, _SYSTEM)
+        if not (
+            prop in _NOT_OF_THE_PERSON_PROPERTIES
+            or system in _NOT_OF_THE_PERSON_SYSTEMS
+            or (system.endswith(" device") and prop in _DEVICE_METADATA_PROPERTIES)
+        ):
+            return hit
+        return Resolution(term=hit.term, candidates=hit.candidates, method="refused",
+                          rejected_code=hit.loinc, reason_kind="not_reading")
+
+    def _resolve_name(self, term: str) -> Resolution:
         term = (term or "").strip()
         if not term:
             return Resolution(term=term)
 
-        # Deliberate non-answers (a `!category`, `!condition`, `!ambiguous` or
-        # `!uncoded` target in the overrides file). "血脂" is four analytes and
-        # LOINC's lipid panels differ by which children they carry, so any
-        # single code assumes what was ordered. A panel term that HAS a real
-        # panel code ("blood pressure" -> 85354-9) still resolves, because a
-        # panel code says "expect components". All surface variants are
-        # checked, not just the term as written; `_block_kind` has the back
-        # door that requires.
+        # Deliberate non-answers (a `!category`, `!condition`, `!ambiguous`,
+        # `!uncoded` or `!not_reading` target in the overrides file). "血脂" is
+        # four analytes and LOINC's lipid panels differ by which children they
+        # carry, so any single code assumes what was ordered. A panel term
+        # that HAS a real panel code ("blood pressure" -> 85354-9) still
+        # resolves, because a panel code says "expect components". All surface
+        # variants are checked, not just the term as written; `_block_kind`
+        # has the back door that requires.
         kind = self._block_kind(term)
         if kind:
             return Resolution(term=term, method="refused", reason_kind=kind)
@@ -1591,6 +1643,10 @@ _REASON_SENTENCES = {
     "timing": "the name says when the sample was drawn, and no code of its analyte carries that draw",
     "unit_conflict": "the unit contradicts every code of this analyte",
     "unknown": "not in the lexical index, and no code is given rather than a guessed one",
+    "not_reading": (
+        "printed on the page but not a measurement of the person: a heading, a column title, an identifier, "
+        "a device's setting, a note, or the room or air around them"
+    ),
 }
 
 

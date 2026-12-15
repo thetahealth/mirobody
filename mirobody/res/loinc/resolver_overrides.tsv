@@ -441,6 +441,8 @@ açlık kan şekeri	Fasting glucose [Mass/volume] in Serum or Plasma
 #   !condition  a symptom or a diagnosis: standardize_complaint codes it
 #   !ambiguous  more than one code fits and nothing printed with it says which
 #   !uncoded    a real measurement LOINC has no code for
+#   !not_reading  printed on the page, never a reading of the person: the
+#               upload path drops the row, `resolve` refuses the name
 # These name a category with no panel code of its own, so any single code is
 # a wrong answer: "血脂" is four analytes and LOINC's lipid panels differ by
 # which children they include, so picking one is picking an assumption.
@@ -628,6 +630,86 @@ ache	!condition
 平均血小板体积	MPV
 血小板平均体积	MPV
 超敏C反应蛋白	hs-CRP
+
+# ══ Printed on the page, not a reading of the person ═════════════════════
+# A report's header and column titles, an identifier, a scanner's setting, a
+# record's heading, a note, the room's air: each sits on the page beside the
+# readings and is none of them, and each found a code by its words alone.
+# `!not_reading` refuses the name in `standardize_reading` and
+# `resolve_indicator`, and the upload path drops the row
+# (`indicator_extractor.names_a_reading` asks `OfflineResolver.not_a_reading`),
+# so one list serves both. A name that merely REACHES a code about someone
+# else (a person's name, the room) abstains by the code's axes instead
+# (`OfflineResolver._not_of_the_person`) and is kept: it may be a misread
+# analyte.
+#
+# What each answered before it was listed:
+#   姓名 (with a name beside it)  19139-5 Pathologist name
+#   检验科                       72281-9 days in therapeutic INR range
+#   Specimen ID                  10691-4 toxic mushroom identified
+#   单位                         51880-3 packed red-cell units given
+#   检测方法                     54453-6 semen analysis test method
+#   仪器                         41960-6 type of HbA1c measurement device
+#   备注, Comments               14869-2 pathologist review of blood tests
+#   Method (ECLIA beside it)     79983-3 left atrial end-systolic volume
+#   深度, Depth (16 cm)          9798-0  depth of a stone
+#   手术记录                     10214-5 anaesthesia duration
+#   Allergies                    45675-6, a history finding: a heading here
+#   心情 (不错 beside it)        97884-1 taking medicine for sleep or mood
+#   序列号                       104773-7 NCBI sample accession number
+#   室温, Room temperature       60832-3 Room temperature
+#   PM2.5                        106008-6 particle matter in the community
+# `Altitude` is NOT listed: the device catalogue codes a watch's altitude as
+# 41905-1 (res/catalog/metrics.tsv, ALTITUDE), and a typed `Altitude` that
+# refused would disagree with the device series of the same thing.
+# `心电图检查` is not listed either. With nothing beside it, it is the ECG
+# section's heading (standardize/panels.py); with a conclusion beside it,
+# 8612-4 (EKG study overall) is that conclusion's code, and a row here would
+# refuse both. The one rule that tells them apart by the missing value, "a
+# finding's code with no value is a heading", also refuses `LBC`, `TCT` and
+# `Axis`, whose finding codes are right with or without a value.
+姓名	!not_reading
+检验科	!not_reading
+Specimen ID	!not_reading
+单位	!not_reading
+检测方法	!not_reading
+仪器	!not_reading
+备注	!not_reading
+Comments	!not_reading
+Method	!not_reading
+序列号	!not_reading
+室温	!not_reading
+Room temperature	!not_reading
+PM2.5	!not_reading
+心情	!not_reading
+手术记录	!not_reading
+Allergies	!not_reading
+# A scanner's settings beside its image, which Chinese check-up PDFs print as
+# rows (#235): gain, depth, frame rate. Never their look-alikes, which are
+# readings: an echocardiogram's `AO` and `E/A`, and `MAP`; and `K`, `Na` and
+# `Ca` are analytes however short.
+深度	!not_reading
+Depth	!not_reading
+AO%	!not_reading
+D	!not_reading
+DR	!not_reading
+FR	!not_reading
+Frd	!not_reading
+Frq	!not_reading
+Gn	!not_reading
+PAT TIS	!not_reading
+S/A	!not_reading
+# An admission record's history headings (《病历书写基本规范》, 2010) and a
+# form's catch-all, stored as readings from the same PDFs (#235).
+主诉	!not_reading
+现病史	!not_reading
+既往史	!not_reading
+个人史	!not_reading
+婚育史	!not_reading
+月经史	!not_reading
+家族史	!not_reading
+其他	!not_reading
+其它	!not_reading
 
 # ══ device & wearable indicators ═══════════════════════════════════════════
 # Fourth sweep, prompted by the platform API docs: `POST /v1/data` says device

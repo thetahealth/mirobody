@@ -71,7 +71,8 @@ NFKC、统一大小写、拉丁词之间留一个空格、汉字旁不留空格�
 
 解析器内部（`kernel/resolver.py`）：
 
-- **有意不答的词拒绝编码，并说明原因。** `resolver_overrides.tsv` 里目标以 `!` 开头的词直接拒绝，目标就是拒绝的 `reason_kind`：`!category`（`血脂`、`lipid panel`）、`!condition`（`发烧`）、`!ambiguous`（没有尿检标题的 `KET`）、`!uncoded`（`BMR`）。所有表面变体都要检查，`lipid_panel` 绕不过去。
+- **有意不答的词拒绝编码，并说明原因。** `resolver_overrides.tsv` 里目标以 `!` 开头的词直接拒绝，目标就是拒绝的 `reason_kind`：`!category`（`血脂`、`lipid panel`）、`!condition`（`发烧`）、`!ambiguous`（没有尿检标题的 `KET`）、`!uncoded`（`BMR`）、`!not_reading`（`姓名`、`单位`、`Specimen ID`、超声仪的 `FR`）。所有表面变体都要检查，`lipid_panel` 绕不过去。上传路径会丢掉名称为 `!not_reading` 的行，两条路径用的是同一张表。
+- **关于别人的编码不算答案。** 名称落到某人的姓名、地址、电话或链接（PROPERTY 为 `Pn`、`Addr`、`Tele`、`EmailAddr`、`URI`），落到房间、社区空气或医护人员（SYSTEM 为 `Room`、`^Community`、`Provider`），或落到哪台设备做的测量（设备类 SYSTEM 且 PROPERTY 为 `Type` 或 `ID`），都按 `not_reading` 拒绝，原编码保留在 `rejected_code`。`Name` 曾落到 19132-0 *Mother's name*。和表里列出的名称不同，上传时这类行会保留、只是不编码：读错的检验名也可能落到这里。
 - **候选键，越具体越先试。** 先查别名表，再查索引：`resolver_overrides.tsv`、
   `aliases_src/zh_curated.tsv` 和 `zh.tsv` 是「这个词就是这个概念」的明确陈述，
   而索引命中只是所有表面字符串相同的 LOINC 行。然后试表面变体（全角、各种横线、
@@ -126,7 +127,7 @@ NFKC、统一大小写、拉丁词之间留一个空格、汉字旁不留空格�
 | --- | --- |
 | `coded` | 编码、所属序列、词表版本、规则，以及佐证（`name`、`property`、`scale`、`alias`） |
 | `needs-input` | `engine:no-match`、`name:ambiguous`、`unit:conflict`、`unit:missing`、`unit:unrecognized`、`scale:<类型>-vs-<量表>` |
-| `refused` | `engine:refused`（类别名称）、`alias:not-standard`、笔记 |
+| `refused` | `engine:refused`（类别名称，或不是本人读数的名称）、`alias:not-standard`、笔记 |
 
 `decision_id` 是折叠后的名称、单位、数值类型、词表版本和规则的哈希：折叠结果相同的读数共用一个决定，
 换新词表后的重新编码，就是在冻结的抽取结果上重放一遍 `code()`。
@@ -166,7 +167,7 @@ NFKC、统一大小写、拉丁词之间留一个空格、汉字旁不留空格�
 
 没有编码的读数会写明原因。`reasonKind` 是给程序判断用的词：`category`（请改问单项检查）、
 `condition`（症状或诊断，用 ICPC-3 编码）、`ambiguous`（由单位或报告分区决定）、
-`uncoded`（LOINC 没有对应编码）、`timing`（该时点没有编码）、`unit_conflict`、
+`uncoded`（LOINC 没有对应编码）、`timing`（该时点没有编码）、`not_reading`（表头、编号、仪器设置或室内空气，不是本人的测量）、`unit_conflict`、
 `unknown`（应上报的写法）。原因的句子在有编码被放弃时写在 `rejectedReason`，否则写在 `reason`：
 `血脂` 是「a category or several tests in one name」（一个类别或一个名称里有几项检查），
 查不到的写法是「not in the lexical index」（词表里没有）。`resolve_indicator`
