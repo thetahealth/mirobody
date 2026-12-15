@@ -147,6 +147,26 @@
 
 ### Fixed
 
+- **A chat session's title has one writer, and once set it stays.** Two
+  places wrote `th_sessions.summary`. An upload through chat that a client
+  flagged `isFirstMessage` wrote "file: " and the file names cut to ten
+  characters (`file: bloo...`), and never replaced a title. After a first
+  question the agent wrote a model's title, and did replace one. On the web
+  client's sessions the upload's write did nothing, since `/api/session`
+  had already made the row; the web client never sends the flag anyway. On a
+  session an upload reached first, it inserted a row with no
+  `query_user_id`, which the by-person history does not list, and its
+  `file: bloo...` title kept the model's title from ever being written:
+  reproduced on PostgreSQL 17 with the checked-in schema. The upload's
+  writer is gone and `isFirstMessage` is no longer read; a session with
+  files gets its title from the first question, like any other. The agent's
+  writer fills only an untitled session (`''`, `NULL`, `New Session`), in
+  one statement, so two turns titling at once leave the first title, and a
+  title a person gives a session will not be overwritten. How to tell:
+  `test_only_the_chat_module_writes_th_sessions` finds the two writers, and
+  `MIROBODY_TEST_POSTGRES_DSN=… pytest mirobody/tests/test_postgres_regressions.py -k title`
+  runs the database cases, which fail on the old writer.
+
 - **The 100-question benchmark passed answers that also asserted something
   wrong.** Its checks asked only whether the expected value appeared. Built
   from the gold of all 100 cases, an answer that gave a wrong value and then
