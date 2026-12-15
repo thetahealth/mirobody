@@ -216,9 +216,10 @@
   its column, the second and third keratometry rounds, and a check-up's
   urine 白细胞 after its blood 白细胞. The upload still reported them
   stored. The writer now numbers a file's repeats of one name and time
-  (`source_record_id` `repeat:2`, `repeat:3`), so each is stored, and a
-  replay of the same extraction is still skipped row for row. How to tell:
-  an eye report's `Comp. AL` shows two readings, one per eye.
+  that differ in value, unit or side (`source_record_id` `repeat:2`,
+  `repeat:3`), so each is stored; a copy (a summary page repeating a detail
+  row) and a replay of the same extraction are still skipped row for row.
+  How to tell: an eye report's `Comp. AL` shows two readings, one per eye.
 - **The vocabulary had no code for either eye, and no CD4 count (#449).**
   The 2026-09-20 cut dropped nine LOINC families whole (eye, obstetrics,
   audiology, cell markers, imaging, neonatal, genetics, GI, specimen) as
@@ -229,9 +230,18 @@
   specimen paperwork and exam doses; it drops tests on a donated blood
   product unit, volumes transfused and device attributes from every family;
   and it keeps a code's left, right and unsided siblings together or fails
-  the build. 66,159 codes (was 63,416): 3,008 added, 265 removed. How to
-  tell: `mirobody resolve "CD4+ T cells"` answers 24467-3, not a SARS-CoV-2
-  stimulation assay (101644-3), and `IOP OS` answers 79893-4.
+  the build. Inside those families it also drops what is no reading of the
+  person: a fetal size or age computed from other measurements, an
+  incubator's or a refraction instrument's settings, a sample's quality
+  flags, water and feed, and a cell population's response to a laboratory
+  stimulus. Their related names carry everyday words, and kept, they took
+  `头围` (a fetal weight formula), `TNF-α` (a CD4 stimulation ratio) and
+  `BPD` (the femur/BPD ratio). 65,841 codes (was 63,416): 2,695 added, 270
+  removed. `standardize_build/answer_snapshot.tsv` now records what 40,532
+  vocabulary names answer, and `test_answer_snapshot.py` fails when a cut
+  or an alias row moves one. How to tell: `mirobody resolve "CD4+ T cells"`
+  answers 24467-3, not a SARS-CoV-2 stimulation assay (101644-3), `IOP OS`
+  answers 79893-4, and `头围` still answers 9843-4.
 - **A side of the body printed with a reading did not reach its code
   (#449).** LOINC puts the side in the code (64742-0 is the right eye's
   axial length, 66067-0 the left's). The resolver now reads a side from the
@@ -243,8 +253,18 @@
   two sides keep two local series. The OCR and extraction prompts now keep
   a column's side heading with every block under it, and two sides with one
   value are no longer folded into one reading. `视力`, `骨密度` and
-  `T-score` abstain rather than answer a near-vision, heel or hip code. How
-  to tell: an eye report's two axial lengths chart as two series.
+  `T-score` abstain rather than answer a near-vision, heel or hip code. A
+  trailing `左右` is "about" (`病程10天左右`), not a side. How to tell: an
+  eye report's two axial lengths chart as two series.
+- **Some report names answered another test, or nothing.** `菌落计数`
+  answered thrombopoietin, `全血细胞计数（伴手工分类）` an M. tuberculosis
+  interferon release assay, `转铁蛋白受体` nothing, and `制造商名称`
+  LOINC's device manufacturer field. The two blood counts now answer the
+  panels LOINC's reviewed Chinese names give them (57022-6, 57782-5), the
+  transferrin receptor the soluble one (30248-9); a colony count, multidrug
+  resistance, a resistive or pulsatility index and turbidity, none of which
+  names its specimen or vessel, abstain as `ambiguous`; a device's name and
+  maker as `not_reading`. How to tell: `mirobody resolve 菌落计数` abstains.
 - **A blood-group antigen read `Jk^a antibody`.** LOINC's newer consumer
   names write the antigen with a caret; the label now reads `Jk(a)`, as
   LOINC's older names and blood banks write it.

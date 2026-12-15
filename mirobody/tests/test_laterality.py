@@ -43,6 +43,8 @@ def test_a_printed_side_is_read_and_taken_off_the_name(text, side, rest):
     "OD/OS", "右 左",
     # Letters a side word is made of, inside another word.
     "OD值", "左旋肉碱", "左甲状腺素", "右美沙芬", "FVC(L)", "Os calcis", "LV EF", "血红蛋白",
+    # 左右 closing a phrase is "about", not two sides and not the right one.
+    "血糖5.6左右", "病程大约10天左右", "心率80次/分左右", "左右",
 ])
 def test_no_side_is_read_where_none_or_two_are_printed(text):
     assert printed_side(text).side == ""
@@ -52,6 +54,14 @@ def test_a_heading_lends_its_side_only_to_a_name_that_states_none():
     assert heading_side("Comp. AL", "轴长值 OS | 左") == SIDE_LEFT
     assert heading_side("IOP OD", "OS") == ""  # the name's own side is read from the name
     assert heading_side("Comp. AL", "角膜曲率值") == ""
+    assert heading_side("血红蛋白", "入院记录：病程大约10天左右") == ""
+
+
+def test_an_about_in_the_heading_leaves_an_unsided_decision_as_it_was():
+    """`左右` read as the right side put `side=right` into a haemoglobin's
+    decision id and `|right` onto its local series."""
+    plain, about = _code("血红蛋白", "g/L", "血常规"), _code("血红蛋白", "g/L", "入院记录：病程大约10天左右")
+    assert (plain.decision_id, plain.series_id) == (about.decision_id, about.series_id)
 
 
 # ── the resolver ──────────────────────────────────────────────────────────────
@@ -245,6 +255,30 @@ def test_the_cut_keeps_a_reading_family_s_readings_and_drops_its_paperwork():
     assert gate(_row("x6", "RAD", "Chest", component="Fluoroscopy time")) == "reading:procedure-metric"
 
 
+@pytest.mark.parametrize("cls, system, component, method, why", [
+    # Computed from other measurements: its related names list each of them,
+    # so `头围` answered a fetal weight formula. Dated from the mother's own
+    # dates, a gestational age is kept.
+    ("OB.US", "^Fetus", "Body weight", "US+Estimated from AC&BPD&FL&HC", "reading:derived-estimate"),
+    ("OB.US", "^Fetus", "Gestational age", "US+Estimated from last menstrual period", ""),
+    ("OB.US", "^Fetus", "Body weight", "US+Estimated", ""),
+    # An incubator's settings and a refraction instrument's mode.
+    ("NEONAT", "Infant microenvironment.incubator", "Fan speed", "", "reading:device-setting"),
+    ("EYE.REFRACTION", "Eye.right", "Cylinder mode", "", "reading:device-setting"),
+    # The sample's quality and the water around it, not the person.
+    ("SPEC", "Ser/Plas", "Sample hemolyzed", "", "reading:specimen-bookkeeping"),
+    ("SPEC", "Water", "Hardness", "", "reading:environment"),
+    # A laboratory stimulation: `TNF-α` answered it over the serum cytokine.
+    ("CELLMARK", "Bld", "Cells.CD4.Tumor necrosis factor.alpha-expressing/Cells.CD4", "",
+     "reading:functional-assay"),
+    ("CELLMARK", "Bld", "Cells.CD4", "", ""),
+])
+def test_the_cut_drops_what_was_computed_set_or_stimulated(cls, system, component, method, why):
+    from standardize_build.loinc_cut import gate
+
+    assert gate(_row("z", cls, system, component=component, method=method)) == why
+
+
 def test_the_cut_drops_what_is_not_about_the_person():
     from standardize_build.loinc_cut import not_the_person
 
@@ -253,6 +287,9 @@ def test_the_cut_drops_what_is_not_about_the_person():
     assert not_the_person(_row("y3", "DEVICES", "{Device}", scale="Nom", component="Serial number")) == \
         "foreign:device-attribute"
     assert not_the_person(_row("y4", "CHEM", "Ser/Plas", prop="MCnc", component="Glucose")) == ""
+    # A kept panel subclass that tests a product unit.
+    from standardize_build.loinc_cut import gate
+    assert gate(_row("y5", "PANEL.MICRO", "Platelets^BPU", scale="-")) == "foreign:product-unit"
 
 
 def test_a_side_set_is_kept_whole_or_the_build_fails():

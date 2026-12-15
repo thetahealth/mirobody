@@ -142,10 +142,10 @@ resolve("血脂").resolved                                     # False    a cate
 | Claim | Check it |
 | --- | --- |
 | **803/803** on the tests an ordinary checkup prints, in English, Chinese, Japanese, Russian, Estonian and Turkish | [`test_engine_coverage.py`](mirobody/tests/test_engine_coverage.py) prints the score |
-| **66,159 LOINC 2.83 codes** and **1,063,921 names** pointing at them: LOINC's own 21 languages, plus report spellings added one reviewed row at a time | [`fhir_loinc_bundle.NOTICE`](mirobody/res/loinc/fhir_loinc_bundle.NOTICE) · [`resolver_overrides.tsv`](mirobody/res/loinc/resolver_overrides.tsv) |
+| **65,841 LOINC 2.83 codes** and **1,059,621 names** pointing at them: LOINC's own 21 languages, plus report spellings added one reviewed row at a time | [`fhir_loinc_bundle.NOTICE`](mirobody/res/loinc/fhir_loinc_bundle.NOTICE) · [`resolver_overrides.tsv`](mirobody/res/loinc/resolver_overrides.tsv) |
 | **345 UCUM units** with dimensional analysis, and **902 catalogue members for device and laboratory indicators** | [Standardization](docs/standardization.md) · [Device crosswalk](docs/device-crosswalk.md) |
 | 23andMe, AncestryDNA, WeGene, MyHeritage and FamilyTreeDNA exports and VCF (GRCh37 or GRCh38) give **the same 13 calls across 12 genes** on packaged public 1000 Genomes samples | [`test_packaged_examples.py`](benchmarks/genomics/test_packaged_examples.py) · [Public genotype examples](mirobody/testing/genomics/README.md) |
-| The package names its vocabulary: `mirobody.BUNDLE_VERSION` is `loinc-2.83+2026.12.14-1e85bf5ded10` | `python -c "import mirobody; print(mirobody.BUNDLE_VERSION)"` |
+| The package names its vocabulary: `mirobody.BUNDLE_VERSION` is `loinc-2.83+2026.12.15-ec3372e434ed` | `python -c "import mirobody; print(mirobody.BUNDLE_VERSION)"` |
 | Public health-agent benchmarks: [ESL-Bench](https://huggingface.co/datasets/mirobody/ESL-Bench), [MedHall-Bench](https://huggingface.co/datasets/mirobody/MedHall-Bench), [MedHarm-Bench](https://huggingface.co/datasets/mirobody/MedHarm-Bench) | [`mirobody-eval`](https://github.com/thetahealth/mirobody-eval) · [`benchmarks/`](benchmarks/README.md) |
 
 ## What stays on your machine

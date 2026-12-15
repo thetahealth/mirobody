@@ -242,7 +242,7 @@ when the resolver answered, and an extension records how
       {"url": "scale", "valueString": "Qn"},
       {"url": "system", "valueString": "Ser/Plas"},
       {"url": "unitRecognized", "valueBoolean": true},
-      {"url": "bundle", "valueString": "loinc-2.83+2026.12.14-1e85bf5ded10"},
+      {"url": "bundle", "valueString": "loinc-2.83+2026.12.15-ec3372e434ed"},
       {"url": "rejectedCode", "valueString": "13457-7"},
       {"url": "rejectedReason", "valueString": "the name alone gives 13457-7 (MCnc/Qn)"}
     ]
@@ -358,9 +358,9 @@ history row records the old coding and the cause.
 
 Standardization here is not a lookup table but a complete terminology-normalization system:
 
-- **66,159 codes**, cut from LOINC 2.83 by one rule in one pass: laboratory
+- **65,841 codes**, cut from LOINC 2.83 by one rule in one pass: laboratory
   and clinical observations, narrative and document scales dropped, panels
-  kept for the laboratory and vital-sign subclasses. **1,063,921 folded
+  kept for the laboratory and vital-sign subclasses. **1,059,621 folded
   designations** point at them, from the component, the long and short names,
   the related names, the display and consumer names and the 21 linguistic
   variants the release ships (`res/loinc/fhir_loinc_bundle.NOTICE`).
@@ -441,7 +441,7 @@ runtime rather than in a comment that can drift:
 
 ```python
 >>> import mirobody; mirobody.BUNDLE_VERSION
-'loinc-2.83+2026.12.14-1e85bf5ded10'
+'loinc-2.83+2026.12.15-ec3372e434ed'
 ```
 
 The release, the cut date, and a digest over the bundle's own members — so a
@@ -451,14 +451,16 @@ to be the same corpus, which the package version alone never told you.
 version number; `res/loinc/fhir_loinc_bundle.NOTICE` does, and
 `scripts/stamp_bundle_version.py --check` keeps the stamp honest.
 
-**What the cut contains.** 66,159 of the 99,737 ACTIVE codes in 2.83, chosen
+**What the cut contains.** 65,841 of the 99,737 ACTIVE codes in 2.83, chosen
 by rule rather than by hand (`standardize_build/loinc_cut.py`). The question
 for every code is whether it can carry one result about a person: CLASSTYPE
 laboratory or clinical; CLASS families that never hold a reading dropped
 (surveys, documents, administrative); the eye, obstetric, audiology,
 cell-marker, imaging, neonatal, genetics, GI and specimen families kept for
 the codes that take a value (not their orders, dates, spectacle
-prescriptions, specimen paperwork or exam doses); SCALE_TYP `Doc`, `Nar`,
+prescriptions, specimen paperwork and quality flags, instrument settings,
+values computed from other measurements, laboratory stimulations or exam
+doses); SCALE_TYP `Doc`, `Nar`,
 `-`, `Set` and `Multi` dropped; physical-exam classes kept only at `Qn` or
 `Ord`; panels kept for the laboratory subclasses plus the vital-sign and
 personal-record ones; a test on a donated blood product unit, a volume
@@ -472,6 +474,14 @@ The 2026-09-20 cut dropped those nine families whole (63,416 codes), and the
 benchmark it was measured on has no case from any of them, so the loss did
 not show until an eye report did (#449): it had no code for either eye's
 axial length or pressure, for a CD4 count, a DXA T-score or fetal biometry.
+Taken back whole, the same families moved names the benchmark does not
+hold either: a fetal weight computed from four measurements answered `头围`,
+a CD4 stimulation ratio `TNF-α`. The cut now drops such codes, and
+`standardize_build/answer_snapshot.tsv` records what each of 40,532
+vocabulary names answers (every alias and override row, every reviewed
+Chinese display name, the long name of every top-5,000 code), so a cut or
+an alias row that moves one fails `test_answer_snapshot.py` and shows in
+review as a diff of that file.
 
 1.4.x stayed on 2.82 for a reason that no longer exists: the axis table and the
 corpus were built from different sources and joined through a folded

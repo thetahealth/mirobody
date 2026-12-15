@@ -304,5 +304,5 @@ Storing, charting, and Garmin, Oura or WHOOP data are the running
 application, one `./deploy.sh` away and covered by the `mirobody` skill.
 Coverage is 803/803 on the tests an ordinary checkup prints, in English,
 Chinese (Simplified and Traditional), Japanese, Russian, Estonian and Turkish, against
-bundle `loinc-2.83+2026.12.14-1e85bf5ded10`. Beyond those panels, expect
+bundle `loinc-2.83+2026.12.15-ec3372e434ed`. Beyond those panels, expect
 gaps, and prefer a reported gap to a confident guess.

@@ -498,7 +498,9 @@ _SIDE_PATTERNS: tuple[tuple[re.Pattern[str], str | None], ...] = (
     (re.compile(rf"[（(]\s*([右左双雙両])\s*[{_CJK_MARKER}]?\s*[)）]"), None),
     (re.compile(rf"([右左双雙両])(?=[{_CJK_BODY}])"), None),
     (re.compile(rf"(?:^|(?<=[{_DELIMIT}]))([右左双雙両])(?=$|[{_DELIMIT}])"), None),
-    (re.compile(rf"(?<=[㐀-鿿A-Za-z0-9{_DELIMIT}])[{_DELIMIT}]*([右左])\s*$"), None),
+    # Not the second half of 左右, which closes a phrase as "about" (`血糖5.6左右`,
+    # `病程10天左右`): read as a side, it split an unsided reading's series.
+    (re.compile(rf"(?<=[㐀-鿿A-Za-z0-9{_DELIMIT}])(?<![左右])[{_DELIMIT}]*([右左])\s*$"), None),
     # Oculus dexter, sinister, uterque: only a token of its own, so `OD值`
     # (an assay's optical density) is not an eye.
     (re.compile(rf"(?:^|(?<=[{_DELIMIT}]))(OD|OS|OU)(?=$|[{_DELIMIT}])"), None),

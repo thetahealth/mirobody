@@ -1067,6 +1067,32 @@ async def test_a_documents_second_reading_of_one_name_is_stored_not_skipped(data
     assert await observations.erase("1", source_ref="th_files:synthetic-eye.pdf") == 8
 
 
+async def test_a_documents_copy_of_a_reading_is_still_a_replay(database):
+    """Numbering every repeat would store twice what a summary page copies
+    from a detail table; before #449 the identity index skipped the copy, and
+    it still does. Two eyes with one value differ by the heading's side, and
+    stay two."""
+    from mirobody.collect import observations
+
+    file = observations.Provenance("extracted", observations.SOURCE_FILE, "th_files:synthetic-copy.pdf")
+    at = datetime(2026, 11, 1, tzinfo=UTC)
+
+    def draft(name, value, unit, panel):
+        return observations.Draft(name_text=name, value_text=value, unit_text=unit, panel_text=panel, observed_start=at)
+
+    drafts = [
+        draft("白细胞", "6.1", "10^9/L", "血常规"),
+        draft("Comp. AL", "23.47", "mm", "轴长值 OD | 右"),
+        draft("Comp. AL", "23.47", "mm", "轴长值 OS | 左"),
+        draft("白细胞", "6.1", "10^9/L", "异常结果汇总"),
+    ]
+    report = await observations.ingest("1", drafts, file, user_tz="UTC")
+    assert (report.inserted, report.skipped) == (3, 1)
+    stored = await database("SELECT name_text, source_record_id FROM v_observation ORDER BY row_ix", log_sql=False)
+    assert [(r["name_text"], r["source_record_id"]) for r in stored] == [
+        ("白细胞", None), ("Comp. AL", None), ("Comp. AL", "repeat:2")]
+
+
 async def test_each_eye_is_coded_to_its_own_series_and_a_recode_keeps_it(database, monkeypatch):
     """#449, from the stored row to its series: a side the heading prints
     picks the eye's code (64742-0 right, 66067-0 left), a name with no side

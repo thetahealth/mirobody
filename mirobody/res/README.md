@@ -33,7 +33,7 @@ the second is a manifest of data that is deliberately NOT in the checkout.
 
 | File | What it is | Read by |
 | --- | --- | --- |
-| `loinc/fhir_loinc_bundle.tar.gz` | LOINC 2.83, cut to 66,159 codes. The resolver's whole vocabulary | `kernel.bundle.BUNDLE_PATH` |
+| `loinc/fhir_loinc_bundle.tar.gz` | LOINC 2.83, cut to 65,841 codes. The resolver's whole vocabulary | `kernel.bundle.BUNDLE_PATH` |
 | `loinc/fhir_loinc_bundle.NOTICE` | LOINC's required notice and the cut rule | prose; LOINC licence §9 |
 | `loinc/aliases_src/zh.tsv` | Chinese designations claimed from LOINC's linguistic variants | `kernel.bundle.alias_source_files` |
 | `loinc/aliases_src/zh_curated.tsv` | our corrections to the above, and they win | same |

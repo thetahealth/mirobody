@@ -7,7 +7,7 @@ leaves here is a LOINC column with its content unchanged.
 
 The question for every code is whether it can carry one result about a
 person: their body, a specimen of theirs, or the fetus they carry. The rule,
-measured on LOINC 2.83 (66,159 of 99,737 ACTIVE codes):
+measured on LOINC 2.83 (65,841 of 99,737 ACTIVE codes):
 
     STATUS == ACTIVE
     and CLASSTYPE in {1 laboratory, 2 clinical}
@@ -30,7 +30,12 @@ of them, so the loss did not show (#449): every left- and right-eye code
 (axial length 64742-0/66067-0, intraocular pressure 79892-6/79893-4), CD4
 count 24467-3 and the CD4/CD8 ratio, fetal biometry, DXA T-scores and liver
 stiffness. A name for one of them answered nothing or a wrong code: `CD4+ T
-cells` answered a SARS-CoV-2 stimulation assay (101644-3).
+cells` answered a SARS-CoV-2 stimulation assay (101644-3). Taken back whole,
+the same families brought codes that are no reading of the person and whose
+related names carry everyday words: a fetal weight computed from four
+measurements answered `头围`, a CD4 cytokine-stimulation ratio `TNF-α`.
+`reading_gate` drops them, and `answer_snapshot.tsv` shows every name whose
+answer a new cut changes.
 
 Usage:
     python -m standardize_build.loinc_cut --loinc /path/to/Loinc_2.83 --out mirobody/standardize/data/loinc
@@ -72,8 +77,37 @@ NOT_A_MEASURE = frozenset({"TmStp", "TmStpRange", "Date", "DateRange", "Addr", "
 #: them, retinal laser parameters, eye-history questions.
 NOT_A_READING_CLASS = frozenset({"EYE.CONTACT_LENS", "EYE.GLASSES", "EYE.LENSOMETRY", "EYE.RETINAL_RX", "EYE.HX",
                                  "EYE.HX.NEI"})
-#: A specimen's own bookkeeping and the analyser's interference indices.
-SPEC_BOOKKEEPING = re.compile(r"interference index|^Specimen collection|^Number of specimens", re.I)
+#: A specimen's own bookkeeping, its quality flags and the laboratory's own
+#: steps: the sample's age, transport and refusal, a hemolysed or clotted
+#: tube, a urine's temperature at collection (a drug test's tamper check), an
+#: internal control, a culture's growth, flow cytometry's event count. Kept
+#: with their families, they answered `标本年龄`, `细胞生长` and `内部对照结果`.
+SPEC_BOOKKEEPING = re.compile(
+    r"interference index|^Specimen collection|^Number of specimens|^Specimen age|^Specimen sent|"
+    r"^Internal control|^Refused specimen|pH acceptable|^Weight container|^Collection interval|"
+    r"^Sample (hemolyzed|icteric|lipemic)|^Cell growth|^Events counted|^Cell suspension|^Packed erythrocytes$",
+    re.I,
+)
+#: A fetal size or age computed from other measurements or read off a
+#: reference curve (`Body weight` by `US+Estimated from AC&BPD&FL&HC`,
+#: `Occipital frontal diameter` by `US.estimated from ASUM 2000`). Its
+#: related names carry every measurement it is computed from, so kept,
+#: `头围`, `Head circumference`, `二顶径` and `股骨长度` each answered a
+#: fetal weight formula. An age dated from the mother's own
+#: dates (last period, ovulation, the chosen delivery date) is kept.
+DERIVED_ESTIMATE = re.compile(
+    r"stimated from (?!last menstrual period|ovulation date|selected delivery date|conception|LMP\b|EDD\b)", re.I)
+#: An incubator's or a refraction instrument's settings: the device, not the
+#: person in or behind it.
+DEVICE_SETTING = re.compile(r"\bmode\b|^Lens used|Viewing distance|vertex distance", re.I)
+INSTRUMENT_SYSTEMS = ("Infant microenvironment",)
+#: Water, feed, the air in transit: what a test measured around the person.
+ENVIRONMENT_SYSTEMS = frozenset({"Water", "Feed", "Envir", "Air", "Food"})
+#: A cell population's response to a stimulus in the laboratory (`CD4 TNF
+#: alpha-expressing`, `CMV antigen stimulated CD107a+b expressing`): a
+#: research assay whose related names list the cytokine, and `TNF-α` then
+#: answered it rather than the serum cytokine (3074-2).
+FUNCTIONAL_ASSAY = re.compile(r"expressing|stimulated", re.I)
 #: An exam's own metrics: fluoroscopy time and radiation dose.
 RAD_PROCEDURE = re.compile(r"^Fluoroscopy|dose\b", re.I)
 #: A blood product unit is not the person it is transfused into, and an
@@ -132,8 +166,10 @@ def gate(row: dict[str, str]) -> str:
             return why
     if family(cls) == "PANEL":
         # Panels are organizers, not readings: their SCALE is "-" by design
-        # and the scale gate does not apply to them.
-        return "" if panel_subclass(cls) in PANEL_KEEP else "panel"
+        # and the scale gate does not apply to them. A kept subclass can
+        # still test a product unit: 90425-0, culture of a platelet unit,
+        # answered `BPU ID` once the unit's own codes were cut.
+        return not_the_person(row) if panel_subclass(cls) in PANEL_KEEP else "panel"
     scale = row["SCALE_TYP"]
     if scale in DROP_SCALES:
         return "scale"
@@ -146,8 +182,9 @@ def reading_gate(row: dict[str, str]) -> str:
     """Why a code of a reading family is out, or "": it must take a value
     (Qn, Ord or OrdQn; a family's Nom codes are mostly device and image
     metadata), observe rather than order, measure rather than date, and be
-    about the person rather than their spectacles, a specimen's paperwork
-    or the exam's own dose."""
+    about the person rather than their spectacles, a specimen's paperwork,
+    an instrument's settings, the environment, a value computed from other
+    measurements or a laboratory stimulation, or the exam's own dose."""
     cls = row["CLASS"]
     if row["SCALE_TYP"] not in READING_SCALES:
         return "reading:scale"
@@ -157,8 +194,17 @@ def reading_gate(row: dict[str, str]) -> str:
         return "reading:when-or-who"
     if cls in NOT_A_READING_CLASS:
         return "reading:not-the-person"
-    if family(cls) == "SPEC" and SPEC_BOOKKEEPING.search(row["COMPONENT"]):
+    if SPEC_BOOKKEEPING.search(row["COMPONENT"]) or (row["COMPONENT"] == "Clot" and row["SYSTEM"] == "XXX") \
+            or (family(cls) == "SPEC" and row["PROPERTY"] == "Temp" and row["SYSTEM"] == "Urine"):
         return "reading:specimen-bookkeeping"
+    if family(cls) == "OB" and DERIVED_ESTIMATE.search(row["METHOD_TYP"]):
+        return "reading:derived-estimate"
+    if row["SYSTEM"].startswith(INSTRUMENT_SYSTEMS) or (family(cls) == "EYE" and DEVICE_SETTING.search(row["COMPONENT"])):
+        return "reading:device-setting"
+    if row["SYSTEM"] in ENVIRONMENT_SYSTEMS:
+        return "reading:environment"
+    if family(cls) == "CELLMARK" and FUNCTIONAL_ASSAY.search(row["COMPONENT"]):
+        return "reading:functional-assay"
     if family(cls) == "RAD" and RAD_PROCEDURE.search(row["COMPONENT"]):
         return "reading:procedure-metric"
     return ""

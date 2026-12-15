@@ -157,8 +157,10 @@ REJECT_OUT_OF_RANGE = "out-of-range"
 #: one time. A file has no record ids, so the identity index kept the first
 #: and counted the rest as stored replays: an eye report's left eye, printed
 #: under the right eye's name, and every keratometry round after the first
-#: (#449). Numbered in batch order, so a replay meets the same identities; the
-#: first keeps no id, as every file row before this did.
+#: (#449). Numbered by distinct printed reading (value, unit, side) in batch
+#: order, so a replay meets the same identities; the first keeps no id, as
+#: every file row before this did. A copy (a summary page repeating a detail
+#: row) takes its original's number and is skipped as before.
 REPEAT_RECORD_ID = "repeat:{n}"
 
 #: The fields that carry meaning for `fingerprint`: the verbatim layer and
@@ -808,14 +810,15 @@ async def ingest(
 
         aliases = await _load_aliases(tx, str(user_id))
         ranges = await value_ranges() if any(p.source_class == series.SOURCE_MANUAL for p in sources) else None
-        repeats: dict[tuple[Any, ...], int] = {}
+        repeats: dict[tuple[Any, ...], dict[tuple[Any, ...], int]] = {}
         for ix, (draft, row_source) in enumerate(zip(drafts, sources, strict=True)):
             try:
                 row = prepare(draft, row_source, str(user_id), user_tz, now=now)
                 if row_source.source_kind == SOURCE_FILE and row["source_record_id"] is None:
                     identity = (row["source_ref"], row["name_key"], row["observed_start"], row["observed_end"],
                                 row["member_of"])
-                    repeats[identity] = n = repeats.get(identity, 0) + 1
+                    printed = repeats.setdefault(identity, {})
+                    n = printed.setdefault((row["value_text"], row["unit_text"], row["local_key"]), len(printed) + 1)
                     if n > 1:
                         # Prepared again rather than patched: the record id
                         # is one of the fingerprint's fields.

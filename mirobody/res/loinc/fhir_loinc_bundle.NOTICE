@@ -13,16 +13,16 @@ Source: LOINC release 2.83 (LoincTable/Loinc.csv, AccessoryFiles/LinguisticVaria
 
 Bundle members and their LOINC sources:
 
-  axis_fields.bin / axis_index.npz    66159 codes: LOINC_NUM, COMPONENT, PROPERTY, SCALE_TYP,
+  axis_fields.bin / axis_index.npz    65841 codes: LOINC_NUM, COMPONENT, PROPERTY, SCALE_TYP,
                                       SYSTEM, METHOD_TYP, LONG_COMMON_NAME, TIME_ASPCT, CLASS, each
                                       copied unchanged, plus two folded copies for lookup.
   corpus_names.bin / corpus_names.npz LONG_COMMON_NAME per code, same row order.
-  alias_keys.bin / alias_index.npz    1063921 folded designations -> codes, from COMPONENT,
+  alias_keys.bin / alias_index.npz    1059621 folded designations -> codes, from COMPONENT,
                                       SHORTNAME, LONG_COMMON_NAME, RELATEDNAMES2, DisplayName and
                                       CONSUMER_NAME, and from these linguistic variants:
                                       arJO32, csCZ33, deAT24, deDE15, elGR17, esAR7, esES12, esMX28, etEE10, frBE23, frCA8, frFR18, itIT16, koKR13, nlNL22, plPL29, ptBR11, ruRU20, trTR19, ukUA30, zhCN5.
   loinc_rank_bonus.npy                a tie-breaker per row from COMMON_TEST_RANK.
-  loinc_skip.txt                      33578 ACTIVE codes the cut leaves out (see below).
+  loinc_skip.txt                      33896 ACTIVE codes the cut leaves out (see below).
   loinc_units.tsv                     EXAMPLE_UCUM_UNITS per code.
 
 The cut (standardize_build/loinc_cut.py): STATUS ACTIVE; CLASSTYPE laboratory or
@@ -36,7 +36,7 @@ unit, volumes transfused and device attributes dropped; the device base table
 and the catalogue whitelisted; rows carrying EXTERNAL_COPYRIGHT_NOTICE dropped
 rather than reproduced; a code's left, right and unsided siblings kept together
 or not at all. Counts by reason:
-  class 9562, classtype 12437, foreign:device-attribute 13, foreign:product-unit 249, foreign:transfused 9, hp-scale 523, licence 155, panel 716, reading:not-the-person 258, reading:procedure-metric 3, reading:scale 7664, reading:specimen-bookkeeping 19, reading:when-or-who 55, scale 1915, status 12668, whitelist 1
+  class 9562, classtype 12437, foreign:device-attribute 13, foreign:product-unit 254, foreign:transfused 9, hp-scale 523, licence 155, panel 716, reading:derived-estimate 246, reading:device-setting 22, reading:environment 7, reading:functional-assay 16, reading:not-the-person 258, reading:procedure-metric 3, reading:scale 7664, reading:specimen-bookkeeping 41, reading:when-or-who 55, scale 1915, status 12668, whitelist 1
 
 Rows are dropped, never edited; every value here is a LOINC value. The input
 spellings under res/loinc/aliases_src/ and res/loinc/resolver_overrides.tsv are this
