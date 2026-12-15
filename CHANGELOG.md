@@ -114,6 +114,8 @@
   it again. `mirobody recode` codes stored readings with the new vocabulary;
   a reading with no side printed near it keeps the decision id it had.
 - A request id is read from `X-Request-Id` only; `X-Trace-Id` is ignored.
+- **langchain 1.4.9 is the oldest supported.** An existing environment needs
+  `pip install -U deepagents langchain` (the Docker image already has both).
 - Removed names, for code that imports Mirobody: `MedicationConcept.same_drug`
   (`mirobody.kernel.meds`), `rare_variant_gate`, `compare_reported_diplotype`,
   `RareVariantGate` and `PhenotypeChange` (`mirobody.standardize.pgx`),
@@ -264,6 +266,27 @@
   stopped declaring (asyncpg, boto3, pgvector, polars, redis, sentry_sdk,
   tqdm, zhconv); they are off the list. How to tell: `git grep -w` for any of
   these names finds nothing outside this file.
+- **The agent does two things through deepagents and langchain that it used
+  to do itself.** `langchain>=1.4.4` is `langchain>=1.4.9`, the first release
+  with `ModelRefusalMiddleware`; deepagents' floor, 0.7.33, already has the
+  public argument used below.
+  - *Filesystem permissions.* The harness passed its mount permissions to
+    `FilesystemMiddleware` through a private argument, `_permissions`, which
+    deepagents deprecated in 0.7.31 and removes in 0.9.0; every summary of a
+    long conversation logged the warning. It passes `permissions`.
+  - *A refusal.* langchain's `ModelRefusalMiddleware` is in deepagents'
+    default stack from some release on (0.7.48 has it, 0.7.31 did not), so a
+    model's refusal ended a turn two ways depending on the installed version.
+    `harness.standard_middleware` names it, and the entry under Fixed says
+    what the person sees.
+  `harness.provider_key` also asked deepagents for the provider key and then
+  worked it out again as a fallback; it asks once, and
+  `test_upstream_seams.py` fails if that function moves. Prompt caching is
+  unchanged: `UniversalPromptCachingMiddleware` keeps the block-level
+  breakpoints the entry under Fixed describes, which a relay to Bedrock needs
+  and deepagents' own Anthropic middleware does not set. How to tell: no
+  `_permissions` deprecation warning in a long conversation, and `pytest -q
+  mirobody/tests/test_model_refusal.py` passes.
 - **The list of gates is written once, and it is the list CI runs.**
   AGENTS.md said to run five commands before calling a change done. CI runs
   eleven, and the one that kept a branch red this month, `python -m unittest
@@ -537,13 +560,15 @@
   '27B size' docs/local-models-roadmap.md` prints nothing.
 - **A model that declines to answer is shown declining, not as a failure of
   the service.** deepagents 0.7.48 puts langchain's `ModelRefusalMiddleware`
-  in its default stack (0.7.23 did not), and it raises `ModelRefusalError`
-  when a reply is a refusal block. The turn had one handler for every
-  unexpected exception, so the person read "The service hit an internal
-  error (ModelRefusalError). Please try again", for a reply that was no
-  error of the service and that a retry does not change. The turn now shows
-  the model's own words as its answer, or, when it gave none, one sentence
-  in the asker's language. How to tell: `pytest -q
+  in its default stack, and it raises `ModelRefusalError` when a reply is a
+  refusal block. The turn had one handler for every unexpected exception, so
+  the person read "The service hit an internal error (ModelRefusalError).
+  Please try again", for a reply that was no error of the service and that
+  a retry does not change. On a deepagents without the middleware the same
+  reply ended the turn with no answer. The harness now adds the middleware
+  on every version, and the turn shows the model's own words as its answer,
+  or, when it gave none, one sentence in the asker's language. How to tell:
+  `pytest -q
   mirobody/tests/test_model_refusal.py` builds the agent with a model that
   answers with a refusal block and reads the words back as text.
   `test_upstream_seams.py` also checks the four private upstream names the

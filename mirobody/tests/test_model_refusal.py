@@ -1,10 +1,11 @@
 """A model that declines answers in its own words; the turn does not fail.
 
-deepagents 0.7.48 puts langchain's `ModelRefusalMiddleware` in its default
-stack, which raises `ModelRefusalError` when the model's reply is a refusal
-block. The turn's catch-all then told the person "The service hit an internal
-error (ModelRefusalError). Please try again", for a reply that was neither an
-error of the service nor one a retry changes.
+langchain's `ModelRefusalMiddleware` raises `ModelRefusalError` when the
+model's reply is a refusal block. deepagents 0.7.48 has it in its default
+stack and 0.7.31 does not, so the same reply ended a turn two ways: as "The
+service hit an internal error (ModelRefusalError). Please try again", or with
+no answer at all. The harness names the middleware itself, and the turn shows
+what the model said.
 """
 
 from __future__ import annotations
@@ -16,8 +17,10 @@ import pytest
 
 pytest.importorskip("deepagents", reason="the agent layer needs the [agent] extra")
 
+from langchain_core.exceptions import ModelRefusalError
+
 from mirobody.agent.agent import MirobodyAgent
-from mirobody.agent.errors import ModelRefusalError, refusal_text
+from mirobody.agent.errors import refusal_text
 from mirobody.agent.wire.blocks import ERROR, TEXT
 
 
@@ -67,11 +70,8 @@ def test_any_other_failure_is_still_an_error_without_its_text():
 
 
 def test_a_refusal_block_reaches_the_person_through_the_built_agent():
-    """End to end on a stack that raises: the harness's own graph, a model
-    that answers with a refusal block, and the words arrive as text."""
-    core = pytest.importorskip("langchain_core.exceptions")
-    if not hasattr(core, "ModelRefusalError"):
-        pytest.skip("langchain-core before 1.7.5 does not raise on a refusal")
+    """End to end, on every supported deepagents: the harness's own graph, a
+    model that answers with a refusal block, and the words arrive as text."""
     from deepagents.backends import StateBackend
     from langchain_core.language_models.chat_models import BaseChatModel
     from langchain_core.messages import AIMessage

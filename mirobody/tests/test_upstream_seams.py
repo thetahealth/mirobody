@@ -157,3 +157,21 @@ def test_the_model_is_not_offered_delegation():
     graph.invoke({"messages": [{"role": "user", "content": "hi"}]})
     assert "read_file" in offered, offered
     assert not {"task", "execute"} & offered, offered
+
+
+def test_a_model_whose_provider_cannot_be_read_still_builds():
+    """deepagents reads the key through the model's `_get_ls_params` and
+    catches three exception types; a wrapper raising anything else is a
+    model with no key, logged, and the build goes on."""
+    from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
+    from langchain_core.messages import AIMessage
+
+    from mirobody.agent import harness
+
+    class _Model(GenericFakeChatModel):
+        def _get_ls_params(self, stop=None, **kwargs):
+            raise RuntimeError("no provider here")
+
+    model = _Model(messages=iter([AIMessage(content="done")]))
+    assert harness.provider_key(model) is None
+    assert harness.disable_general_purpose_subagent(model) is None

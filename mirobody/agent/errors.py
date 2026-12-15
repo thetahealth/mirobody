@@ -9,15 +9,6 @@ class ConfigError(AgentError):
     """Configuration errors (API keys, database, provider config, etc)."""
 
 
-try:
-    from langchain_core.exceptions import ModelRefusalError
-except ImportError:
-    # langchain-core before 1.7.5 has no such error, and no middleware of that
-    # era raises on a refusal. The stand-in lets the turn name one exception.
-    class ModelRefusalError(Exception):  # type: ignore[no-redef]
-        """Never raised on a stack this old."""
-
-
 def refusal_text(e: BaseException) -> str:
     """The model's own words from a refusal, or "" when it gave none."""
     message = getattr(e, "raw_message", None)

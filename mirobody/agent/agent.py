@@ -23,6 +23,7 @@ import uuid
 from typing import Any, TYPE_CHECKING
 from collections.abc import AsyncGenerator
 
+from langchain_core.exceptions import ModelRefusalError
 from langchain_core.messages import BaseMessage
 from langchain_core.tools import BaseTool
 
@@ -37,7 +38,7 @@ from mirobody.kernel.infra.config.llm import chat_entries, default_model
 from mirobody.kernel.infra.llm.answering import answering
 
 from . import harness
-from .errors import AgentError, ConfigError, ModelRefusalError, client_safe_error, refusal_text
+from .errors import AgentError, ConfigError, client_safe_error, refusal_text
 from .hitl import ASK_USER_INTERRUPT, ask_user, interrupt_block, pending_answer
 from .knowledge import tools as medical_knowledge
 from .models.clients import build_llm_clients, unavailable_reason
@@ -657,8 +658,9 @@ class MirobodyAgent:
 
         except ModelRefusalError as e:
             # A refusal is the model's answer, not a failure of the service.
-            # deepagents 0.7.48's default stack raises on one, and the handler
-            # below then reported an internal error and asked for a retry.
+            # `ModelRefusalMiddleware` (harness.standard_middleware) raises on
+            # one; the handler below would report an internal error and ask
+            # for a retry.
             logger.info("the model declined to answer")
             yield {"type": TEXT, "text": refusal_text(e) or localize("model_declined", language or "en", module="chat")}
 
