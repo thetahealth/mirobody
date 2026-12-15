@@ -138,7 +138,23 @@
   setup page's medium and large sizes, and the quickstart's "Run it 100%
   locally" says which size the script selects. How to tell: in every README
   the first `## ` heading is the quick start and every in-page link lands on
-  a heading; `wc -l README.md` prints 184.
+  a heading; `wc -l README.md` printed 184, and 194 with the Docker Hub
+  route below.
+
+- **The quick start also starts from the Docker Hub image, with no clone.**
+  Every release publishes `thetahealth4mirobody/mirobody`, and since 1.6.4
+  the image writes its own stack (`mirobody init`), but the README showed
+  only the clone and `./deploy.sh`, so the route that needs Docker alone was
+  found only in docs/quickstart.md, "With Docker only". The Docker Hub page
+  offered a source tarball for "No Git?" instead. Each README edition now
+  gives three lines after the clone (`mkdir`, `init`, `docker compose up
+  -d`) and says that `./deploy.sh` is the route where Docker Hub cannot be
+  reached, since only it falls back to a mirror; the Docker Hub page gives
+  the same lines in place of the tarball and takes effect with the next
+  release's page sync. How to tell: in an empty folder the three lines start
+  the stack; on 1.6.5 (2026-12-14) every container was healthy 31 seconds
+  after `docker compose up -d`, the demo seed logged 2,022 readings, and
+  the setup link `init` printed opened the model choice.
 
 - **The agent stack is installed at one set of versions everywhere.** The
   image, the compose install, `scripts/install_native.sh` and both CI suites
@@ -153,6 +169,26 @@
   if an install path stops reading the file.
 
 ### Fixed
+
+- **A chat session's title has one writer, and once set it stays.** Two
+  places wrote `th_sessions.summary`. An upload through chat that a client
+  flagged `isFirstMessage` wrote "file: " and the file names cut to ten
+  characters (`file: bloo...`), and never replaced a title. After a first
+  question the agent wrote a model's title, and did replace one. On the web
+  client's sessions the upload's write did nothing, since `/api/session`
+  had already made the row; the web client never sends the flag anyway. On a
+  session an upload reached first, it inserted a row with no
+  `query_user_id`, which the by-person history does not list, and its
+  `file: bloo...` title kept the model's title from ever being written:
+  reproduced on PostgreSQL 17 with the checked-in schema. The upload's
+  writer is gone and `isFirstMessage` is no longer read; a session with
+  files gets its title from the first question, like any other. The agent's
+  writer fills only an untitled session (`''`, `NULL`, `New Session`), in
+  one statement, so two turns titling at once leave the first title, and a
+  title a person gives a session will not be overwritten. How to tell:
+  `test_only_the_chat_module_writes_th_sessions` finds the two writers, and
+  `MIROBODY_TEST_POSTGRES_DSN=… pytest mirobody/tests/test_postgres_regressions.py -k title`
+  runs the database cases, which fail on the old writer.
 
 - **The 100-question benchmark passed answers that also asserted something
   wrong.** Its checks asked only whether the expected value appeared. Built

@@ -38,7 +38,17 @@ git clone --depth 1 https://github.com/thetahealth/mirobody.git && cd mirobody
 ./deploy.sh
 ```
 
-1. **Paste one key.** Open the setup link the script prints and enter a key from [OpenRouter](https://openrouter.ai/keys), [OpenAI](https://platform.openai.com/api-keys), [Gemini](https://aistudio.google.com/apikey), [Anthropic](https://platform.claude.com/settings/keys), DeepSeek, DashScope, or any OpenAI-compatible gateway whose model reads images. It is saved only after a real request through it succeeds. To skip the page: `OPENROUTER_API_KEY=sk-or-... ./deploy.sh`.
+Or skip the clone and start from the image published on Docker Hub with every release:
+
+```bash
+mkdir mirobody && cd mirobody
+docker run --rm --user "$(id -u):$(id -g)" -v "${PWD}:/out" thetahealth4mirobody/mirobody mirobody init /out
+docker compose up -d
+```
+
+`init` writes `compose.yaml` and a `.env` of new keys for this install ([details and upgrades](docs/quickstart.md#docker-only)). Where Docker Hub cannot be reached, use `./deploy.sh`: it falls back to a mirror.
+
+1. **Paste one key.** Open the setup link `deploy.sh` or `init` prints and enter a key from [OpenRouter](https://openrouter.ai/keys), [OpenAI](https://platform.openai.com/api-keys), [Gemini](https://aistudio.google.com/apikey), [Anthropic](https://platform.claude.com/settings/keys), DeepSeek, DashScope, or any OpenAI-compatible gateway whose model reads images. It is saved only after a real request through it succeeds. To skip the page: `OPENROUTER_API_KEY=sk-or-... ./deploy.sh`.
 2. **Sign in and ask.** Open `http://localhost:18060`, sign in as `you@mirobody.ai` with code `111111` on the Email code tab, and ask **"How has my cholesterol changed?"** The demo holds **2,022 readings**: yours, and `mom@mirobody.ai`'s, shared with you view-only.
 3. **Add a report.** Upload a synthetic sample from [`demo/upload/`](demo/) on the Data page and watch it join the trend. Before real records, apply the [server settings](https://docs.mirobody.ai/en/deployment/production).
 

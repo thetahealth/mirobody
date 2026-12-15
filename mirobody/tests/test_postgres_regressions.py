@@ -171,8 +171,7 @@ async def database(monkeypatch):
                      "40_devices.sql", "41_device_rules.sql", "62_personal_mcp.sql"):
             await connection.execute((root / "schema" / file).read_text(encoding="utf-8"))
         await connection.execute("INSERT INTO health_app_user(is_del,email,tz) VALUES (false,'synthetic@example.invalid','UTC')")
-        chat = (root / "schema" / "50_chat.sql").read_text(encoding="utf-8")
-        await connection.execute(chat[chat.index("CREATE TABLE IF NOT EXISTS th_chat_citation ("):])
+        await connection.execute((root / "schema" / "50_chat.sql").read_text(encoding="utf-8"))
         engine = create_async_engine(make_url(DSN).set(drivername="postgresql+psycopg"),
                                      connect_args={"options": f"-c search_path={schema} -c timezone=UTC"})
         monkeypatch.setattr(db, "_provider", lambda _: engine)
@@ -193,6 +192,57 @@ async def database(monkeypatch):
             await engine.dispose()
         await connection.execute(sql.SQL("DROP SCHEMA IF EXISTS {} CASCADE").format(sql.Identifier(schema)))
         await connection.close()
+
+
+async def _untitled_session():
+    from mirobody.agent.chat import session
+
+    return (await session.create_session("1", "1"))["data"]["session_id"]
+
+
+async def _title(database, session_id):
+    return await database("SELECT summary, query_user_id, in_use FROM th_sessions WHERE session_id = :s",
+                          {"s": session_id})
+
+
+async def test_a_session_keeps_the_first_title_it_is_given(database):
+    """`/api/session` makes the row untitled; the first title fills it and a
+    later one does not replace it. No row is made where there was none."""
+    from mirobody.agent.chat import summary
+
+    session_id = await _untitled_session()
+    assert await summary.save_conversation_summary("1", session_id, "LDL trend")
+    assert not await summary.save_conversation_summary("1", session_id, "Statin question")
+    assert not await summary.save_conversation_summary("2", session_id, "Someone else's")
+    assert await _title(database, session_id) == [{"summary": "LDL trend", "query_user_id": "1", "in_use": True}]
+
+    await database("UPDATE th_sessions SET summary = 'New Session' WHERE session_id = :s", {"s": session_id})
+    assert await summary.save_conversation_summary("1", session_id, "Sleep")
+    assert not await summary.save_conversation_summary("1", "synthetic-no-session", "Sleep")
+    assert await database("SELECT count(*) AS n FROM th_sessions") == [{"n": 1}]
+
+
+async def test_two_turns_titling_one_session_at_once_leave_one_title(database):
+    from mirobody.agent.chat import summary
+
+    session_id = await _untitled_session()
+    written = await asyncio.gather(*(summary.save_conversation_summary("1", session_id, t) for t in ("A", "B")))
+    assert sorted(written) == [False, True]
+    assert (await _title(database, session_id))[0]["summary"] == ("A" if written[0] else "B")
+
+
+async def test_a_first_turn_titles_the_session_and_a_second_asks_no_model(database, monkeypatch):
+    from mirobody.agent.chat import summary, turn
+
+    session_id = await _untitled_session()
+    await database("INSERT INTO th_messages(id, user_id, session_id, role, content, message_type) "
+                   "VALUES ('synthetic-m1', '1', :s, 'user', 'How is my LDL trending?', 'text')", {"s": session_id})
+    model = AsyncMock(side_effect=["LDL trend", "Statin question"])
+    monkeypatch.setattr(summary, "async_get_text_completion", model)
+    await turn._summarize_once("1", session_id)
+    await turn._summarize_once("1", session_id)
+    assert (await _title(database, session_id))[0]["summary"] == "LDL trend"
+    assert model.await_count == 1
 
 
 async def _write_glucose():

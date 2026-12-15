@@ -146,7 +146,6 @@ Client sends:
     "messageId": "unique-message-id",
     "sessionId": "session-id",
     "query": "user notes",
-    "isFirstMessage": false,
     "query_user_id": "target-user-id",
     "files": [
         {
@@ -164,7 +163,6 @@ Client sends:
 | messageId | string | ❌ | Unique message ID, auto-generated if not provided |
 | sessionId | string | ✅ | Session ID |
 | query | string | ❌ | User notes or query text |
-| isFirstMessage | boolean | ❌ | Whether this is the first message of a new session |
 | query_user_id | string | ❌ | Target user ID for proxy uploads |
 | files | array | ✅ | Array of file metadata |
 

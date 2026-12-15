@@ -38,7 +38,17 @@ git clone --depth 1 https://github.com/thetahealth/mirobody.git && cd mirobody
 ./deploy.sh
 ```
 
-1. **キーを1つ貼り付けます。** スクリプトが表示するセットアップリンクを開き、[OpenRouter](https://openrouter.ai/keys)、[OpenAI](https://platform.openai.com/api-keys)、[Gemini](https://aistudio.google.com/apikey)、[Anthropic](https://platform.claude.com/settings/keys)、DeepSeek、DashScope のキー、または画像を読めるモデルを使う OpenAI 互換ゲートウェイのキーを入力します。キーは実際のリクエストが成功してから保存されます。このページを省くには、初回の実行でキーを渡します：`OPENROUTER_API_KEY=sk-or-... ./deploy.sh`
+clone せずに、リリースごとに Docker Hub で公開しているイメージから始めることもできます：
+
+```bash
+mkdir mirobody && cd mirobody
+docker run --rm --user "$(id -u):$(id -g)" -v "${PWD}:/out" thetahealth4mirobody/mirobody mirobody init /out
+docker compose up -d
+```
+
+`init` は `compose.yaml` と、このインストール用の新しい鍵を書いた `.env` を作ります（[詳細とアップグレード](docs/quickstart.ja.md#docker-only)）。Docker Hub につながらない環境では `./deploy.sh` を使ってください。ミラーに切り替えます。
+
+1. **キーを1つ貼り付けます。** `deploy.sh` または `init` が表示するセットアップリンクを開き、[OpenRouter](https://openrouter.ai/keys)、[OpenAI](https://platform.openai.com/api-keys)、[Gemini](https://aistudio.google.com/apikey)、[Anthropic](https://platform.claude.com/settings/keys)、DeepSeek、DashScope のキー、または画像を読めるモデルを使う OpenAI 互換ゲートウェイのキーを入力します。キーは実際のリクエストが成功してから保存されます。このページを省くには、初回の実行でキーを渡します：`OPENROUTER_API_KEY=sk-or-... ./deploy.sh`
 2. **ログインして聞きます。** `http://localhost:18060` を開き、「メールコード」タブで `you@mirobody.ai`、コード `111111` を使ってログインし、**「コレステロールはどう変化した？」** と聞いてみてください。デモには、あなたの記録と、閲覧のみで共有された `mom@mirobody.ai` の記録を合わせて **2,022 件の測定値** が入っています。
 3. **報告を追加します。** 「データ」ページで [`demo/upload/`](demo/) の合成サンプルをアップロードすると、同じ推移に加わります。実際の記録を入れる前に、[サーバー向けの設定](https://docs.mirobody.ai/ja/deployment/production)を済ませてください。
 
