@@ -9,7 +9,7 @@ reads.
 
 | File | What it is |
 | --- | --- |
-| `parts.tsv` | Every Part used by the 17,555 codes with a `COMMON_TEST_RANK`: `axis`, the English Part, the variant's rendering (`official`, every rendering in use when the variant has more than one), the reviewed one (`chinese`) and, when they differ beyond spacing, why (`note`). `standardize_build/loinc_names.py` reads it to build `res/loinc/zh_CN_parts.tsv.gz`. |
+| `parts.tsv` | Every Part used by the 17,555 codes that had a `COMMON_TEST_RANK` in the 2026-10 bundle: `axis`, the English Part, the variant's rendering (`official`, every rendering in use when the variant has more than one), the reviewed one (`chinese`) and, when they differ beyond spacing, why (`note`). `standardize_build/loinc_names.py` reads it to build `res/loinc/zh_CN_parts.tsv.gz`. |
 | `STYLE.md` | The rules every Part, name and consumer name was reviewed or written by, with the two glossaries. |
 | `consumer.tsv` | LOINC's English `ConsumerName` and its Chinese translation, one row per distinct English name, so sibling codes cannot disagree. It goes into the submission file, and into `res/loinc/zh_CN_parts.tsv.gz` as the consumer name of every bundle code that shares the English one. |
 

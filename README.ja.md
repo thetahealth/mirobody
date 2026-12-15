@@ -20,7 +20,7 @@ Mirobody は、検査報告・ウェアラブル・写真・遺伝子ファイ�
 [![GitHub stars](https://badgen.net/github/stars/thetahealth/mirobody?icon=github&label=stars)](https://github.com/thetahealth/mirobody/stargazers)
 [![Glama](https://glama.ai/mcp/servers/thetahealth/mirobody/badges/score.svg)](https://glama.ai/mcp/servers/thetahealth/mirobody)
 
-**[▶ ライブデモ](https://chat.mirobody.ai/demo?ref=github-readme&lang=ja)** · **[クイックスタート](#クイックスタートdocker-と-api-キー1つ)** · **[100% ローカル](docs/quickstart.ja.md#run-it-100-locally)** · **[ほかの動かし方](#ほかの動かし方)**
+**[▶ ライブデモ](https://chat.mirobody.ai/demo?ref=github-readme&lang=ja)** · **[クイックスタート](#クイックスタートdocker-と-api-キー1つ)** · **[100% ローカル](#100-ローカルで動かす)** · **[ほかの動かし方](#ほかの動かし方)**
 
 </div>
 
@@ -31,7 +31,7 @@ Mirobody は、検査報告・ウェアラブル・写真・遺伝子ファイ�
 
 ## クイックスタート：Docker と API キー1つ
 
-アプリと記録は手元のマシンで動き、クラウドのモデルが文書を読んで回答を書きます。Compose 付きの Docker を入れて（Windows では WSL 2 のターミナルで）、次を実行します：
+アプリと記録は手元のマシンで動き、クラウドのモデルが文書を読んで回答を書きます（モデルも手元で動かすなら [100% ローカルで動かす](#100-ローカルで動かす) へ）。Compose 付きの Docker を入れて（Windows では WSL 2 のターミナルで）、次を実行します：
 
 ```bash
 git clone --depth 1 https://github.com/thetahealth/mirobody.git && cd mirobody
@@ -54,9 +54,35 @@ docker compose up -d
 
 `docker compose exec mirobody mirobody doctor` は、アプリの各部分が使うモデルを表示します。`--probe` を付けると、それぞれに実際のリクエストを送ります。`.env` に手で書いたキーは `docker compose up -d` で反映されます（`restart` では読み直しません）。→ [セルフホストガイド](https://docs.mirobody.ai/ja/self-host) · [ウォークスルー](docs/walkthrough.ja.md) · [モデルの選び方](docs/model-choice.ja.md)
 
+## 100% ローカルで動かす
+
+**アプリも、記録も、モデルも、すべて手元のマシンで動きます。モデルの API キーは要りません。** Docker Compose がアプリと [llama.cpp](https://github.com/ggml-org/llama.cpp) を起動し、llama.cpp は2つのモデルを動かします。1つが質問に答え、もう1つが文書を読みます。
+
+```bash
+git clone --depth 1 https://github.com/thetahealth/mirobody.git && cd mirobody
+COMPOSE_PROFILES=local-cpu ./deploy.sh
+```
+
+メモリは 16 GB、そのうち少なくとも 8 GB を Docker に割り当ててください。GPU は不要です。Windows では WSL 2 のターミナルで実行します。初回起動時にコンテナイメージとモデルの重みをダウンロードし、それ以降は文書の読み取りも、標準化も、回答も手元のマシンだけで行われます。CPU では回答に数分かかることがあります。スクリプトが表示するリンクを開き、クイックスタートのデモアカウントでログインして、質問してみてください。
+
+スクリプトが起動するのは「小」です。セットアップページでは3つのサイズすべてを選べ、このマシンに合うサイズに印が付きます。
+
+| サイズ | 回答するモデル | ダウンロード（GLM-OCR 込み） | 動作環境 |
+| --- | --- | --- | --- |
+| **小**（既定） | MiniCPM5-2B | 約 4.1 GB | メモリ 16 GB、GPU 不要 |
+| **中** | MiniCPM5-15B-A2.5B | 約 10.6 GB | メモリ 24 GB の Mac、または VRAM 16 GB の NVIDIA GPU |
+| **大** | Qwen4-35B-A3B | 約 31.0 GB | メモリ 48 GB の Mac、または VRAM 24 GB の NVIDIA GPU とメモリ 32 GB |
+
+3つとも、文書は GLM-OCR が読みます。NVIDIA GPU があれば `COMPOSE_PROFILES=local ./deploy.sh` を使います。Apple シリコンの Mac では、Docker コンテナが Mac の GPU を使えないため、llama.cpp をホストで直接動かします：[Mac、NVIDIA、Windows の構成](docs/local-models.ja.md#quick-start)。
+
+<p align="center">
+  <img src="docs/images/setup-demo.ja.gif" alt="初回セットアップ画面：OpenRouter のキーの横でモデル名を編集し、次に 100% このマシンで実行を選ぶと、48 GB の Mac ではページが「大」（Qwen4-35B-A3B）を勧め、llama.cpp サーバーを見つけて2つのモデルを読み込み、準備完了になる" width="880">
+</p>
+
+→ [ローカルモデル](https://docs.mirobody.ai/ja/local-models) · [モデルの選び方](docs/model-choice.ja.md) · [計測結果](benchmarks/local_models/README.md)
+
 ## ほかの動かし方
 
-- **モデルも手元で動かす：** `COMPOSE_PROFILES=local-cpu ./deploy.sh` で MiniCPM5-2B と GLM-OCR が動きます。メモリ 16 GB で、GPU も API キーも要りません。セットアップページでは MiniCPM5-15B-A2.5B と Qwen4-35B-A3B も選べ、このマシンに合うサイズに印が付きます（[ローカルモデル](https://docs.mirobody.ai/ja/local-models)）。
 - **Docker なし：** Debian 13、Ubuntu 24.04 または 26.04 で `scripts/install_native.sh` を実行します（[手順](docs/quickstart.ja.md#without-docker)）。
 - **ブラウザで：** 同じキーで、同じアプリを [GitHub Codespaces](https://codespaces.new/thetahealth/mirobody?quickstart=1) で開けます（[手順](https://docs.mirobody.ai/ja/quickstart#try-it-in-codespaces)）。
 - **エンジンだけ：** [コマンド1つ](#コマンド1つでエンジンを試す)。モデルもキーも要りません。
@@ -66,12 +92,27 @@ docker compose up -d
 
 - **検査機関をまたいで報告を比べる。** PDF、スマートフォンの写真、スプレッドシートなど、23 種類のファイルが1つの履歴にまとまり、どの測定値も読み取ったページにリンクしています。
 - **日々のデータを取り込む。** Apple Health の書き出しデータを読み込んだり、Garmin、Oura、Whoop と連携したりできます。
-- **家族を見守る。** 自分の記録を誰に見せるかは本人が決めます。ログインしない親の記録は、あなたが管理できます（[ウォークスルー](docs/walkthrough.ja.md)）。
+- **家族を見守る。** 自分の記録を誰に見せるかは本人が決めます。ログインしない親の記録は、あなたが管理できます（[しくみ](#家族を見守る)）。
 - **健康日記をつける。** `headache since last night, BP 150/95, no fever`（昨夜から頭痛、血圧 150/95、熱なし）は、コード化された症状1件とコード化された測定値2件になります。「no fever」が発熱として記録されることはありません。
 - **遺伝子データを調べる。** 23andMe、AncestryDNA、WeGene の書き出しデータや VCF をアップロードし、rsID、遺伝子、領域で質問できます。薬に関する質問には [CPIC](https://cpicpgx.org/) ガイドラインの対応状況を示し、服薬の変更を勧めることはありません。
 - **自分のエージェントを使う。** MCP で Claude Code、Codex、Cursor をつないだり、オフラインのエンジンを Python に組み込んだりできます。
 
 Mirobody は診断や処方を行わず、回答は医学的な助言ではありません。
+
+## 家族を見守る
+
+<p align="center">
+  <picture>
+    <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="docs/images/care-circle-sharing-mobile-dark.ja.svg">
+    <source media="(max-width: 640px)" srcset="docs/images/care-circle-sharing-mobile.ja.svg">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/care-circle-sharing-dark.ja.svg">
+    <img src="docs/images/care-circle-sharing.ja.svg" alt="家族を招待し、自分の記録の閲覧や編集を許すかは本人が選び、共有された記録について質問する。ログインしない家族の記録は、本人が引き継いであなたの権限を選ぶまで、あなたが管理できる" width="920">
+  </picture>
+</p>
+
+ケアサークルに参加しただけでは、何も共有されません。自分の記録の閲覧や編集をほかのメンバーに許すかどうかは本人が決め、ほかの誰もその選択を代わりにすることはできません。ログインしない親の記録は、あなたが管理できます。本人が自分でログインしたくなったら、記録を引き継ぎ、編集・閲覧・なしのうちどれをあなたに残すかを選びます。デモでは `mom@mirobody.ai` が記録を閲覧のみであなたに共有しているので、その記録について質問はできますが、変更はできません。
+
+→ [ウォークスルーで見る](docs/walkthrough.ja.md) · [共有のルールを表で出力する](examples/06_care_circle_rules.py)
 
 ## 収集 · 標準化 · エージェント
 
@@ -142,10 +183,10 @@ resolve("血脂").resolved                                     # False    1つ�
 | 主張 | 確かめ方 |
 | --- | --- |
 | 一般的な健康診断に載る検査名で **803/803**（英語、中国語、日本語、ロシア語、エストニア語、トルコ語） | [`test_engine_coverage.py`](mirobody/tests/test_engine_coverage.py) がスコアを表示します |
-| LOINC 2.83 の **63,416 個のコード**と、それを指す **1,023,273 個の名称**。LOINC 自身の21言語に、レビューを経て1行ずつ追加した報告書の表記を加えたものです | [`fhir_loinc_bundle.NOTICE`](mirobody/res/loinc/fhir_loinc_bundle.NOTICE) · [`resolver_overrides.tsv`](mirobody/res/loinc/resolver_overrides.tsv)（英語） |
+| LOINC 2.83 の **65,841 個のコード**と、それを指す **1,059,621 個の名称**。LOINC 自身の21言語に、レビューを経て1行ずつ追加した報告書の表記を加えたものです | [`fhir_loinc_bundle.NOTICE`](mirobody/res/loinc/fhir_loinc_bundle.NOTICE) · [`resolver_overrides.tsv`](mirobody/res/loinc/resolver_overrides.tsv)（英語） |
 | 次元解析つきの **UCUM 単位 345 個**と、デバイス・臨床検査指標の**カタログ項目 902 件** | [標準化の詳細](docs/standardization.md) · [デバイス対応表](docs/device-crosswalk.md)（英語） |
 | 23andMe、AncestryDNA、WeGene、MyHeritage、FamilyTreeDNA のエクスポートと GRCh37/GRCh38 の VCF から、パッケージ同梱の 1000 Genomes 公開サンプルで**同じ 13 サイト（12 遺伝子）**の判定が得られます | [`test_packaged_examples.py`](benchmarks/genomics/test_packaged_examples.py) · [公開遺伝子サンプル](mirobody/testing/genomics/README.md)（英語） |
-| パッケージは自分の語彙を名乗ります：`mirobody.BUNDLE_VERSION` は `loinc-2.83+2026.10.27-126ecba69782` | `python -c "import mirobody; print(mirobody.BUNDLE_VERSION)"` |
+| パッケージは自分の語彙を名乗ります：`mirobody.BUNDLE_VERSION` は `loinc-2.83+2026.12.15-ec3372e434ed` | `python -c "import mirobody; print(mirobody.BUNDLE_VERSION)"` |
 | 公開している健康エージェントのベンチマーク：[ESL-Bench](https://huggingface.co/datasets/mirobody/ESL-Bench)、[MedHall-Bench](https://huggingface.co/datasets/mirobody/MedHall-Bench)、[MedHarm-Bench](https://huggingface.co/datasets/mirobody/MedHarm-Bench) | [`mirobody-eval`](https://github.com/thetahealth/mirobody-eval) · [`benchmarks/`](benchmarks/README.md) |
 
 ## 手元のマシンに残るもの

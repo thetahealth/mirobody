@@ -83,8 +83,11 @@ a measurement goes to `code()`, which asks in this order of authority:
    never consults it.
 3. **A name its section's heading scopes** (`standardize/panels.py`, rows in
    `res/loinc/panel_terms.tsv`). `HR`, `RV5` and `SV1` printed under `心电图`
-   or `ECG` are a heart rate and two lead amplitudes; with no such heading
-   they fall through, because an abbreviation alone is nobody's guess. The
+   or `ECG` are a heart rate and two lead amplitudes, and an eye biometer's
+   `K1`, `K2` and `ΔD` under `角膜曲率` or `Keratometry` are the cornea's
+   power and cylinder on the eye the heading names (with no single eye
+   named they need input); with no such heading they fall through,
+   because an abbreviation alone is nobody's guess. The
    heading is the row's `panel_text`, which the file extraction fills from
    the section a row was printed under. The printed unit is checked against
    the code as the resolver checks its own: `RV5 18 mm` needs input.
@@ -207,7 +210,7 @@ Every reading ends with one outcome, written to `th_coding_current`,
 | Outcome | Reasons |
 | --- | --- |
 | `coded` | the code, its series, the vocabulary release, the rule, and the evidence (`name`, `property`, `scale`, `alias`) |
-| `needs-input` | `engine:no-match`, `name:ambiguous`, `unit:conflict`, `unit:missing`, `unit:unrecognized`, `scale:<kind>-vs-<scale>` |
+| `needs-input` | `engine:no-match`, `name:ambiguous`, `side:unstated`, `unit:conflict`, `unit:missing`, `unit:unrecognized`, `scale:<kind>-vs-<scale>` |
 | `refused` | `engine:refused` (a category, or a name that is not a reading of the person), `alias:not-standard`, a note |
 
 The `decision_id` is a hash of the folded name, the unit, the value kind, the
@@ -242,7 +245,7 @@ when the resolver answered, and an extension records how
       {"url": "scale", "valueString": "Qn"},
       {"url": "system", "valueString": "Ser/Plas"},
       {"url": "unitRecognized", "valueBoolean": true},
-      {"url": "bundle", "valueString": "loinc-2.83+2026.10.27-126ecba69782"},
+      {"url": "bundle", "valueString": "loinc-2.83+2026.12.15-ec3372e434ed"},
       {"url": "rejectedCode", "valueString": "13457-7"},
       {"url": "rejectedReason", "valueString": "the name alone gives 13457-7 (MCnc/Qn)"}
     ]
@@ -255,9 +258,10 @@ branches on: `category` (ask for one test), `condition` (a symptom or a
 diagnosis, coded in ICPC-3), `ambiguous` (a unit or the report's section
 decides), `uncoded` (LOINC has no code for it), `timing` (no code for that
 draw), `not_reading` (a header, an identifier, a device's setting or the
-room's air, not a measurement of the person), `unit_conflict` or `unknown` (a
-spelling to report). The sentence is in `rejectedReason` when a code was set
-aside, otherwise in `reason`: `血脂` is "a
+room's air, not a measurement of the person), `unit_conflict`, `side` (one
+code per side of the body and no side printed) or `unknown` (a spelling to
+report). The sentence is in `rejectedReason` when a code was set aside,
+otherwise in `reason`: `血脂` is "a
 category or several tests in one name", an unknown spelling "not in the
 lexical index". `resolve_indicator` returns both, as `reason_kind` and
 `reason`, on each unresolved name.
@@ -322,7 +326,7 @@ for an English one. The facets are LOINC's own Parts, so they say what the long
 name says without its brackets; a placeholder axis (a point in time, an
 unspecified specimen) is left out.
 
-A Chinese `label` comes from our translation of the 17,555 codes LOINC ranks as
+A Chinese `label` comes from our translation of 17,505 codes LOINC ranks as
 commonly ordered (低密度脂蛋白胆固醇, 凝血酶原时间（PT）, 尿隐血), then from a
 translated code in the same series by the same method (the mmol/L fasting
 glucose a Chinese report codes to, 14771-0, is unranked; its mg/dL sibling is
@@ -357,9 +361,9 @@ history row records the old coding and the cause.
 
 Standardization here is not a lookup table but a complete terminology-normalization system:
 
-- **63,416 codes**, cut from LOINC 2.83 by one rule in one pass: laboratory
+- **65,841 codes**, cut from LOINC 2.83 by one rule in one pass: laboratory
   and clinical observations, narrative and document scales dropped, panels
-  kept for the laboratory and vital-sign subclasses. **1,023,273 folded
+  kept for the laboratory and vital-sign subclasses. **1,059,621 folded
   designations** point at them, from the component, the long and short names,
   the related names, the display and consumer names and the 21 linguistic
   variants the release ships (`res/loinc/fhir_loinc_bundle.NOTICE`).
@@ -440,7 +444,7 @@ runtime rather than in a comment that can drift:
 
 ```python
 >>> import mirobody; mirobody.BUNDLE_VERSION
-'loinc-2.83+2026.10.27-126ecba69782'
+'loinc-2.83+2026.12.15-ec3372e434ed'
 ```
 
 The release, the cut date, and a digest over the bundle's own members — so a
@@ -450,15 +454,37 @@ to be the same corpus, which the package version alone never told you.
 version number; `res/loinc/fhir_loinc_bundle.NOTICE` does, and
 `scripts/stamp_bundle_version.py --check` keeps the stamp honest.
 
-**What the cut contains.** 63,416 of the 99,737 ACTIVE codes in 2.83, chosen
-by rule rather than by hand (`standardize_build/loinc_cut.py`): CLASSTYPE
+**What the cut contains.** 65,841 of the 99,737 ACTIVE codes in 2.83, chosen
+by rule rather than by hand (`standardize_build/loinc_cut.py`). The question
+for every code is whether it can carry one result about a person: CLASSTYPE
 laboratory or clinical; CLASS families that never hold a reading dropped
-(surveys, documents, radiology, administrative); SCALE_TYP `Doc`, `Nar`, `-`,
-`Set` and `Multi` dropped; physical-exam classes kept only at `Qn` or `Ord`;
-panels kept for the laboratory subclasses plus the vital-sign and
-personal-record ones. Rows are dropped, never edited, which is what the
-[licence](https://loinc.org/license/) section 3 requires; the 153 rows carrying
+(surveys, documents, administrative); the eye, obstetric, audiology,
+cell-marker, imaging, neonatal, genetics, GI and specimen families kept for
+the codes that take a value (not their orders, dates, spectacle
+prescriptions, specimen paperwork and quality flags, instrument settings,
+values computed from other measurements, laboratory stimulations or exam
+doses); SCALE_TYP `Doc`, `Nar`,
+`-`, `Set` and `Multi` dropped; physical-exam classes kept only at `Qn` or
+`Ord`; panels kept for the laboratory subclasses plus the vital-sign and
+personal-record ones; a test on a donated blood product unit, a volume
+transfused and a device's inventory attribute dropped. A code's left, right
+and unsided siblings are kept together or not at all, and the build fails
+otherwise. Rows are dropped, never edited, which is what the
+[licence](https://loinc.org/license/) section 3 requires; the 155 rows carrying
 someone else's copyright notice are dropped rather than reproduced.
+
+The 2026-09-20 cut dropped those nine families whole (63,416 codes), and the
+benchmark it was measured on has no case from any of them, so the loss did
+not show until an eye report did (#449): it had no code for either eye's
+axial length or pressure, for a CD4 count, a DXA T-score or fetal biometry.
+Taken back whole, the same families moved names the benchmark does not
+hold either: a fetal weight computed from four measurements answered `头围`,
+a CD4 stimulation ratio `TNF-α`. The cut now drops such codes, and
+`standardize_build/answer_snapshot.tsv` records what each of 40,532
+vocabulary names answers (every alias and override row, every reviewed
+Chinese display name, the long name of every top-5,000 code), so a cut or
+an alias row that moves one fails `test_answer_snapshot.py` and shows in
+review as a diff of that file.
 
 1.4.x stayed on 2.82 for a reason that no longer exists: the axis table and the
 corpus were built from different sources and joined through a folded

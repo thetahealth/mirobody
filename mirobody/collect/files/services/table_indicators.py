@@ -1401,11 +1401,23 @@ def same_reading(a: dict, b: dict, *, misread: bool = False) -> bool:
     153` and the model's `血红蛋白 153` were both stored, and a check-up book's
     summary page stored `Apolipoprotein A1 1.69 g/L↑` and `Apolipoprotein B
     0.58 g/L↓` beside the table's rows. Two analytes with one value (`EO%` and
-    `EO#`, both 0.6) stay two readings."""
+    `EO#`, both 0.6) stay two readings, and so do two sides of the body,
+    whether the name or the section heading says which (`_side`): an eye
+    report prints `Comp. AL` under `轴长值 OD | 右` and again under `轴长值 OS |
+    左`, and two eyes measured alike were one reading (#449)."""
     if value_key(str(a.get("value", ""))) != value_key(str(b.get("value", ""))):
+        return False
+    side_a, side_b = _side(a), _side(b)
+    if side_a and side_b and side_a != side_b:
         return False
     return same_analyte(str(a.get("original_indicator", "")).strip(), str(b.get("original_indicator", "")).strip(),
                          misread=misread)
+
+
+def _side(row: dict) -> str:
+    """The side a row's own name states, else the side its heading states."""
+    return (standardize.printed_side(str(row.get("original_indicator") or "")).side
+            or standardize.printed_side(str(row.get("panel") or "")).side)
 
 
 #: A name's trailing bracketed part: an abbreviation (`(HGB)`, `（ApoB）`).
@@ -1421,9 +1433,15 @@ def _base_and_bracket(name: str) -> tuple[str, str]:
 def same_analyte(x: str, y: str, *, misread: bool = False) -> bool:
     """Whether two printed names name one analyte (`same_reading` less the
     value): one name, one less its bracketed abbreviation or that
-    abbreviation alone, or one series in the vocabulary."""
+    abbreviation alone, or one series in the vocabulary. Never two names
+    that state two sides: `K1(右)` less its bracket is `K1(左)` less its
+    bracket, and `IOP OD` and `IOP OS` coded to one series once the side was
+    read as noise (#449)."""
     kx, ky = _key(x), _key(y)
     if not kx or not ky:
+        return False
+    side_x, side_y = standardize.printed_side(x).side, standardize.printed_side(y).side
+    if side_x and side_y and side_x != side_y:
         return False
     (bx, ax), (by, ay) = _base_and_bracket(x), _base_and_bracket(y)
     # One name, the same name less its bracket, or the bracket alone; never

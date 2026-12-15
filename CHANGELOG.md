@@ -104,10 +104,20 @@
   `from mirobody.kernel.infra import db` in any other kernel module breaks
   the new one.
 
+### Upgrade notes
+
+- **A file uploaded before this release may be missing readings: read it
+  again.** The left eye of an eye report, every repeat measurement after the
+  first and a urine 白细胞 printed after a blood 白细胞 were dropped as
+  repeats (below). `POST /api/v1/data/reprocess-file` with the file's
+  `file_key` (docs/file-processing.md) erases what the file stored and reads
+  it again. `mirobody recode` codes stored readings with the new vocabulary;
+  a reading with no side printed near it keeps the decision id it had.
+
 ### Changed
 
-- **The READMEs are a quarter shorter and start where most people start:
-  Docker and one model API key.** The English README ran to 247 lines and
+- **The READMEs start where most people start: Docker and one model API
+  key.** The English README ran to 247 lines and
   2,700 words, a third of them on how to run it: a table to choose a route,
   then three install sections. Nearly all of the repository's traffic lands
   on the README, much of it from social links, and a reader there met a
@@ -115,11 +125,13 @@
   describe, `./deploy.sh` with a single cloud key, was not among the
   choices; no README said what LOINC, UCUM or ICPC-3 are; and the only word
   on Theta was one closing line. The English, Chinese, Japanese and Russian
-  READMEs now run to about 185 lines (English: 184 lines and 1,944 words,
-  from 247 and 2,700). After the first screen comes "Quick start: Docker and
-  one API key" (the key, the demo sign-in, a first upload, `mirobody
-  doctor`), then "Other ways to run it": one line each for local models, no
-  Docker, Codespaces, the engine alone and Theta. "Collect · Standardize ·
+  READMEs now put the routes in one order (English: 235 lines and 2,488
+  words, from 247 and 2,700). After the first screen comes "Quick start:
+  Docker and one API key" (the key, the demo sign-in, a first upload,
+  `mirobody doctor`), then "Run it 100% locally" (the command, what it
+  needs, the three model sizes in one table, the first-run recording), then
+  "Other ways to run it": one line each for no Docker, Codespaces, the
+  engine alone and Theta. "Collect · Standardize ·
   Agent" keeps its diagram and table and now shows the three code systems on
   one example, one line each, with a link to the docs site's new "Medical
   codes in plain words" page. "Mirobody and Theta" names the three places a
@@ -130,16 +142,22 @@
   indicators curated by its medical team. The side-by-side table is on the
   docs site's home page. What left the README is where each link points: the
   no-Docker install is a new "Without Docker" section of docs/quickstart.md
-  and its Chinese and Japanese editions, the first-run recording sits in the
-  same guide under "Run it 100% locally", the care-circle diagram stays in
-  the walkthrough, and the table of what leaves the machine is on the docs
-  site's self-host page. The image index (docs/images/README.md) quotes the
-  new lines. The line on local models names MiniCPM5-2B with GLM-OCR and the
-  setup page's medium and large sizes, and the quickstart's "Run it 100%
-  locally" says which size the script selects. How to tell: in every README
-  the first `## ` heading is the quick start and every in-page link lands on
-  a heading; `wc -l README.md` printed 184, and 194 with the Docker Hub
-  route below.
+  and its Chinese and Japanese editions, and the table of what leaves the
+  machine is on the docs site's self-host page. A first cut also moved out
+  the two things this edition is for, and they are sections again: running
+  with no cloud model at all had become one line in "Other ways to run it",
+  with a nav link that left the README for docs/quickstart.md, and who sees
+  a family member's record had become one bullet. "Run it 100% locally"
+  names MiniCPM5-2B, MiniCPM5-15B-A2.5B and Qwen4-35B-A3B with the download
+  and the hardware each needs, and "Look after your family" shows the
+  care-circle diagram over one paragraph: joining shares nothing, each
+  member decides whether others may view or edit their record, and a
+  parent's record can be kept for them until they claim it. Three of the
+  nav's four links now land on a heading of the README itself; the fourth
+  is the live demo. The image index (docs/images/README.md) says where each
+  picture is shown. How to tell: in every README the first `## ` heading is
+  the quick start and every in-page link lands on a heading; `wc -l
+  README.md` prints 235.
 
 - **The quick start also starts from the Docker Hub image, with no clone.**
   Every release publishes `thetahealth4mirobody/mirobody`, and since 1.6.4
@@ -247,6 +265,79 @@
   because the default antibody code is drawn as blood and its qualitative
   siblings as serum.
 
+- **A document's second reading of one name, at one time, was dropped as a
+  repeat (#449).** Every row of a file had one identity per name and time,
+  so the database kept the first and counted the rest as replays: an eye
+  report's left eye, printed under the right eye's name with the side above
+  its column, the second and third keratometry rounds, and a check-up's
+  urine 白细胞 after its blood 白细胞. The upload still reported them
+  stored. The writer now numbers a file's repeats of one name and time
+  that differ in value, unit or side (`source_record_id` `repeat:2`,
+  `repeat:3`), so each is stored; a copy (a summary page repeating a detail
+  row) and a replay of the same extraction are still skipped row for row.
+  How to tell: an eye report's `Comp. AL` shows two readings, one per eye.
+- **The vocabulary had no code for either eye, and no CD4 count (#449).**
+  The 2026-09-20 cut dropped nine LOINC families whole (eye, obstetrics,
+  audiology, cell markers, imaging, neonatal, genetics, GI, specimen) as
+  families that never hold a reading. Each holds readings beside its forms
+  and orders, and the resolver benchmark has no case from any of them, so
+  the loss did not show. The cut now keeps their codes that take a value
+  about the person and drops their orders, dates, spectacle prescriptions,
+  specimen paperwork and exam doses; it drops tests on a donated blood
+  product unit, volumes transfused and device attributes from every family;
+  and it keeps a code's left, right and unsided siblings together or fails
+  the build. Inside those families it also drops what is no reading of the
+  person: a fetal size or age computed from other measurements, an
+  incubator's or a refraction instrument's settings, a sample's quality
+  flags, water and feed, and a cell population's response to a laboratory
+  stimulus. Their related names carry everyday words, and kept, they took
+  `头围` (a fetal weight formula), `TNF-α` (a CD4 stimulation ratio) and
+  `BPD` (the femur/BPD ratio). 65,841 codes (was 63,416): 2,695 added, 270
+  removed. `standardize_build/answer_snapshot.tsv` now records what 40,532
+  vocabulary names answer, and `test_answer_snapshot.py` fails when a cut
+  or an alias row moves one. How to tell: `mirobody resolve "CD4+ T cells"`
+  answers 24467-3, not a SARS-CoV-2 stimulation assay (101644-3), `IOP OS`
+  answers 79893-4, and `头围` still answers 9843-4.
+- **A side of the body printed with a reading did not reach its code
+  (#449).** LOINC puts the side in the code (64742-0 is the right eye's
+  axial length, 66067-0 the left's). The resolver now reads a side from the
+  name (`右眼眼压`, `IOP OD`, `眼压(左)`) or, when the name has none, from
+  its section heading (`轴长值 OS | 左`), and answers that side's code. A
+  name with one code per side and no side printed anywhere (`眼轴长度`) is
+  `needs-input`, reason `side:unstated`, instead of the right eye's code
+  LOINC's Chinese variant happens to list it under. Uncoded readings of the
+  two sides keep two local series. The OCR and extraction prompts now keep
+  a column's side heading with every block under it, and two sides with one
+  value are no longer folded into one reading. `视力`, `骨密度` and
+  `T-score` abstain rather than answer a near-vision, heel or hip code. A
+  trailing `左右` is "about" (`病程10天左右`), not a side. How to tell: an
+  eye report's two axial lengths chart as two series.
+- **An eye biometer's own labels stayed uncoded (#449).** The reporter's
+  page prints `Comp. AL`, `K1`, `K2` and `ΔD` per eye; after the fixes above
+  both eyes were stored, yet none was coded, and `Comp. AL` alone answered
+  an antiglobulin test's complement reagent (1003-3). `Comp. AL` now
+  answers the eye's axial length on the side the name or heading states
+  (64742-0 right, 66067-0 left) and asks which with none. Under an eye
+  biometry heading (`轴长值`, `角膜曲率`, `IOLMaster`, `Keratometry`), `K1`
+  and `K2` are the cornea's flat and steep power (28994-2/28996-7,
+  28995-9/28997-5) and `ΔD`/`ΔK` its cylinder (95309-1/95311-7); with no
+  single eye in the heading they need input rather than take the right
+  eye's code. Elsewhere `K1` is still not guessed. A bare `AL` stays
+  uncoded: an IOLMaster 500 prints one per scan, failed scans included.
+  How to tell: reprocess an eye biometry report and each eye's `K1` charts
+  under its own LOINC code.
+- **Some report names answered another test, or nothing.** `菌落计数`
+  answered thrombopoietin, `全血细胞计数（伴手工分类）` an M. tuberculosis
+  interferon release assay, `转铁蛋白受体` nothing, and `制造商名称`
+  LOINC's device manufacturer field. The two blood counts now answer the
+  panels LOINC's reviewed Chinese names give them (57022-6, 57782-5), the
+  transferrin receptor the soluble one (30248-9); a colony count, multidrug
+  resistance, a resistive or pulsatility index and turbidity, none of which
+  names its specimen or vessel, abstain as `ambiguous`; a device's name and
+  maker as `not_reading`. How to tell: `mirobody resolve 菌落计数` abstains.
+- **A blood-group antigen read `Jk^a antibody`.** LOINC's newer consumer
+  names write the antigen with a caret; the label now reads `Jk(a)`, as
+  LOINC's older names and blood banks write it.
 - **A chat session's title has one writer, and once set it stays.** Two
   places wrote `th_sessions.summary`. An upload through chat that a client
   flagged `isFirstMessage` wrote "file: " and the file names cut to ten

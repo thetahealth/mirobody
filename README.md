@@ -20,7 +20,7 @@ This repository is the open-source edition: run it on your own machine with one 
 [![GitHub stars](https://badgen.net/github/stars/thetahealth/mirobody?icon=github&label=stars)](https://github.com/thetahealth/mirobody/stargazers)
 [![Glama](https://glama.ai/mcp/servers/thetahealth/mirobody/badges/score.svg)](https://glama.ai/mcp/servers/thetahealth/mirobody)
 
-**[▶ Live demo](https://chat.mirobody.ai/demo?ref=github-readme&lang=en)** · **[Quick start](#quick-start-docker-and-one-api-key)** · **[100% local](docs/quickstart.md#run-it-100-locally)** · **[Other ways to run it](#other-ways-to-run-it)**
+**[▶ Live demo](https://chat.mirobody.ai/demo?ref=github-readme&lang=en)** · **[Quick start](#quick-start-docker-and-one-api-key)** · **[100% local](#run-it-100-locally)** · **[Other ways to run it](#other-ways-to-run-it)**
 
 </div>
 
@@ -31,7 +31,7 @@ This repository is the open-source edition: run it on your own machine with one 
 
 ## Quick start: Docker and one API key
 
-The app and your records run on your machine; a cloud model reads your documents and writes the answers. Install Docker with Compose (on Windows, in a WSL 2 terminal), then:
+The app and your records run on your machine; a cloud model reads your documents and writes the answers (to keep the models on the machine as well, [run it 100% locally](#run-it-100-locally)). Install Docker with Compose (on Windows, in a WSL 2 terminal), then:
 
 ```bash
 git clone --depth 1 https://github.com/thetahealth/mirobody.git && cd mirobody
@@ -54,9 +54,35 @@ docker compose up -d
 
 `docker compose exec mirobody mirobody doctor` names the model each part of the app uses, and `--probe` sends each a real request. A key written into `.env` by hand takes `docker compose up -d`, not `restart`. → [Self-host guide](https://docs.mirobody.ai/en/self-host) · [Walkthrough](docs/walkthrough.md) · [Which model to choose](docs/model-choice.md)
 
+## Run it 100% locally
+
+**The app, your records and the models all run on your own machine, with no model API key.** Docker with Compose starts the app and [llama.cpp](https://github.com/ggml-org/llama.cpp) with two models: one answers your questions, one reads your documents.
+
+```bash
+git clone --depth 1 https://github.com/thetahealth/mirobody.git && cd mirobody
+COMPOSE_PROFILES=local-cpu ./deploy.sh
+```
+
+Allow 16 GB of memory, at least 8 GB of it for Docker. No GPU is needed; on Windows, run the commands in a WSL 2 terminal. The first start downloads the container images and the model weights. After that, reading documents, standardizing them and answering all happen on the machine; on a CPU an answer can take minutes. Open the link the script prints, sign in with the demo account from the quick start, and ask.
+
+The script starts the small size. The setup page offers all three and marks the one that suits the machine:
+
+| Size | Answering model | Download, with GLM-OCR | Runs on |
+| --- | --- | --- | --- |
+| **Small**, the default | MiniCPM5-2B | About 4.1 GB | 16 GB of memory, no GPU |
+| **Medium** | MiniCPM5-15B-A2.5B | About 10.6 GB | A 24 GB Mac, or an NVIDIA GPU with 16 GB |
+| **Large** | Qwen4-35B-A3B | About 31.0 GB | A 48 GB Mac, or an NVIDIA GPU with 24 GB and 32 GB of memory |
+
+All three read documents with GLM-OCR. With an NVIDIA GPU, use `COMPOSE_PROFILES=local ./deploy.sh`. On an Apple-silicon Mac, run llama.cpp on the host, because a Docker container cannot use the Mac's GPU: [Mac, NVIDIA and Windows setups](docs/local-models.md#choose-your-setup).
+
+<p align="center">
+  <img src="docs/images/setup-demo.gif" alt="The first-run page: a model name edited beside an OpenRouter key, then 100% on this machine: on a 48 GB Mac the page suggests the large size, Qwen4-35B-A3B, finds the llama.cpp server, loads both models and is ready" width="880">
+</p>
+
+→ [Run models locally](https://docs.mirobody.ai/en/local-models) · [Which model to choose](docs/model-choice.md) · [Measurements](benchmarks/local_models/README.md)
+
 ## Other ways to run it
 
-- **Models on your machine too:** `COMPOSE_PROFILES=local-cpu ./deploy.sh` runs MiniCPM5-2B and GLM-OCR in 16 GB of memory, with no GPU and no API key. The setup page also offers MiniCPM5-15B-A2.5B and Qwen4-35B-A3B and marks the size that suits the machine ([local models](https://docs.mirobody.ai/en/local-models)).
 - **No Docker:** `scripts/install_native.sh` on Debian 13 or Ubuntu 24.04/26.04 ([steps](docs/quickstart.md#without-docker)).
 - **In the browser:** the same app in [GitHub Codespaces](https://codespaces.new/thetahealth/mirobody?quickstart=1), with the same key ([steps](https://docs.mirobody.ai/en/quickstart#try-it-in-codespaces)).
 - **Only the engine:** [one command](#try-the-engine-with-one-command), no model and no key.
@@ -66,12 +92,27 @@ docker compose up -d
 
 - **Compare reports across labs.** PDFs, phone photos and spreadsheets, 23 file types in all, land in one history; every reading links to the page it came from.
 - **Bring in everyday data.** Import an Apple Health export, or connect Garmin, Oura and Whoop.
-- **Look after your family.** Each member chooses who sees their record; you can keep one for a parent who never signs in ([walkthrough](docs/walkthrough.md)).
+- **Look after your family.** Each member chooses who sees their record; you can keep one for a parent who never signs in ([how it works](#look-after-your-family)).
 - **Write a health journal.** `headache since last night, BP 150/95, no fever` becomes one coded complaint and two coded readings; "no fever" is not logged as a fever.
 - **Explore genetic data.** Upload a 23andMe, AncestryDNA or WeGene export, or a VCF, and ask by rsID, gene or region; drug questions get [CPIC](https://cpicpgx.org/) guideline coverage, never a change of medication.
 - **Use your own agent.** Connect Claude Code, Codex or Cursor over MCP, or embed the offline engine in Python.
 
 Mirobody does not diagnose or prescribe, and its answers are not medical advice.
+
+## Look after your family
+
+<p align="center">
+  <picture>
+    <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="docs/images/care-circle-sharing-mobile-dark.svg">
+    <source media="(max-width: 640px)" srcset="docs/images/care-circle-sharing-mobile.svg">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/care-circle-sharing-dark.svg">
+    <img src="docs/images/care-circle-sharing.svg" alt="Invite a family member; they choose whether you may view or edit their own record; ask about the record they share. A family member who does not sign in can be managed by you until they take over and choose your access" width="920">
+  </picture>
+</p>
+
+Joining a care circle shares nothing by itself. Each member decides whether the others may view or edit their own record, and nobody else can make that choice for them. A parent who never signs in can have a record that you keep; when they want their own login, they claim it and choose what you keep: edit, view or nothing. In the demo, `mom@mirobody.ai` shares a record with you view-only, so you can ask about it and cannot change it.
+
+→ [See it in the walkthrough](docs/walkthrough.md) · [The sharing rules as a table you can print](examples/06_care_circle_rules.py)
 
 ## Collect · Standardize · Agent
 
@@ -142,10 +183,10 @@ resolve("血脂").resolved                                     # False    a cate
 | Claim | Check it |
 | --- | --- |
 | **803/803** on the tests an ordinary checkup prints, in English, Chinese, Japanese, Russian, Estonian and Turkish | [`test_engine_coverage.py`](mirobody/tests/test_engine_coverage.py) prints the score |
-| **63,416 LOINC 2.83 codes** and **1,023,273 names** pointing at them: LOINC's own 21 languages, plus report spellings added one reviewed row at a time | [`fhir_loinc_bundle.NOTICE`](mirobody/res/loinc/fhir_loinc_bundle.NOTICE) · [`resolver_overrides.tsv`](mirobody/res/loinc/resolver_overrides.tsv) |
+| **65,841 LOINC 2.83 codes** and **1,059,621 names** pointing at them: LOINC's own 21 languages, plus report spellings added one reviewed row at a time | [`fhir_loinc_bundle.NOTICE`](mirobody/res/loinc/fhir_loinc_bundle.NOTICE) · [`resolver_overrides.tsv`](mirobody/res/loinc/resolver_overrides.tsv) |
 | **345 UCUM units** with dimensional analysis, and **902 catalogue members for device and laboratory indicators** | [Standardization](docs/standardization.md) · [Device crosswalk](docs/device-crosswalk.md) |
 | 23andMe, AncestryDNA, WeGene, MyHeritage and FamilyTreeDNA exports and VCF (GRCh37 or GRCh38) give **the same 13 calls across 12 genes** on packaged public 1000 Genomes samples | [`test_packaged_examples.py`](benchmarks/genomics/test_packaged_examples.py) · [Public genotype examples](mirobody/testing/genomics/README.md) |
-| The package names its vocabulary: `mirobody.BUNDLE_VERSION` is `loinc-2.83+2026.10.27-126ecba69782` | `python -c "import mirobody; print(mirobody.BUNDLE_VERSION)"` |
+| The package names its vocabulary: `mirobody.BUNDLE_VERSION` is `loinc-2.83+2026.12.15-ec3372e434ed` | `python -c "import mirobody; print(mirobody.BUNDLE_VERSION)"` |
 | Public health-agent benchmarks: [ESL-Bench](https://huggingface.co/datasets/mirobody/ESL-Bench), [MedHall-Bench](https://huggingface.co/datasets/mirobody/MedHall-Bench), [MedHarm-Bench](https://huggingface.co/datasets/mirobody/MedHarm-Bench) | [`mirobody-eval`](https://github.com/thetahealth/mirobody-eval) · [`benchmarks/`](benchmarks/README.md) |
 
 ## What stays on your machine

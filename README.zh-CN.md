@@ -20,7 +20,7 @@ Mirobody 汇集你的全部健康数据——体检报告、穿戴设备、照�
 [![GitHub stars](https://badgen.net/github/stars/thetahealth/mirobody?icon=github&label=stars)](https://github.com/thetahealth/mirobody/stargazers)
 [![Glama](https://glama.ai/mcp/servers/thetahealth/mirobody/badges/score.svg)](https://glama.ai/mcp/servers/thetahealth/mirobody)
 
-**[▶ 在线体验](https://chat.mirobody.cn/demo?ref=github-readme&lang=zh-cn)** · **[快速开始](#快速开始用-docker-和一个-api-key)** · **[100% 本地部署](docs/quickstart.zh-CN.md#run-it-100-locally)** · **[其他运行方式](#其他运行方式)**
+**[▶ 在线体验](https://chat.mirobody.cn/demo?ref=github-readme&lang=zh-cn)** · **[快速开始](#快速开始用-docker-和一个-api-key)** · **[100% 本地部署](#100-在本机运行)** · **[其他运行方式](#其他运行方式)**
 
 </div>
 
@@ -31,7 +31,7 @@ Mirobody 汇集你的全部健康数据——体检报告、穿戴设备、照�
 
 ## 快速开始：用 Docker 和一个 API Key
 
-应用和你的记录运行在自己的机器上，云端模型负责读文档、写回答。安装带 Compose 的 Docker（Windows 请在 WSL 2 终端里执行），然后运行：
+应用和你的记录运行在自己的机器上，云端模型负责读文档、写回答（想让模型也留在本机，见 [100% 在本机运行](#100-在本机运行)）。安装带 Compose 的 Docker（Windows 请在 WSL 2 终端里执行），然后运行：
 
 ```bash
 git clone --depth 1 https://github.com/thetahealth/mirobody.git && cd mirobody
@@ -54,9 +54,35 @@ docker compose up -d
 
 `docker compose exec mirobody mirobody doctor` 会列出应用各部分选用的模型，加 `--probe` 会对每个模型发一次真实请求。手动写进 `.env` 的 Key 要运行 `docker compose up -d` 才生效，`restart` 不会重新读取。→ [自部署指南](https://docs.mirobody.ai/zh/self-host) · [完整演示](docs/walkthrough.zh-CN.md) · [如何选择模型](docs/model-choice.zh-CN.md)
 
+## 100% 在本机运行
+
+**应用、你的记录和模型全部运行在自己的机器上，不需要模型 API Key。** Docker Compose 会启动应用和 [llama.cpp](https://github.com/ggml-org/llama.cpp)，llama.cpp 带两个模型：一个回答问题，一个读文档。
+
+```bash
+git clone --depth 1 https://github.com/thetahealth/mirobody.git && cd mirobody
+COMPOSE_PROFILES=local-cpu ./deploy.sh
+```
+
+需要 16 GB 内存，其中至少 8 GB 分配给 Docker；不需要显卡，Windows 请在 WSL 2 终端里执行。首次启动会下载容器镜像和模型权重，之后读文档、标准化和回答都在本机完成；只用 CPU 时，一次回答可能要几分钟。打开脚本输出的链接，用快速开始里的演示账号登录，就可以提问。
+
+脚本启动的是小号。设置页三档都提供，并标出适合这台机器的一档：
+
+| 档位 | 回答模型 | 下载量（含 GLM-OCR） | 运行条件 |
+| --- | --- | --- | --- |
+| **小号**，默认 | MiniCPM5-2B | 约 4.1 GB | 16 GB 内存，无需显卡 |
+| **中号** | MiniCPM5-15B-A2.5B | 约 10.6 GB | 24 GB 内存的 Mac，或 16 GB 显存的 NVIDIA 显卡 |
+| **大号** | Qwen4-35B-A3B | 约 31.0 GB | 48 GB 内存的 Mac，或 24 GB 显存的 NVIDIA 显卡加 32 GB 内存 |
+
+三档都用 GLM-OCR 读文档。有 NVIDIA 显卡时运行 `COMPOSE_PROFILES=local ./deploy.sh`。Apple 芯片的 Mac 要在本机直接运行 llama.cpp，因为 Docker 容器用不了 Mac 的显卡：[Mac、NVIDIA 和 Windows 的配置](docs/local-models.zh-CN.md#quick-start)。
+
+<p align="center">
+  <img src="docs/images/setup-demo.zh-CN.gif" alt="首次设置页：在 OpenRouter 的 Key 旁边修改模型名；再选择 100% 在本机运行：在 48 GB 的 Mac 上，页面推荐大号 Qwen4-35B-A3B，找到 llama.cpp 服务，加载两个模型后就绪" width="880">
+</p>
+
+→ [本地运行模型](https://docs.mirobody.ai/zh/local-models) · [如何选择模型](docs/model-choice.zh-CN.md) · [实测数据](benchmarks/local_models/README.md)
+
 ## 其他运行方式
 
-- **模型也留在自己机器上：** `COMPOSE_PROFILES=local-cpu ./deploy.sh` 运行 MiniCPM5-2B 和 GLM-OCR，16 GB 内存即可，不需要显卡和 API Key。设置页还提供 MiniCPM5-15B-A2.5B 和 Qwen4-35B-A3B，并标出适合这台机器的大小（[本地运行模型](https://docs.mirobody.ai/zh/local-models)）。
 - **不用 Docker：** 在 Debian 13、Ubuntu 24.04 或 26.04 上运行 `scripts/install_native.sh`（[步骤](docs/quickstart.zh-CN.md#without-docker)）。
 - **在浏览器里：** 用同一个 Key，在 [GitHub Codespaces](https://codespaces.new/thetahealth/mirobody?quickstart=1) 里打开同一个应用（[步骤](https://docs.mirobody.ai/zh/quickstart#try-it-in-codespaces)）。
 - **只用引擎：** [一条命令](#一条命令体验标准化引擎)，不需要模型和 Key。
@@ -66,12 +92,27 @@ docker compose up -d
 
 - **跨医院比较报告。** PDF、手机照片、表格等 23 种文件类型汇入同一份记录，每条读数都能回到它所在的那一页。
 - **汇入日常数据。** 导入 Apple Health 导出包，或连接 Garmin、Oura、Whoop。
-- **照顾家人。** 每位成员自己决定谁能看自己的档案；不登录的长辈可以由你代管（[完整演示](docs/walkthrough.zh-CN.md)）。
+- **照顾家人。** 每位成员自己决定谁能看自己的档案；不登录的长辈可以由你代管（[具体规则](#照顾家人)）。
 - **记健康日记。** 一句 `昨晚开始头疼，血压150/95，没发烧` 会变成一条带编码的症状和两条带编码的读数，「没发烧」不会被记成发烧。
 - **查询基因数据。** 上传 23andMe、AncestryDNA、WeGene 的原始数据或 VCF，按 rsID、基因或区间查询；用药相关问题只给出 [CPIC](https://cpicpgx.org/) 指南的覆盖情况，不建议调整用药。
 - **接入你自己的 agent。** 通过 MCP 连接 Claude Code、Codex 或 Cursor，或在 Python 里直接调用离线引擎。
 
 Mirobody 不做诊断、不开处方，回答不构成医疗建议。
+
+## 照顾家人
+
+<p align="center">
+  <picture>
+    <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="docs/images/care-circle-sharing-mobile-dark.zh-CN.svg">
+    <source media="(max-width: 640px)" srcset="docs/images/care-circle-sharing-mobile.zh-CN.svg">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/care-circle-sharing-dark.zh-CN.svg">
+    <img src="docs/images/care-circle-sharing.zh-CN.svg" alt="邀请家人，由本人决定是否允许查看或编辑自己的档案，再查询获准的档案；不自行登录的家人可先由你代管，接管后由本人重新决定你的权限" width="920">
+  </picture>
+</p>
+
+加入关爱圈本身不共享任何数据。每位成员自己决定别人能否查看或编辑自己的档案，别人无法替本人做这个决定。不登录的长辈，档案可以由你代管；等本人想自己登录时，认领档案，再决定给你留什么权限：编辑、查看，或者不留。演示里，`mom@mirobody.ai` 把档案以只读方式共享给你：你可以就这份档案提问，但不能修改。
+
+→ [在完整演示里看一遍](docs/walkthrough.zh-CN.md) · [把共享规则打印成一张表](examples/06_care_circle_rules.py)
 
 ## 收集 · 标准化 · 智能体
 
@@ -142,10 +183,10 @@ resolve("血脂").resolved                                     # False    一个
 | 说法 | 怎么验证 |
 | --- | --- |
 | **803/803**：常规体检会打印的项目，覆盖英文、中文、日文、俄文、爱沙尼亚文和土耳其文 | 运行 [`test_engine_coverage.py`](mirobody/tests/test_engine_coverage.py) 会打印分数 |
-| LOINC 2.83 的 **63,416 个编码**，指向它们的名称共 **1,023,273 条**：LOINC 自带的 21 种语言，加上经审核一行行补充的报告写法 | [`fhir_loinc_bundle.NOTICE`](mirobody/res/loinc/fhir_loinc_bundle.NOTICE)（英文） · [`resolver_overrides.tsv`](mirobody/res/loinc/resolver_overrides.tsv) |
+| LOINC 2.83 的 **65,841 个编码**，指向它们的名称共 **1,059,621 条**：LOINC 自带的 21 种语言，加上经审核一行行补充的报告写法 | [`fhir_loinc_bundle.NOTICE`](mirobody/res/loinc/fhir_loinc_bundle.NOTICE)（英文） · [`resolver_overrides.tsv`](mirobody/res/loinc/resolver_overrides.tsv) |
 | **345 个 UCUM 单位**，带量纲分析；**902 个设备与实验室指标目录条目** | [标准化详解](docs/standardization.zh-CN.md) · [设备对照表](docs/device-crosswalk.md)（英文） |
 | 23andMe、AncestryDNA、WeGene、MyHeritage、FamilyTreeDNA 的导出和 GRCh37/GRCh38 的 VCF，在随包附带的 1000 Genomes 公开样本上解析出**同样的 13 个位点（12 个基因）** | [`test_packaged_examples.py`](benchmarks/genomics/test_packaged_examples.py) · [公开基因样本说明](mirobody/testing/genomics/README.md)（英文） |
-| 包会说明是哪份词表在回答：`mirobody.BUNDLE_VERSION` 是 `loinc-2.83+2026.10.27-126ecba69782` | `python -c "import mirobody; print(mirobody.BUNDLE_VERSION)"` |
+| 包会说明是哪份词表在回答：`mirobody.BUNDLE_VERSION` 是 `loinc-2.83+2026.12.15-ec3372e434ed` | `python -c "import mirobody; print(mirobody.BUNDLE_VERSION)"` |
 | 公开的健康 agent 评测集：[ESL-Bench](https://huggingface.co/datasets/mirobody/ESL-Bench)、[MedHall-Bench](https://huggingface.co/datasets/mirobody/MedHall-Bench)、[MedHarm-Bench](https://huggingface.co/datasets/mirobody/MedHarm-Bench) | [`mirobody-eval`](https://github.com/thetahealth/mirobody-eval) · [`benchmarks/`](benchmarks/README.md)（英文） |
 
 ## 什么留在你的机器上

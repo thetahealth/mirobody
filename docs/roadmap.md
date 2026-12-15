@@ -187,6 +187,36 @@ model can name until the OCR says which tab is shown; and `mirobody parse`,
 which has its own prompt and no table rules, and keeps only `初始体重` from
 these screens on 1.6.3.
 
+### What is left of a reading's side of the body
+
+**Status:** open. Found by #449, whose eye biometry report the fixes for it
+were measured on.
+
+* **One eye's repeat scan of an equal value is still folded.** The report
+  prints axial length 23.47 twice for one eye (two scans), and the left
+  eye's third keratometry round equals its first. `same_reading` reads
+  those as one printing read twice, by the table rules and the model. A
+  scan's ordinal is not in the row, so nothing tells the two apart yet.
+* **A bare `AL` has no code.** An IOLMaster 500 prints one per scan, a
+  failed scan's short reading among them, and only `Comp. AL` is the
+  eye's axial length; an IOLMaster 700 or a Lenstar prints `AL` once, as
+  the result. Coding `AL` under the eye heading would chart the failed
+  scans, so it waits for a way to tell a device's scan rows from its
+  result. `K1`, `K2`, `ΔD`/`ΔK` (under an eye biometry heading) and
+  `Comp. AL` are coded since the fix.
+* **`Axial length` alone is body height** (8302-2): LOINC lists it among
+  that code's related names. A side moves it to the eye; with no side it
+  stays the person-level answer the patient guard in `_pick` protects.
+* **A bare organ guesses its measure.** `左肾` answers one of the left
+  kidney's ultrasound measures (11826-5 now, 15286-8 before the cut added
+  more of them). An organ is not a measurement and should abstain.
+* **`standardize_reading` over MCP takes no heading.** A client can state
+  the side in the name (`IOP OS`); it cannot pass the column heading the
+  file pipeline reads.
+* **A tie between two specimens is broken by code order.** `稠度` and
+  `能量含量` name no specimen and two codes tie at rank 0; the cut's added
+  code changed which one comes first. Both answers are guesses.
+
 ## Structural work
 
 ### Store each coded series in its reference unit

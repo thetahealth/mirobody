@@ -41,7 +41,7 @@ import numpy as np
 
 from mirobody.kernel.bundle import AXIS_FIELDS, BUNDLE_PATH
 from mirobody.kernel.lexical import index_fold
-from standardize_build.loinc_cut import gate, read_whitelist
+from standardize_build.loinc_cut import cut_rows, read_rows, read_whitelist
 
 RELEASE_RE = re.compile(r"Loinc_(\d+\.\d+)")
 
@@ -149,23 +149,8 @@ def content_digest(members: dict[str, bytes]) -> str:
 
 
 def read_release(loinc: Path, whitelist: dict[str, str]) -> tuple[list[dict[str, str]], list[str], Counter]:
-    kept: list[dict[str, str]] = []
-    skipped: list[str] = []
-    reasons: Counter = Counter()
-    with (loinc / "LoincTable" / "Loinc.csv").open(newline="", encoding="utf-8") as f:
-        for row in csv.DictReader(f):
-            why = gate(row)
-            if why and row["LOINC_NUM"] in whitelist:
-                why = ""
-                reasons["whitelist"] += 1
-            if not why and row["EXTERNAL_COPYRIGHT_NOTICE"].strip():
-                why = "licence"
-            if why:
-                reasons[why] += 1
-                if row["STATUS"] == "ACTIVE":
-                    skipped.append(row["LOINC_NUM"])
-                continue
-            kept.append(row)
+    kept, out, reasons = cut_rows(read_rows(loinc / "LoincTable" / "Loinc.csv"), whitelist)
+    skipped = [row["LOINC_NUM"] for row, _why in out]
     kept.sort(key=lambda r: r["LOINC_NUM"])
     codes = [r["LOINC_NUM"] for r in kept]
     if len(set(codes)) != len(codes):
@@ -259,10 +244,15 @@ def notice(release: str, kept: int, skipped: int, reasons: Counter, alias_keys: 
         "",
         "The cut (standardize_build/loinc_cut.py): STATUS ACTIVE; CLASSTYPE laboratory or",
         "clinical; CLASS families that never hold a reading dropped (surveys, documents,",
-        "radiology, administrative, ...); SCALE_TYP Doc, Nar, -, Set and Multi dropped;",
-        "H&P classes kept only at Qn or Ord; panels kept for the laboratory subclasses;",
-        "the device base table and the catalogue whitelisted; rows carrying",
-        "EXTERNAL_COPYRIGHT_NOTICE dropped rather than reproduced. Counts by reason:",
+        "administrative, ...); the eye, obstetric, audiology, cell-marker, imaging,",
+        "neonatal, genetics, GI and specimen families kept only for codes that take a",
+        "value about the person (no orders, dates, spectacles, specimen paperwork or exam",
+        "doses); SCALE_TYP Doc, Nar, -, Set and Multi dropped; H&P classes kept only at",
+        "Qn or Ord; panels kept for the laboratory subclasses; tests on a blood product",
+        "unit, volumes transfused and device attributes dropped; the device base table",
+        "and the catalogue whitelisted; rows carrying EXTERNAL_COPYRIGHT_NOTICE dropped",
+        "rather than reproduced; a code's left, right and unsided siblings kept together",
+        "or not at all. Counts by reason:",
         "  " + ", ".join(f"{k} {v}" for k, v in sorted(reasons.items())),
         "",
         "Rows are dropped, never edited; every value here is a LOINC value. The input",

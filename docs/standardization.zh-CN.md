@@ -64,7 +64,9 @@ NFKC、统一大小写、拉丁词之间留一个空格、汉字旁不留空格�
 2. **设备目录**，只用于设备批次。目录里的厂商字段名是普通词（那里的 `cholesterol` 指饮食摄入），
    所以用户自己输入的名称从不查它。
 3. **由所在栏目标题限定的名称**（`standardize/panels.py`，词条在 `res/loinc/panel_terms.tsv`）。
-   印在 `心电图` 或 `ECG` 栏目下的 `HR`、`RV5`、`SV1` 是心率和两个导联的波幅；没有这样的标题就交给下一步，
+   印在 `心电图` 或 `ECG` 栏目下的 `HR`、`RV5`、`SV1` 是心率和两个导联的波幅；眼科生物测量仪印在
+   `角膜曲率` 或 `Keratometry` 下的 `K1`、`K2`、`ΔD` 是标题所指那只眼的角膜屈光力和散光（标题没指明单眼时需要人确认）；
+   没有这样的标题就交给下一步，
    因为单看缩写谁也不该猜。标题是这一行的 `panel_text`，由文件提取按这一行所在的栏目填写。
    报告印的单位照解析器检查自己答案的方式核对：`RV5 18 mm` 需要人确认。
 4. **词法解析器** `kernel.resolver.resolve_reading`，只接受 `lexical` 方法给出的结果。
@@ -126,7 +128,7 @@ NFKC、统一大小写、拉丁词之间留一个空格、汉字旁不留空格�
 | 结果 | 记录了什么 |
 | --- | --- |
 | `coded` | 编码、所属序列、词表版本、规则，以及佐证（`name`、`property`、`scale`、`alias`） |
-| `needs-input` | `engine:no-match`、`name:ambiguous`、`unit:conflict`、`unit:missing`、`unit:unrecognized`、`scale:<类型>-vs-<量表>` |
+| `needs-input` | `engine:no-match`、`name:ambiguous`、`side:unstated`、`unit:conflict`、`unit:missing`、`unit:unrecognized`、`scale:<类型>-vs-<量表>` |
 | `refused` | `engine:refused`（类别名称，或不是本人读数的名称）、`alias:not-standard`、笔记 |
 
 `decision_id` 是折叠后的名称、单位、数值类型、词表版本和规则的哈希：折叠结果相同的读数共用一个决定，
@@ -157,7 +159,7 @@ NFKC、统一大小写、拉丁词之间留一个空格、汉字旁不留空格�
       {"url": "scale", "valueString": "Qn"},
       {"url": "system", "valueString": "Ser/Plas"},
       {"url": "unitRecognized", "valueBoolean": true},
-      {"url": "bundle", "valueString": "loinc-2.83+2026.10.27-126ecba69782"},
+      {"url": "bundle", "valueString": "loinc-2.83+2026.12.15-ec3372e434ed"},
       {"url": "rejectedCode", "valueString": "13457-7"},
       {"url": "rejectedReason", "valueString": "the name alone gives 13457-7 (MCnc/Qn)"}
     ]
@@ -168,7 +170,7 @@ NFKC、统一大小写、拉丁词之间留一个空格、汉字旁不留空格�
 没有编码的读数会写明原因。`reasonKind` 是给程序判断用的词：`category`（请改问单项检查）、
 `condition`（症状或诊断，用 ICPC-3 编码）、`ambiguous`（由单位或报告分区决定）、
 `uncoded`（LOINC 没有对应编码）、`timing`（该时点没有编码）、`not_reading`（表头、编号、仪器设置或室内空气，不是本人的测量）、`unit_conflict`、
-`unknown`（应上报的写法）。原因的句子在有编码被放弃时写在 `rejectedReason`，否则写在 `reason`：
+`side`（左右各有编码而没印哪一侧）、`unknown`（应上报的写法）。原因的句子在有编码被放弃时写在 `rejectedReason`，否则写在 `reason`：
 `血脂` 是「a category or several tests in one name」（一个类别或一个名称里有几项检查），
 查不到的写法是「not in the lexical index」（词表里没有）。`resolve_indicator`
 对每个未解析的名称也给出这两项，字段名是 `reason_kind` 和 `reason`。
@@ -204,7 +206,7 @@ METHOD 合并，质量浓度和摩尔浓度折叠成同一个量纲，这和 LOI
 附 `{"specimen": "Blood", "property": "Mass Concentration"}`。这些分轴信息就是 LOINC 自己的组成部分，
 和长名说的是同一件事，只是没有方括号；占位的轴（时点、未指定标本）不列出。
 
-中文 `label` 的来源依次是：LOINC 标为常用的 17,555 个码的中文译名（低密度脂蛋白胆固醇、凝血酶原时间（PT）、尿隐血）；
+中文 `label` 的来源依次是：LOINC 标为常用的 17,505 个码的中文译名（低密度脂蛋白胆固醇、凝血酶原时间（PT）、尿隐血）；
 同一序列、同一方法下已有译名的兄弟码（中文报告用 mmol/L 时，空腹血糖编到 14771-0，这个码在 LOINC 里没有常用度排名，
 它的 mg/dL 兄弟码叫"空腹血糖"，它也就叫"空腹血糖"）；指标目录里的中文标签（仅当目录对该序列只有一种叫法时）；
 与已翻译的码共用的中文消费者名（LOINC 让很多码共用一个消费者名：`Albumin, Urine` 译为"白蛋白，尿液"）；
@@ -228,9 +230,9 @@ ICPC-3 没有可用的中文版，它的 CC BY-ND 许可也不允许我们自己
 
 这里说的标准化不是一张查找表，而是一套完整的术语归一系统：
 
-- **63,416 个码**，由一条规则一趟从 LOINC 2.83 切出：实验室与临床观察，
+- **65,841 个码**，由一条规则一趟从 LOINC 2.83 切出：实验室与临床观察，
   叙述与文档量表丢掉，面板只留化验子类和生命体征子类。
-  **1,023,273 条折叠过的称谓**指向它们，来自组分、长名与短名、相关名、显示名和大众名，以及发行版自带的 21 份语言变体（`res/loinc/fhir_loinc_bundle.NOTICE`）。
+  **1,059,621 条折叠过的称谓**指向它们，来自组分、长名与短名、相关名、显示名和大众名，以及发行版自带的 21 份语言变体（`res/loinc/fhir_loinc_bundle.NOTICE`）。
 - **英文为主，中文在旁。** 22,578 条中文别名，加上本项目自己人工收录的那些，
   排在索引前面，所以 `hemoglobin`、`血红蛋白`、`血紅素` 都落在 LOINC 718-7 上。
   其他语言走 LOINC 自己发布的那 21 份语言变体（它们本来就是别名索引的输入），
@@ -276,15 +278,17 @@ pytest mirobody/tests/test_engine_coverage.py -s   # 离线，大约一秒
 
 ```python
 >>> import mirobody; mirobody.BUNDLE_VERSION
-'loinc-2.83+2026.10.27-126ecba69782'
+'loinc-2.83+2026.12.15-ec3372e434ed'
 ```
 
 发行版本、切分日期，加一份对词表自身成员算出来的摘要，于是「构建期用的词表」和「运行时 `pip` 钉住的那个」可以被断言为同一份语料，而光看包版本号你永远不知道这一点。[LOINC 的许可](https://loinc.org/license/)要求每一份拷贝都带版本号；
 `res/loinc/fhir_loinc_bundle.NOTICE` 带了，`scripts/stamp_bundle_version.py --check`
 负责让这个戳保持诚实。
 
-**这一刀切下了什么。** 2.83 的 99,737 个 ACTIVE 码里留 63,416 个，按规则切而不是手挑（`standardize_build/loinc_cut.py`）：CLASSTYPE 是实验室或临床；从来不承载读数的 CLASS 族丢掉（问卷、文档、放射、行政）；SCALE_TYP 为 `Doc`/`Nar`/`-`/`Set`/`Multi`
-的丢掉；体格检查类只在 `Qn` 或 `Ord` 时留；面板留化验那几个子类，外加生命体征与个人健康记录那几个。**只删行，不改行**——这是[许可](https://loinc.org/license/)第 3 条的要求；153 行带着别人版权声明的，删掉而不是原样复制。
+**这一刀切下了什么。** 2.83 的 99,737 个 ACTIVE 码里留 65,841 个，按规则切而不是手挑（`standardize_build/loinc_cut.py`），每个码只问一件事：它能不能承载关于一个人的一条结果。CLASSTYPE 是实验室或临床；从来不承载读数的 CLASS 族丢掉（问卷、文档、行政）；眼科、产科、听力、细胞标志物、影像、新生儿、遗传、消化与标本这几族只留取值的码（不留医嘱、日期、配镜处方、标本手续与质量标记、仪器设置、由其他测量推算的值、实验室刺激试验和检查剂量）；SCALE_TYP 为 `Doc`/`Nar`/`-`/`Set`/`Multi`
+的丢掉；体格检查类只在 `Qn` 或 `Ord` 时留；面板留化验那几个子类，外加生命体征与个人健康记录那几个；对献血制品单位做的检测、输注量和设备的库存属性丢掉。一个码的左侧、右侧与不分侧的兄弟码要么一起留、要么一起丢，否则构建失败。**只删行，不改行**——这是[许可](https://loinc.org/license/)第 3 条的要求；155 行带着别人版权声明的，删掉而不是原样复制。
+
+2026-09-20 的切法把这九族整族丢掉（63,416 个码），而它所依据的基准里没有一条来自这几族，所以损失直到一份眼科报告才显出来（#449）：左右眼的眼轴长度和眼压、CD4 计数、DXA T 值、胎儿生物测量都没有码。整族拿回来，这几族又把基准同样没覆盖的名称改了道：由四项测量推算的胎儿体重答了 `头围`，CD4 细胞刺激比值答了 `TNF-α`。切表现在丢掉这类码；`standardize_build/answer_snapshot.tsv` 记下 40,532 个词表名称各自的答案（每一行别名与覆盖、每一个审校过的中文显示名、常用度前 5,000 的码的长名），哪次切表或哪行别名让其中一个换了答案，`test_answer_snapshot.py` 就会失败，评审时看到的是这个文件的差异。
 
 1.4.x 停在 2.82 的理由已经不存在了：当时轴表和语料来自不同来源，靠折叠后的 `LONG_COMMON_NAME` 接在一起，于是 2.83 改掉 2,842 个名字就断了 3,486 条链接。现在两者从同一个发行版一趟切出，根本没有那个接缝。随之而来的两件事以前做不到——轴表现在带 `TIME_ASPCT`，没有它点尿蛋白和 24 小时尿蛋白会共用一个序列键；也带 `CLASS`，于是一个 10,045 行、需要手工重新生成的门禁文件可以退休了。
 
