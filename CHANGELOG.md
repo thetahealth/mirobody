@@ -589,6 +589,18 @@
   mirobody/tests/test_router_envelope_status.py` fails when a router other
   than the two named in `server/envelope.py` builds a response with a
   status of its own.
+- **A file deleted while it is being read does not get its text written
+  afterwards.** A handler writes a file's extracted text to its row as soon
+  as it is read, so the agent can open a chat attachment before extraction
+  finishes. That statement was the one writer of `th_files` without `is_del
+  = false`: a delete during extraction, which is one click, left the text on
+  the deleted row. It has the guard now. Two smaller repetitions went with
+  it: the genotype handler wrote out the base class's progress helper three
+  times, and the upload's "now on the person's clock" looked the zone up
+  itself beside `observations.user_tz`. How to tell: with
+  `MIROBODY_TEST_POSTGRES_DSN` set, `pytest -q
+  mirobody/tests/test_postgres_regressions.py -k deleted_while` passes, and
+  fails when the guard is taken out.
 
 ## 1.6.5
 
