@@ -2734,11 +2734,16 @@ CD4百分比	CD3+CD4+ (T4 helper) cells/cells in Blood
 皮膚黃染	!condition
 异位妊娠	!condition
 異位妊娠	!condition
-# Cutting the blood-product-unit codes left their names to fall onto
-# whatever shared a word: an APOE allele, an endoscopy type.
+# Cutting the blood-product-unit and device-inventory codes left their names
+# to fall onto whatever shared a word (an APOE allele, an endoscopy type) or
+# to a plain miss where they had been refused as no reading.
 blood product unit [identifier]	!not_reading
 blood product disposition [type]	!not_reading
 制造商名称	!not_reading
 製造商名稱	!not_reading
 装置名称	!not_reading
 裝置名稱	!not_reading
+机构库存编号	!not_reading
+機構庫存編號	!not_reading
+清洁方法	!not_reading
+清潔方法	!not_reading

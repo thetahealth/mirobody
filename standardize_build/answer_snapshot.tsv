@@ -23254,7 +23254,7 @@ wrist temperature	61008-9
 机动车位置	!unknown
 机动车责任附件	!unknown
 机动轮椅附件	!unknown
-机构库存编号	!unknown
+机构库存编号	!not_reading
 机构数据源	!unknown
 机械循环支持类型	!unknown
 机械辅助	!unknown
@@ -23992,7 +23992,7 @@ wrist temperature	61008-9
 機動輪椅附件	!unknown
 機械循環支持類型	!unknown
 機械輔助	!unknown
-機構庫存編號	!unknown
+機構庫存編號	!not_reading
 機構數據源	!unknown
 橡木粉尘特异性 IgE	!unknown
 橡胶树橡胶蛋白	!unknown
@@ -25597,9 +25597,9 @@ wrist temperature	61008-9
 清創方法	96392-6
 清晨肌张力障碍	!unknown
 清晨肌張力障礙	!unknown
-清洁方法	!unknown
+清洁方法	!not_reading
 清洁日期和时间	19788-9
-清潔方法	!unknown
+清潔方法	!not_reading
 清潔日期和時間	19788-9
 清醒时长	103210-1
 清醒期	!unknown
