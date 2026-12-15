@@ -190,6 +190,7 @@ def test_an_alias_confirmed_on_one_eye_codes_the_other_eye_to_its_side():
 # ── the file pipeline ─────────────────────────────────────────────────────────
 
 def test_two_sides_with_one_value_stay_two_readings():
+    pytest.importorskip("dotenv", reason="table_indicators imports the [app] config stack")
     from mirobody.collect.files.services.table_indicators import same_analyte, same_reading
 
     right = {"original_indicator": "Comp. AL", "value": "23.47", "panel": "轴长值 OD | 右"}
