@@ -295,6 +295,14 @@ wrist temperature	Body surface temperature
 elevation gain	Elevation climbed
 floors climbed	Flights climbed
 
+# ── a test whose name is also a complaint's ──────────────────────────────
+# ICPC-3 files `temperature` under fever (AS03) and `fit` as a seizure (NS06).
+# With a value, `standardize_reading` keeps the LOINC code of such a name only
+# when a row here names the test (`Resolution.curated`): the index alone gave
+# these same codes, and also gave `Fever 阳性` 85730-0, Fever in Mother.
+temperature	Body temperature
+FIT	Hemoglobin [Presence] in Stool from gastrointestinal lower by Immunoassay
+
 # ══ 中文（简体）═══════════════════════════════════════════════════════════
 # zh.tsv 由 LOINC 官方中文译名机器生成，收的是学名（"葡萄糖"），化验单上
 # 实际印的口语名（"血糖"、"总胆固醇"）反而缺失。
