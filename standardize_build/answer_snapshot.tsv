@@ -4656,7 +4656,7 @@ IgA 亚类 1	6886-6
 IgA 亚类 1/总 IgA	!unknown
 IgA 亚类 2	6939-3
 IgA 定性	!unknown
-IgA 抗体	!unknown
+IgA 抗体	44584-1
 IgA.secretory [Mass/volume] in Serum or Plasma	14163-0
 IgAκ/λ比值	!unknown
 IgAκ型	!unknown
@@ -4666,7 +4666,7 @@ IgD [Mass/volume] in Serum	2460-4
 IgE [Mass/volume] in Serum	2462-0
 IgE [Units/volume] in Serum or Plasma	19113-0
 IgE 免疫固定电泳	!unknown
-IgE 抗体	!unknown
+IgE 抗体	51651-8
 IgG [Mass/volume] in Cerebrospinal Fluid	2464-6
 IgG [Mass/volume] in Serum or Plasma	2465-3
 IgG [Units/volume] in Serum	38488-3
@@ -6637,7 +6637,7 @@ Speckled nuclear Ab pattern [Titer] in Serum	20401-6
 Spermatozoa Abnormal Midpiece/Spermatozoa in Semen	10603-9
 Spermatozoa Abnormal Tail/Spermatozoa in Semen	10604-7
 Spermatozoa Agglutinated [Presence] in Semen	33217-1
-Spermatozoa IgG Ab/Spermatozoa in Serum by Immunobead	!unknown
+Spermatozoa IgG Ab/Spermatozoa in Serum by Immunobead	47006-2
 Spermatozoa Immotile/Spermatozoa in Semen	10611-2
 Spermatozoa Motile [#/area] in Semen by Microscopy high power field	39607-7
 Spermatozoa Motile [#/volume] in Semen	42531-4
@@ -10506,9 +10506,9 @@ wrist temperature	61008-9
 中性粒細胞明膠酶相關脂質運載蛋白	74103-3
 中性粒细胞	26511-6
 中性粒细胞 IgA 抗体	17348-4
-中性粒细胞 IgM 抗体	72929-3
+中性粒细胞 IgM 抗体	73076-2
 中性粒细胞#	26499-4
-中性粒细胞抗体	72929-3
+中性粒细胞抗体	73076-2
 中性粒细胞数	26499-4
 中性粒细胞明胶酶相关脂质运载蛋白	74103-3
 中性粒细胞比例	26511-6
@@ -19089,7 +19089,8 @@ wrist temperature	61008-9
 尿移行细胞	33220-5
 尿管型	9842-6
 尿管型（类型未说明）	9842-6
-尿管型（高倍视野）	9842-6
+尿管型（高倍視野）	9439-1
+尿管型（高倍视野）	9439-1
 尿米氮平	49690-1
 尿粪卟啉	11212-8
 尿粪卟啉 I	14669-6
@@ -23509,7 +23510,7 @@ wrist temperature	61008-9
 查條件	609-8
 查菲埃立克体	77165-9
 查菲埃立克体 DNA	27994-3
-查菲埃立克体 IgG	51760-7
+查菲埃立克体 IgG	47405-6
 查菲埃立克体 IgG 抗体	47405-6
 查菲埃立克体 IgG 抗体滴度	!unknown
 查菲埃立克体 IgG+IgM 抗体	!unknown
@@ -25522,7 +25523,7 @@ wrist temperature	61008-9
 淋巴细胞增殖	53810-8
 淋巴细胞增殖丝裂原组套	69018-0
 淋巴细胞增殖抗原组套	69042-0
-淋巴细胞增殖最大值/CD3（植物血凝素）	10518-9
+淋巴细胞增殖最大值/CD3（植物血凝素）	69013-1
 淋巴细胞增殖比值（植物血凝素刺激）	45363-9
 淋巴细胞增殖组套	53810-8
 淋巴细胞增殖试验	57741-1
@@ -29933,9 +29934,9 @@ wrist temperature	61008-9
 精子	33232-0
 精子 IgA 抗体	18402-8
 精子 IgA 抗体/精子	!unknown
-精子 IgA 结合位置	!unknown
+精子 IgA 结合位置	43284-9
 精子 IgG 抗体	18403-6
-精子 IgG 结合位置	!unknown
+精子 IgG 结合位置	43287-2
 精子 IgM 抗体	18404-4
 精子中片	106112-6
 精子中片 IgA 抗体百分比	!unknown
@@ -33412,13 +33413,13 @@ wrist temperature	61008-9
 脑脊液 HIV 1 型病毒载量	!unknown
 脑脊液 HTLV I+II 抗体	!unknown
 脑脊液 HTLV I+II 抗体区带模式	!unknown
-脑脊液 IgA	104393-4
-脑脊液 IgG	47304-1
+脑脊液 IgA	!unknown
+脑脊液 IgG	!unknown
 脑脊液 IgG 清除率/白蛋白清除率比值	!unknown
 脑脊液 IgG/总蛋白	!unknown
 脑脊液 IgG/白蛋白比值	!unknown
 脑脊液 IgG/血清 IgG 比值	!unknown
-脑脊液 IgM	101149-3
+脑脊液 IgM	!unknown
 脑脊液 JC 病毒 DNA	!unknown
 脑脊液 JC 病毒 DNA 定量	!unknown
 脑脊液 Jo-1 抗体	!unknown
@@ -35490,7 +35491,7 @@ wrist temperature	61008-9
 血小板	26515-7
 血小板 5-羟色胺	!unknown
 血小板 IgA 抗体	31185-2
-血小板 IgG 抗体	73078-8
+血小板 IgG 抗体	6927-8
 血小板 IgM 抗体	73556-3
 血小板 β-N-乙酰己糖胺酶	!unknown
 血小板交叉配型	45370-4

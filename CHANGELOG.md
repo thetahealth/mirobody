@@ -235,9 +235,13 @@
   - *A named immunoglobulin class.* `巨细胞病毒抗体-IgM` answered a CMV
     culture (5835-4) and `EB病毒-IgG` an EBV DNA load (36923-1). A name with
     one class answers that class's antibody (24119-0, 20490-9) or no code,
-    never a combined `IgG & IgM` code, so an IgM never joins the IgG series.
-    OCR's `lgM` for `IgM` is read as the class. A total immunoglobulin
-    (`Иммуноглобулин Е (IgE)`) is unchanged.
+    never a combined `IgG & IgM` or `IgG+IgM` code, so an IgM never joins
+    the IgG series. OCR's `lgM` for `IgM` is read as the class. A total
+    immunoglobulin (`Иммуноглобулин Е (IgE)`), one in a specimen
+    (`脑脊液IgG`) and a code whose own name states the class another way
+    (`IgA 抗体`, an antibody against IgA; `精子 IgG 结合位置`) are
+    unchanged. A drug-dependent antibody now answers only a name that says
+    what induced it: `中性粒细胞抗体` answered a warfarin-induced test.
   - *A bare allergen.* `豚草` answered a whole-blood histamine release test
     (7652-1) and `白色念珠菌` a lymphocyte proliferation assay: cell-response
     codes rode the everyday-specimen bonus and now lose it. An IgE unit
@@ -254,12 +258,16 @@
     `Negative(-)` printed beside `mmol/L`), as it always refused `阴性`.
   - *`管型` alone* answered renal tubular casts (30079-8), the commonest
     of the 109 cast codes its key posts; it is every cast a sediment shows,
-    so it now answers casts per low-power field (9842-6). `肾小管管型`
-    still answers 30079-8.
+    so it now answers casts per low-power field (9842-6), and
+    `尿管型（高倍视野）` the high-power count (9439-1). `肾小管管型` still
+    answers 30079-8.
 
   To check: `mirobody resolve HPV26 风疹病毒抗体 巨细胞病毒抗体-IgM 豚草 管型`
   answers 61374-5, 17550-5, 24119-0, 102556-8 and 9842-6, and
-  `pytest -q mirobody/tests/test_rule_error_classes.py` passes. Known
+  `pytest -q mirobody/tests/test_rule_error_classes.py` passes;
+  `standardize_build/answer_snapshot.tsv` moves 411 of 40,557 names, almost
+  all an antibody or allergen name leaving a culture, a DNA test or a cell
+  response, or a class-named antibody that had no answer. Known
   limits: a bare `IgE`, `IgG` or `免疫球蛋白M` still answers nothing, and
   a qualitative `梅毒螺旋体抗体 阴性` is still refused by the unit gate,
   because the default antibody code is drawn as blood and its qualitative

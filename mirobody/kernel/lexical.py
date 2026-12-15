@@ -734,12 +734,21 @@ def says_antibody(term: str) -> bool:
 _IG_CLASS = re.compile(r"(?<![A-Za-z])Ig([GMAED]\d?)(?![A-Za-z])")
 _TOTAL_IG = re.compile(r"免疫球蛋白|總|总|\btotal\b|immunoglobulin", re.I)
 _IG_CLASS_LEFTOVER = re.compile(r"[\s\-_]*[(（\[]\s*[)）\]]|[\s\-_:：]+$|^[\s\-_:：]+|型$")
+# A specimen and a class (`脑脊液IgG`, `唾液IgA`, `serum IgM`) is that
+# immunoglobulin in the specimen, a protein too. Read as an antibody,
+# `脑脊液IgG` answered a Borrelia IgG antibody index, because every CSF code
+# lists the fluid among its related names.
+_IG_SPECIMEN_ONLY = re.compile(
+    r"血清|血浆|血漿|全血|血液?|尿液?|脑脊液|腦脊液|唾液|乳汁|母乳|粪便?|糞便?|泪液|淚液|分泌物"
+    r"|serum|plasma|blood|urine|csf|cerebrospinal fluid|saliva|stool|feces|faeces|milk",
+    re.I,
+)
 
 
 def antibody_class(term: str) -> tuple[str, str]:
     """``(class, rest)``: the one class ``term`` states, lowercase (``"m"``,
     ``"g4"``), and ``term`` without it; ``("", "")`` when it states none,
-    two, or names a total immunoglobulin."""
+    two, or names a total immunoglobulin, alone or in a specimen."""
     text = term or ""
     classes = {c.lower() for c in _IG_CLASS.findall(text)}
     if len(classes) != 1 or _TOTAL_IG.search(text):
@@ -750,7 +759,9 @@ def antibody_class(term: str) -> tuple[str, str]:
         if tidied == rest:
             break
         rest = tidied
-    return (classes.pop(), rest) if rest else ("", "")
+    if not rest or _IG_SPECIMEN_ONLY.fullmatch(rest):
+        return "", ""
+    return classes.pop(), rest
 
 
 # A row naming ONE human papillomavirus genotype: `HPV16`, `HPV 52`, `HPV高危

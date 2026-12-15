@@ -141,6 +141,36 @@ class TestImmunoglobulinClass:
     def test_an_ocr_class_reads_as_the_class(self):
         assert resolve("EB病毒-lgM").loinc == resolve("EB病毒-IgM").loinc != ""
 
+    @pytest.mark.parametrize("name", ["脑脊液IgG", "脑脊液 IgM", "唾液IgA", "serum IgM"])
+    def test_a_specimen_and_a_class_is_not_an_antibody(self, name):
+        # `脑脊液IgG` answered a Borrelia IgG antibody index: every CSF code
+        # lists the fluid among its related names.
+        assert antibody_class(name) == ("", "")
+        assert "borrelia" not in component(resolve(name).loinc)
+
+    @pytest.mark.parametrize("name, expected", [
+        # LOINC's own names, where the class is the analyte or its carrier.
+        ("IgA 抗体", "44584-1"),
+        ("IgE 抗体", "51651-8"),
+        ("精子 IgG 结合位置", "43287-2"),
+        ("Spermatozoa IgG Ab/Spermatozoa in Serum by Immunobead", "47006-2"),
+    ])
+    def test_a_code_that_names_the_class_keeps_it(self, name, expected):
+        assert resolve(name).loinc == expected
+
+    @pytest.mark.parametrize("name", ["查菲埃立克体 IgG", "查菲埃立克体 IgG 抗体"])
+    def test_never_a_class_combined_with_a_plus(self, name):
+        # `ehrlichia chaffeensis ab.igg+igm` names two classes.
+        found = component(resolve(name).loinc)
+        assert found.endswith(".igg") and "+" not in found
+
+    @pytest.mark.parametrize("name", ["血小板IgG抗体", "血小板 IgG 抗体", "中性粒细胞 IgM 抗体"])
+    def test_a_drug_induced_antibody_needs_the_drug_named(self, name):
+        # LOINC codes a drug-dependent platelet antibody per drug, and the
+        # rank put warfarin's first.
+        found = component(resolve(name).loinc)
+        assert found and "induced" not in found
+
 
 class TestAllergen:
     """A bare allergen names a food or a pollen; the index posts every test of
@@ -210,3 +240,8 @@ class TestGenericCasts:
         # tubular casts, one kind, for the count of all of them.
         assert resolve("管型").loinc == "9842-6"
         assert resolve("肾小管管型").loinc == "30079-8"
+
+    def test_a_printed_field_wins(self):
+        # Cut off before the index, the parenthesis lost to the row for
+        # `尿管型` and the high-power count answered the low-power code.
+        assert resolve("尿管型（高倍视野）").loinc == "9439-1"

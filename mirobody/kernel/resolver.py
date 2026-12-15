@@ -258,16 +258,35 @@ _COMPONENT_ROLE = re.compile(r"\b(ag|ab)\b", re.I)
 # organism detected by immunofluorescence.
 _ANTIBODY_COMPONENT = re.compile(rb"\bab\b|antibod")
 
+# Not a combined test (`epstein barr virus nuclear 1 ab.igg & igm`,
+# `... ab.igg+ab.igm`, `ehrlichia chaffeensis ab.igg+igm`): one class named
+# is one class measured.
+_COMBINED = rb"\+ab\.|\+ig[gmaed]|&"
+_DRUG_INDUCED = re.compile(rb"\binduced\b")
+_NAMES_INDUCER = re.compile(r"诱导|誘導|依赖|依賴|induced|dependent", re.I)
 
 
 @cache
 def _ig_class_component(ig: str) -> re.Pattern[bytes]:
     """The COMPONENT of an antibody of class `ig` (``"m"``, ``"g4"``):
-    `cytomegalovirus ab.igm`, `rheumatoid factor.igm`."""
-    # Not a combined test (`epstein barr virus nuclear 1 ab.igg & igm`,
-    # `... ab.igg+ab.igm`) or a ratio (`cow milk ab.ige/ige`): one class
-    # named is one class measured.
-    return re.compile(rb"^(?!.*(?:\+ab\.|&|/)).*\.ig" + re.escape(ig.encode()) + rb"\b")
+    `cytomegalovirus ab.igm`, `rheumatoid factor.igm`. No ratio either
+    (`cow milk ab.ige/ige`): this is what a name that only states the class
+    is answered with."""
+    return re.compile(rb"^(?!.*(?:" + _COMBINED + rb"|/)).*\.ig" + re.escape(ig.encode()) + rb"\b")
+
+
+@cache
+def _ig_class_named(ig: str) -> re.Pattern[bytes]:
+    """A COMPONENT that names class `ig` as a word of its own, so a name
+    stating the class agrees with the code it reached: an antibody of the
+    class, the immunoglobulin itself (`ige.total`, `Иммуноглобулин Е (IgE)`),
+    an antibody AGAINST it (`iga ab`, LOINC's Chinese `IgA 抗体`), what
+    carries it (`spermatozoa igg binding location`), or a ratio whose other
+    side names no class (`spermatozoa ab.igg/spermatozoa`, the share of
+    sperm carrying IgG, the code's own long name)."""
+    return re.compile(
+        rb"^(?!.*(?:" + _COMBINED + rb"|/.*(?<![a-z])ig[gmaed]\b))(?:.*[\s.])?ig" + re.escape(ig.encode()) + rb"\b"
+    )
 
 
 # The units an allergen-specific IgE is printed in: IU/mL, kIU/L, kU/L and
@@ -928,14 +947,8 @@ class OfflineResolver:
         ig, rest = antibody_class(term)
         if not ig:
             return hit
-        if hit.loinc:
-            # The class's antibody, or the immunoglobulin itself: `Иммуноглобулин
-            # Е (IgE)` is total IgE (component `ige.total`) in a language whose
-            # word for "immunoglobulin" `antibody_class` does not know.
-            component = self._axis.field_raw(self._row_for_code(hit.loinc), _COMPONENT)
-            total = re.match(rb"ig" + re.escape(ig.encode()) + rb"\b", component) and not _ANTIBODY_COMPONENT.search(component)
-            if total or _ig_class_component(ig).search(component):
-                return hit
+        if hit.loinc and _ig_class_named(ig).search(self._axis.field_raw(self._row_for_code(hit.loinc), _COMPONENT)):
+            return hit
         named = self._lookup(rest, ig=ig) if rest else None
         if named is not None:
             return replace(named, term=term)
@@ -1930,7 +1943,15 @@ class OfflineResolver:
             if rows is None or not len(rows):
                 continue
             if require is not None:
-                rows = rows[[bool(require.search(self._axis.field_raw(int(r), _COMPONENT))) for r in rows]]
+                # LOINC codes a drug-dependent antibody once per drug, 228 of
+                # the 458 rows `血小板抗体` posts, and the rank put warfarin's
+                # first: `血小板IgG抗体` answered a warfarin-induced antibody.
+                # Only a name or key that says what induced it means one.
+                plain = bool(_NAMES_INDUCER.search(term) or _NAMES_INDUCER.search(key))
+                rows = rows[[
+                    bool(require.search(component)) and (plain or not _DRUG_INDUCED.search(component))
+                    for component in (self._axis.field_raw(int(r), _COMPONENT) for r in rows)
+                ]]
                 if not len(rows):
                     continue
             chosen = self._switch_from_procedure_specimen(term, key, self._pick(rows, key))
