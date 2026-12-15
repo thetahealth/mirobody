@@ -456,13 +456,14 @@ class Resolution:
     #: body, and no side printed or none to move to). Empty on an answer and
     #: on a plain miss; `unresolved_kind` names the miss ``unknown``.
     reason_kind: str = ""
-    #: ``True`` when a curated row (`resolver_overrides.tsv`, `aliases_src/`)
-    #: named the term and the index matched that row's target; ``False`` when
-    #: the index matched the printed words themselves, a variant or a stem.
-    #: The second is a surface string shared with other corpus rows, which is
-    #: how `Fever` reached 85730-0 (Fever in Mother) and `anxiety NOS` an MRSA
-    #: nasal culture. `_lookup` decides it and a route answering through a
-    #: lookup carries it; a route that builds its own answer leaves ``False``.
+    #: ``True`` when an alias row (`resolver_overrides.tsv`, `aliases_src/`,
+    #: whose `zh.tsv` is LOINC's own Chinese names) named the term and the
+    #: index matched its target; ``False`` when the index matched the printed
+    #: words, a variant or a stem, a surface string shared with other rows:
+    #: how `Fever` reached 85730-0 (Fever in Mother). Of the 1,633 ICPC-3
+    #: symptom surfaces, only `temperature`, `fit` and `尿糖` reach a code by
+    #: an alias row with a value that agrees. `_lookup` decides it, a route
+    #: answering through a lookup carries it, any other leaves ``False``.
     curated: bool = False
 
     @property
