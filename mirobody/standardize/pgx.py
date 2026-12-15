@@ -57,22 +57,6 @@ class PhenotypeLookup:
 
 
 @dataclass(frozen=True)
-class RareVariantGate:
-    status: Literal["needs_confirmation", "not_assessed"]
-    reason: str
-
-
-@dataclass(frozen=True)
-class PhenotypeChange:
-    status: Literal["comparable", "not_determined"]
-    from_version: str
-    to_version: str
-    previous: str | None
-    current: str | None
-    changed: bool | None
-
-
-@dataclass(frozen=True)
 class DrugGenePair:
     drug: str
     gene: str
@@ -206,42 +190,6 @@ class CpicKnowledge:
             gene, self.version, "known", diplotype, phenotype,
             "Exact mapping from externally confirmed diplotype in CPIC extract",
         )
-
-
-def rare_variant_gate(classification: str) -> RareVariantGate:
-    """A pathogenic label from an array cannot become a disease-risk claim."""
-    if classification.strip().casefold().replace("-", "_").replace(" ", "_") in {"pathogenic", "likely_pathogenic"}:
-        return RareVariantGate(
-            "needs_confirmation", "Confirm this array finding with a clinical-grade assay",
-        )
-    return RareVariantGate("not_assessed", "No disease-risk assessment is available")
-
-
-def compare_reported_diplotype(
-    old: CpicKnowledge,
-    new: CpicKnowledge,
-    gene: str,
-    diplotype: str,
-    *,
-    externally_confirmed: bool = False,
-) -> PhenotypeChange:
-    """Expose a pinned-version change only when both mappings are determinate."""
-    previous = old.lookup_reported_diplotype(
-        gene, diplotype, externally_confirmed=externally_confirmed,
-    )
-    current = new.lookup_reported_diplotype(
-        gene, diplotype, externally_confirmed=externally_confirmed,
-    )
-    if previous.status != "known" or current.status != "known":
-        return PhenotypeChange(
-            "not_determined", old.version, new.version,
-            previous.phenotype, current.phenotype, None,
-        )
-    return PhenotypeChange(
-        "comparable", old.version, new.version,
-        previous.phenotype, current.phenotype,
-        previous.phenotype != current.phenotype,
-    )
 
 
 def load_cpic(version: str | None = None, directory: str | Path | None = None) -> CpicKnowledge:

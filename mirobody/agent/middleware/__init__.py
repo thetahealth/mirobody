@@ -19,7 +19,8 @@ Mirobody-specific middleware on top of the deepagents stack:
 - `NoVisionReadMiddleware`: for a model that cannot see, `read_file` answers an
   image with its OCR text instead of an image block.
 
-The filesystem and tool-call repair pieces come from upstream `deepagents`.
+The filesystem pieces and tool-call patching come from upstream `deepagents`,
+the refusal check (`harness.standard_middleware`) from `langchain`.
 GenotypeSafeSummarizationMiddleware replaces its summarization slot so history
 files and the separate summary model do not receive genotype tool rows.
 `agent.MirobodyAgent._build_agent` assembles the stack. Note `TodoListMiddleware` is NOT among them:

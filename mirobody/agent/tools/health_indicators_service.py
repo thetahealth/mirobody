@@ -337,6 +337,8 @@ def _envelope_for(
     outside: str = "",
     elsewhere: Sequence[Mapping[str, Any]] = (),
 ) -> tools.Envelope:
+    """The tool's answer: the rows, what they cover, what a reader must know
+    to read them right, and what to ask next."""
     rows = list(rows)
     dated = bool(request.start or request.end)
     total = max((int(r.get("total") or 0) for r in rows), default=0)
@@ -366,111 +368,14 @@ def _envelope_for(
         cut=cut,
         catalog_total=total if method == "catalog" else 0,
     )
-    assumptions: list[str] = []
-    if dated and window.note:
-        assumptions.append(window.note)
-    if outside:
-        assumptions.append(outside)
-    if elsewhere:
-        assumptions.append(_elsewhere_note(elsewhere, window))
-    if fell_back:
-        assumptions.append("no indicator matched those terms; this is what this person has on file")
-        # A window outside the record answers nothing, and the model used today's date for a
-        # record that ended months ago: one note with the real span saves that round trip.
-        if dated:
-            spans = [(str(r.get("first_date") or ""), str(r.get("last_date") or "")) for r in rows]
-            firsts = [first for first, _ in spans if first]
-            lasts = [last for _, last in spans if last]
-            if firsts and lasts:
-                first, last = min(firsts), max(lasts)
-                if window.start and str(window.start)[:10] > last:
-                    assumptions.append(
-                        f"this person's records span {first} .. {last}; the window named starts after the last "
-                        f"record, so ask again ending at or before {last}")
-                elif window.end and str(window.end)[:10] < first:
-                    assumptions.append(
-                        f"this person's records span {first} .. {last}; the window named ends before the first "
-                        f"record, so ask again starting at or after {first}")
-                else:
-                    assumptions.append(f"this person's records span {first} .. {last}")
     # A note names a series as the table does (`query.shown_names`).
     names = query.shown_names(rows)
-    if method == "trend" and rows:
-        summaries = []
-        for row in rows[:4]:
-            description = f"{query.shown_name(row, names)}: direction={row.get('direction')}, shape={row.get('shape')}"
-            if row.get("pct_change_from_start") is not None:
-                description += f" ({row['pct_change_from_start']}% change from the start, {row.get('n')} numeric days)"
-            else:
-                description += f" ({row.get('n')} numeric days; change from the start unavailable)"
-            summaries.append(description)
-        assumptions.append("trend: " + "; ".join(summaries))
-        assumptions.append("trend compares the first and last thirds of numeric observed days; "
-                           "pct_change_from_start is the change from the first third's mean, left out when it "
-                           "is zero; direction's own 2% threshold uses mean absolute magnitude instead and is "
-                           "descriptive, not a clinical threshold")
-        assumptions.append(_DAY_VALUE_NOTE)
-        if unavailable:
-            assumptions.append("some series cannot supply a complete numeric trend; inspect each row's reason; "
-                               "view=day shows dated values or reported entries, and view=stats summarizes the record")
-    if method == "catalog" and request.view_unapplied:
-        assumptions.append(
-            f"view={request.view} was not applied: with no keywords or indicators the answer is this catalogue; "
-            f"call again with indicators copied from it and view={request.view}"
-        )
-    apart = {}
-    for r in rows:
-        count = int(r.get("unconverted") or 0) if method == "stats" else int(bool(r.get("unit_differs")))
-        if count:
-            name = query.shown_name(r, names)
-            apart[name] = apart.get(name, 0) + count
-    if apart:
-        assumptions.append(_UNIT_DIFFERS_NOTE.format(names=", ".join(sorted(apart)), count=sum(apart.values())))
-    if method == "stats" and request.banded:
-        assumptions.extend(_band_notes(request, rows))
-    elif request.band_unapplied and method != "catalog":
-        assumptions.append(
-            f"value_min/value_max were not applied: view={request.view} returns readings as they are; "
-            "view=stats counts them (count_in_range, days_in_range)")
-    if method == "buckets" and request.view in ("day", "week", "month"):
-        assumptions.append(_DAY_VALUE_NOTE)
-    if semantics == query.SEMANTICS_DATE_PADDED:
-        assumptions.append("some rows predate the stored local day; their window is padded a day each way")
-    if not elsewhere:
-        # "never recorded" is false of a series the record holds elsewhere.
-        assumptions.append(_ABSENCE_NOTE)
-    if any(r.get("rid") for r in rows):
-        assumptions.append(RID_NOTE)
-    unverified = sorted({query.shown_name(r, names) for r in rows
-                         if r.get("modality") == _UNVERIFIED or r.get("unverified")} - {""})
-    if unverified:
-        assumptions.append("some source readings for these indicators are not verified against the document's text; "
-                           "check the file before relying on them: "
-                           + ", ".join(unverified))
-    transcribed = sorted({query.shown_name(r, names) for r in rows if r.get("verbatim") is False} - {""})
-    if transcribed:
-        assumptions.append(_TRANSCRIBED_NOTE + ", ".join(transcribed))
-    reported = [r for r in rows if r.get("provenance") == tools.PROVENANCE_REPORTED]
-    if reported:
-        assumptions.append(_WORDS_NOTE)
-    if any(r.get("kind") == "condition" for r in reported):
-        assumptions.append(_SELF_DIAGNOSED_NOTE)
-
-    # What to do next, and never something the next call would refuse or
-    # answer the same way: stats with no names is this catalogue again, so
-    # "ask for stats" is not advice there.
-    next_steps: list[str] = []
-    if method == "catalog":
-        next_steps.append(tools.NEXT_USE_INDICATORS)
-        if truncated:
-            next_steps.append(tools.NEXT_NARROW_WINDOW)
-    elif not rows and not elsewhere:
-        next_steps.append(tools.NEXT_PICK_FROM_CATALOG)
-    elif truncated:
-        next_steps.extend((tools.NEXT_NARROW_WINDOW, tools.NEXT_VIEW_STATS))
-    if unavailable:
-        next_steps.append(tools.NEXT_VIEW_STATS)
-
+    assumptions = [
+        *_coverage_notes(window, rows, dated=dated, outside=outside, elsewhere=elsewhere, fell_back=fell_back),
+        *(_trend_notes(rows, names, unavailable) if method == "trend" and rows else ()),
+        *_reading_notes(method, request, rows, names),
+        *_record_notes(rows, names, semantics, elsewhere),
+    ]
     status = tools.STATUS_PARTIAL if truncated or unavailable else tools.STATUS_OK
     return tools.Envelope(
         status,
@@ -478,8 +383,145 @@ def _envelope_for(
         meta=meta,
         provenance={str(r.get("indicator") or ""): str(r.get("provenance") or "measured") for r in rows},
         assumptions=tuple(assumptions),
-        next_steps=tuple(dict.fromkeys(next_steps)),
+        next_steps=_next_steps(method, rows, elsewhere, truncated=truncated, unavailable=unavailable),
     )
+
+
+def _coverage_notes(window: query.Window, rows: Sequence[Mapping[str, Any]], *, dated: bool, outside: str,
+                    elsewhere: Sequence[Mapping[str, Any]], fell_back: bool) -> list[str]:
+    """What the answer covers: the window as it was read, indicators outside
+    it or elsewhere in the record, and the whole record when nothing matched."""
+    notes: list[str] = []
+    if dated and window.note:
+        notes.append(window.note)
+    if outside:
+        notes.append(outside)
+    if elsewhere:
+        notes.append(_elsewhere_note(elsewhere, window))
+    if fell_back:
+        notes.append("no indicator matched those terms; this is what this person has on file")
+        # A window outside the record answers nothing, and the model used today's date for a
+        # record that ended months ago: one note with the real span saves that round trip.
+        if dated:
+            notes.extend(_span_note(window, rows))
+    return notes
+
+
+def _span_note(window: query.Window, rows: Sequence[Mapping[str, Any]]) -> list[str]:
+    spans = [(str(r.get("first_date") or ""), str(r.get("last_date") or "")) for r in rows]
+    firsts = [first for first, _ in spans if first]
+    lasts = [last for _, last in spans if last]
+    if not (firsts and lasts):
+        return []
+    first, last = min(firsts), max(lasts)
+    if window.start and str(window.start)[:10] > last:
+        return [(f"this person's records span {first} .. {last}; the window named starts after the last "
+                 f"record, so ask again ending at or before {last}")]
+    if window.end and str(window.end)[:10] < first:
+        return [(f"this person's records span {first} .. {last}; the window named ends before the first "
+                 f"record, so ask again starting at or after {first}")]
+    return [f"this person's records span {first} .. {last}"]
+
+
+def _trend_notes(rows: Sequence[Mapping[str, Any]], names: Mapping[Any, str], unavailable: bool) -> list[str]:
+    """Each trend in a sentence, and how a trend is computed."""
+    summaries = []
+    for row in rows[:4]:
+        description = f"{query.shown_name(row, names)}: direction={row.get('direction')}, shape={row.get('shape')}"
+        if row.get("pct_change_from_start") is not None:
+            description += f" ({row['pct_change_from_start']}% change from the start, {row.get('n')} numeric days)"
+        else:
+            description += f" ({row.get('n')} numeric days; change from the start unavailable)"
+        summaries.append(description)
+    notes = [
+        "trend: " + "; ".join(summaries),
+        ("trend compares the first and last thirds of numeric observed days; "
+         "pct_change_from_start is the change from the first third's mean, left out when it "
+         "is zero; direction's own 2% threshold uses mean absolute magnitude instead and is "
+         "descriptive, not a clinical threshold"),
+        _DAY_VALUE_NOTE,
+    ]
+    if unavailable:
+        notes.append("some series cannot supply a complete numeric trend; inspect each row's reason; "
+                     "view=day shows dated values or reported entries, and view=stats summarizes the record")
+    return notes
+
+
+def _reading_notes(method: str, request: query.QueryRequest, rows: Sequence[Mapping[str, Any]],
+                   names: Mapping[Any, str]) -> list[str]:
+    """How the rows were read: a view or a band that was not applied, values
+    kept in another unit, and what one day's value is."""
+    notes: list[str] = []
+    if method == "catalog" and request.view_unapplied:
+        notes.append(
+            f"view={request.view} was not applied: with no keywords or indicators the answer is this catalogue; "
+            f"call again with indicators copied from it and view={request.view}"
+        )
+    apart: dict[str, int] = {}
+    for r in rows:
+        count = int(r.get("unconverted") or 0) if method == "stats" else int(bool(r.get("unit_differs")))
+        if count:
+            name = query.shown_name(r, names)
+            apart[name] = apart.get(name, 0) + count
+    if apart:
+        notes.append(_UNIT_DIFFERS_NOTE.format(names=", ".join(sorted(apart)), count=sum(apart.values())))
+    if method == "stats" and request.banded:
+        notes.extend(_band_notes(request, rows))
+    elif request.band_unapplied and method != "catalog":
+        notes.append(
+            f"value_min/value_max were not applied: view={request.view} returns readings as they are; "
+            "view=stats counts them (count_in_range, days_in_range)")
+    if method == "buckets" and request.view in ("day", "week", "month"):
+        notes.append(_DAY_VALUE_NOTE)
+    return notes
+
+
+def _record_notes(rows: Sequence[Mapping[str, Any]], names: Mapping[Any, str], semantics: str,
+                  elsewhere: Sequence[Mapping[str, Any]]) -> list[str]:
+    """What the record says about its own rows: days padded, what an absence
+    means, how to cite, and readings not verified, transcribed or told."""
+    notes: list[str] = []
+    if semantics == query.SEMANTICS_DATE_PADDED:
+        notes.append("some rows predate the stored local day; their window is padded a day each way")
+    if not elsewhere:
+        # "never recorded" is false of a series the record holds elsewhere.
+        notes.append(_ABSENCE_NOTE)
+    if any(r.get("rid") for r in rows):
+        notes.append(RID_NOTE)
+    unverified = sorted({query.shown_name(r, names) for r in rows
+                         if r.get("modality") == _UNVERIFIED or r.get("unverified")} - {""})
+    if unverified:
+        notes.append("some source readings for these indicators are not verified against the document's text; "
+                     "check the file before relying on them: "
+                     + ", ".join(unverified))
+    transcribed = sorted({query.shown_name(r, names) for r in rows if r.get("verbatim") is False} - {""})
+    if transcribed:
+        notes.append(_TRANSCRIBED_NOTE + ", ".join(transcribed))
+    reported = [r for r in rows if r.get("provenance") == tools.PROVENANCE_REPORTED]
+    if reported:
+        notes.append(_WORDS_NOTE)
+    if any(r.get("kind") == "condition" for r in reported):
+        notes.append(_SELF_DIAGNOSED_NOTE)
+    return notes
+
+
+def _next_steps(method: str, rows: Sequence[Mapping[str, Any]], elsewhere: Sequence[Mapping[str, Any]], *,
+                truncated: bool, unavailable: bool) -> tuple[str, ...]:
+    """What to do next, and never something the next call would refuse or
+    answer the same way: stats with no names is this catalogue again, so
+    "ask for stats" is not advice there."""
+    steps: list[str] = []
+    if method == "catalog":
+        steps.append(tools.NEXT_USE_INDICATORS)
+        if truncated:
+            steps.append(tools.NEXT_NARROW_WINDOW)
+    elif not rows and not elsewhere:
+        steps.append(tools.NEXT_PICK_FROM_CATALOG)
+    elif truncated:
+        steps.extend((tools.NEXT_NARROW_WINDOW, tools.NEXT_VIEW_STATS))
+    if unavailable:
+        steps.append(tools.NEXT_VIEW_STATS)
+    return tuple(dict.fromkeys(steps))
 
 
 #: Said in every cut notice: what a model concluded without it. MiniCPM5-2B,

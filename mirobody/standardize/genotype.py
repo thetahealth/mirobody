@@ -62,6 +62,32 @@ def normalize(
     site: Mapping[str, object] | None = None, sex: str = "unknown",
 ) -> NormalizedCall:
     """Return a call whose GT is set only when its reference is defensible."""
+    basis = _basis(rsid, chrom, position, site, vcf_ref, vcf_alt)
+    ref, alt = basis["ref"] or "", basis["alt"] or ""
+    if sex == "female" and chrom == "Y" and genotype == "--":
+        return _uncalled(basis, "not_applicable")
+    if genotype == "--" or vcf_gt and "." in vcf_gt.replace("|", "/").split("/"):
+        return _uncalled(basis, "no_call")
+    if strand == "top":
+        return _uncalled(basis, "unresolved", "top_unresolved")
+    if site and not basis["matched_build"]:
+        return _uncalled(basis, "unresolved", "coordinate_conflict")
+    if vcf_gt is not None and ref and alt in {"", "."}:
+        parts = vcf_gt.replace("|", "/").split("/")
+        if all(part == "0" for part in parts):
+            return NormalizedCall(**basis, gt=vcf_gt, call_status="called",
+                                  zygosity=_zygosity(tuple(0 for _ in parts)), strand_check="vcf_plus")
+    if not ref or not alt or alt == ".":
+        return _uncalled(basis, "unresolved", "no_reference")
+    if vcf_gt is not None:
+        return _vcf_call(basis, site, vcf_gt, vcf_ref, vcf_alt, chrom, sex)
+    return _array_call(basis, genotype, chrom, sex)
+
+
+def _basis(rsid: str, chrom: str, position: int, site: Mapping[str, object] | None,
+           vcf_ref: str | None, vcf_alt: str | None) -> dict:
+    """What every call carries: the site's identity, its coordinates when the
+    file's position matches one of its builds, its alleles and its gene."""
     canonical = str(site.get("rsid") or rsid) if site else rsid
     site_chrom = str(site.get("chrom") or chrom) if site else chrom
     pos37 = _positive(site.get("pos37")) if site else None
@@ -76,97 +102,80 @@ def normalize(
         "GRCh37" if pos37 == position and site_chrom == chrom else
         "GRCh38" if pos38 == position and site_chrom == chrom else None
     )
-    basis = {
+    return {
         "rsid": canonical, "chrom": site_chrom if matched_build else chrom,
         "pos37": pos37 if matched_build else None,
         "pos38": pos38 if matched_build else None,
         "ref": ref or None, "alt": alt or None, "gene": gene,
         "matched_build": matched_build,
     }
-    if sex == "female" and chrom == "Y" and genotype == "--":
-        return NormalizedCall(**basis, gt=None, call_status="not_applicable", zygosity=None, strand_check=None)
-    if genotype == "--" or vcf_gt and "." in vcf_gt.replace("|", "/").split("/"):
-        return NormalizedCall(**basis, gt=None, call_status="no_call", zygosity=None, strand_check=None)
-    if strand == "top":
-        return NormalizedCall(**basis, gt=None, call_status="unresolved", zygosity=None,
-                              strand_check="top_unresolved")
-    if site and not matched_build:
-        return NormalizedCall(**basis, gt=None, call_status="unresolved", zygosity=None,
-                              strand_check="coordinate_conflict")
-    if vcf_gt is not None and ref and alt in {"", "."}:
-        parts = vcf_gt.replace("|", "/").split("/")
-        if all(part == "0" for part in parts):
-            return NormalizedCall(**basis, gt=vcf_gt, call_status="called",
-                                  zygosity=_zygosity(tuple(0 for _ in parts)), strand_check="vcf_plus")
-    if not ref or not alt or alt == ".":
-        return NormalizedCall(**basis, gt=None, call_status="unresolved", zygosity=None,
-                              strand_check="no_reference")
 
-    alts = alt.split(",")
-    reference_alleles = [ref, *alts]
-    if vcf_gt is not None:
-        # A VCF already defines its own GT relative to REF/ALT. Preserve
-        # phasing and remap ALT indexes when dbSNP lists additional alleles.
-        file_ref = (vcf_ref or "").upper()
-        file_alts = [] if not vcf_alt or vcf_alt == "." else vcf_alt.upper().split(",")
-        if site and (ref != file_ref or len(file_alts) != len(set(file_alts))
-                     or any(allele not in alts for allele in file_alts)):
-            return NormalizedCall(**basis, gt=None, call_status="unresolved", zygosity=None,
-                                  strand_check="reference_conflict")
-        parts = vcf_gt.replace("|", "/").split("/")
-        if not all(part.isdigit() and int(part) < 1 + len(file_alts) for part in parts):
-            return NormalizedCall(**basis, gt=None, call_status="unresolved", zygosity=None,
-                                  strand_check="invalid_gt")
-        indexes = (0, *(alts.index(allele) + 1 for allele in file_alts)) if site else tuple(range(1 + len(file_alts)))
-        indices = tuple(indexes[int(part)] for part in parts)
-        ploidy = _ploidy_decision(chrom, sex, pos37 if matched_build else None,
-                                  pos38 if matched_build else None, indices)
-        if ploidy in {"haploid_conflict", "par_unknown"}:
-            return NormalizedCall(**basis, gt=None, call_status="unresolved", zygosity=None,
-                                  strand_check=ploidy)
-        if ploidy == "haploid":
-            indices = (indices[0],)
-        separator = "|" if "|" in vcf_gt else "/"
-        vcf_gt = separator.join(str(index) for index in indices)
-        zygosity = _zygosity(indices)
-        return NormalizedCall(**basis, gt=vcf_gt, call_status="called", zygosity=zygosity,
-                              strand_check="vcf_plus")
 
+def _uncalled(basis: dict, status: str, check: str | None = None) -> NormalizedCall:
+    return NormalizedCall(**basis, gt=None, call_status=status, zygosity=None, strand_check=check)
+
+
+def _ploidy(basis: dict, chrom: str, sex: str, indices: tuple[int, ...]) -> tuple[int, ...] | str:
+    """`indices` as many as the chromosome carries here, or the strand check
+    that says why they cannot be."""
+    ploidy = _ploidy_decision(chrom, sex, basis["pos37"], basis["pos38"], indices)
+    if ploidy in {"haploid_conflict", "par_unknown"}:
+        return ploidy
+    return (indices[0],) if ploidy == "haploid" else indices
+
+
+def _vcf_call(basis: dict, site: Mapping[str, object] | None, vcf_gt: str, vcf_ref: str | None,
+              vcf_alt: str | None, chrom: str, sex: str) -> NormalizedCall:
+    """A VCF already defines its own GT relative to REF/ALT. Preserve phasing
+    and remap ALT indexes when dbSNP lists additional alleles."""
+    ref, alts = basis["ref"], basis["alt"].split(",")
+    file_ref = (vcf_ref or "").upper()
+    file_alts = [] if not vcf_alt or vcf_alt == "." else vcf_alt.upper().split(",")
+    if site and (ref != file_ref or len(file_alts) != len(set(file_alts))
+                 or any(allele not in alts for allele in file_alts)):
+        return _uncalled(basis, "unresolved", "reference_conflict")
+    parts = vcf_gt.replace("|", "/").split("/")
+    if not all(part.isdigit() and int(part) < 1 + len(file_alts) for part in parts):
+        return _uncalled(basis, "unresolved", "invalid_gt")
+    indexes = (0, *(alts.index(allele) + 1 for allele in file_alts)) if site else tuple(range(1 + len(file_alts)))
+    indices = _ploidy(basis, chrom, sex, tuple(indexes[int(part)] for part in parts))
+    if isinstance(indices, str):
+        return _uncalled(basis, "unresolved", indices)
+    separator = "|" if "|" in vcf_gt else "/"
+    return NormalizedCall(**basis, gt=separator.join(str(index) for index in indices), call_status="called",
+                          zygosity=_zygosity(indices), strand_check="vcf_plus")
+
+
+def _array_call(basis: dict, genotype: str, chrom: str, sex: str) -> NormalizedCall:
+    """A microarray's letters (or I/D for an indel) against the site's alleles,
+    on the plus strand or, when only the complement fits, the minus strand."""
+    ref, alts = basis["ref"], basis["alt"].split(",")
     bases = _alleles(genotype)
     if not bases:
-        return NormalizedCall(**basis, gt=None, call_status="unresolved", zygosity=None,
-                              strand_check="unsupported_alleles")
+        return _uncalled(basis, "unresolved", "unsupported_alleles")
     if "I" in bases or "D" in bases:
         if len(alts) != 1 or len(ref) == len(alts[0]):
-            return NormalizedCall(**basis, gt=None, call_status="unresolved", zygosity=None,
-                                  strand_check="indel_undefined")
+            return _uncalled(basis, "unresolved", "indel_undefined")
         insertion = 1 if len(alts[0]) > len(ref) else 0
         mapping = {"I": insertion, "D": 1 - insertion}
-        indices = tuple(mapping[base] for base in bases)
         check = "indel_defined"
     else:
+        reference_alleles = [ref, *alts]
         if any(len(allele) != 1 for allele in reference_alleles):
-            return NormalizedCall(**basis, gt=None, call_status="unresolved", zygosity=None,
-                                  strand_check="indel_undefined")
+            return _uncalled(basis, "unresolved", "indel_undefined")
         mapping = {allele: i for i, allele in enumerate(reference_alleles)}
         check = "plus"
         if not all(base in mapping for base in bases):
             flipped = tuple(base.translate(_COMPLEMENT) for base in bases)
             if not all(base in mapping for base in flipped):
-                return NormalizedCall(**basis, gt=None, call_status="unresolved", zygosity=None,
-                                      strand_check="allele_conflict")
+                return _uncalled(basis, "unresolved", "allele_conflict")
             bases = flipped
             check = "flipped"
         elif {ref, *alts} in ({"A", "T"}, {"C", "G"}):
             check = "palindromic_trusted"
-        indices = tuple(mapping[base] for base in bases)
-    ploidy = _ploidy_decision(chrom, sex, pos37 if matched_build else None,
-                              pos38 if matched_build else None, indices)
-    if ploidy in {"haploid_conflict", "par_unknown"}:
-        return NormalizedCall(**basis, gt=None, call_status="unresolved", zygosity=None,
-                              strand_check=ploidy)
-    if ploidy == "haploid":
-        indices = (indices[0],)
+    indices = _ploidy(basis, chrom, sex, tuple(mapping[base] for base in bases))
+    if isinstance(indices, str):
+        return _uncalled(basis, "unresolved", indices)
     gt = "/".join(str(i) for i in sorted(indices))
     return NormalizedCall(**basis, gt=gt, call_status="called", zygosity=_zygosity(indices), strand_check=check)
 

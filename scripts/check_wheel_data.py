@@ -81,10 +81,7 @@ REQUIRED = {
 # The other direction, and it is worth a gate of its own: the package-data globs
 # are deliberately broad (``**/*.bin``, ``**/*.npy``) so a new data file cannot
 # be forgotten, which means anything dropped into ``res/`` ships by default.
-# These four are read by NOTHING at runtime — the build tooling and the v2
-# semantic pipeline are their only callers — and they were 28 MB of every
-# wheel. One of them, the SNOMED bundle, also put an Affiliate-Licence
-# obligation on every downstream recipient.
+# Each path below was removed for the reason written beside it.
 FORBIDDEN = (
     # 1.5.0: a UMLS-derived Japanese alias file (MSHJPN / MDRJPN) that was
     # listed as a LOINC linguistic variant; LOINC has none for Japanese.
@@ -112,8 +109,10 @@ FORBIDDEN = (
 
 # By file name, anywhere under the package: they sat at the top of `res/`
 # before 1.5.1 and under `res/loinc/` after, and a list of one path let an older
-# checkout ship the other. `fhir_meta.csv.gz` was superseded in 1.3.0 by
-# `corpus_names.bin` inside the bundle.
+# checkout ship the other. Nothing reads these three at runtime, and they were
+# 28 MB of every wheel. The SNOMED bundle also put an Affiliate-Licence
+# obligation on every downstream recipient. `fhir_meta.csv.gz` was superseded
+# in 1.3.0 by `corpus_names.bin` inside the bundle.
 FORBIDDEN_NAMES = ("fhir_concept_graph.bin", "fhir_snomed_ct_bundle.tar.gz", "fhir_meta.csv.gz")
 
 # What a wheel carries that an sdist has at its root instead: the default

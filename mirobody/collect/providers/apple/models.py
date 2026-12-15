@@ -14,7 +14,6 @@ from pydantic import BaseModel, Field, field_validator
 class MetaInfo(BaseModel):
     """Request metadata"""
 
-    # userId: str = Field(..., description="User ID")
     timezone: str = Field(default="UTC", description="timezone")
     taskId: str | None = Field(None, description="task id")
     directly_from_watch: bool | None = Field(False, description="Whether the data is directly from watch")

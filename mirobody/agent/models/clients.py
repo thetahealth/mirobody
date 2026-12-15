@@ -485,35 +485,6 @@ def _llm_type(entry: dict) -> str:
     return str(entry.get("llm_type") or "openai").strip().lower().replace("-", "_")
 
 
-def is_routable(entry: Any, *, resolve: Resolver | None = None) -> bool:
-    """Whether `build_chat_model` could build this entry right now: a model,
-    and the credential its family needs: a resolvable key, the federated
-    token file for Azure WIF, or a resolvable project for a Vertex model."""
-    if not isinstance(entry, dict) or not entry.get("model"):
-        return False
-    resolve = resolve or default_resolver
-    family = _llm_type(entry)
-    if family in OPENAI_COMPATIBLE_TYPES:
-        auth = str(entry.get("auth_type") or "").strip().lower()
-        if auth == "azure_wif":
-            return bool(os.environ.get("AZURE_FEDERATED_TOKEN_FILE"))
-        if auth == "gcp_adc":
-            # Vertex MaaS: the credential is ambient, so what has to resolve is
-            # the project the endpoint is built from.
-            return bool(_resolve_ref(entry.get("project"), resolve)) or bool(entry.get("base_url"))
-        base = entry.get("base_url")
-        if isinstance(base, str) and is_endpoint_name(base) and not (resolve(base) or _base_url_override(entry, resolve)):
-            return False
-        return not entry.get("api_key") or bool(resolve(entry["api_key"]))
-    if family in ANTHROPIC_VERTEX_TYPES:
-        return bool(_resolve_ref(entry.get("project"), resolve))
-    if family in GEMINI_TYPES:
-        return bool(_resolve_ref(entry.get("project"), resolve)) or bool(
-            entry.get("api_key") and resolve(entry["api_key"])
-        )
-    return not entry.get("api_key") or bool(resolve(entry["api_key"]))
-
-
 def _coerce_flag(value: Any) -> bool:
     if isinstance(value, bool):
         return value

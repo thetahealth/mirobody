@@ -155,27 +155,6 @@ def means_nothing_to_say(text: str | None, *, sentinel: str | None = None) -> bo
     return probe.lower() in _NOTHING_TO_SAY_FALLBACKS
 
 
-def clean_text(raw: str | None, *, sentinel: str | None = None, limit: int | None = None) -> str:
-    """A free-text answer → the body that can be stored; "nothing to say"
-    becomes the empty string.
-
-    Fixed order: the fence goes first (it is the outermost wrapper), then HTML
-    comment markers (generated text never carries a comment: a rewrite
-    watermark lives in one, and a model writing its own would corrupt the
-    schedule), then the sentinel check.
-
-    **Quotes are peeled only to decide emptiness.** A real answer a model put
-    in quotes has a blemish, not an error; peeling risks eating a matching
-    pair inside the body. The emptiness check is boolean, so a mis-peel there
-    costs at most an unrecognised sentinel.
-    """
-    body = strip_code_fence(raw)
-    body = body.replace("<!--", "").replace("-->", "").strip()
-    if means_nothing_to_say(body, sentinel=sentinel):
-        return ""
-    return body[:limit] if limit else body
-
-
 def parse_json_object(raw: str | None) -> dict | None:
     """A model's "one JSON object" → dict, or ``None`` (the caller degrades).
 

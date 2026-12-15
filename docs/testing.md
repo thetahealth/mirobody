@@ -97,8 +97,8 @@ enough.
 That is the entire happy path. `testpaths` is set, so bare `pytest` collects
 two trees, and a third that is neither:
 
-- `mirobody/tests/` — sixty-five public modules, the gates among them
-  described below.
+- `mirobody/tests/` — the public modules, the gates among them described
+  below.
   It ships in the repository and is what `pytest mirobody` runs in a clone;
   only `test_skills.py` is carried into the wheel, and
   `scripts/check_wheel_data.py` fails if another test member turns up there.
@@ -309,31 +309,32 @@ code, keep the directory, diff it after.
 
 ## Gates beyond pytest
 
+The commands to run before a pull request, and the ones CI adds, are listed
+once, in [AGENTS.md](../AGENTS.md) under "The gates". One more belongs to a
+release rather than to a change:
+
 ```bash
-ruff check mirobody                                 # the lint gate; 0 findings on main
-lint-imports                                        # SIX contracts, machine-checked
 python -m build && python scripts/check_wheel_data.py dist/*   # artifacts carry real data, not LFS stubs
-python3 -c "import mirobody.kernel.meds, mirobody.kernel.query"   # the library layer, on a bare interpreter
 ```
 
-The six import-linter contracts, and what each one is for:
+The seven import-linter contracts, and what each one is for:
 
 | Contract | Says |
 |---|---|
 | engine is agent-framework-free | the data engine imports no langchain/langgraph/deepagents |
 | the library layer stands alone | the kernel modules import each other and nothing else in the package |
 | the library layer is stdlib + numpy | and no third-party distribution this project declares, except numpy |
+| only the stages import kernel.infra | `kernel/infra/` may use third-party packages, so no other kernel module may import it |
 | engine does not import the agent layer | no seams: the health profile moved to `user/profile.py` |
 | collect has one front door | `agent` and `server` import `mirobody.collect`, never its submodules |
 | standardize has one front door | and neither does `collect` reach past `mirobody.standardize` |
 
 The third is regenerated from `pyproject.toml`'s own dependency lists by the
 local suite, so adding a dependency without adding it to the contract fails.
-**A new library-layer module must be added to the first four contracts AND to
-that suite's list of library modules**, or the test is green for the wrong
-reason. The last two are the opposite shape: they forbid rather than permit, so
-a new submodule under `collect/` or `standardize/` is covered the moment its
-parent is listed.
+The library contracts name the package, `mirobody.kernel`, so a new kernel
+module is checked with no edit. The last two are the opposite shape: they
+forbid rather than permit, so a new submodule under `collect/` or
+`standardize/` is covered the moment its parent is listed.
 
 `lint-imports` must analyse the repo source: run it from a venv with this repo
 installed editable. Inside a venv holding an older published wheel it passes

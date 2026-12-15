@@ -99,21 +99,18 @@ class GeneticHandler(BaseFileHandler):
             file_size = ctx.file.tell()
             await ctx.file.seek(0)
 
-            if ctx.progress_callback:
-                await ctx.progress_callback(30, localize("uploading_file", language, "file_processor"))
+            await self._progress(ctx, 30, "uploading_file", language)
 
             # Upload file to OSS/S3 storage (same as other file types)
             full_url = await self._handle_upload(ctx, file_key, language)
             logger.info("genotype upload stored", extra={"size_bytes": file_size})
 
-            if ctx.progress_callback:
-                await ctx.progress_callback(40, localize("genetic_file_saving", language, "load_genetic_data"))
+            await self._progress(ctx, 40, "genetic_file_saving", language, "load_genetic_data")
 
             # Save file to temporary path for background processing
             temp_file_path, _ = await self.temp_manager.save_upload_file_to_temp(ctx.file)
 
-            if ctx.progress_callback:
-                 await ctx.progress_callback(50, localize("genetic_file_processing_background", language, "load_genetic_data"))
+            await self._progress(ctx, 50, "genetic_file_processing_background", language, "load_genetic_data")
 
             # Simple file abstract for genetic files (no LLM extraction needed)
             file_name = ctx.filename
