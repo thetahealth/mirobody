@@ -48,7 +48,6 @@ class AbstractTokenValidator:
         extra_claims.update(
             {
                 "email"     : email.strip().lower(),
-                # "client_id" : f"mcp_{auth_method}_auth" if auth_method else "data_server",
                 "token_type": ACCESS_TOKEN_TYPE
             }
         )

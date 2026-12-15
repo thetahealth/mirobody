@@ -674,9 +674,6 @@ class UserService:
             "access_token"  : access_token,
             "token_type"    : "Bearer",
             "expires_in"    : self._token_validator.get_expires_in() if self._token_validator else 60*60*24*7,
-            # "user_id"       : str(user_id),
-            # "email"         : email,
-            # "name"          : email.split("@")[0]
         }
 
         if refresh_token:
