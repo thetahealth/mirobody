@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import logging
 
-from mirobody.utils.db import execute_query, transaction
+from mirobody.kernel.infra.db import execute_query, transaction
 
 logger = logging.getLogger(__name__)
 

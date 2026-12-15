@@ -8,14 +8,14 @@ import time
 import urllib.parse
 
 from collections.abc import Callable
-from mirobody.utils.ephemeral import EphemeralStore
+from mirobody.kernel.infra.ephemeral import EphemeralStore
 
 from .bearer import MCP_CLIENT_PREFIX, audience_matches, bearer_subject, mcp_resource
 from .jwt import REFRESH_TOKEN_TYPE, AbstractTokenValidator, minted_at
 
 from mirobody.kernel.ops import is_driver_exception
 
-from mirobody.utils import request_origin, json_response, json_response_with_code, redirect, get_jwt_token, Request, Response, Route
+from mirobody.kernel.infra import request_origin, json_response, json_response_with_code, redirect, get_jwt_token, Request, Response, Route
 from mirobody.kernel.ops import secret_fingerprint
 
 logger = logging.getLogger(__name__)

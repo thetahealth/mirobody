@@ -40,7 +40,7 @@ import logging
 import secrets
 from datetime import datetime
 
-from mirobody.utils import db, execute_query
+from mirobody.kernel.infra import db, execute_query
 
 logger = logging.getLogger(__name__)
 

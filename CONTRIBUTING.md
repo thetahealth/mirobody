@@ -174,8 +174,8 @@ behaviour the code had not had for a year.
 ### Docstrings
 
 Module docstrings say what the module is *and what it is not* when confusion is
-likely — e.g. `utils/crypto.py` states it is AES-GCM for stored values, not the
-Fernet encrypter in `utils/config/encrypt.py`. Public functions document the contract
+likely — e.g. `kernel/infra/crypto.py` states it is AES-GCM for stored values, not the
+Fernet encrypter in `kernel/infra/config/encrypt.py`. Public functions document the contract
 callers depend on, not the implementation.
 
 ### Verify before you assert

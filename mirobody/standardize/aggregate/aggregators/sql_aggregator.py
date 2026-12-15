@@ -14,7 +14,7 @@ from typing import Any
 
 from mirobody.kernel.ops import is_driver_exception
 from mirobody.kernel.series import offset_name
-from mirobody.utils import execute_query
+from mirobody.kernel.infra import execute_query
 from mirobody.standardize.aggregate import windows
 from mirobody.standardize.aggregate.models import CalculationTask
 from mirobody.standardize.aggregate.rule_generator import get_rules_by_source_indicator

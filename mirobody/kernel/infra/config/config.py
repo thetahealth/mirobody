@@ -5,6 +5,7 @@ import json
 import logging
 import os
 import re
+import sys
 
 from collections.abc import Collection
 from ruamel.yaml import YAML
@@ -20,7 +21,7 @@ from .http import HttpConfig
 
 if TYPE_CHECKING:  # heavy drivers: imported lazily inside the accessors below
     from .postgresql import PostgreSQLConfig
-    from mirobody.utils.ephemeral import EphemeralStore
+    from mirobody.kernel.infra.ephemeral import EphemeralStore
 
 logger = logging.getLogger(__name__)
 
@@ -580,7 +581,7 @@ class Config:
         }
 
     def get_postgresql(self, key: str="") -> "PostgreSQLConfig":
-        # Imported here, not at module scope. `mirobody.utils.config` is on the
+        # Imported here, not at module scope. `mirobody.kernel.infra.config` is on the
         # import path of `parse_file` (the [parse] extra), so a module-level
         # `from .postgresql import …` made psycopg + SQLAlchemy a hard
         # requirement of reading a document, which touches no database at all.
@@ -617,7 +618,7 @@ class Config:
 
     def get_ephemeral(self) -> "EphemeralStore":
         if self._ephemeral is None:
-            from mirobody.utils.ephemeral import EphemeralStore
+            from mirobody.kernel.infra.ephemeral import EphemeralStore
             self._ephemeral = EphemeralStore(
                 self.get_postgresql(), self.get_fernet_key("CONFIG_ENCRYPTION_KEY")
             )
@@ -741,7 +742,7 @@ class Config:
         if env:
             log_extra["env"] = env
 
-        from mirobody.utils.log import init_log_console
+        from mirobody.kernel.infra.log import init_log_console
         init_log_console(extra=log_extra)
 
         #-----------------------------------------------------
@@ -802,7 +803,7 @@ class Config:
 
         #-----------------------------------------------------
 
-        from mirobody.utils.log import init_log
+        from mirobody.kernel.infra.log import init_log
         init_log(
             name        = config.log.name,
             dir         = config.log.dir,
@@ -819,8 +820,12 @@ def _shipped_defaults() -> str | None:
     checkout. Without it `pip install 'mirobody[parse]'` plus one key, run
     from any other directory, had no MODELS table and so no model: the build
     copies the three default files into `mirobody/_defaults/`, and an
-    editable install still has them at the checkout root."""
-    package = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    editable install still has them at the checkout root.
+
+    The package is found by name, not by counting this file's parent
+    directories: that count named `kernel/` once this module moved a level down.
+    """
+    package = os.path.dirname(os.path.abspath(sys.modules["mirobody"].__file__))
     shipped = os.path.join(package, "_defaults", "config.yaml")
     if os.path.isfile(shipped):
         return shipped

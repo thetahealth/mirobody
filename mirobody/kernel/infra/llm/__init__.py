@@ -3,7 +3,7 @@
 one place SDK clients are built (`clients.py`).
 
 Which model each surface uses is `config.llm.yaml`'s decision
-(`UTILS_VISION_MODEL`, `UTILS_TEXT_MODEL`; see `mirobody.utils.config.llm`).
+(`UTILS_VISION_MODEL`, `UTILS_TEXT_MODEL`; see `mirobody.kernel.infra.config.llm`).
 The agent's own model access goes through LangChain (`agent/agent.py`); this
 package is the direct-SDK path for extraction and utility calls.
 """

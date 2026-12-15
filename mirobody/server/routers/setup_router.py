@@ -92,7 +92,7 @@ def _would_leave(changes: dict[str, str], cleared: frozenset[str]):
     instead of changing `os.environ` for the check, which every other request
     in this process reads: a chat summary sent mid-check went to the vendor
     under a key nobody had accepted yet."""
-    from mirobody.utils.config import safe_read_cfg
+    from mirobody.kernel.infra.config import safe_read_cfg
 
     def lookup(n: str) -> str:
         if n in changes:
@@ -103,7 +103,7 @@ def _would_leave(changes: dict[str, str], cleared: frozenset[str]):
 
 
 def _local_setup() -> dict[str, Any]:
-    from mirobody.utils.config.config import global_config
+    from mirobody.kernel.infra.config.config import global_config
 
     cfg = global_config()
     value = cfg.get("LOCAL_SETUP") if cfg else None
@@ -132,10 +132,10 @@ def _tiers() -> list[dict[str, Any]]:
 
 def _machine() -> dict[str, Any] | None:
     """The machine the local models would run on, as deploy.sh found it
-    (utils/config/hardware.py), with how each size runs there and the one to
+    (kernel/infra/config/hardware.py), with how each size runs there and the one to
     suggest. None when nothing says: a container started without deploy.sh
     sees only itself, and a guess from inside it would be about Docker's VM."""
-    from mirobody.utils.config import hardware
+    from mirobody.kernel.infra.config import hardware
 
     machine = hardware.current()
     if machine is None:
@@ -161,7 +161,7 @@ def _chat_model() -> str:
     the page said "Answers now come from qwen3.8-flash" while the chat page
     had nothing to choose (#413)."""
     from mirobody.agent import registry
-    from mirobody.utils.config.llm import chat_entries
+    from mirobody.kernel.infra.config.llm import chat_entries
 
     offered = registry.available_models()
     return str((chat_entries().get(offered[0]) or {}).get("model") or offered[0]) if offered else ""
@@ -169,7 +169,7 @@ def _chat_model() -> str:
 
 def _entry_for_key(name: str, lookup: Any = None, *, chat: bool = True) -> tuple[str, dict] | None:
     """The first chat entry (or, `chat=False`, utility entry) reading key `name`."""
-    from mirobody.utils.config.llm import chat_entries, model_entries
+    from mirobody.kernel.infra.config.llm import chat_entries, model_entries
 
     entries = chat_entries(lookup) if chat else {
         n: e for n, e in model_entries(lookup).items() if str(e.get("chat", "")).lower() in ("false", "0", "no", "off")}
@@ -181,7 +181,7 @@ def _entry_for_key(name: str, lookup: Any = None, *, chat: bool = True) -> tuple
 
 def _configured_model(entry_name: str) -> str:
     """The model `config.llm.yaml` writes for an entry, before any `model_env`."""
-    from mirobody.utils.config.llm import model_entries
+    from mirobody.kernel.infra.config.llm import model_entries
 
     return str((model_entries(lambda _name: "").get(entry_name) or {}).get("model") or "")
 
@@ -200,14 +200,14 @@ _LOCAL_ROLES = (("agent", "local"), ("utils", "local-utils"), ("ocr", "local-ocr
 
 
 def _local_models(lookup: Any = None) -> dict[str, str]:
-    from mirobody.utils.config.llm import model_entries
+    from mirobody.kernel.infra.config.llm import model_entries
 
     table = model_entries(lookup)
     return {role: str((table.get(entry) or {}).get("model") or "") for role, entry in _LOCAL_ROLES}
 
 
 def _local_entries() -> dict[str, dict]:
-    from mirobody.utils.config.llm import model_entries
+    from mirobody.kernel.infra.config.llm import model_entries
 
     table = model_entries()
     return {entry: table[entry] for _, entry in _LOCAL_ROLES if entry in table}
@@ -218,7 +218,7 @@ def _server_key(entry: str) -> tuple[str, str]:
     key that entry's server was started with (`llama-server --api-key`).
     Read like every key, from the environment and the config files; the page
     has no field for it and saves none."""
-    from mirobody.utils.config.llm import read_api_key
+    from mirobody.kernel.infra.config.llm import read_api_key
 
     name = str((_local_entries().get(entry) or {}).get("server_key") or "").strip()
     return name, read_api_key(name) if name else ""
@@ -345,7 +345,7 @@ def _make_room(address: str, model: str, api_key: str) -> None:
 async def _preload(loads: list[tuple[str, str, str]]) -> None:
     """Load each model in turn, the first alone and the next once the router
     has finished loading the one before (or never started it)."""
-    from mirobody.utils.config.served import served_status
+    from mirobody.kernel.infra.config.served import served_status
 
     try:
         if loads:
@@ -377,8 +377,8 @@ async def setup_state(request: Request, x_setup_token: str = Header(default=""))
     """Anyone may learn whether a model is needed and what each choice takes;
     which keys are set, the model in use and the local address take the token."""
     from mirobody.agent import registry
-    from mirobody.utils.config import settings
-    from mirobody.utils.config.llm import KEYS_URL, chat_default
+    from mirobody.kernel.infra.config import settings
+    from mirobody.kernel.infra.config.llm import KEYS_URL, chat_default
 
     trusted = bool(x_setup_token) and _trusted(request, x_setup_token)
     # `trusted` is in the answer, so this route checks a token as the POST
@@ -455,7 +455,7 @@ async def setup_local(request: Request, base_url: str = "", x_setup_token: str =
         if _refused(_client(request)):
             return err(429, "Too many wrong setup tokens. Wait ten minutes.")
         return err(403, "The setup token is wrong.")
-    from mirobody.utils.config.llm import chat_default
+    from mirobody.kernel.infra.config.llm import chat_default
 
     given = base_url.strip()
     if given and not given.startswith(("http://", "https://")):
@@ -481,7 +481,7 @@ async def setup_local(request: Request, base_url: str = "", x_setup_token: str =
 
 @router.post("")
 async def setup_save(choice: SetupChoice, request: Request, x_setup_token: str = Header(default="")) -> Any:
-    from mirobody.utils.config.llm import chat_default
+    from mirobody.kernel.infra.config.llm import chat_default
 
     if not _trusted(request, x_setup_token):
         if _refused(_client(request)):
@@ -500,8 +500,8 @@ async def setup_save(choice: SetupChoice, request: Request, x_setup_token: str =
 
 async def _save(choice: SetupChoice) -> Any:
     from mirobody.agent import probe, registry
-    from mirobody.utils.config import settings
-    from mirobody.utils.config.llm import KEYS_URL, chat_default
+    from mirobody.kernel.infra.config import settings
+    from mirobody.kernel.infra.config.llm import KEYS_URL, chat_default
 
     fixed = settings.set_in_environment()
     if choice.mode == "key":
@@ -522,7 +522,7 @@ async def _save(choice: SetupChoice) -> Any:
         # Tried in the state the save would leave: the page's earlier choices
         # gone, `.env` as it is, the model as typed. A key there that ranks
         # higher would keep answering, so the page says so instead of saving.
-        from mirobody.utils.config.llm import chat_entries, read_api_key
+        from mirobody.kernel.infra.config.llm import chat_entries, read_api_key
 
         lookup = _would_leave({name: value, **models}, settings.allowed_names() - fixed)
         winner = chat_default(lookup) or ""
@@ -546,7 +546,7 @@ async def _save(choice: SetupChoice) -> Any:
             return err(400, f"The key did not work: {detail}")
         await settings.save(dict.fromkeys(settings.allowed_names() - fixed, "") | {name: value} | models)
     else:
-        from mirobody.utils.config.llm import endpoint_value
+        from mirobody.kernel.infra.config.llm import endpoint_value
 
         given = choice.base_url.strip()
         # deploy.sh writes the compose model service's address into .env; the

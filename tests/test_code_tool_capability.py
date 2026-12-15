@@ -312,7 +312,7 @@ async def test_disallowing_code_exec_removes_the_calculator_and_its_note(monkeyp
 
 @pytest.mark.parametrize("old", ["python_exec", "eval"])
 def test_an_earlier_calculator_name_in_a_tool_list_still_hides_it(old, caplog):
-    from mirobody.utils.config.agent_options import tool_names
+    from mirobody.kernel.infra.config.agent_options import tool_names
     with caplog.at_level(logging.WARNING):
         assert tool_names([old, "code_exec", "query_medications"]) == ["code_exec", "query_medications"]
     assert any(old in r.getMessage() and "code_exec" in r.getMessage() for r in caplog.records)

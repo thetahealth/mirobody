@@ -35,7 +35,7 @@ from mirobody.collect.files.handlers.genetic import GeneticHandler
 from mirobody.collect.files.services.genetic_processor import build_from_votes
 from mirobody.collect.files.services.genotype_format import sniff_stream
 from mirobody.kernel import tools
-from mirobody.utils import db
+from mirobody.kernel.infra import db
 from mirobody.standardize.genotype import normalize, pseudoautosomal_status
 from mirobody.standardize.genotype_sites import SiteCatalog
 

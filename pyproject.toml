@@ -17,7 +17,7 @@ authors = [
 description = "Mirror your body in data: one standardized, self-hosted record of your lab reports, wearables and genetics, with every number traced to its source."
 readme = "README.md"
 # 3.12+ is a hard floor, not a preference: the codebase uses PEP 701 f-strings
-# (nested same-type quotes, e.g. utils/config/config.py), which are a SyntaxError
+# (nested same-type quotes, e.g. kernel/infra/config/config.py), which are a SyntaxError
 # on 3.11 — the package cannot even be imported there.
 requires-python = ">=3.12"
 # What people actually search PyPI for; the vocabulary names are the moat.
@@ -137,7 +137,7 @@ parse = [
     "python-pptx>=1.0",
     # The engine's own model access, via direct SDKs. The agent FRAMEWORK stack
     # (LangChain, deepagents) is a different thing and lives in [app].
-    "azure-identity>=1.15.0",  # Azure OpenAI WIF token provider (utils/config/llm.py)
+    "azure-identity>=1.15.0",  # Azure OpenAI WIF token provider (kernel/infra/config/llm.py)
     "openai>=2.11.0",
     # `_build_anthropic` did a bare `import anthropic` that only resolved
     # because langchain-anthropic dragged it in, so configuring an Anthropic key
@@ -149,22 +149,22 @@ parse = [
     # parameters against the installed signature rather than a hardcoded list,
     # and the next removal costs a DEBUG line instead of an outage.
     "anthropic>=1.5",
-    # `utils/config` is on the parse path (the client factory reads config), and
+    # `kernel/infra/config` is on the parse path (the client factory reads config), and
     # it needs these three.
     "python-dotenv",
-    # Uses only the modern YAML() API (utils/config/config.py); load+dump of
+    # Uses only the modern YAML() API (kernel/infra/config/config.py); load+dump of
     # the real config.yaml verified on 0.19, so no upper cap.
     "ruamel.yaml>=0.17",
     "cryptography",
-    # `utils/net.fetch_bounded`, the bounded downloader a library consumer
+    # `kernel/infra/net.fetch_bounded`, the bounded downloader a library consumer
     # fetches caller-supplied URLs with.
     "aiohttp",
-    # `utils/http.py` is built on Starlette's Request/Response and
-    # `utils/__init__` re-exports them, so importing anything under utils needs
-    # it. (FastAPI is a web *framework* and stays in [app].)
+    # `kernel/infra/http.py` is built on Starlette's Request/Response and
+    # `kernel/infra/__init__` re-exports them, so importing anything under
+    # kernel.infra needs it. (FastAPI is a web *framework* and stays in [app].)
     "starlette",
     "pydantic",
-    # `utils/prompts.py` — the strict Jinja renderer every prompt package uses.
+    # `kernel/infra/prompts.py` — the strict Jinja renderer every prompt package uses.
     "jinja2",
 ]
 
@@ -192,14 +192,14 @@ agent = [
     "psycopg[pool]",
     "psycopg-pool>=3.2",
     "jinja2",
-    # `utils/config` — the client factory, the checkpointer and the registry
-    # read configuration through it. `mirobody.utils` itself resolves its
-    # re-exports lazily, so importing one helper (`utils.sse`, `utils.prompts`,
+    # `kernel/infra/config` — the client factory, the checkpointer and the registry
+    # read configuration through it. `mirobody.kernel.infra` itself resolves its
+    # re-exports lazily, so importing one helper (`kernel.infra.sse`, `kernel.infra.prompts`,
     # …) pulls none of this.
     "ruamel.yaml",
     "python-dotenv",
     "cryptography",
-    # `utils/net.fetch_bounded` (see [parse]).
+    # `kernel/infra/net.fetch_bounded` (see [parse]).
     "aiohttp",
     # Model clients: the two families the shipped config.yaml uses. Every other
     # family is one `pip install` away and NOT declared here: `init_chat_model`
@@ -412,7 +412,7 @@ markers = [
 #
 # The engine follows the langchain / langchain-core layering: the DATA ENGINE
 # (① Collect: collect · ② Standardize: standardize, plus the shared
-# utils/user/mcp/task infra) must stay importable without any agent framework,
+# kernel.infra/user/mcp/task infra) must stay importable without any agent framework,
 # while the AGENT LAYER (③ Agent: agent, server) is the only place LangChain
 # and friends may appear. These contracts turn that rule from a convention into
 # a CI check.
@@ -434,7 +434,6 @@ source_modules = [
     "mirobody.standardize",
     "mirobody.collect",
     "mirobody.documents",
-    "mirobody.utils",
     "mirobody.user",
     "mirobody.task",
     "mirobody.mcp",
@@ -457,13 +456,20 @@ name = "the library layer stands alone (the numpy-only rule)"
 # What makes `dependencies = ["numpy"]` true, and the only way to keep it true.
 # The kernel is everything a default `pip install mirobody` is for, and every
 # import it adds is a package somebody who only wanted `unit_family` has to
-# download. Its modules may import each other and nothing else in this package:
-# `mirobody.utils` alone would put starlette, ruamel, aiohttp and cryptography
-# back in base. `mirobody.standardize` is forbidden as well, so the vocabulary
-# the three stages share cannot come to depend on one of them.
+# download. Its modules may import each other and nothing else in this package.
+# `mirobody.standardize` is forbidden as well, so the vocabulary the three
+# stages share cannot come to depend on one of them. `kernel.infra` is held to
+# this contract too: it may use third-party packages, never a stage.
 type = "forbidden"
 source_modules = [
     "mirobody.kernel",
+]
+# The one kernel import of the root package: configuration reads
+# `mirobody.__version__`. The root names `documents` and `standardize` only
+# under TYPE_CHECKING and resolves its exports lazily, so importing it loads
+# no stage; this edge is ignored, not the root's.
+ignore_imports = [
+    "mirobody.kernel.infra.config.config -> mirobody",
 ]
 forbidden_modules = [
     "mirobody.agent",
@@ -474,7 +480,6 @@ forbidden_modules = [
     "mirobody.standardize",
     "mirobody.task",
     "mirobody.user",
-    "mirobody.utils",
 ]
 
 [[tool.importlinter.contracts]]
@@ -487,6 +492,13 @@ name = "the library layer is stdlib + numpy (third-party packages are forbidden)
 type = "forbidden"
 source_modules = [
     "mirobody.kernel",
+]
+# The shared code that needs a database, a model client or the network. The
+# contract below keeps every other kernel module from importing it, so these
+# packages still never reach a base install.
+ignore_imports = [
+    "mirobody.kernel.infra -> *",
+    "mirobody.kernel.infra.** -> *",
 ]
 forbidden_modules = [
     "PIL",
@@ -546,6 +558,28 @@ forbidden_modules = [
 ]
 
 [[tool.importlinter.contracts]]
+name = "only the stages import kernel.infra (the rest of the kernel stays numpy-only)"
+# kernel.infra is exempt from the third-party rule above, so this is what keeps
+# a base install numpy-only: a kernel module that imported it would bring
+# SQLAlchemy, a model client or aiohttp with it. A `forbidden` contract cannot
+# say this, because kernel.infra is inside the package it would restrict.
+type = "protected"
+protected_modules = ["mirobody.kernel.infra"]
+allowed_importers = [
+    "mirobody.kernel.infra",
+    "mirobody.collect",
+    "mirobody.documents",
+    "mirobody.task",
+    "mirobody.user",
+    "mirobody.standardize",
+    "mirobody.agent",
+    "mirobody.server",
+    "mirobody.mcp",
+    "mirobody.cli",
+    "mirobody.tests",
+]
+
+[[tool.importlinter.contracts]]
 name = "engine does not import the agent layer"
 type = "forbidden"
 source_modules = [
@@ -555,7 +589,6 @@ source_modules = [
     "mirobody.standardize",
     "mirobody.collect",
     "mirobody.documents",
-    "mirobody.utils",
     "mirobody.task",
 ]
 forbidden_modules = [
@@ -564,7 +597,7 @@ forbidden_modules = [
 ]
 # No documented seams remain. The health profile (`user/profile.py`) used to
 # live under agent/chat and needed two ignore entries here; it reaches the
-# model through `utils.llm`, which is engine-side, so it moved.
+# model through `kernel.infra.llm`, which is engine-side, so it moved.
 ignore_imports = []
 
 [[tool.importlinter.contracts]]

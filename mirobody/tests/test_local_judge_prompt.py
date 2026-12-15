@@ -150,7 +150,9 @@ def test_incomplete_runs_do_not_enter_correct_counts(tmp_path, monkeypatch, caps
 def test_all_evaluator_failures_propagate_to_the_exit_code(tmp_path, monkeypatch):
     (tmp_path / "qa.json").write_text(json.dumps(frozen_run([
         {"id": "c1", "finish_reason": "stop", "blocks": [{"type": "text", "text": "53 bpm"}]}])), encoding="utf-8")
-    monkeypatch.setattr(sys, "argv", ["judge.py", str(tmp_path)])
+    # --all, here and below: these tests are about an answer that is sent. Which answers are
+    # not is test_local_jury.py's subject, and it takes a case score.py can score, which CASE is not.
+    monkeypatch.setattr(sys, "argv", ["judge.py", str(tmp_path), "--all"])
     def invalid(*args, **kwargs):
         raise ValueError("Invalid verdict")
     monkeypatch.setattr(_judge, "ask", invalid)
@@ -162,7 +164,7 @@ def test_explicit_manifest_works_without_frozen_labels_and_is_recorded(tmp_path,
     (tmp_path / "qa.json").write_text(json.dumps({"runs": [run], "selected_ids": ["c1"]}), encoding="utf-8")
     explicit = tmp_path / "override.jsonl"
     explicit.write_text(json.dumps(CASE) + "\n", encoding="utf-8")
-    monkeypatch.setattr(sys, "argv", ["judge.py", str(tmp_path), "--cases-file", str(explicit)])
+    monkeypatch.setattr(sys, "argv", ["judge.py", str(tmp_path), "--cases-file", str(explicit), "--all"])
     monkeypatch.setattr(_judge, "ask", lambda *a, **k: {"correct": True, "missing": [], "unsupported": [], "note": ""})
     assert _judge.main() == 0
     meta = json.loads(_judge.verdict_paths(tmp_path, "deepseek-chat")[1].read_text(encoding="utf-8"))
@@ -176,7 +178,7 @@ def test_evidence_budget_includes_the_serialized_headers(tmp_path, monkeypatch):
         {"type": "tool_result", "name": "query_health_indicators", "content": content},
         {"type": "text", "text": "53 bpm"}]}
     (tmp_path / "qa.json").write_text(json.dumps(frozen_run([run])), encoding="utf-8")
-    monkeypatch.setattr(sys, "argv", ["judge.py", str(tmp_path)])
+    monkeypatch.setattr(sys, "argv", ["judge.py", str(tmp_path), "--all"])
     def forbidden(*a, **k):
         raise AssertionError("A truncated packet must not reach the judge")
     monkeypatch.setattr(_judge, "ask", forbidden)

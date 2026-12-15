@@ -76,7 +76,7 @@ GLM-OCR 官方只有四种提示：`Text Recognition:`、`Table Recognition:`、
 从餐食照片估热量，即使模型能看图，也只能给个区间。
 
 从 1.5.4 起，agent 会问模型服务它的模型能不能看图（llama.cpp 的 `/props`、Ollama 的 `/api/show`；
-`mirobody/utils/config/served.py`）。不能看图的模型收到的是照片的 OCR 文字而不是图片，并被告知这只是印刷文字；问题问的是图里的东西时，它要说自己看不到这张图。
+`mirobody/kernel/infra/config/served.py`）。不能看图的模型收到的是照片的 OCR 文字而不是图片，并被告知这只是印刷文字；问题问的是图里的东西时，它要说自己看不到这张图。
 
 ## 计划
 

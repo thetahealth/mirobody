@@ -4,7 +4,7 @@ A container cannot see this: on a Mac, Docker's VM reports its own memory and
 no GPU, and on Linux only the llama container sees the GPU. So deploy.sh runs
 this file on the host and writes the answer into .env as LOCAL_HARDWARE:
 
-    python3 -I mirobody/utils/config/hardware.py --env
+    python3 -I mirobody/kernel/infra/config/hardware.py --env
 
 The app probes the machine itself only when it runs outside a container.
 Standard library only: the host's python3 has none of the app's dependencies.

@@ -26,7 +26,7 @@ def _model(entry, **kwargs):
 
 
 def test_doctor_recognizes_shipped_responses_settings_and_still_reports_typos(monkeypatch):
-    from mirobody.utils.config import llm
+    from mirobody.kernel.infra.config import llm
 
     entries = yaml.safe_load((ROOT / "config.llm.yaml").read_text(encoding="utf-8"))["MODELS"]
     monkeypatch.setattr(llm, "model_entries", lambda: entries)

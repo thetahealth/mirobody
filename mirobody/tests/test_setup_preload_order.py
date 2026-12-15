@@ -11,7 +11,7 @@ import pytest
 pytest.importorskip("fastapi")
 # The package re-exports the router under the module's own name.
 setup = importlib.import_module("mirobody.server.routers.setup_router")
-served = importlib.import_module("mirobody.utils.config.served")
+served = importlib.import_module("mirobody.kernel.infra.config.served")
 
 AGENT = ("http://llama:8080/v1", "qwen4-35b-a3b", "k")
 OCR = ("http://llama:8080/v1", "glm-ocr", "k")

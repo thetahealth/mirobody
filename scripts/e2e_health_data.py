@@ -88,7 +88,7 @@ async def _canary_present(canary: str) -> bool:
     the system, so grepping the logs for it means something. (2026-09-14
     regression report, F-8)
     """
-    from mirobody.utils import execute_query
+    from mirobody.kernel.infra import execute_query
 
     rows = await execute_query(
         "SELECT 1 FROM v_observation WHERE note_text IS NOT NULL"
@@ -105,7 +105,7 @@ def _check(name: str, ok: bool, detail: str = "") -> bool:
 
 
 async def run(user_id: str, capture: Path | None) -> int:
-    from mirobody.utils import Config
+    from mirobody.kernel.infra import Config
 
     await Config.init(yaml_filenames=[])
 

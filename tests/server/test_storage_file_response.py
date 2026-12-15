@@ -54,7 +54,7 @@ async def test_storage_file_sends_one_binary_body():
             "mirobody.server.routers.file_router._authorize_file_read",
             new=AsyncMock(return_value=True),
         ),
-        patch("mirobody.utils.config.storage.get_storage_client", return_value=storage),
+        patch("mirobody.kernel.infra.config.storage.get_storage_client", return_value=storage),
     ):
         response = await serve_storage_file(
             request,

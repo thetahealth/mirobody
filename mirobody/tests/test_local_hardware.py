@@ -1,4 +1,4 @@
-"""The machine the local models run on (utils/config/hardware.py), as each
+"""The machine the local models run on (kernel/infra/config/hardware.py), as each
 platform's own tools describe it, and which size fits it."""
 
 from __future__ import annotations
@@ -10,8 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from mirobody.utils.config import hardware
-from mirobody.utils.config.hardware import Gpu, Machine
+from mirobody.kernel.infra.config import hardware
+from mirobody.kernel.infra.config.hardware import Gpu, Machine
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -189,7 +189,7 @@ def test_the_file_runs_alone_on_the_hosts_python():
     """deploy.sh runs it with `python3 -I` and none of the app's packages:
     importing anything outside the standard library would end in an
     ImportError on the host and no LOCAL_HARDWARE."""
-    path = ROOT / "mirobody" / "utils" / "config" / "hardware.py"
+    path = ROOT / "mirobody" / "kernel" / "infra" / "config" / "hardware.py"
     machine = Machine("linux", 64, (Gpu("nvidia", "NVIDIA GeForce RTX 4090", 24.0),))
     done = subprocess.run([sys.executable, "-I", "-X", "utf8", str(path), "--describe", machine.to_env(), "local-cpu"],
                           capture_output=True, encoding="utf-8", check=True, timeout=60)

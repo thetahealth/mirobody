@@ -53,7 +53,9 @@ class TerminologyService:
               a code. reason_kind says what to do next: category (ask for
               one test), condition (a symptom or diagnosis, coded in ICPC-3,
               not LOINC), ambiguous (the unit decides), uncoded, timing (no
-              code for that draw), unknown (a spelling to report).
+              code for that draw), not_reading (a header, an identifier, a
+              device's setting or the room's air, not the person), unknown
+              (a spelling to report).
             - A PANEL name answers with the panel's code ("blood pressure"
               gives 85354-9), which is not the code of any one value in it:
               resolve the member ("systolic blood pressure") for a reading.

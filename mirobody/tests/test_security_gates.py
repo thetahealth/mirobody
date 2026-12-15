@@ -24,7 +24,7 @@ from mirobody.server.middlewares import (
     UnhandledErrorMiddleware,
 )
 from mirobody.user.auth.bearer import lacks_second_factor
-from mirobody.utils.http import safe_return_url
+from mirobody.kernel.infra.http import safe_return_url
 
 OWN = "http://localhost:18060"
 
@@ -131,7 +131,7 @@ class _Config:
     def get_str(self, key):
         import os
 
-        from mirobody.utils.config.config import PLACEHOLDER_SENTINEL
+        from mirobody.kernel.infra.config.config import PLACEHOLDER_SENTINEL
         return os.environ.get(key) or PLACEHOLDER_SENTINEL
 
     def refresh(self):
@@ -141,7 +141,7 @@ class _Config:
 @pytest.mark.parametrize("host", ["127.0.0.1", "0.0.0.0"])
 def test_a_placeholder_jwt_key_is_replaced_for_the_run(monkeypatch, host):
     from mirobody.server.bootstrap import _guard_placeholder_jwt_key
-    from mirobody.utils.config.config import PLACEHOLDER_SENTINEL
+    from mirobody.kernel.infra.config.config import PLACEHOLDER_SENTINEL
 
     monkeypatch.delenv("JWT_KEY", raising=False)
     config = _Config(host)
@@ -186,7 +186,7 @@ def _setup_module():
 def _setup_app(monkeypatch, *, ready: bool, user_id: int = 0):
     from fastapi import FastAPI
 
-    from mirobody.utils.config import llm
+    from mirobody.kernel.infra.config import llm
 
     setup = _setup_module()
 
@@ -263,7 +263,7 @@ def _key_check(monkeypatch, choice_fields):
     import os
 
     from mirobody.agent import probe, registry
-    from mirobody.utils.config import config, settings
+    from mirobody.kernel.infra.config import config, settings
 
     setup = _setup_module()
     providers = {
@@ -488,7 +488,7 @@ def test_the_chat_service_replies_with_sentences_not_exception_text(monkeypatch)
 def test_the_attachment_note_reads_report_dates_of_the_records_own_files_only(monkeypatch):
     import json
 
-    import mirobody.utils as utils
+    import mirobody.kernel.infra as utils
     from mirobody.agent.prompt import report_date_status
 
     queries = []
@@ -1178,9 +1178,9 @@ def test_every_handler_config_init_installs_drops_a_value_bearing_extra(monkeypa
     import io
     import logging
 
-    import mirobody.utils.config.config as cfg_mod
+    import mirobody.kernel.infra.config.config as cfg_mod
     from mirobody.kernel.ops import PHIFilter
-    from mirobody.utils.config import Config
+    from mirobody.kernel.infra.config import Config
 
     root = logging.getLogger()
     saved = root.handlers[:], root.filters[:], root.level

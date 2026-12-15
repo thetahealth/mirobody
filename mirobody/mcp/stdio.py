@@ -69,8 +69,8 @@ TOOLS: list[dict[str, Any]] = [
             "LOINC code and UCUM unit, offline and without a key. The unit takes part in choosing the code "
             "(cholesterol in mmol/L and in mg/dL are different codes), so pass it. An Observation without "
             "`coding` means no code was chosen: the coding-decision extension's `reasonKind` says why (category, "
-            "condition, ambiguous, uncoded, timing, unit_conflict, unknown) and `rejectedReason` or `reason` in a "
-            "sentence. A blood pressure such as 120/80 mmHg is two readings (systolic, diastolic). Pass "
+            "condition, ambiguous, uncoded, timing, not_reading, unit_conflict, unknown) and `rejectedReason` or "
+            "`reason` in a sentence. A blood pressure such as 120/80 mmHg is two readings (systolic, diastolic). Pass "
             "one reading (name, value, unit) or up to 200 as `readings`."
         ),
         "inputSchema": {
@@ -127,7 +127,8 @@ TOOLS: list[dict[str, Any]] = [
             "Resolve indicator names to LOINC codes, offline. Same code from two names means the same test. "
             "Unresolved is an honest no: report it unmatched, never invent a code. Each unresolved name carries "
             "`reason_kind` (category: ask for one test; condition: use standardize_complaint; ambiguous: pass the "
-            "unit to standardize_reading; uncoded; timing; unknown: a spelling to report) and `reason`. A panel "
+            "unit to standardize_reading; uncoded; timing; not_reading: a header, identifier, device setting or the "
+            "room's air, not the person; unknown: a spelling to report) and `reason`. A panel "
             "name answers with the panel's code (blood pressure gives 85354-9); a family of tests (血脂, lipid "
             "panel) is refused. "
             "Prefer standardize_reading when a value and unit are known."
@@ -275,7 +276,7 @@ def _tool_standardize_report(args: dict[str, Any]) -> dict[str, Any]:
     if bool(path) == bool(text):
         raise ToolError("give `path` or `text`, one of them")
     try:
-        import mirobody.utils.llm  # noqa: F401  (the [parse] extra's model clients)
+        import mirobody.kernel.infra.llm  # noqa: F401  (the [parse] extra's model clients)
     except ImportError as e:
         raise ToolError(
             "reading a document needs the [parse] extra: pip install 'mirobody[parse]', then set one model "

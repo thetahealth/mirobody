@@ -2,7 +2,7 @@
 
 import logging
 
-from mirobody.utils.scheduler import scheduler
+from mirobody.kernel.infra.scheduler import scheduler
 from .task import AggregateIndicatorTask
 
 logger = logging.getLogger(__name__)

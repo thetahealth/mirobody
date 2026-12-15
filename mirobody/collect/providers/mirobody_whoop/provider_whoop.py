@@ -15,7 +15,7 @@ from mirobody.collect.providers._platform.http import VendorError, get_json, get
 from mirobody.collect.providers._platform.normalize import records_from_facts
 from mirobody.collect.providers._platform.oauth2 import OAuth2Client
 from mirobody.kernel import decoders
-from mirobody.utils.config import safe_read_cfg
+from mirobody.kernel.infra.config import safe_read_cfg
 from mirobody.kernel.ops import secret_fingerprint
 from mirobody.kernel.tasks import spawn
 

@@ -368,6 +368,34 @@ automatic checks:
   run less accurate than having no jury. A missing verdict also keeps it. Both are
   listed, the split with each judge's objection, for anyone who wants to read them.
 
+By those rules a jury changes an automatic result only when every judge contradicts it,
+so a judge is not sent an answer its verdict cannot change:
+
+- an answer that fails a check no jury overturns is sent to no judge (`not_sent`);
+- `judge.py --after JUDGES` names the judges that already read the run, and an answer one
+  of them judged the way the automatic checks did is not sent (`settled`): one agreeing
+  verdict ends the question. Run the judges in turn, the cheapest first; the order is
+  yours and `jury.py` does not depend on it. An earlier judge with no verdict settles
+  nothing, so after an evaluator failure only that judge is run again.
+
+Each answer's outcome is the one a jury that read everything reaches:
+`mirobody/tests/test_local_jury.py` compares the two for every automatic result, every
+vote of three judges and every order of asking, and again through both scripts. If each
+judge contradicts the automatic result on a share p of the answers it reads,
+independently of the others, an answer a jury can change costs 1 + p + p² requests in
+place of 3. That p has not been measured on a real run.
+
+What judges read in turn do not give is the whole disputed list. An answer the first
+judge settled does not show whether a later one would have objected, so a split of one
+against two appears only when the objector was asked before the judges who agreed.
+`jury.py` prints how many answers were settled that way, and how often the judges were
+asked beside what a jury that reads every answer asks (`calls`, and `settled` and
+`not_sent` under `counts`, in `jury.json`). `judge.py --all` sends every answer, and
+verdicts already bought are reused. A judge's file records what it left unread when it
+ran, so `jury.py` checks each such answer against the verdicts and the score as they
+are now: if an earlier judge was run again and no longer agrees, or the answer was
+rescored, the answer is **incomplete** and the line names the judges to run again.
+
 Some questions read two ways. Four journal questions name a complaint in one wording
 ("no energy") while the person also wrote it others ("tired all the time"), and the gold
 counts every entry filed under the complaint's ICPC-3 code, as the product does. Those
@@ -379,14 +407,20 @@ condition holds only where the jury is unanimous, and a split leaves the automat
 
 ```bash
 export JUDGE_BASE_URL=https://your-openai-compatible-endpoint/v1 JUDGE_API_KEY=...
-for m in claude-sonnet-5-5 gpt-6.2-sol gemini-4-argon; do
-    .venv/bin/python benchmarks/local_models/judge.py /path/to/results/full --model "$m"; done
+# In turn. The order below is an example: put the judge that costs you least first.
+.venv/bin/python benchmarks/local_models/judge.py /path/to/results/full --model gemini-4-argon
+.venv/bin/python benchmarks/local_models/judge.py /path/to/results/full --model gpt-6.2-sol --after gemini-4-argon
+.venv/bin/python benchmarks/local_models/judge.py /path/to/results/full --model claude-sonnet-5-5 --after gemini-4-argon,gpt-6.2-sol
 .venv/bin/python benchmarks/local_models/jury.py /path/to/results/full --judges claude-sonnet-5-5,gpt-6.2-sol,gemini-4-argon
+# Every judge reads every answer, for the whole disputed list:
+for m in claude-sonnet-5-5 gpt-6.2-sol gemini-4-argon; do
+    .venv/bin/python benchmarks/local_models/judge.py /path/to/results/full --model "$m" --all; done
 # A -20261023c run, judged against this suite's readings:
 .venv/bin/python benchmarks/local_models/judge.py /path/to/old/results --model "$m" --cases-file benchmarks/local_models/cases.jsonl
 ```
 
-Report the automatic score, the jury's score and the disputed list side by side. The jury
+Report the automatic score, the jury's score and the disputed list side by side, and say
+when the judges read in turn, because that disputed list is partial. The jury
 is optional: without keys the automatic score stands alone. A jury that has not been
 checked against a person's review of the same answers is a second opinion, not a review.
 

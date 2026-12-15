@@ -36,7 +36,7 @@ string implies (the ONE table of URL literals, each the fallback for
 surface: the semantic tier it served was deleted in 1.5.0, and the client
 factory for it (`LLMConfig`, `Config.get_llm`) had no other caller.
 
-NOT the same thing as `mirobody/utils/llm/`, that package holds the callers
+NOT the same thing as `mirobody/kernel/infra/llm/`, that package holds the callers
 (structured extraction, text, vision dispatch). Both read the same routes.
 """
 
@@ -90,8 +90,8 @@ KEY_ALIASES: dict[str, tuple[str, ...]] = {
 }
 
 #: The `llm_type` values a utility surface (vision, text, structured) can call.
-#: `openai`/`openrouter` go through `utils.llm.clients`, `anthropic` through
-#: `utils.llm.backends_anthropic`. A chat-only family (google_genai,
+#: `openai`/`openrouter` go through `kernel.infra.llm.clients`, `anthropic` through
+#: `kernel.infra.llm.backends_anthropic`. A chat-only family (google_genai,
 #: google_anthropic_vertex) is not one of these: it reaches models through
 #: LangChain, which is the agent's path, not extraction's.
 UTILITY_FAMILIES = ("openai", "openrouter", "anthropic")
@@ -477,7 +477,7 @@ def _fits(surface: str, spec: RouteSpec) -> bool:
     running now."""
     if surface not in ("ocr", "vision"):
         return True
-    from mirobody.utils.config.served import sees
+    from mirobody.kernel.infra.config.served import sees
 
     if surface == "ocr" and not spec.ocr_prompts:
         return False

@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 
 from openai import AsyncOpenAI
 
-from mirobody.utils.config.llm import RouteSpec
+from mirobody.kernel.infra.config.llm import RouteSpec
 
 if TYPE_CHECKING:
     from anthropic import AsyncAnthropic

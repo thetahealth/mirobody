@@ -18,8 +18,8 @@ from mirobody.collect.providers._platform.http import VendorAuthError
 from mirobody.collect.providers._platform.normalize import records_from_facts
 from mirobody.kernel import decoders
 from mirobody.kernel.ops import is_driver_exception
-from mirobody.utils import execute_query
-from mirobody.utils.config import safe_read_cfg, global_config
+from mirobody.kernel.infra import execute_query
+from mirobody.kernel.infra.config import safe_read_cfg, global_config
 from mirobody.kernel.tasks import spawn
 from mirobody.kernel.ops import secret_fingerprint
 

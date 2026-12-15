@@ -120,7 +120,7 @@ pressure. An estimate from a meal photo is a range at best, even from a model
 that sees.
 
 Since 1.5.4 the agent asks the model server whether its model can see
-(llama.cpp's `/props`, Ollama's `/api/show`; `mirobody/utils/config/served.py`).
+(llama.cpp's `/props`, Ollama's `/api/show`; `mirobody/kernel/infra/config/served.py`).
 A model that cannot is sent a photo's OCR text instead of the image, told that
 it is printed text only, and asked to say it cannot see the photo when the
 question is about the picture.

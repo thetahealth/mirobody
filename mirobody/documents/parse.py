@@ -4,7 +4,7 @@
 report goes to one model call that lists the readings it prints, and each
 name is then resolved offline by :mod:`mirobody.kernel.resolver`. It needs the
 ``[parse]`` extra and one model key, for whichever provider
-``config.llm.yaml`` routes the text surface to (:mod:`mirobody.utils.config.llm`).
+``config.llm.yaml`` routes the text surface to (:mod:`mirobody.kernel.infra.config.llm`).
 Its imports of the model clients and the extractors are inside the functions,
 so importing this module costs no more than the resolver does.
 """
@@ -67,7 +67,7 @@ async def _ensure_config() -> None:
     drops a server's `-c` files, the root log handlers and the uvicorn access
     filter, and `POST /api/standardize` ran it on every request.
     """
-    from mirobody.utils import Config, global_config
+    from mirobody.kernel.infra import Config, global_config
 
     if global_config() is None:
         await Config.init()
@@ -80,7 +80,7 @@ async def parse_text(document: str, *, resolve_names: bool = True) -> list[Readi
     Split out of ``parse_file`` for ``POST /api/standardize``, which is handed
     raw text by the caller and had no way in short of writing a temp file.
     """
-    from mirobody.utils.llm import async_get_text_completion
+    from mirobody.kernel.infra.llm import async_get_text_completion
 
     await _ensure_config()
     raw = await async_get_text_completion(
@@ -94,7 +94,7 @@ async def parse_text(document: str, *, resolve_names: bool = True) -> list[Readi
         # either no provider is configured, or every configured one failed.
         # Feeding it to the JSON parser produced "extraction returned non-JSON
         # output: ", an empty quote where the cause should be.
-        from mirobody.utils.config.llm import no_provider_message, resolve_route
+        from mirobody.kernel.infra.config.llm import no_provider_message, resolve_route
 
         if resolve_route("text") is None:
             raise ExtractionError(no_provider_message("text"))

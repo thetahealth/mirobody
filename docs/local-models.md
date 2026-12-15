@@ -65,7 +65,7 @@ else the smallest. Medium and Large are mixtures of experts that work only
 about 2.5B and 3B parameters per token, so when the GPU is too small,
 llama.cpp keeps some expert weights in system memory and runs them on the
 CPU: the answers are the same, slower. To see what it finds without
-deploying, run `python3 -I mirobody/utils/config/hardware.py`.
+deploying, run `python3 -I mirobody/kernel/infra/config/hardware.py`.
 
 <a id="start-the-models"></a>
 

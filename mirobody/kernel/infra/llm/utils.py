@@ -13,7 +13,7 @@ import time
 from typing import Any
 
 from mirobody.kernel.ops import is_driver_exception
-from mirobody.utils.config.llm import RouteSpec, no_provider_message, resolve_named, resolve_route
+from mirobody.kernel.infra.config.llm import RouteSpec, no_provider_message, resolve_named, resolve_route
 
 from .answering import wait_for_answers
 
@@ -121,7 +121,7 @@ def _worth_asking_again(spec: RouteSpec, exc: BaseException) -> bool:
     spent the whole wait, nor a model the router failed to load."""
     import openai
 
-    from mirobody.utils.config.served import failed_to_load
+    from mirobody.kernel.infra.config.served import failed_to_load
 
     if isinstance(exc, openai.APITimeoutError):
         return False

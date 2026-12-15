@@ -1,13 +1,17 @@
-"""The kernel: the code the three stages share. stdlib + numpy.
+"""The kernel: the code the three stages share.
 
 A reading is collected in `collect/` (① Collect), coded in `standardize/`
 (② Standardize) and answered from `agent/` (③ Agent). Each stage's own work is
 in its folder; what more than one of them uses is here, once: the vocabulary,
-the rules a reading obeys, and the plumbing every stage runs on. Nothing here
-opens a connection, reads a clock it was not handed, imports a third-party
-package other than numpy, or imports one of those three stages (import-linter
-enforces the imports: `pyproject.toml`). A shared helper that needs more, a
-database or a model client, is in `mirobody.utils`.
+the rules a reading obeys, and the plumbing every stage runs on. These are the
+library a `pip install mirobody` ships, stdlib + numpy: nothing here opens a
+connection, reads a clock it was not handed, imports a third-party package
+other than numpy, or imports one of the three stages.
+
+`kernel.infra` is the shared code that cannot be that: the database, the model
+clients, configuration, HTTP. It may import third-party packages, still no
+stage, and only the stages import it, so none of it reaches a base install.
+import-linter enforces all of this (`pyproject.toml`).
 
 What a printed name or unit is, the vocabulary:
 

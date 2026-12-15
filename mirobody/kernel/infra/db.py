@@ -139,7 +139,7 @@ async def execute_query(
     start = time.perf_counter()
     try:
         # Imported here rather than at module scope so that importing
-        # `mirobody.utils.db` (which `mirobody.utils` re-exports from) does
+        # `mirobody.kernel.infra.db` (which `mirobody.kernel.infra` re-exports from) does
         # not make SQLAlchemy a requirement of code that never opens a connection.
         from sqlalchemy import text
 

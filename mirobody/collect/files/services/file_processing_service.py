@@ -28,8 +28,8 @@ from mirobody.collect.files.services.file_uploader import (
     generate_file_key,
     validate_file_extension,
 )
-from mirobody.utils.config.storage import get_storage_client
-from mirobody.utils import execute_query
+from mirobody.kernel.infra.config.storage import get_storage_client
+from mirobody.kernel.infra import execute_query
 from mirobody.kernel.ops import is_driver_exception
 
 logger = logging.getLogger(__name__)

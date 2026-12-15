@@ -14,6 +14,9 @@ mirobody/
 │                  共用的基础件：req_ctx · tasks · plugin_dirs · i18n · file_types ·
 │                  coerce · llm_output
 ├── res/           随包发布的 LOINC 词表、res/catalog/metrics.tsv
+├── kernel/infra/  需要 numpy 之外依赖的共用代码：config/ · db · llm/ · http · sse ·
+│                  net · prompts · render · log。它不导入任何阶段，也只有各阶段导入它，
+│                  所以只装 numpy 的安装不会加载它
 ├── collect/       ① 收集 Collect          provider、文件解析、落库、读取（Postgres）
 ├── standardize/   ② 标准化 Standardize    纯函数缝（fold · parse · series · code · names ·
 │                  observation · devices）、指标目录、aggregate/、derive/
@@ -22,7 +25,6 @@ mirobody/
 │                  文本再变成读数：parse_file()   [parse]
 ├── mcp/           MCP 服务端
 ├── server/        HTTP 应用：路由、鉴权、中间件、构建好的网页前端
-├── utils/         标准库不够用的共用机制：config、db、llm、http、sse、net、prompts、log
 ├── user/          身份与关爱圈：谁可以读谁的记录
 └── schema/        DDL，开发环境启动时重放
 

@@ -189,7 +189,7 @@ def _rewrite_wheel(path: str) -> None:
             z.extractall(tmp, members=keep)
 
         # The defaults a run outside a checkout falls back to
-        # (`utils/config/config.py::_shipped_defaults`). They live at the repo
+        # (`kernel/infra/config/config.py::_shipped_defaults`). They live at the repo
         # root, where a deployment edits them, so they are copied in here.
         defaults = os.path.join(tmp, _DEFAULTS_DIR)
         os.makedirs(defaults, exist_ok=True)

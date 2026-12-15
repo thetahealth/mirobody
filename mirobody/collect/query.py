@@ -103,7 +103,7 @@ from mirobody.collect.observations import (
     contains_pattern,
     user_tz,
 )
-from mirobody.utils import execute_query
+from mirobody.kernel.infra import execute_query
 from mirobody.kernel.req_ctx import get_req_ctx, request_language
 
 logger = logging.getLogger(__name__)

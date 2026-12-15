@@ -7,7 +7,7 @@ does it take, where does llama.cpp put a mixture of experts' experts when the
 GPU is short, and how fast does it read and write. Their figures are what
 `gpu_gb`, `ram_gb` and `cpu_gb` in `config.llm.yaml` (`LOCAL_SETUP` tiers)
 should say, and those decide which size the setup page suggests
-([`mirobody/utils/config/hardware.py`](../../mirobody/utils/config/hardware.py)).
+([`mirobody/kernel/infra/config/hardware.py`](../../mirobody/kernel/infra/config/hardware.py)).
 
 ## What the machine needs
 
@@ -31,7 +31,7 @@ alone beside GLM-OCR.
 
 ```bash
 git fetch origin && git checkout <branch under test> && git pull && git lfs pull
-python3 -I mirobody/utils/config/hardware.py        # should name the GPU and the memory
+python3 -I mirobody/kernel/infra/config/hardware.py        # should name the GPU and the memory
 python3 benchmarks/local_models/gpu_check.py --list # the variants
 python3 benchmarks/local_models/gpu_check.py        # pin, ngl99, newest, half-experts, cpu
 bash benchmarks/local_models/gpu_stack_check.sh     # after gpu_check.py: deploys this checkout

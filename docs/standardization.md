@@ -96,9 +96,19 @@ Inside the resolver (`kernel/resolver.py`):
 - **Deliberate non-answers refuse, and say why.** A term whose target in
   `resolver_overrides.tsv` starts with `!` is refused, and the target is the
   refusal's `reason_kind`: `!category` (`血脂`, `lipid panel`), `!condition`
-  (`发烧`), `!ambiguous` (`KET` with no urine heading), `!uncoded` (`BMR`).
-  Every surface variant is checked, so `lipid_panel` cannot walk around the
-  block.
+  (`发烧`), `!ambiguous` (`KET` with no urine heading), `!uncoded` (`BMR`),
+  `!not_reading` (`姓名`, `单位`, `Specimen ID`, a scanner's `FR`). Every
+  surface variant is checked, so `lipid_panel` cannot walk around the block.
+  The upload path drops a row whose name is `!not_reading`, so the same list
+  decides both.
+- **A code about someone else is no answer.** A name that reaches a person's
+  name, address, telephone or link (PROPERTY `Pn`, `Addr`, `Tele`,
+  `EmailAddr`, `URI`), the room, the community's air or the clinician (SYSTEM
+  `Room`, `^Community`, `Provider`), or which device took a reading (a device
+  SYSTEM with a `Type` or `ID` PROPERTY) is refused as `not_reading`, the code
+  kept as `rejected_code`. `Name` reached 19132-0, *Mother's name*. Unlike a
+  listed name, the upload keeps such a row uncoded: a misread analyte can land
+  there too.
 - **Candidate keys, most specific first.** The alias-table hop comes before
   the index: `resolver_overrides.tsv` and `aliases_src/zh_curated.tsv` and
   `zh.tsv` are statements that one term means one concept, while an index hit
@@ -198,7 +208,7 @@ Every reading ends with one outcome, written to `th_coding_current`,
 | --- | --- |
 | `coded` | the code, its series, the vocabulary release, the rule, and the evidence (`name`, `property`, `scale`, `alias`) |
 | `needs-input` | `engine:no-match`, `name:ambiguous`, `unit:conflict`, `unit:missing`, `unit:unrecognized`, `scale:<kind>-vs-<scale>` |
-| `refused` | `engine:refused` (a category), `alias:not-standard`, a note |
+| `refused` | `engine:refused` (a category, or a name that is not a reading of the person), `alias:not-standard`, a note |
 
 The `decision_id` is a hash of the folded name, the unit, the value kind, the
 release and the rule, so two readings that fold the same share one decision,
@@ -244,8 +254,10 @@ A reading with no coding says why. `reasonKind` is the word a program
 branches on: `category` (ask for one test), `condition` (a symptom or a
 diagnosis, coded in ICPC-3), `ambiguous` (a unit or the report's section
 decides), `uncoded` (LOINC has no code for it), `timing` (no code for that
-draw), `unit_conflict` or `unknown` (a spelling to report). The sentence is in
-`rejectedReason` when a code was set aside, otherwise in `reason`: `血脂` is "a
+draw), `not_reading` (a header, an identifier, a device's setting or the
+room's air, not a measurement of the person), `unit_conflict` or `unknown` (a
+spelling to report). The sentence is in `rejectedReason` when a code was set
+aside, otherwise in `reason`: `血脂` is "a
 category or several tests in one name", an unknown spelling "not in the
 lexical index". `resolve_indicator` returns both, as `reason_kind` and
 `reason`, on each unresolved name.

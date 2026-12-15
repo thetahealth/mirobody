@@ -25,7 +25,7 @@ from typing import Any
 from mirobody import standardize
 from mirobody.kernel import meds
 from mirobody.kernel.series import zone
-from mirobody.utils import execute_query
+from mirobody.kernel.infra import execute_query
 from mirobody.kernel.req_ctx import request_language
 
 from .meds.store import PostgresMedicationStore

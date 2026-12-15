@@ -288,6 +288,14 @@ def code(
         "axes=" + ",".join(hit.evidence), f"unit_recognized={hit.unit_recognized}",
     )
     did = decision_id(name_key, unit_part, value_kind, rel, RULE_ENGINE)
+    if hit.method == "refused" and hit.reason_kind == "not_reading":
+        # `Name` reached 19132-0, Mother's name: a code about someone else,
+        # kept as `rejected_code`. Closed like a category word, not the
+        # question a unit conflict asks, which the branch below would make
+        # of any refusal that carries a rejected code.
+        rejected = (f"rejected={hit.rejected_code}",) if hit.rejected_code else ()
+        return Coding(OUTCOME_REFUSED, local, did, RULE_ENGINE, rel, reason="engine:refused",
+                      evidence=evidence + rejected)
     if hit.rejected_code and not hit.loinc:
         # The name reached a code and the printed unit contradicts every code
         # of that analyte: one of the two was read wrong, and a person can say
