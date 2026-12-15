@@ -288,6 +288,15 @@ def code(
             if verdict.outcome == "switched" and verdict.code:
                 evidence += ("unit=switched", f"variant_of={loinc}")
                 loinc = verdict.code
+        if not get_resolver().side_variant(loinc, side):
+            # An eye biometer's row names the right eye's code, because LOINC
+            # has `K1` only per eye. With no OD or OS over the column, or a
+            # side LOINC has no code for (`OU`), the reading is one eye's and
+            # the heading does not say which: never the right eye by default.
+            return Coding(
+                OUTCOME_NEEDS_INPUT, local, did, rule, rel, reason="side:unstated",
+                evidence=evidence + (f"rejected={loinc}",) + ((f"side={side}",) if side else ()),
+            )
         loinc, evidence = _on_side(loinc, side, evidence)
         return _coded(loinc, did, rule, rel, local, value_kind, value_num, unit_ucum, evidence, unit_text)
 

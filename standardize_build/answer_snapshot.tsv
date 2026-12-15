@@ -1475,6 +1475,7 @@ Aureobasidium pullulans Ab [Presence] in Serum	11584-0
 Aureobasidium pullulans Ab [Presence] in Serum by Immune diffusion (ID)	6810-6
 Avocado IgE Ab [Units/volume] in Serum	6033-5
 Axillary temperature	8328-7
+Axis	!side
 Azithromycin [Susceptibility] by Minimum inhibitory concentration (MIC)	36-4
 Aztreonam [Susceptibility]	18868-0
 Aztreonam [Susceptibility] by Disk diffusion (KB)	45-5
@@ -2854,6 +2855,8 @@ Common Ragweed IgE Ab [Presence] in Serum by Radioallergosorbent test (RAST)	102
 Common Ragweed IgE Ab [Units/volume] in Serum	6085-5
 Common pigweed IgE Ab [Presence] in Serum by Radioallergosorbent test (RAST)	102518-8
 Common pigweed IgE Ab [Units/volume] in Serum	7604-2
+Comp AL	!side
+Comp. AL	!side
 Complement C1 esterase inhibitor [Mass/volume] in Serum or Plasma	4477-6
 Complement C1 esterase inhibitor actual/normal in Serum or Plasma	48494-9
 Complement C1 esterase inhibitor.functional/Complement C1 esterase inhibitor.total in Serum or Plasma	10634-4
@@ -4266,6 +4269,7 @@ HPV18	77400-0
 HPV18 (HR)	77400-0
 HPV18 (type 18)	77400-0
 HPV18 DNA	77400-0
+HR	!unknown
 HRAS 基因突变检测	!unknown
 HRV	112429-6
 HRV (RMSSD)	!uncoded
@@ -4838,6 +4842,8 @@ Jo-1 extractable nuclear IgG Ab [Units/volume] in Serum	33571-1
 Jo-1 可提取性核抗体	!unknown
 Johnson grass IgE Ab [Presence] in Serum by Radioallergosorbent test (RAST)	102339-9
 Johnson grass IgE Ab [Units/volume] in Serum	6152-3
+K1	!unknown
+K2	!unknown
 KET	!ambiguous
 KIR 基因 2DS2	!unknown
 KIR 基因等位基因 2DL1	!unknown
@@ -5853,6 +5859,7 @@ P 波时限	!unknown
 P 波电轴	8626-4
 P 物质	2971-0
 P-LCR	48386-7
+P-R	!unknown
 P-R Interval	8625-6
 P-R间期	8625-6
 P/Q 型钙通道结合抗体	!unknown
@@ -5908,6 +5915,7 @@ PMP22 基因突变检测	!unknown
 PMS-2 抗原	50328-4
 PPBS	16915-1
 PPG	16915-1
+PR	!unknown
 PR 间期	8625-6
 PRO	!ambiguous
 PROP1 基因突变	!unknown
@@ -6243,14 +6251,24 @@ Pyrilamine [Presence] in Urine	4009-7
 Pyruvate [Mass/volume] in Blood	2905-8
 Pyruvate [Moles/volume] in Blood	14121-8
 Pyruvate/Creatinine [Molar ratio] in Urine	25132-2
+P波时间	!unknown
+P波时限	!unknown
+P电轴	!unknown
+Q-T	!unknown
 Q-T interval	8634-8
 Q-T interval corrected	8636-3
+QRS	!unknown
 QRS complex Ventricles by EKG	8897-1
 QRS duration	8633-0
 QRS 复合波	8897-1
 QRS 时限	!unknown
 QRS 电轴	8632-2
+QRS时间	!unknown
+QRS时限	!unknown
+QRS间期	!unknown
+QT	!unknown
 QT 间期	8634-8
+QTc	!unknown
 QUEtiapine [Presence] in Urine	59174-3
 Quinupristin+Dalfopristin [Susceptibility]	23640-6
 Quinupristin+Dalfopristin [Susceptibility] by Minimum inhibitory concentration (MIC)	23641-4
@@ -6284,6 +6302,8 @@ RNA polymerase III IgG Ab [Units/volume] in Serum or Plasma by Immunoassay	79182
 RNA 聚合酶 III 抗体 IgG	!unknown
 RUNX1-RUNX1T1 融合转录物比值	!unknown
 RUNX1T1-RUNX1 融合基因 t(8;21)	!unknown
+RV1	!unknown
+RV5	!unknown
 Race	32624-9
 Reagent Lot number	43156-9
 Reagin Ab [Presence] in Cerebrospinal Fluid by VDRL	5290-2
@@ -6462,6 +6482,8 @@ SPINK1 基因突变检测	!unknown
 SRY 基因突变	!unknown
 SUMO-activating enzyme subunit 1 Ab [Presence] in Serum by Line blot	82440-9
 SUMO-活化酶亚基 1 抗体	82440-9
+SV1	!unknown
+SV5	!unknown
 SYS	8480-6
 Saccharomonospora viridis Ab [Presence] in Serum	22572-2
 Saccharopolyspora rectivirgula Ab [Presence] in Serum by Immune diffusion (ID)	6818-9
@@ -7032,6 +7054,7 @@ Tyrosine [Moles/volume] in Serum or Plasma	20660-7
 Tyrosine crystals [Presence] in Urine sediment by Light microscopy	5815-6
 Tyrosine/Creatinine [Ratio] in Urine	30054-1
 Tzanck 涂片镜检	!unknown
+T电轴	!unknown
 U-ACR	9318-7
 U-ALB	14957-5
 U-ALB/CREA	9318-7
@@ -7056,6 +7079,7 @@ U2 小核核糖核蛋白 IgG 抗体	!unknown
 U2 小核核糖核蛋白抗体	!unknown
 UA	3084-1
 UACR	9318-7
+UBG	13658-0
 UGLU	2350-7
 UGT1A1 基因突变检测	!unknown
 UGT1A1 基因等位基因 1	!unknown
@@ -8265,7 +8289,6 @@ diphenhydrAMINE [Presence] in Urine	3571-7
 direct bilirubin	15152-2
 eGFR	48642-3
 ePHEDrine+Pseudoephedrine [Presence] in Urine	3596-4
-ecg	76126-2
 elevation gain	101687-2
 enzymes	!category
 eos %	26450-7
@@ -8522,7 +8545,6 @@ pH of Venous blood	2746-6
 pH of Venous blood adjusted to patient's actual temperature	39486-6
 pH of Venous cord blood	28647-6
 packed cell volume	4544-3
-panel	34542-1
 plasma osmolality	2692-2
 post prandial blood sugar	16915-1
 postprandial blood glucose	16915-1
@@ -8571,7 +8593,6 @@ t(9;22)(q34.1;q11)(ABL1,BCR) e1a2 fusion transcript/control transcript [# Ratio]
 t(9;22)(q34.1;q11)(ABL1,BCR) fusion transcript [Presence] in Blood or Tissue by Molecular genetics method	!unknown
 tHcy	13965-9
 tPSA	2857-1
-thyroid	30166-3
 tia	!condition
 time in bed	103213-5
 total T3	3053-6
@@ -8588,7 +8609,6 @@ traZODone [Presence] in Urine	4065-9
 transthyretin	14338-8
 ulcer	!condition
 unconjugated bilirubin	1971-1
-urine	!unknown
 urine glucose	2350-7
 urine ketones	49779-2
 urine osmolality	2695-5
@@ -8613,6 +8633,8 @@ white blood cells	26464-8
 whooping cough	!condition
 wrist temperature	61008-9
 ürik asit	3084-1
+ΔD	!unknown
+ΔK	!unknown
 α 1 微球蛋白	48413-9
 α 1 抗凝乳蛋白酶	1824-2
 α 1 抗胰蛋白酶	1825-9
@@ -27498,6 +27520,7 @@ wrist temperature	61008-9
 电解质类	24326-1
 电解质组套	55231-5
 电话号码	!unknown
+电轴	!unknown
 男性內生殖器發育	32398-0
 男性内生殖器发育	32398-0
 甾醇类组套	74888-9

@@ -2259,7 +2259,10 @@ def test_every_override_row_does_its_job(resolver):
                 problems.append(f"line {number}: {term!r} refuses as {found.reason_kind!r}, not {target!r}")
         elif not resolver.resolve(target).loinc:
             problems.append(f"line {number}: target {target!r} resolves to nothing")
-        elif not resolver.resolve(term).loinc:
+        elif not (hit := resolver.resolve(term)).loinc and not (
+                hit.reason_kind == "side" and hit.rejected_code == resolver.resolve(target).loinc):
+            # A target that is one eye's code works by asking which eye when
+            # the name states none (`Comp. AL`, #449).
             problems.append(f"line {number}: {term!r} still resolves to nothing")
     assert not problems, "\n".join(problems)
 

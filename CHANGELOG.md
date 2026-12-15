@@ -256,6 +256,20 @@
   `T-score` abstain rather than answer a near-vision, heel or hip code. A
   trailing `左右` is "about" (`病程10天左右`), not a side. How to tell: an
   eye report's two axial lengths chart as two series.
+- **An eye biometer's own labels stayed uncoded (#449).** The reporter's
+  page prints `Comp. AL`, `K1`, `K2` and `ΔD` per eye; after the fixes above
+  both eyes were stored, yet none was coded, and `Comp. AL` alone answered
+  an antiglobulin test's complement reagent (1003-3). `Comp. AL` now
+  answers the eye's axial length on the side the name or heading states
+  (64742-0 right, 66067-0 left) and asks which with none. Under an eye
+  biometry heading (`轴长值`, `角膜曲率`, `IOLMaster`, `Keratometry`), `K1`
+  and `K2` are the cornea's flat and steep power (28994-2/28996-7,
+  28995-9/28997-5) and `ΔD`/`ΔK` its cylinder (95309-1/95311-7); with no
+  single eye in the heading they need input rather than take the right
+  eye's code. Elsewhere `K1` is still not guessed. A bare `AL` stays
+  uncoded: an IOLMaster 500 prints one per scan, failed scans included.
+  How to tell: reprocess an eye biometry report and each eye's `K1` charts
+  under its own LOINC code.
 - **Some report names answered another test, or nothing.** `菌落计数`
   answered thrombopoietin, `全血细胞计数（伴手工分类）` an M. tuberculosis
   interferon release assay, `转铁蛋白受体` nothing, and `制造商名称`

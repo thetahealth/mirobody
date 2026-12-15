@@ -32,11 +32,11 @@ LOINC = ROOT / "mirobody" / "res" / "loinc"
 _TOP_RANK = 5000
 
 
-def _left_column(path: Path) -> list[str]:
+def _column(path: Path, ix: int = 0) -> list[str]:
     out = []
     for line in path.read_text(encoding="utf-8").splitlines():
-        if line and not line.startswith("#"):
-            out.append(line.split("\t", 1)[0].strip())
+        if line and not line.startswith("#") and len(fields := line.split("\t")) > ix:
+            out.append(fields[ix].strip())
     return out
 
 
@@ -44,9 +44,12 @@ def names() -> list[str]:
     """Every name the snapshot answers, sorted and each once."""
     found: list[str] = []
     for path in sorted((LOINC / "aliases_src").glob("*.tsv")):
-        found += _left_column(path)
-    found += _left_column(LOINC / "resolver_overrides.tsv")
-    found += _left_column(LOINC / "panel_terms.tsv")
+        found += _column(path)
+    found += _column(LOINC / "resolver_overrides.tsv")
+    # A heading term's name, which alone must keep its own answer (`K1` is
+    # not an eye's anywhere but under the heading); the first column is
+    # the panel's, and the first row the header.
+    found += _column(LOINC / "panel_terms.tsv", 1)[1:]
     with (LOINC / "zh_CN_names.tsv").open(encoding="utf-8") as f:
         found += [row["LinguisticVariantDisplayName"] for row in csv.DictReader(f, delimiter="\t")]
     resolver = get_resolver()

@@ -83,8 +83,11 @@ a measurement goes to `code()`, which asks in this order of authority:
    never consults it.
 3. **A name its section's heading scopes** (`standardize/panels.py`, rows in
    `res/loinc/panel_terms.tsv`). `HR`, `RV5` and `SV1` printed under `心电图`
-   or `ECG` are a heart rate and two lead amplitudes; with no such heading
-   they fall through, because an abbreviation alone is nobody's guess. The
+   or `ECG` are a heart rate and two lead amplitudes, and an eye biometer's
+   `K1`, `K2` and `ΔD` under `角膜曲率` or `Keratometry` are the cornea's
+   power and cylinder on the eye the heading names (with no single eye
+   named they need input); with no such heading they fall through,
+   because an abbreviation alone is nobody's guess. The
    heading is the row's `panel_text`, which the file extraction fills from
    the section a row was printed under. The printed unit is checked against
    the code as the resolver checks its own: `RV5 18 mm` needs input.

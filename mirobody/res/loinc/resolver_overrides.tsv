@@ -2747,3 +2747,13 @@ blood product disposition [type]	!not_reading
 機構庫存編號	!not_reading
 清洁方法	!not_reading
 清潔方法	!not_reading
+# ── An eye biometer's composite axial length (#449) ──────────────────────
+# An IOLMaster prints `Comp. AL` per eye, the composite of its scans; no other
+# test prints it. It answered 1003-3, an antiglobulin test's complement
+# reagent, through `Comp`. The target is the right eye's code and the side
+# decides it: `Comp. AL OS` and a left-eye column answer 66067-0, and with no
+# side stated it asks which. A bare `AL` and the biometer's `K1`/`K2` are only
+# the eye's under its heading (panel_terms.tsv).
+Comp. AL	Right eye Axial length
+Comp AL	Right eye Axial length
+

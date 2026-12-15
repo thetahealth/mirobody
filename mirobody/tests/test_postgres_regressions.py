@@ -1095,9 +1095,10 @@ async def test_a_documents_copy_of_a_reading_is_still_a_replay(database):
 
 async def test_each_eye_is_coded_to_its_own_series_and_a_recode_keeps_it(database, monkeypatch):
     """#449, from the stored row to its series: a side the heading prints
-    picks the eye's code (64742-0 right, 66067-0 left), a name with no side
-    anywhere asks which, an uncoded name keeps one local series per eye, and
-    a recode replays all of it from `panel_text`."""
+    picks the eye's code (64742-0 right, 66067-0 left), for a name the
+    resolver answers and for a biometer's `K1` the heading scopes; a name
+    with no side anywhere asks which, an uncoded name keeps one local series
+    per eye, and a recode replays all of it from `panel_text`."""
     from mirobody.collect import observations
     from mirobody.collect.files.services import indicator_store
 
@@ -1108,24 +1109,30 @@ async def test_each_eye_is_coded_to_its_own_series_and_a_recode_keeps_it(databas
         {"original_indicator": "IOP OS", "value": "15", "unit": "mmHg", "panel": "眼压"},
         {"original_indicator": "K1", "value": "41.36", "unit": "D", "panel": "角膜曲率值 OD | 右"},
         {"original_indicator": "K1", "value": "41.39", "unit": "D", "panel": "角膜曲率值 OS | 左"},
+        {"original_indicator": "AL", "value": "23.44", "unit": "mm", "panel": "轴长值 OD | 右"},
+        {"original_indicator": "AL", "value": "23.52", "unit": "mm", "panel": "轴长值 OS | 左"},
         {"original_indicator": "眼轴长度", "value": "23.50", "unit": "mm", "panel": "生物测量"},
+        {"original_indicator": "K1", "value": "41.30", "unit": "D", "panel": "角膜曲率值"},
     ]
     at = datetime(2026, 11, 1, tzinfo=UTC)
     report = await indicator_store.save_indicators_to_db("1", rows, at, "extracted", "synthetic-eye.pdf")
-    assert (report.inserted, report.skipped) == (6, 0)
+    assert (report.inserted, report.skipped) == (9, 0)
     stored = await database(
         "SELECT o.value_text, o.code, o.series_id, o.outcome, d.rule, o.reason FROM v_observation o "
         "JOIN th_coding_decision d USING (decision_id) ORDER BY o.row_ix", log_sql=False)
     codes = [(r["value_text"], r["code"]) for r in stored]
     assert codes == [("23.47", "64742-0"), ("23.51", "66067-0"), ("15", "79893-4"),
-                     ("41.36", None), ("41.39", None), ("23.50", None)]
-    right_k, left_k, unsided = stored[3], stored[4], stored[5]
-    assert right_k["series_id"] != left_k["series_id"]
-    assert right_k["series_id"].endswith("|right") and left_k["series_id"].endswith("|left")
-    assert unsided["outcome"] == "needs-input" and unsided["reason"] == "side:unstated"
+                     ("41.36", "28994-2"), ("41.39", "28996-7"), ("23.44", None), ("23.52", None),
+                     ("23.50", None), ("41.30", None)]
+    assert stored[3]["rule"] == stored[4]["rule"] == "panel:eye-biometry"
+    right_al, left_al = stored[5], stored[6]
+    assert right_al["series_id"] != left_al["series_id"]
+    assert right_al["series_id"].endswith("|right") and left_al["series_id"].endswith("|left")
+    for unsided in stored[7:]:
+        assert (unsided["outcome"], unsided["reason"]) == ("needs-input", "side:unstated")
 
     replay = await observations.recode("1")
-    assert replay.scanned == 6 and replay.changed == 0
+    assert replay.scanned == 9 and replay.changed == 0
 
 
 async def test_an_ecg_pages_abbreviations_are_coded_and_stay_coded_on_recode(database, monkeypatch):

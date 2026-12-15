@@ -58,3 +58,17 @@ urine	GLU	2349-9
 # `TG` alone is triglyceride, what a lipid panel prints, and stays so. Under
 # a thyroid heading it is thyroglobulin, the code `甲状腺球蛋白` resolves to.
 thyroid	TG	3013-0	thyroglobulin, beside TGAb and TPOAb
+# ── eye-biometry: an eye biometer's printout (#449) ─────────────────────
+# The page prints `K1`, `K2` and `ΔD` once per eye and puts OD and OS in the
+# column heading. LOINC has them only per eye, so each row names the right
+# eye's code and the heading's side moves it (`heading_side`); a reading whose
+# heading states no single eye needs input, never the right eye. `K1` is the
+# flat meridian and `K2` the steep one, in dioptres; a radius in mm is a unit
+# conflict. Alone, `K1` may be vitamin K1, so it is not taught to the
+# resolver. `Comp. AL` is (resolver_overrides.tsv). A bare `AL` has no row:
+# an IOLMaster 500 prints one per scan, a failed scan's short reading among
+# them, and alone it may be aluminium.
+eye-biometry	K1	28994-2	flat meridian power; 28996-7 on the left
+eye-biometry	K2	28995-9	steep meridian power; 28997-5 on the left
+eye-biometry	ΔD	95309-1	corneal cylinder, K1 - K2 (so negative), as an IOLMaster 500 labels it; 95311-7 on the left
+eye-biometry	ΔK	95309-1	the same cylinder as an IOLMaster 700 labels it

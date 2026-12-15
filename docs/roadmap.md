@@ -197,10 +197,13 @@ were measured on.
   eye's third keratometry round equals its first. `same_reading` reads
   those as one printing read twice, by the table rules and the model. A
   scan's ordinal is not in the row, so nothing tells the two apart yet.
-* **`K1`, `K2`, `AL` and `Comp. AL` have no code.** Under an eye heading
-  they are keratometry and axial length; elsewhere `K1` is vitamin K1 and
-  `AL` an antigen. They belong in `res/loinc/panel_terms.tsv` under an eye
-  panel, which needs a heading rule for eye reports first.
+* **A bare `AL` has no code.** An IOLMaster 500 prints one per scan, a
+  failed scan's short reading among them, and only `Comp. AL` is the
+  eye's axial length; an IOLMaster 700 or a Lenstar prints `AL` once, as
+  the result. Coding `AL` under the eye heading would chart the failed
+  scans, so it waits for a way to tell a device's scan rows from its
+  result. `K1`, `K2`, `ΔD`/`ΔK` (under an eye biometry heading) and
+  `Comp. AL` are coded since the fix.
 * **`Axial length` alone is body height** (8302-2): LOINC lists it among
   that code's related names. A side moves it to the eye; with no side it
   stays the person-level answer the patient guard in `_pick` protects.
