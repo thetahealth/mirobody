@@ -67,7 +67,7 @@ def test_every_kind_has_a_sentence():
     # A refusal without a `rejected_reason` falls back to its kind's sentence;
     # a kind missing from the table would raise for that name.
     assert set(_REASON_SENTENCES) == {
-        "category", "condition", "ambiguous", "uncoded", "timing", "unit_conflict", "side", "unknown",
+        "category", "condition", "ambiguous", "uncoded", "timing", "unit_conflict", "side", "unknown", "not_reading",
     }
 
 

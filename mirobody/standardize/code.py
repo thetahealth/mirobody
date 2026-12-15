@@ -297,6 +297,14 @@ def code(
         "axes=" + ",".join(hit.evidence), f"unit_recognized={hit.unit_recognized}",
     ) + ((f"side={side}",) if side else ())
     did = decision_id(name_key, unit_part, value_kind, rel, RULE_ENGINE, side)
+    if hit.method == "refused" and hit.reason_kind == "not_reading":
+        # `Name` reached 19132-0, Mother's name: a code about someone else,
+        # kept as `rejected_code`. Closed like a category word, not the
+        # question a unit conflict asks, which the branch below would make
+        # of any refusal that carries a rejected code.
+        rejected = (f"rejected={hit.rejected_code}",) if hit.rejected_code else ()
+        return Coding(OUTCOME_REFUSED, local, did, RULE_ENGINE, rel, reason="engine:refused",
+                      evidence=evidence + rejected)
     if hit.reason_kind == "side":
         # `眼轴长度` with no OD or OS anywhere near it: LOINC has the right
         # eye's code and the left eye's and no other, and the reading is one

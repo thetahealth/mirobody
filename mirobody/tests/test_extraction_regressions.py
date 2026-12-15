@@ -221,6 +221,42 @@ async def test_scanner_settings_and_record_headings_are_not_readings(monkeypatch
     assert len(reading.answer["indicators"]) == len(rows)
 
 
+#: A report's header, column titles and identifiers, a scanner's depth, a
+#: record's heading and the room's air, as a model reads them off a page.
+_REPORT_CHROME = [("姓名", "张三", ""), ("检验科", "检验科", ""), ("Specimen ID", "S-0001", ""),
+                  ("单位", "mmol/L", ""), ("检测方法", "ECLIA", ""), ("仪器", "AU5800", ""),
+                  ("备注", "复查", ""), ("Method", "ECLIA", ""), ("深度", "16", "cm"),
+                  ("手术记录", "无", ""), ("序列号", "SN-0001", ""), ("室温", "22", "℃"),
+                  ("PM2.5", "35", "ug/m3")]
+
+
+async def test_report_chrome_is_dropped_by_the_resolvers_own_list(monkeypatch):
+    """The names `standardize_reading` refuses as `!not_reading` are the
+    names the upload drops: one list, `resolver_overrides.tsv`. A name the
+    resolver refuses only because it reached a code about someone else
+    (`Name`, Mother's name) is kept as a row, since a misread analyte can
+    land there too; the coder leaves it uncoded."""
+    rows = [_row(name, value, unit) for name, value, unit in _REPORT_CHROME]
+    rows += [_row(name, value, unit) for name, value, unit in _ANALYTES]
+    rows += [_row("Name", "Jane Doe"), _row("深度睡眠", "95", "min")]
+    answer = {"content_type": "medical_report", "content_info": {"date_time": "2026-03-04 08:00:00"},
+              "indicators": rows}
+    monkeypatch.setattr(IndicatorExtractor, "_llm_extract", AsyncMock(return_value=ModelRead(answer, 1, 0)))
+
+    reading = await IndicatorExtractor.read_indicators("A synthetic report page with no table in it.")
+
+    assert [r["original_indicator"] for r in reading.rows] == [n for n, _, _ in _ANALYTES] + ["Name", "深度睡眠"]
+
+
+def test_every_listed_name_is_dropped_by_the_upload():
+    """Each `!not_reading` row of the overrides file, as the upload sees it."""
+    from mirobody.tests.test_engine_coverage import _override_rows
+
+    listed = [term for _, term, target in _override_rows() if target == "!not_reading"]
+    assert len(listed) > 30
+    assert [term for term in listed if names_a_reading(term)] == []
+
+
 def _dated(name, value, date_time, unit="", reference_range=""):
     return {**_row(name, value, unit), "date_time": date_time, "reference_range": reference_range}
 

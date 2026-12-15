@@ -16,7 +16,6 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from mirobody import standardize
 from mirobody.collect.files.errors import UploadError
 from mirobody.collect.files.services.indicator_store import save_indicators_to_db
 from mirobody.collect.files.services.prompts.file_indicator_extract import (
@@ -94,20 +93,6 @@ REMAINDER_NOTE = (
 )
 
 
-#: Printed labels that are never a reading of the person, compared folded
-#: (`standardize.name_key`: `ＦＲ`, `既往史：`); each was stored from Chinese
-#: check-up PDFs (#235). By label, not length: `K`, `Na` and `Ca` are analytes,
-#: and the vocabulary resolves `K`, `HR` and `FR` alike, to nothing. First the
-#: settings an ultrasound scanner prints beside its image (gain, depth, frame
-#: rate); never add their look-alikes, which are readings: an echocardiogram's
-#: `AO` and `E/A`, and `MAP`. Then the history headings of an admission record
-#: (《病历书写基本规范》, 2010) and a form's catch-all `其他`.
-NOT_READINGS = frozenset(standardize.name_key(label) for label in (
-    "AO%", "D", "DR", "FR", "Frd", "Frq", "Gn", "PAT TIS", "S/A",
-    "主诉", "现病史", "既往史", "个人史", "婚育史", "月经史", "家族史", "其他", "其它",
-))
-
-
 #: CJK ideographs, kana and hangul: scripts that never space a name's words.
 _CJK = r"⺀-鿿가-힯豈-﫿"
 
@@ -132,9 +117,16 @@ def _is_unlabelled_tab_bar(name: str) -> bool:
 
 
 def names_a_reading(name: str) -> bool:
-    """Whether a printed row label can be a reading's name (`NOT_READINGS`,
-    `_is_unlabelled_tab_bar`)."""
-    return standardize.name_key(name) not in NOT_READINGS and not _is_unlabelled_tab_bar(name)
+    """Whether a printed row label can be a reading's name: not one that
+    `resolver_overrides.tsv` lists as `!not_reading` (a scanner's setting
+    such as `FR`, a record's heading such as `既往史`, a report's column title
+    such as `单位`, #235), and not a whole tab bar (`_is_unlabelled_tab_bar`).
+    By the listed label, not its length: `K`, `Na` and `Ca` are analytes.
+    The list is the resolver's, so `standardize_reading` refuses the same
+    names this drops."""
+    from mirobody.kernel.resolver import get_resolver
+
+    return not get_resolver().not_a_reading(name) and not _is_unlabelled_tab_bar(name)
 
 
 def answer_budget(text: str) -> int:

@@ -487,7 +487,9 @@ fix is here.
   *resemblance* rather than equality was deliberately not built: `双肾结晶`
   next to `双肾彩超` is a real second finding, the distinction the prompt's
   own `甲状腺`/`甲状腺右叶结节` example already makes. Scanner settings and
-  history headings are closed: `indicator_extractor.NOT_READINGS`.
+  history headings are closed: `!not_reading` rows in
+  `res/loinc/resolver_overrides.tsv`, which the upload drops and
+  `standardize_reading` refuses.
 - **Indicator extraction fails on a long report and nothing surfaces.**
   `async_get_structured_output` ran 175s against a 12-page panel and came back
   with truncated JSON (`Unterminated string`); with only one provider configured
