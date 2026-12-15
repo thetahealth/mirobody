@@ -16,7 +16,7 @@ from mirobody.collect.providers._platform.database_service import ProviderDataba
 from mirobody.kernel import connect
 from mirobody.kernel.ops import is_driver_exception
 from mirobody.user.platform import PlatformUserService
-from mirobody.utils import execute_query
+from mirobody.kernel.infra import execute_query
 
 logger = logging.getLogger(__name__)
 

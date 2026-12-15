@@ -18,7 +18,7 @@ mkdir -p "$out"
 say() { printf '[%s] %s\n' "$(date +%H:%M:%S)" "$*" | tee -a "$out/steps.txt"; }
 
 git log -1 --format='%h %s' > "$out/checkout.txt"
-python3 -I mirobody/utils/config/hardware.py > "$out/hardware.txt" 2>&1 || true
+python3 -I mirobody/kernel/infra/config/hardware.py > "$out/hardware.txt" 2>&1 || true
 say "hardware: $(tail -n 1 "$out/hardware.txt")"
 
 # A container left by gpu_check.py would hold the GPU.
@@ -52,8 +52,8 @@ for size_model in small:minicpm5-2b medium:minicpm5-15b-a2.5b large:qwen4-35b-a3
     # left experts in system memory.
     docker compose exec -T mirobody python - "$model" <<'EOF' 2>&1 | tee -a "$out/steps.txt" || true
 import asyncio, importlib, sys
-from mirobody.utils.config import Config, settings
-from mirobody.utils.config.llm import endpoint_value
+from mirobody.kernel.infra.config import Config, settings
+from mirobody.kernel.infra.config.llm import endpoint_value
 setup = importlib.import_module("mirobody.server.routers.setup_router")
 
 async def switch(model):

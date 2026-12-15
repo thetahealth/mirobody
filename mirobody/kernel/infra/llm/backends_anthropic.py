@@ -36,10 +36,10 @@ from functools import lru_cache
 from typing import Any
 
 from mirobody.kernel.ops import is_driver_exception
-from mirobody.utils.config.llm import RouteSpec
-from mirobody.utils.llm import clients
-from mirobody.utils.llm.file_processors.media import VisionImage
-from mirobody.utils.llm.file_processors.results import parse_json_answer
+from mirobody.kernel.infra.config.llm import RouteSpec
+from mirobody.kernel.infra.llm import clients
+from mirobody.kernel.infra.llm.file_processors.media import VisionImage
+from mirobody.kernel.infra.llm.file_processors.results import parse_json_answer
 
 logger = logging.getLogger(__name__)
 
@@ -183,7 +183,7 @@ async def structured_output(spec: RouteSpec, messages: list[dict], schema: dict 
 async def text_completion(spec: RouteSpec, messages: list[dict], **kwargs) -> str | None:
     """Plain text (titles, summaries, the profile's scenario). None when the
     call failed; a cut reply as `utils.async_get_text_completion` says."""
-    from mirobody.utils.llm.utils import text_was_cut
+    from mirobody.kernel.infra.llm.utils import text_was_cut
 
     start = time.monotonic()
     system, converted = _split_system(messages)

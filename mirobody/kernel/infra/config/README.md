@@ -298,7 +298,7 @@ default. `UTILS_VISION_MODEL` (report photos, scans — entries MUST declare
 summaries) each name the entries their surface may use: a list — the first whose key is present wins, which is how one key runs
 everything — or one name, a `provider/model` string, or an inline spec to pin
 one. The same-named environment variable overrides the file. Python holds no
-model name; `mirobody.utils.config.llm` only reads these. Any one of these keys
+model name; `mirobody.kernel.infra.config.llm` only reads these. Any one of these keys
 is enough:
 
 | Key in `.env` | Chat (picker default) | Vision + text — `UTILS_VISION_MODEL` / `UTILS_TEXT_MODEL` |

@@ -7,7 +7,7 @@ from typing import Any
 from collections.abc import Awaitable, Callable
 
 from psycopg_pool import AsyncConnectionPool
-from mirobody.utils.ephemeral import EphemeralStore
+from mirobody.kernel.infra.ephemeral import EphemeralStore
 
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.responses import JSONResponse, Response
@@ -21,7 +21,7 @@ from mirobody.kernel.i18n import language_from_headers
 
 from mirobody.user import JwtTokenValidator
 from mirobody.user.auth.bearer import aal2_required_response, bearer_subject, lacks_second_factor, mcp_resource
-from mirobody.utils.http import loggable_path, request_origin
+from mirobody.kernel.infra.http import loggable_path, request_origin
 
 logger = logging.getLogger(__name__)
 
@@ -223,7 +223,7 @@ class JwtMiddleware(BaseHTTPMiddleware):
 
         if request.state.user_id > 0:
             ctx["user_id"] = request.state.user_id
-            # What `utils/log.py` reads from the context besides the trace id.
+            # What `kernel/infra/log.py` reads from the context besides the trace id.
             # A capability path (/mcp/<token>, /api/share/<id>) is digested.
             ctx["path"] = loggable_path(request.url.path)
             ctx["method"] = request.method

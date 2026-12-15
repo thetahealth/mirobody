@@ -275,7 +275,7 @@ def _tool_standardize_report(args: dict[str, Any]) -> dict[str, Any]:
     if bool(path) == bool(text):
         raise ToolError("give `path` or `text`, one of them")
     try:
-        import mirobody.utils.llm  # noqa: F401  (the [parse] extra's model clients)
+        import mirobody.kernel.infra.llm  # noqa: F401  (the [parse] extra's model clients)
     except ImportError as e:
         raise ToolError(
             "reading a document needs the [parse] extra: pip install 'mirobody[parse]', then set one model "

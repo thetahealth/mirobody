@@ -61,7 +61,7 @@ from deepagents.backends.protocol import (
 )
 
 from mirobody.kernel.ops import is_driver_exception
-from mirobody.utils.db import execute_query
+from mirobody.kernel.infra.db import execute_query
 from .coercion import coerce_to_int
 from mirobody.kernel import file_types
 from .naming import MULTIMODAL_EXTS
@@ -230,7 +230,7 @@ class PgFilesystemBackend(BackendProtocol):
 
     async def _get_from_storage(self, key: str) -> bytes | None:
         try:
-            from mirobody.utils.config.storage.factory import get_storage_client
+            from mirobody.kernel.infra.config.storage.factory import get_storage_client
             content, err = await get_storage_client().get(key)
         except Exception as e:
             logger.error("object storage read failed: error_type=%s", type(e).__name__,

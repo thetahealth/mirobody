@@ -17,7 +17,7 @@ import logging
 import os
 import time
 
-from mirobody.utils.config.llm import KEYS_URL
+from mirobody.kernel.infra.config.llm import KEYS_URL
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +36,7 @@ _applied_at = 0.0
 def allowed_names() -> frozenset[str]:
     """Each vendor's key, the two local addresses, and every variable a
     `MODELS` entry lets replace its model (`model_env`)."""
-    from mirobody.utils.config.llm import model_env_names
+    from mirobody.kernel.infra.config.llm import model_env_names
 
     return frozenset(KEYS_URL) | frozenset(ENDPOINT_NAMES) | model_env_names()
 
@@ -46,7 +46,7 @@ def _set_now() -> frozenset[str]:
     (`GEMINI_API_KEY` is `GOOGLE_API_KEY`) and the config files, the same
     reading every entry gets: a page value for a name `.env` already answers
     through an alias would have replaced it."""
-    from mirobody.utils.config.llm import endpoint_value, read_api_key
+    from mirobody.kernel.infra.config.llm import endpoint_value, read_api_key
 
     return frozenset(n for n in allowed_names()
                      if (read_api_key(n) if n.endswith("_API_KEY") else endpoint_value(n)))
@@ -62,7 +62,7 @@ async def load() -> dict[str, str] | None:
     """The saved values, or None when they could not be read: the caller then
     keeps what it applied last, rather than taking a failed read for "nothing
     saved" and dropping the model. A value that did not decrypt is left out."""
-    from mirobody.utils import execute_query
+    from mirobody.kernel.infra import execute_query
 
     try:
         rows = await execute_query("SELECT name, decrypt_content(value) AS value FROM th_setting", log_sql=False) or []
@@ -115,7 +115,7 @@ async def save(values: dict[str, str]) -> None:
     """Replace the saved values for these names (an empty value removes one),
     all or none: a key saved beside a local address it was meant to replace
     would leave the two choices half applied."""
-    from mirobody.utils.db import transaction
+    from mirobody.kernel.infra.db import transaction
 
     unknown = set(values) - allowed_names()
     if unknown:

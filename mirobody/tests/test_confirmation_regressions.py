@@ -39,7 +39,7 @@ def confirmation_route(monkeypatch):
     pytest.importorskip("psycopg_pool")
     pytest.importorskip("mandrill")
     router = importlib.import_module("mirobody.server.routers.indicator_router")
-    utils = importlib.import_module("mirobody.utils")
+    utils = importlib.import_module("mirobody.kernel.infra")
     monkeypatch.setattr(utils, "execute_query", AsyncMock(return_value=[{
         "user_id": "1", "name_key": "fpg", "unit_ucum": "", "kind": "measurement",
         "value_kind": "quantity", "value_text": "4.76", "unit_text": "",

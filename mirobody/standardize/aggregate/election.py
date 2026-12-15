@@ -44,7 +44,7 @@ from datetime import UTC, date, datetime
 from functools import lru_cache
 
 from mirobody.kernel import metrics, series, units
-from mirobody.utils import execute_query
+from mirobody.kernel.infra import execute_query
 
 from .rule_generator import get_all_aggregation_rules
 from .aggregators.source_id_priority import APPLE_SOURCES, build_apple_priority_case

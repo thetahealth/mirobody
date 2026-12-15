@@ -42,7 +42,7 @@ AGENT_NAME:           # the persona name in the prompt; default "Mirobody"
 
 `/api/models` lists the `MODELS` entries the agent offers (`load_llm_clients`)
 whose key resolves, as bare names, the default first
-(`utils.config.llm.default_model`, which `mirobody doctor --probe` tests too).
+(`kernel.infra.config.llm.default_model`, which `mirobody doctor --probe` tests too).
 A chat request picks one with `provider`. When a model is set up but the agent
 offers none of the ready entries, the list is empty: the startup log says
 `the chat page has no model to offer`, and the setup page answers with the

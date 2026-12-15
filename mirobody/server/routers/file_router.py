@@ -12,7 +12,7 @@ from fastapi import Request
 
 from fastapi import APIRouter, Depends, File, Header, HTTPException, Query, UploadFile, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field, field_validator
-from mirobody.utils import execute_query
+from mirobody.kernel.infra import execute_query
 from mirobody.kernel.i18n import language_from_headers
 from mirobody.kernel.req_ctx import set_req_ctx
 from mirobody.server.auth import subject_for, verify_token, verify_token_claims
@@ -141,7 +141,7 @@ async def serve_storage_file(
     token**: a bare `<a href="/files/...">` gets 401.
     """
     from fastapi.responses import Response
-    from mirobody.utils.config.storage import get_storage_client
+    from mirobody.kernel.infra.config.storage import get_storage_client
 
     # Storage keys name their owner (`demo/<email>/...`), so the log carries a
     # fingerprint of the key, never the key.

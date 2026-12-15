@@ -20,7 +20,7 @@ from typing import Any
 from collections.abc import Callable
 
 from mirobody.kernel.ops import is_driver_exception
-from mirobody.utils import execute_query
+from mirobody.kernel.infra import execute_query
 
 logger = logging.getLogger(__name__)
 

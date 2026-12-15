@@ -1,7 +1,7 @@
 import logging
 
 from psycopg_pool import AsyncConnectionPool
-from mirobody.utils.ephemeral import EphemeralStore
+from mirobody.kernel.infra.ephemeral import EphemeralStore
 
 from .auth.jwt import AbstractTokenValidator
 from .auth.email import create_email_validator
@@ -21,7 +21,7 @@ from . import activation
 from .auth.email import DummyEmailCodeValidator
 
 from mirobody.kernel.ops import is_driver_exception
-from mirobody.utils import execute_query, json_response_with_code, json_response, Request, Response, Route
+from mirobody.kernel.infra import execute_query, json_response_with_code, json_response, Request, Response, Route
 
 logger = logging.getLogger(__name__)
 
@@ -526,7 +526,7 @@ class UserService:
             token, expires_at = await activation.create(creator, member_id, data.get("email") or "")
         except activation.ActivationError as e:
             return json_response_with_code(e.code, e.message, request=request)
-        from mirobody.utils.http import request_origin
+        from mirobody.kernel.infra.http import request_origin
 
         return json_response_with_code(data={
             "url": f"{request_origin(request)}/activate#{token}",

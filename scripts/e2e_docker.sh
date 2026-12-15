@@ -139,7 +139,7 @@ EXPECT="convert_unit,normalize_unit,query_genetic_data,query_health_indicators,q
 # of tools/list, so configured tiers and missing registration are both checked.
 KNOWLEDGE_AVAILABLE=$(docker exec "$CONTAINER" python -c \
   'import asyncio
-from mirobody.utils.config import Config
+from mirobody.kernel.infra.config import Config
 from mirobody.agent.tools.knowledge_service import MedicalKnowledgeService
 asyncio.run(Config.init())
 print(int(MedicalKnowledgeService.available()))' \

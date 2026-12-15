@@ -46,7 +46,7 @@ is left; a table or index that held none is dropped.
 `BOOTSTRAP_SCHEMA: false`; this is not a production migration path.
 
 **Nothing names a schema.** `mirobody serve` connects with
-`-c search_path=<PG_SCHEMA>` set (`utils/config/postgresql.py`). pgcrypto lives
+`-c search_path=<PG_SCHEMA>` set (`kernel/infra/config/postgresql.py`). pgcrypto lives
 in `public`, so the search_path lists both.
 
 ## Why it lives inside the package

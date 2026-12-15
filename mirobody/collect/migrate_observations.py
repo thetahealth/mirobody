@@ -51,7 +51,7 @@ import json
 import logging
 from typing import Any
 
-from mirobody.utils import execute_query
+from mirobody.kernel.infra import execute_query
 
 from . import observations
 

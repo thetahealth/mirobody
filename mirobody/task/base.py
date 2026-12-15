@@ -10,7 +10,7 @@ import uuid
 from typing import Any, ClassVar
 
 from mirobody.kernel.ops import is_driver_exception
-from mirobody.utils.config import settings
+from mirobody.kernel.infra.config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -49,11 +49,11 @@ class BaseTask:
     async def enqueue(cls, payload: Any) -> None:
         if not cls.queue_key:
             raise RuntimeError(f"{cls.__name__}.queue_key must be set")
-        from mirobody.utils.config import global_config
+        from mirobody.kernel.infra.config import global_config
 
         if global_config() is None:
             raise RuntimeError(f"{cls.__name__}.enqueue called before Config.init")
-        from mirobody.utils.db import execute_query
+        from mirobody.kernel.infra.db import execute_query
 
         message = payload if isinstance(payload, str) else json.dumps(payload)
         # The server's pooled engine: an upload enqueues from a request, and a

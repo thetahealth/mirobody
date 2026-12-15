@@ -129,7 +129,7 @@ and the authority row records the Apple transport policy in `rule`.
 | | |
 | --- | --- |
 | Schedule | every 4 minutes (`task.py`), registered by `startup.py` |
-| Cursor and lock | the shared scheduler's (`mirobody/utils/scheduler.py`) |
+| Cursor and lock | the shared scheduler's (`mirobody/kernel/infra/scheduler.py`) |
 | Range chunk | 30 days |
 
 The tests are in the maintainers' local suite; the live-database ones need

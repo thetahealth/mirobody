@@ -31,7 +31,7 @@
   without editing `pyproject.toml`. `standardize/` joins the contract that
   keeps the agent layer out. How to tell: `mirobody/` holds `kernel/`,
   `collect/`, `standardize/` and `agent/` and no `engine/`, and
-  `lint-imports` reports 6 contracts kept.
+  `lint-imports` reports no broken contract.
 - **Code more than one stage uses is in `kernel/`, once.** After the stage
   folders, an import graph of the tree found ① and ③ still reaching into
   each other and into `utils/` for helpers that are no stage's own work:
@@ -63,23 +63,46 @@
   - **`get_utc_now`:** it read the clock, which a kernel module does not,
     so it moved to its one caller, `collect/files/services/report_date.py`.
 
-  What stays out, because it needs more than numpy, is in `utils/` and
-  says so in its docstring:
-  - `config` and `db` (psycopg, SQLAlchemy);
-  - `llm` (anthropic, openai);
-  - `http` (starlette), `net` (aiohttp), `prompts` (jinja2);
-  - the encrypted stores (cryptography);
-  - `config.served`, which asks a model server over HTTP.
+  What needs more than numpy did not join the library: it is
+  `kernel/infra/` (the next entry).
 
   A stage calling another stage's own work is not shared code and did not
   move: ① parses and codes what it stores through `standardize`, and ③'s
   tools answer from `standardize.terminology`, `.pgx` and `.devices`.
 
-  How to tell: in the import graph, the only module outside `kernel/` that
-  two stages use and that needs nothing beyond the standard library is
-  `utils.config.served`, which opens a connection. Everything else of that
-  kind is a `standardize` module ① or ③ calls for ②'s answer. `lint-imports`
-  checks every moved module under the numpy-only contracts.
+  How to tell: in the import graph, every module outside `kernel/` that two
+  stages use and that needs nothing beyond the standard library is a
+  `standardize` module ① or ③ calls for ②'s answer. `lint-imports` checks
+  every moved module under the numpy-only contracts.
+- **The shared code that needs more than numpy is `kernel/infra/`; `utils/`
+  is gone.** Shared code lived in two places, chosen by what it imported:
+  `kernel/` held what numpy is enough for, `utils/` the database, the model
+  clients and HTTP. A helper ① and ③ both use had to be looked for in both.
+  `utils/` also imported `documents.render`, so the shared layer depended on
+  ①. Now all shared code is under `kernel/`. `render` moved with the rest:
+  ①'s extraction and the model clients both render pages, and PIL is why it
+  is in `infra/`. There are no forwarding modules:
+
+  | Was | Is |
+  | --- | --- |
+  | `mirobody.utils` and everything under it (`config`, `db`, `llm`, `http`, `sse`, `net`, `prompts`, `log`, `crypto`, `ephemeral`, `scheduler`, `distributed_lock`) | `mirobody.kernel.infra`, same names below it |
+  | `mirobody.documents.render` | `mirobody.kernel.infra.render` |
+  | `python3 -I mirobody/utils/config/hardware.py` | `python3 -I mirobody/kernel/infra/config/hardware.py` (`deploy.sh` and the local-models docs say so) |
+
+  Nothing behaves differently. Two things a deployment may notice:
+  - **Logger names:** they start with `mirobody.kernel.infra.`, so a logging
+    configuration that named `mirobody.utils.…` needs the new name.
+  - **The base install:** it is still numpy only. `kernel.infra` is exempt
+    from the third-party contract and from nothing else; a new `protected`
+    contract lets only the stages import it, so no other kernel module can
+    bring SQLAlchemy or a model client into `pip install mirobody`. It stays
+    under the no-stage contract, with one ignored edge:
+    `infra.config.config` reads `mirobody.__version__`. The root package
+    names stages only under TYPE_CHECKING, so importing it loads none.
+
+  How to tell: `lint-imports` reports 7 contracts kept, and planting
+  `from mirobody.kernel.infra import db` in any other kernel module breaks
+  the new one.
 
 ### Changed
 

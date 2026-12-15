@@ -17,7 +17,7 @@ import logging
 import signal
 
 from mirobody.task import iter_tasks, load_tasks_from_directories
-from mirobody.utils import Config
+from mirobody.kernel.infra import Config
 from mirobody.kernel.ops import is_driver_exception
 
 logger = logging.getLogger(__name__)
@@ -55,12 +55,12 @@ class Worker:
         config.print()
 
         # What the first-run page saved; each task loop rereads it (task/base.py).
-        from mirobody.utils.config import settings
+        from mirobody.kernel.infra.config import settings
         await settings.apply()
 
         # The profile refresh calls a model, so the worker has the same
         # question the server asks at boot: which surfaces have a provider.
-        from mirobody.utils.config.doctor import log_report, provider_report
+        from mirobody.kernel.infra.config.doctor import log_report, provider_report
         log_report(provider_report(), logger)
 
         logger.info("Worker runner starting")

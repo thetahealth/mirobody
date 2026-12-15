@@ -18,7 +18,7 @@ from pathlib import Path
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from mirobody.collect.files.services.genetic_store import GenotypeStore
-from mirobody.utils.db import execute_query, use_engines
+from mirobody.kernel.infra.db import execute_query, use_engines
 
 
 def _public_rows(*, mapped: bool) -> list[dict]:

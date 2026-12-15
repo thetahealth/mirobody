@@ -21,8 +21,8 @@ pytest.importorskip("dotenv")
 pytest.importorskip("ruamel.yaml")
 pytest.importorskip("cryptography")
 
-import mirobody.utils.config.config as cfg_mod
-from mirobody.utils.config.config import PLACEHOLDER_SENTINEL, Config
+import mirobody.kernel.infra.config.config as cfg_mod
+from mirobody.kernel.infra.config.config import PLACEHOLDER_SENTINEL, Config
 
 
 def _config(yaml_text: str, monkeypatch) -> Config:

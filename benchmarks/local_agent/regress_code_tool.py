@@ -15,8 +15,8 @@ from pathlib import Path
 
 from code_tool_probe import cases, replay_case, run_case
 from mirobody.agent.models.clients import build_chat_model
-from mirobody.utils.config import Config
-from mirobody.utils.config.llm import chat_entries
+from mirobody.kernel.infra.config import Config
+from mirobody.kernel.infra.config.llm import chat_entries
 
 
 async def run(args):

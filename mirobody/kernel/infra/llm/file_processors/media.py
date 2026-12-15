@@ -1,6 +1,6 @@
 """One image as a vision model is handed it: fitted, re-encoded and base64'd.
 
-The pixels are `mirobody.documents.render`'s job, so a page rendered for OCR
+The pixels are `mirobody.kernel.infra.render`'s job, so a page rendered for OCR
 and a photo sent here come out the same way; this is the envelope around them.
 """
 
@@ -9,7 +9,7 @@ from __future__ import annotations
 import base64
 from dataclasses import dataclass
 
-from mirobody.documents import render
+from mirobody.kernel.infra import render
 
 
 @dataclass(frozen=True)

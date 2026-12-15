@@ -62,8 +62,8 @@ from typing import Any
 from urllib.parse import urlparse
 
 from mirobody.kernel.ops import is_driver_exception
-from mirobody.utils.config import safe_read_cfg
-from mirobody.utils.config.llm import is_endpoint_name, vertex_host, vertex_location
+from mirobody.kernel.infra.config import safe_read_cfg
+from mirobody.kernel.infra.config.llm import is_endpoint_name, vertex_host, vertex_location
 from .messages import user_turn_start
 
 logger = logging.getLogger(__name__)
@@ -436,7 +436,7 @@ def default_resolver(name: str) -> str | None:
     chat surface healthy. One key, two answers, is #68.
     """
     if name.endswith("_API_KEY"):
-        from mirobody.utils.config.llm import read_api_key
+        from mirobody.kernel.infra.config.llm import read_api_key
 
         return read_api_key(name) or None
     return os.environ.get(name) or safe_read_cfg(name) or None
@@ -736,7 +736,7 @@ def _vertex_maas_kwargs(alias: str, entry: dict, base_url: Any, resolve: Resolve
 
 #: Sampling parameters that were parameters of the Anthropic messages API and
 #: are not any more. Asked of the INSTALLED SDK rather than hardcoded, the same
-#: shape `utils/llm/backends_anthropic._accepted_params` already uses on the
+#: shape `kernel/infra/llm/backends_anthropic._accepted_params` already uses on the
 #: extraction side: 1.x removed `temperature`, `top_p` and `top_k` and the
 #: signature has no `**kwargs`, so one of them reaching the client is a
 #: `TypeError` before a request is built: nothing in a provider log to read.

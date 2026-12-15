@@ -14,7 +14,7 @@ from typing import Any
 from mirobody.collect import process_files_async
 from mirobody.collect import SOURCE_ASK, FileDbService
 from mirobody.kernel.file_types import guess_mime
-from mirobody.utils.config.storage import get_storage_client
+from mirobody.kernel.infra.config.storage import get_storage_client
 from mirobody.kernel.ops import is_driver_exception
 from mirobody.kernel.tasks import spawn
 

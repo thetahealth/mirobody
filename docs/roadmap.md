@@ -277,9 +277,9 @@ Do it on its own branch so it can be reverted independently.
 `th_dose_event`: the journal has no way yet to say "one dose, not an ongoing
 medication".
 
-### utils/ audit — what is left
+### kernel/infra/ audit — what is left
 
-A 55-agent audit of `utils/` produced 42 findings that survived adversarial
+A 55-agent audit of `utils/` (now `kernel/infra/`) produced 42 findings that survived adversarial
 verification (8 were refuted). Rechecked 2026-09-29: the dead code it listed is
 deleted (`PgStore`, the sync client family, `LoggedConnection`,
 `set_id_decoder`, the magic-byte sniffer and the rest), the MIME lookups are one
@@ -289,8 +289,8 @@ with their providers. Rechecked 2026-12-02: the two hand-written "strip a
 (`file_abstract_extractor.py` calls `llm_output.parse_json_object`, and
 `file_processors/results.py` calls `strip_code_fence`). One remains:
 
-* **Testability**: `server/auth.py`, `utils/db.py` and
-  `utils/distributed_lock.py` reach for `global_config()` at *call* time, so
+* **Testability**: `server/auth.py`, `kernel/infra/db.py` and
+  `kernel/infra/distributed_lock.py` reach for `global_config()` at *call* time, so
   each is untestable without constructing process-wide config, and `auth`
   raises rather than degrades when it is absent. The fix is constructor
   injection with the global as a default, per module when each is next touched.
@@ -497,7 +497,7 @@ re-encrypts them under a new one. A Compose stack first deployed with 1.5.2,
 and a native install (`scripts/install_native.sh`) from 1.5.7 to 1.5.9, used
 `config.yaml`'s placeholder, and upgrading keeps it, because a new key would
 leave those fields unreadable. `DATABASE_DECRYPTION_KEY` (device credentials
-and OAuth tokens, `mirobody/utils/crypto.py`) has the same shape of problem:
+and OAuth tokens, `mirobody/kernel/infra/crypto.py`) has the same shape of problem:
 no release before issue #299's fix generated it, so an existing database's
 stored credentials were encrypted under `config.devices.yaml`'s placeholder.
 `deploy.sh` now leaves it unset in `.env` on an existing database rather than

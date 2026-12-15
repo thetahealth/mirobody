@@ -12,7 +12,8 @@ pytest.importorskip("PIL")
 
 from PIL import Image
 
-from mirobody.documents import extract, render
+from mirobody.documents import extract
+from mirobody.kernel.infra import render
 
 
 def _make_image_bytes(size: tuple[int, int], *, fmt: str = "JPEG", mode: str = "RGB", color=(120, 160, 200)) -> bytes:

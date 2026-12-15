@@ -30,7 +30,7 @@ from dataclasses import replace
 from datetime import UTC, date, datetime
 
 from mirobody.kernel import meds, overlay, series
-from mirobody.utils import db, execute_query
+from mirobody.kernel.infra import db, execute_query
 
 logger = logging.getLogger(__name__)
 

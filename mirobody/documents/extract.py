@@ -40,7 +40,7 @@ from typing import Protocol
 
 from mirobody.kernel import file_types
 
-from . import render
+from mirobody.kernel.infra import render
 
 logger = logging.getLogger(__name__)
 
@@ -826,7 +826,7 @@ async def extract_text(
     # `TypeError: Invalid input type 'bytearray'`, so EVERY PDF uploaded through
     # the product failed to extract, on every key. Normalised here because this
     # is the one entry every `kind` goes through; the storage backends
-    # (`utils/config/storage/local.py`, `aliyun.py`) each already do the same
+    # (`kernel/infra/config/storage/local.py`, `aliyun.py`) each already do the same
     # conversion for their own consumer, which is how the type was known and
     # this door still missed.
     if isinstance(data, (bytearray, memoryview)):

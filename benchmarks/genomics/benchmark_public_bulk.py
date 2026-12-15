@@ -21,7 +21,7 @@ from pathlib import Path
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from mirobody.collect.files.services.genetic_processor import GeneticDataLoader
-from mirobody.utils.db import execute_query, use_engines
+from mirobody.kernel.infra.db import execute_query, use_engines
 
 SOURCE_SHA256 = "15063360be7bba3a6e0e1d555342ba1aaacc285c11dd835e901e66c81818f554"
 SOURCE_URL = (

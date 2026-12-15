@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from mirobody.agent.filesystem.files_backend import ThFilesBackend
 from mirobody.agent.chat.file import _detect_file_scene
 from mirobody.collect.files.services.file_db_service import FileDbService
-from mirobody.utils.db import execute_query, use_engines
+from mirobody.kernel.infra.db import execute_query, use_engines
 
 
 async def run(schema: str) -> None:

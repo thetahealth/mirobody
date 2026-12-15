@@ -36,7 +36,7 @@ _STOP = frozenset(
 
 
 def index_path() -> Path:
-    from mirobody.utils.config import safe_read_cfg
+    from mirobody.kernel.infra.config import safe_read_cfg
 
     configured = str(safe_read_cfg("KNOWLEDGE_INDEX") or "").strip()
     return Path(configured).expanduser() if configured else DEFAULT_INDEX
