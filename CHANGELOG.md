@@ -106,8 +106,8 @@
 
 ### Changed
 
-- **The READMEs are a quarter shorter and start where most people start:
-  Docker and one model API key.** The English README ran to 247 lines and
+- **The READMEs start where most people start: Docker and one model API
+  key.** The English README ran to 247 lines and
   2,700 words, a third of them on how to run it: a table to choose a route,
   then three install sections. Nearly all of the repository's traffic lands
   on the README, much of it from social links, and a reader there met a
@@ -115,11 +115,13 @@
   describe, `./deploy.sh` with a single cloud key, was not among the
   choices; no README said what LOINC, UCUM or ICPC-3 are; and the only word
   on Theta was one closing line. The English, Chinese, Japanese and Russian
-  READMEs now run to about 185 lines (English: 184 lines and 1,944 words,
-  from 247 and 2,700). After the first screen comes "Quick start: Docker and
-  one API key" (the key, the demo sign-in, a first upload, `mirobody
-  doctor`), then "Other ways to run it": one line each for local models, no
-  Docker, Codespaces, the engine alone and Theta. "Collect · Standardize ·
+  READMEs now put the routes in one order (English: 235 lines and 2,488
+  words, from 247 and 2,700). After the first screen comes "Quick start:
+  Docker and one API key" (the key, the demo sign-in, a first upload,
+  `mirobody doctor`), then "Run it 100% locally" (the command, what it
+  needs, the three model sizes in one table, the first-run recording), then
+  "Other ways to run it": one line each for no Docker, Codespaces, the
+  engine alone and Theta. "Collect · Standardize ·
   Agent" keeps its diagram and table and now shows the three code systems on
   one example, one line each, with a link to the docs site's new "Medical
   codes in plain words" page. "Mirobody and Theta" names the three places a
@@ -130,16 +132,22 @@
   indicators curated by its medical team. The side-by-side table is on the
   docs site's home page. What left the README is where each link points: the
   no-Docker install is a new "Without Docker" section of docs/quickstart.md
-  and its Chinese and Japanese editions, the first-run recording sits in the
-  same guide under "Run it 100% locally", the care-circle diagram stays in
-  the walkthrough, and the table of what leaves the machine is on the docs
-  site's self-host page. The image index (docs/images/README.md) quotes the
-  new lines. The line on local models names MiniCPM5-2B with GLM-OCR and the
-  setup page's medium and large sizes, and the quickstart's "Run it 100%
-  locally" says which size the script selects. How to tell: in every README
-  the first `## ` heading is the quick start and every in-page link lands on
-  a heading; `wc -l README.md` printed 184, and 194 with the Docker Hub
-  route below.
+  and its Chinese and Japanese editions, and the table of what leaves the
+  machine is on the docs site's self-host page. A first cut also moved out
+  the two things this edition is for, and they are sections again: running
+  with no cloud model at all had become one line in "Other ways to run it",
+  with a nav link that left the README for docs/quickstart.md, and who sees
+  a family member's record had become one bullet. "Run it 100% locally"
+  names MiniCPM5-2B, MiniCPM5-15B-A2.5B and Qwen4-35B-A3B with the download
+  and the hardware each needs, and "Look after your family" shows the
+  care-circle diagram over one paragraph: joining shares nothing, each
+  member decides whether others may view or edit their record, and a
+  parent's record can be kept for them until they claim it. Three of the
+  nav's four links now land on a heading of the README itself; the fourth
+  is the live demo. The image index (docs/images/README.md) says where each
+  picture is shown. How to tell: in every README the first `## ` heading is
+  the quick start and every in-page link lands on a heading; `wc -l
+  README.md` prints 235.
 
 - **The quick start also starts from the Docker Hub image, with no clone.**
   Every release publishes `thetahealth4mirobody/mirobody`, and since 1.6.4
