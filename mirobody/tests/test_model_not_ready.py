@@ -15,7 +15,7 @@ import pytest
 
 pytest.importorskip("openai")
 
-from mirobody.utils.config import served
+from mirobody.kernel.infra.config import served
 
 LOCAL = SimpleNamespace(base_url_env="LOCAL_BASE_URL", base_url="http://llama:8080/v1", model="minicpm5-2b",
                         alias="local-utils", llm_type="openai", supports_image=True, key="")
@@ -100,7 +100,7 @@ def test_a_reason_is_said_in_the_language_it_is_read_in(language, loading, faile
     load ..." under a Chinese page. A reason is kept as phrases, which carry no
     language, and said in the reader's."""
     from mirobody.collect.files.errors import reason_phrases, say
-    from mirobody.utils.llm import ImageNotRead, NoResponse
+    from mirobody.kernel.infra.llm import ImageNotRead, NoResponse
 
     assert say(reason_phrases(served.ModelNotReady("glm-ocr")), language).startswith(loading)
     assert say(reason_phrases(served.ModelNotReady("glm-ocr", failed=True)), language).startswith(failed)
@@ -128,7 +128,7 @@ def test_every_new_reason_is_in_every_language_with_the_same_placeholders():
     import string
     from pathlib import Path
 
-    import mirobody.utils.i18n as i18n
+    import mirobody.kernel.i18n as i18n
 
     bundle = json.loads((Path(i18n.__file__).with_name("locales") / "file_processor.json").read_text("utf-8"))
     keys = ["with_reason", "document_not_read", "indicator_extraction_failed", "indicator_extraction_partial",
@@ -153,7 +153,7 @@ def test_an_upload_message_states_the_pages_language():
 
 
 async def test_vision_waits_then_names_the_model(monkeypatch, router):
-    from mirobody.utils.llm.file_processors import dispatch
+    from mirobody.kernel.infra.llm.file_processors import dispatch
 
     router.answers[:] = ["loading"]
     monkeypatch.setattr(served, "LOAD_WAIT_SEC", 0)
@@ -163,7 +163,7 @@ async def test_vision_waits_then_names_the_model(monkeypatch, router):
 
 
 async def test_vision_names_a_model_that_failed_to_load(monkeypatch, router):
-    from mirobody.utils.llm.file_processors import dispatch
+    from mirobody.kernel.infra.llm.file_processors import dispatch
 
     class Status500(Exception):
         status_code = 500
@@ -183,7 +183,7 @@ async def test_a_route_read_before_the_load_does_not_send_a_text_only_model_the_
     """The route kept `supports_image: true` while the router could not say,
     and MiniCPM5-2B, loaded a moment later, answered the image with 500
     (doctor --probe, 2026-12-10). Asked again once loaded, it says no."""
-    from mirobody.utils.llm.file_processors import dispatch
+    from mirobody.kernel.infra.llm.file_processors import dispatch
 
     sent, asked = [], []
 
@@ -207,7 +207,7 @@ async def test_a_route_read_before_the_load_does_not_send_a_text_only_model_the_
 
 @pytest.mark.parametrize("says", [True, None])
 async def test_a_server_that_sees_or_does_not_say_still_gets_the_image(monkeypatch, router, says):
-    from mirobody.utils.llm.file_processors import dispatch
+    from mirobody.kernel.infra.llm.file_processors import dispatch
 
     async def extract(*args, **kwargs):
         return "Glucose 5.4"
@@ -221,7 +221,7 @@ async def test_a_server_that_sees_or_does_not_say_still_gets_the_image(monkeypat
 
 
 async def test_a_named_provider_and_a_cloud_route_are_not_asked_again(monkeypatch, router):
-    from mirobody.utils.llm.file_processors import dispatch
+    from mirobody.kernel.infra.llm.file_processors import dispatch
 
     async def extract(*args, **kwargs):
         return "read"
@@ -247,8 +247,8 @@ def test_the_doctor_reads_a_text_only_vision_route_as_photos_going_to_ocr(monkey
 
     pytest.importorskip("PIL")
     from mirobody.agent import probe
-    from mirobody.utils import llm
-    from mirobody.utils.config import llm as config_llm
+    from mirobody.kernel.infra import llm
+    from mirobody.kernel.infra.config import llm as config_llm
 
     async def refused(*args, **kwargs):
         raise config_llm.NoProviderError("no vision model")
@@ -308,7 +308,7 @@ async def test_extraction_fails_with_the_reason_instead_of_waiting(monkeypatch, 
     assert written["indicators_count"] == 0
 
     from mirobody.collect.files.errors import say
-    from mirobody.utils.req_ctx import set_req_ctx
+    from mirobody.kernel.req_ctx import set_req_ctx
 
     with set_req_ctx({"language": "zh-CN"}):
         await handler._async_extract_indicators(original_text="Glucose 5.2 mmol/L", user_id=1, file_name="r.pdf",

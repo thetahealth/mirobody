@@ -21,7 +21,7 @@ import asyncio
 import os
 import sys
 
-from mirobody.engine import parse_file, resolve
+from mirobody import parse_file, resolve
 
 
 def show(readings):

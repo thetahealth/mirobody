@@ -14,8 +14,8 @@ from pathlib import Path
 
 import pytest
 
-from mirobody import units
-from mirobody.units.convert import analyte_of, analyte_rows
+from mirobody.kernel import units
+from mirobody.kernel.units.convert import analyte_of, analyte_rows
 
 ROOT = Path(__file__).resolve().parents[2]
 

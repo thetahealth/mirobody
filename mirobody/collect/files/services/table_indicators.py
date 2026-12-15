@@ -63,8 +63,8 @@ from mirobody import standardize
 from mirobody.collect.sentence import blood_pressure
 from mirobody.standardize.panels import panel_of
 from mirobody.standardize.parse import KIND_ABSENT, RANGE_SEPARATOR
-from mirobody.units import normalize_unit
-from mirobody.zh_fold import fold_to_hans
+from mirobody.kernel.units import normalize_unit
+from mirobody.kernel.zh_fold import fold_to_hans
 
 EXTRACTOR = "rules:table@v1"
 
@@ -980,7 +980,7 @@ def names_an_indicator(name: str) -> bool:
     vocabulary -- its `lexical` method only, the same trust `standardize.code`
     gives a name (a semantic guess is not an identity)."""
     from mirobody.collect.observations import catalog_alias
-    from mirobody.engine import resolve_reading
+    from mirobody.kernel.resolver import resolve_reading
 
     if catalog_alias(name) is not None:
         return True

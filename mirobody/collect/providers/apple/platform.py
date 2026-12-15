@@ -11,10 +11,10 @@ from .services.database_service import AppleDatabaseService
 from mirobody.collect.base import LinkRequest, Platform, ProviderInfo
 from mirobody.collect.core import CacheConfig, UserProvider
 from mirobody.standardize import AggregateIndicatorService
-from mirobody.utils.distributed_lock import pull_task_lock_manager
+from mirobody.kernel.infra.distributed_lock import pull_task_lock_manager
 from mirobody.collect.ingest import FormatDataContext, FormatDataInput
 from mirobody.collect.ingest import StandardHealthService
-from mirobody.utils.tasks import spawn
+from mirobody.kernel.tasks import spawn
 from mirobody.kernel.ops import is_driver_exception
 
 logger = logging.getLogger(__name__)

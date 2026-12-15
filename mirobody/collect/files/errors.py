@@ -19,7 +19,7 @@ from __future__ import annotations
 from typing import Any
 
 #: A reason, phrase by phrase: `{"key": ..., "params": {...}, "module": ...}`
-#: for an entry of `utils/locales/<module>.json` (module `file_processor`
+#: for an entry of `kernel/locales/<module>.json` (module `file_processor`
 #: unless named), or `{"text": ...}` for a sentence with no translation.
 Phrases = list[dict[str, Any]]
 
@@ -46,9 +46,9 @@ def reason_phrases(e: BaseException) -> Phrases:
     nothing, a provider that sent back an empty response), its own message
     where it was written for the person (`UploadError`, no routable model),
     else its type: the traceback is in the server log."""
-    from mirobody.utils.config.llm import NoProviderError
-    from mirobody.utils.config.served import ModelNotReady
-    from mirobody.utils.llm import ImageNotRead, NoResponse
+    from mirobody.kernel.infra.config.llm import NoProviderError
+    from mirobody.kernel.infra.config.served import ModelNotReady
+    from mirobody.kernel.infra.llm import ImageNotRead, NoResponse
 
     if isinstance(e, ModelNotReady | ImageNotRead | NoResponse):
         return [{"key": e.locale_key, "params": dict(e.locale_params)}]
@@ -62,8 +62,8 @@ def reason_phrases(e: BaseException) -> Phrases:
 def say(phrases: Phrases, language: str | None = None) -> str:
     """`phrases` in `language` (the request's by default), joined as
     "what: why: why"."""
-    from mirobody.utils.i18n import localize
-    from mirobody.utils.req_ctx import request_language
+    from mirobody.kernel.i18n import localize
+    from mirobody.kernel.req_ctx import request_language
 
     language = language or request_language()
     texts = [p["text"] if "text" in p else

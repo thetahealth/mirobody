@@ -17,8 +17,10 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
+from mirobody.kernel.coerce import number
 from mirobody.kernel.series import Fact
-from ._common import dig, fact, local_day_window, number, parse_ts_smart
+
+from ._common import dig, fact, local_day_window, parse_ts_smart
 
 _KJ_PER_KCAL = 4.184
 _MS_PER_MIN = 60_000

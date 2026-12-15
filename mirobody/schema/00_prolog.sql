@@ -9,7 +9,7 @@ CREATE EXTENSION IF NOT EXISTS pg_trgm  WITH SCHEMA public;
 CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA public;
 
 -- Field-level encryption. The key is the session setting `app.encryption_key`,
--- which utils/config/postgresql.py puts on every connection it opens. There is
+-- which kernel/infra/config/postgresql.py puts on every connection it opens. There is
 -- no fallback key: in a public repository a default key IS the key. The check
 -- sits outside the crypto block on purpose, because that block ends in
 -- `WHEN OTHERS THEN RETURN NULL` and would swallow the raise.
@@ -25,7 +25,7 @@ DECLARE
 BEGIN
     IF encryption_key IS NULL OR encryption_key = '' THEN
         RAISE EXCEPTION 'encrypt_content: app.encryption_key is not set on this connection'
-            USING HINT = 'Open the connection through utils/config/postgresql.py, '
+            USING HINT = 'Open the connection through kernel/infra/config/postgresql.py, '
                          'or SET app.encryption_key before calling this function.';
     END IF;
 
@@ -51,7 +51,7 @@ DECLARE
 BEGIN
     IF encryption_key IS NULL OR encryption_key = '' THEN
         RAISE EXCEPTION 'decrypt_content: app.encryption_key is not set on this connection'
-            USING HINT = 'Open the connection through utils/config/postgresql.py, '
+            USING HINT = 'Open the connection through kernel/infra/config/postgresql.py, '
                          'or SET app.encryption_key before calling this function.';
     END IF;
 
@@ -81,7 +81,7 @@ DECLARE
 BEGIN
     IF encryption_key IS NULL OR encryption_key = '' THEN
         RAISE EXCEPTION 'encrypt_info: app.encryption_key is not set on this connection'
-            USING HINT = 'Open the connection through utils/config/postgresql.py, '
+            USING HINT = 'Open the connection through kernel/infra/config/postgresql.py, '
                          'or SET app.encryption_key before calling this function.';
     END IF;
 
@@ -106,7 +106,7 @@ DECLARE
 BEGIN
     IF encryption_key IS NULL OR encryption_key = '' THEN
         RAISE EXCEPTION 'decrypt_info: app.encryption_key is not set on this connection'
-            USING HINT = 'Open the connection through utils/config/postgresql.py, '
+            USING HINT = 'Open the connection through kernel/infra/config/postgresql.py, '
                          'or SET app.encryption_key before calling this function.';
     END IF;
 

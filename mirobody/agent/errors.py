@@ -19,7 +19,7 @@ def client_safe_error(e: BaseException) -> str:
     The full text belongs in the server log (callers log it with exc_info
     before calling this), not in the answer.
     """
-    from mirobody.utils.req_ctx import get_req_ctx
+    from mirobody.kernel.req_ctx import get_req_ctx
 
     # The request id finds this failure's log lines; without it a report of
     # "it said internal error" matched every error that day.

@@ -14,8 +14,8 @@ import math
 
 import pytest
 
-from mirobody import units
-from mirobody.units import (
+from mirobody.kernel import units
+from mirobody.kernel.units import (
     UCUM_FAMILY,
     canonical_unit,
     canonicalize,
@@ -95,7 +95,7 @@ def test_an_annotation_outside_the_dose_form_table_is_not_a_dose_unit():
 
 
 def test_removing_annotations_keeps_everything_else():
-    from mirobody.units.essence import without_annotations
+    from mirobody.kernel.units.essence import without_annotations
 
     for expr, bare in (
         ("mg/g{creat}", "mg/g"), ("mL/min/{1.73_m2}", "mL/min"), ("{#}/(24.h)", "/(24.h)"), ("{ratio}", ""),
@@ -181,7 +181,7 @@ def test_every_family_unit_reads_as_ucum_reads_it():
     """Every unit `scale` reads is split the way UCUM's grammar splits it and
     is worth what UCUM's own table says, a parenthesised or twice-divided
     unit included. Arbitrary and special units have no UCUM magnitude."""
-    from mirobody.units.essence import magnitude
+    from mirobody.kernel.units.essence import magnitude
 
     reference: dict[tuple, str] = {}
     newly_read = ("mg/(24.h)", "mmol/(24.h)", "/(24.h)", "mL/min/kg", "L/min/m2", "U/U", "mg/mg", "g/mmol", "d/(7.d)")
@@ -228,7 +228,7 @@ def test_loinc_example_units_this_engine_cannot_read_only_shrink():
 
 
 def test_the_unit_gate_reads_an_annotation_as_no_evidence():
-    from mirobody.engine import resolve_reading
+    from mirobody.kernel.resolver import resolve_reading
 
     named = resolve_reading("AST/ALT", "1.2", "")
     assert named.loinc == "1916-6"

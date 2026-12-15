@@ -17,7 +17,7 @@ README 里 **② 标准化 Standardize** 那一阶段的长版本：报告上印
 ## 从报告上的一行，到一条可比较的读数
 
 不管从哪里来，每条读数都经过同一个写入口 `collect/observations.py`（`ingest()`），
-在一个事务里完成。它调用的各步在 `mirobody/standardize/`、`mirobody/engine/` 和 `mirobody/units/` 里，不碰数据库、时钟和模型，所以同样的输入在任何机器上得到同样的编码。
+在一个事务里完成。它调用的各步在 `mirobody/standardize/` 和 `mirobody/kernel/` 里，不碰数据库、时钟和模型，所以同样的输入在任何机器上得到同样的编码。
 下面用同一项检查的三份报告做例子：`LDL-C 2.48 mmol/L`、`低密度脂蛋白胆固醇 96 mg/dL`、
 `LDL Cholesterol 101 mg/dL`。
 
@@ -44,7 +44,7 @@ NFKC、统一大小写、拉丁词之间留一个空格、汉字旁不留空格�
 
 ### 3. 判断数值类型（`standardize/parse.py`，`parse_value`）
 
-数值分为 `quantity`（一定带数字）、`ordinal`（`++`）、`nominal`（`阴性`）、`narrative` 和 `absent`。比较符单独存（`<0.5` 记为 0.5 和 `<`），单位由 `mirobody.units` 规范成 UCUM，
+数值分为 `quantity`（一定带数字）、`ordinal`（`++`）、`nominal`（`阴性`）、`narrative` 和 `absent`。比较符单独存（`<0.5` 记为 0.5 和 `<`），单位由 `mirobody.kernel.units` 规范成 UCUM，
 写在数值格里的单位也算报告印的单位。`120/80` 仍是 narrative：它是两条读数，应由抽取拆开，
 不能当成一个 120。
 
@@ -67,9 +67,9 @@ NFKC、统一大小写、拉丁词之间留一个空格、汉字旁不留空格�
    印在 `心电图` 或 `ECG` 栏目下的 `HR`、`RV5`、`SV1` 是心率和两个导联的波幅；没有这样的标题就交给下一步，
    因为单看缩写谁也不该猜。标题是这一行的 `panel_text`，由文件提取按这一行所在的栏目填写。
    报告印的单位照解析器检查自己答案的方式核对：`RV5 18 mm` 需要人确认。
-4. **词法解析器** `engine.resolve_reading`，只接受 `lexical` 方法给出的结果。
+4. **词法解析器** `kernel.resolver.resolve_reading`，只接受 `lexical` 方法给出的结果。
 
-解析器内部（`engine/resolver.py`）：
+解析器内部（`kernel/resolver.py`）：
 
 - **有意不答的词拒绝编码，并说明原因。** `resolver_overrides.tsv` 里目标以 `!` 开头的词直接拒绝，目标就是拒绝的 `reason_kind`：`!category`（`血脂`、`lipid panel`）、`!condition`（`发烧`）、`!ambiguous`（没有尿检标题的 `KET`）、`!uncoded`（`BMR`）。所有表面变体都要检查，`lipid_panel` 绕不过去。
 - **候选键，越具体越先试。** 先查别名表，再查索引：`resolver_overrides.tsv`、
@@ -110,7 +110,7 @@ NFKC、统一大小写、拉丁词之间留一个空格、汉字旁不留空格�
 | 名称加缩写 | `空腹血糖(GLU)`、`癌胚抗原CEA` | 两半一致才作答 | `_resolve_seam` |
 | 词表缺口 | `癌胚抗原`、`胆碱脂酶`、`大型血小板比率` | 每个写法一行经审核的别名，目标写编码自己的长名 | `resolver_overrides.tsv` |
 | 只能看上下文 | `比重`、`HR` | 只在说明它是什么的栏目标题下作答 | `panel_terms.tsv` |
-| 单位写法 | `mmol/1`、`mlU/ml`、`X10^9/L`、`S`、`/LP` | 修正成词表认识的单位，修正后能解析才采用 | `units.normalize_unit`、`units/tokens.py` |
+| 单位写法 | `mmol/1`、`mlU/ml`、`X10^9/L`、`S`、`/LP` | 修正成词表认识的单位，修正后能解析才采用 | `units.normalize_unit`、`kernel/units/tokens.py` |
 | 同量纲的另一个单位 | `mg/dL` 与 `g/L` | 换算数值，编码不变 | `units.convert` |
 | 另一种性质的单位 | `mmol/L` 与 `mg/dL`、`%` 与 `10^9/L` | 换成兄弟编码；数值只能借分子量换算（#382） | `variant_for_reading` |
 
@@ -132,7 +132,7 @@ NFKC、统一大小写、拉丁词之间留一个空格、汉字旁不留空格�
 换新词表后的重新编码，就是在冻结的抽取结果上重放一遍 `code()`。
 
 不连数据库时，库函数给出同样的决定，形式是 FHIR R4 Observation：报告原名留在 `code.text`，
-只有解析器给出编码时才有 `coding`，扩展里记着编码是怎么得来的（`engine/observation.py`，`standardize_reading("LDL-C", "2.48", "mmol/L")`）：
+只有解析器给出编码时才有 `coding`，扩展里记着编码是怎么得来的（`standardize/observation.py`，`standardize_reading("LDL-C", "2.48", "mmol/L")`）：
 
 ```json
 {
@@ -266,7 +266,7 @@ pytest mirobody/tests/test_engine_coverage.py -s   # 离线，大约一秒
 
 ### 运行时不做向量检索
 
-`mirobody.bundle` 把词表开放给构建期工具，你愿意的话可以用自己的模型把 LOINC 各行做成向量、
+`mirobody.kernel.bundle` 把词表开放给构建期工具，你愿意的话可以用自己的模型把 LOINC 各行做成向量、
 建一个自己的召回索引，但 `resolve()` 和应用都不读它。问到某人自己的读数时走 `query_health_indicators`：对这个人自己的序列（报告上印的名字，以及写入时存在每条读数旁的 LOINC 显示名和编码）做词法排序，找不到再退回离线解析器给出的编码。整条路径都不需要 embedding 供应商。
 
 ### 切的是哪个 LOINC，覆盖了什么，没覆盖什么

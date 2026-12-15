@@ -15,7 +15,7 @@ from pathlib import Path
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from mirobody.collect.migrate_genotypes import migrate
-from mirobody.utils.db import execute_query, use_engines
+from mirobody.kernel.infra.db import execute_query, use_engines
 
 
 async def run(manifest_path: Path) -> None:

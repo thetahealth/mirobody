@@ -188,7 +188,7 @@ def test_standardize_complaint_surfaces_the_stripped_modifiers_as_evidence():
     both call): the modifiers stripped before coding must reach the
     returned decision, not be lost between `icpc3.resolve` and the
     Observation it builds."""
-    from mirobody.engine.observation import decision
+    from mirobody.standardize.observation import decision
 
     obs = standardize_complaint("最近老是头疼")
     assert obs["code"]["coding"][0]["code"] == "NS01"

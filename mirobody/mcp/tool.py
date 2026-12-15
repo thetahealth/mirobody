@@ -6,7 +6,7 @@ import os
 from types import ModuleType, FunctionType
 
 from mirobody.kernel.ops import is_driver_exception
-from mirobody.utils.plugin_dirs import GROUP_TOOLS, entry_point_modules, import_plugin_module, resolve_plugin_dir
+from mirobody.kernel.plugin_dirs import GROUP_TOOLS, entry_point_modules, import_plugin_module, resolve_plugin_dir
 
 logger = logging.getLogger(__name__)
 
@@ -377,7 +377,7 @@ def load_tools_from_directory(dir: str) -> tuple[dict, list]:
     # so a directory OUTSIDE the package has to work. It did not: the old rule
     # derived the module name from the path string, which only doubles as a
     # dotted package for paths under CWD spelled exactly that way. See
-    # utils/plugin_dirs.py for what that cost.
+    # kernel/plugin_dirs.py for what that cost.
     target_directory, module_name_prefix = resolve_plugin_dir(dir)
 
     if not target_directory:

@@ -2,7 +2,7 @@ r"""The reference `Ocr`: one image → its text, through the engine's vision cli
 
 `extract.pdf_text` hands this only the pages whose text layer is empty, and
 `extract.image_text` one downscaled photo at a time, never a whole document.
-The provider is whichever key is configured (`utils.llm.vision_extract`
+The provider is whichever key is configured (`kernel.infra.llm.vision_extract`
 picks it); a consumer with its own vision model passes its own callable.
 
 With `UTILS_OCR_MODEL` routed (a document-OCR model such as GLM-OCR, which
@@ -28,7 +28,7 @@ import html
 import logging
 import re
 
-from mirobody.utils.llm_output import means_nothing_to_say
+from mirobody.kernel.llm_output import means_nothing_to_say
 
 logger = logging.getLogger(__name__)
 
@@ -83,14 +83,14 @@ NO_TEXT = "NO_TEXT"
 
 
 def _ocr_route():
-    from mirobody.utils.config.llm import resolve_route
+    from mirobody.kernel.infra.config.llm import resolve_route
 
     return resolve_route("ocr")
 
 
 async def _extract(image: bytes, mime: str, prompt: str, provider: str | None = None,
                    max_tokens: int | None = None) -> str:
-    from mirobody.utils.llm import vision_extract
+    from mirobody.kernel.infra.llm import vision_extract
 
     answer = await vision_extract(image, mime, prompt, provider=provider, max_tokens=max_tokens)
     # Off the event loop: `_cut_loops` took 142 ms over a 27k-character answer.
@@ -101,7 +101,7 @@ async def _ocr_pass(image: bytes, mime: str, prompt: str, alias: str) -> str:
     """One pass of the routed OCR model. Its route asked the server whether
     the model sees images (`served.sees`), so an empty answer is an image with
     no text, not a model that cannot read one: a photo of a meal."""
-    from mirobody.utils.llm import ImageNotRead
+    from mirobody.kernel.infra.llm import ImageNotRead
 
     try:
         return await _extract(image, mime, prompt, alias, OCR_MAX_TOKENS)
@@ -142,7 +142,7 @@ def table_ocr():
     async def tables(image: bytes, mime: str) -> str:
         # Optional, and its page has text already: no waiting out a load for
         # it, which `vision_extract` would do (#275). `pdf_text` logs the page.
-        from mirobody.utils.config.served import ModelNotReady, still_loading
+        from mirobody.kernel.infra.config.served import ModelNotReady, still_loading
 
         if await asyncio.to_thread(still_loading, spec):
             raise ModelNotReady(spec.model)

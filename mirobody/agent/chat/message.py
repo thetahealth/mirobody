@@ -15,7 +15,7 @@ from typing import Any
 from mirobody.agent.wire.blocks import answer_text, upgrade
 from mirobody.collect import regenerate_file_url
 from mirobody.kernel.ops import is_driver_exception
-from mirobody.utils import execute_query
+from mirobody.kernel.infra import execute_query
 
 logger = logging.getLogger(__name__)
 
@@ -155,7 +155,7 @@ async def _refresh_file_urls_in_content(content_json_obj: Any) -> None:
     """
     if not content_json_obj:
         return
-    from mirobody.utils.file_types import guess_mime
+    from mirobody.kernel.file_types import guess_mime
 
     async def _sign(file_key: str, file_name: str = "") -> str:
         if not file_key:

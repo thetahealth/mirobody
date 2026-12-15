@@ -59,7 +59,7 @@ providers are discovered at startup by `ProviderPlatform._load_providers_from_di
 What a value MEANS is not here. The indicator catalogue, units, value ranges
 and fhir_id are `mirobody/standardize/` since 1.4.4, which is what makes "collect
 only collects" something the tree shows. The scheduler and the distributed lock
-left `core/` in the same release, to `mirobody/utils/`: both are generic
+left `core/` in the same release, to `mirobody/kernel/infra/`: both are generic
 infrastructure that `standardize` needed too, and a package importing back into
 `collect` for a scheduler was a cycle.
 
@@ -252,7 +252,7 @@ from mirobody.collect.ingest.models.requests import (
 )
 from mirobody.collect.providers._platform.base import BasePullProvider
 from mirobody.collect.providers._platform.normalize import records_from_facts
-from mirobody.utils.config import safe_read_cfg, global_config
+from mirobody.kernel.infra.config import safe_read_cfg, global_config
 ```
 
 ### Provider factory method pattern

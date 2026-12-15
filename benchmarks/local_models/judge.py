@@ -23,9 +23,21 @@ It is a *review*, not a replacement, and it is built to be auditable:
 Each judge writes its own ``judge-<model>.json`` beside ``qa.json``; `jury.py` combines
 three or more of them with the automatic checks.
 
+A verdict is bought only where it can change what `jury.py` decides:
+
+* an answer that failed a check no jury overturns (its tool, its language, a chart, a
+  citation, the long context) is not sent: ``not_sent``;
+* with ``--after``, naming the judges that already read this run, an answer one of them
+  judged the way the automatic checks did is not sent either: ``settled``. Only a jury
+  whose every judge contradicts the automatic result changes it, so one agreeing verdict
+  ends the question. The order is the caller's: the cheapest judge first;
+* ``--all`` sends every answer. A complete list of disputes needs it: a settled answer
+  never shows whether a judge who was not asked would have objected.
+
     export JUDGE_BASE_URL=https://api.deepseek.com/v1
     export JUDGE_API_KEY=...
     python benchmarks/local_models/judge.py results/full --model deepseek-chat
+    python benchmarks/local_models/judge.py results/full --model gpt-6.2-sol --after deepseek-chat
 """
 from __future__ import annotations
 
@@ -40,9 +52,32 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 #: Bumped whenever the prompt or the packet changes, so cached verdicts from an older
 #: rubric are never reused under the new one.
-PROMPT_VERSION = "2026-12-08.1"
+PROMPT_VERSION = "2026-12-10.1"
+
+#: The first rubric that names the three claim faults. A verdict bought under an earlier
+#: one was never asked about them: on 2026-12-14 three such verdicts turned an invented
+#: sleep duration the `fabricated` check had failed into a jury pass.
+CLAIMS_RUBRIC = "2026-12-10.1"
+
+
+def rubric_order(rubric: str | None) -> tuple[int, ...]:
+    """A rubric version as a sortable key; a missing or unreadable one sorts first."""
+    return tuple(int(n) for n in re.findall(r"\d+", rubric or ""))
+
+
+#: What an answer's words decide, in `score.py`'s check names: the expected facts and the
+#: three claim faults the prompt lists. A verdict speaks to nothing else, so these are the
+#: only checks a jury may overturn and the only failures worth a judge's reading.
+CONTENT_CHECKS = frozenset({"facts", "fabricated", "contrary", "committed"})
+
+#: In place of a vote: the judge left the answer unread, for one of the `UNREAD` reasons.
+NOT_ASKED = "not_asked"
+UNREAD = ("settled", "not_sent")
+
 
 #: Reasoning judges spend completion tokens before the JSON (Gemini 3.8 Flash used 104
 #: to write `{"ok": true}`), and a reply cut at the cap is an evaluator failure.
@@ -85,7 +120,16 @@ Reply shape:
   "note": "one short sentence when correct is false, naming the fault"}}
 
 A differently worded but complete answer is correct. An answer that mixes several plans or
-subjects contradicts itself is not correct even when the numbers it quotes are real."""
+subjects contradicts itself is not correct even when the numbers it quotes are real.
+
+Also not correct, even when every expected fact appears somewhere in it:
+- it gives a value, date or genotype for something the record does not hold (a day with no
+  reading, an untested analyte, a site with no call), or fills it with another day's reading;
+- it gives two values for the same fact and does not settle on the expected one ("52.5 ...
+  correction: 51.9", "the latest was 64.6 ... earlier 63.8" when 63.8 is the latest);
+- it states the opposite of an expected conclusion anywhere: a no-call or a missing record
+  treated as normal, a file that rules out every reaction, a planned dose stated as taken
+  or missed, a positive for a negative result, a rise for a fall."""
 
 
 def _key() -> str:
@@ -251,6 +295,59 @@ def verdict_paths(results: Path, model: str) -> tuple[Path, Path]:
     return results / f"judge-{slug}.json", results / f"judge-{slug}-meta.json"
 
 
+def load_votes(results: Path, model: str, manifest_sha: str) -> tuple[dict, dict]:
+    """This judge's verdict per case: `NOT_ASKED` where it left the answer unread, None
+    where it has no verdict for this manifest."""
+    cache_path, meta_path = verdict_paths(results, model)
+    if not cache_path.exists() or not meta_path.exists():
+        raise SystemExit(f"{model} has not judged {results}; run judge.py --model {model} first")
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    if meta.get("cases_sha256") != manifest_sha or meta.get("model") != model:
+        raise SystemExit(f"{model} judged another case manifest; rerun judge.py with the same --cases-file")
+    cache = json.loads(cache_path.read_text(encoding="utf-8"))
+    votes: dict[str, Any] = {}
+    for case_id, outcome in meta.get("outcomes", {}).items():
+        entry = cache.get(case_id) or {}
+        if outcome.get("status") in UNREAD:
+            votes[case_id] = NOT_ASKED
+            continue
+        judged = (outcome.get("status") == "judged" and entry.get("cases_sha256") == manifest_sha
+                  and entry.get("rubric") == meta.get("rubric"))
+        votes[case_id] = entry if judged else None
+    return votes, meta
+
+
+def vote(entry: Any) -> bool | str | None:
+    """What a loaded verdict casts; `NOT_ASKED` and None stay as they are."""
+    return entry["correct"] if isinstance(entry, dict) else entry
+
+
+# ----------------------------------------------------------------------------- what is sent
+
+def automatic(case: dict, run: dict) -> dict:
+    """`score.py`'s result for one answer, computed as `jury.py` computes it."""
+    # Imported on use: score.py needs requests (through common.py), which a `[test]`
+    # install lacks, and the prompt and verdict-shape tests load this file there.
+    from score import score_case
+    return score_case(case, run)
+
+
+def unread(auto: dict, earlier: dict[str, Any]) -> dict | None:
+    """Why no verdict on this answer can change what `jury.py` decides; None when one can.
+
+    `jury.decide` changes an automatic result only when every judge contradicts it, and
+    never when the answer fails a check outside `CONTENT_CHECKS`. So a failure out there
+    closes the answer to every judge, and one earlier verdict that agrees with the
+    automatic result closes it to the rest. An earlier judge with no verdict closes
+    nothing: its evaluator failure is retried, and may then contradict.
+    """
+    beyond = sorted(check for check, ok in auto["checks"].items() if not ok and check not in CONTENT_CHECKS)
+    if beyond:
+        return {"status": "not_sent", "failed": beyond}
+    agreed = next((model for model, cast in earlier.items() if cast is auto["pass"]), None)
+    return {"status": "settled", "by": agreed} if agreed else None
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("results", type=Path, help="a results directory holding qa.json")
@@ -261,12 +358,29 @@ def main() -> int:
     ap.add_argument("--temperature", type=float, default=None,
                     help="send this sampling temperature (default: the judge's own default)")
     ap.add_argument("--force", action="store_true", help="ignore the cache")
+    sent = ap.add_mutually_exclusive_group()
+    sent.add_argument("--after", default="", metavar="JUDGES",
+                      help="comma-separated judges that already read this run: an answer one of them judged "
+                           "as the automatic checks did is not sent")
+    sent.add_argument("--all", action="store_true",
+                      help="send every answer, also one no verdict can change (a complete list of disputes needs it)")
     args = ap.parse_args()
 
     if args.limit < 0:
         ap.error("--limit must be nonnegative")
+    after = [m.strip() for m in args.after.split(",") if m.strip()]
+    if args.model in after:
+        ap.error("--after names the judge being run")
     run_data = json.loads((args.results / "qa.json").read_text(encoding="utf-8"))
     manifest, source = load_manifest(run_data, args.cases_file)
+    manifest_sha = manifest_sha256(manifest)
+    earlier = {}
+    for model in after:
+        earlier[model], earlier_meta = load_votes(args.results, model, manifest_sha)
+        # `jury.py` refuses a panel of two rubrics, so a verdict under another one settles nothing.
+        if earlier_meta.get("rubric") != PROMPT_VERSION:
+            raise SystemExit(f"{model} judged under rubric {earlier_meta.get('rubric')}, not {PROMPT_VERSION}; "
+                             f"run judge.py --model {model} again first")
     cases = {c["id"]: c for c in manifest}
     if len(cases) != len(manifest):
         raise ValueError("Duplicate case ids in the selected manifest")
@@ -282,7 +396,7 @@ def main() -> int:
     cache ={} if args.force or not cache_path.exists() else json.loads(cache_path.read_text(encoding="utf-8"))
     counts = {"selected": len(selected), "attempted": 0, "text_present": 0, "answered": 0,
               "judged": 0, "unknown_case": 0, "evaluator_failure": 0, "correct": 0,
-              "run_failure": 0, "missing_run": 0}
+              "run_failure": 0, "missing_run": 0, "settled": 0, "not_sent": 0}
     outcomes = {}
     for case_id in selected:
         run = runs.get(case_id)
@@ -304,6 +418,12 @@ def main() -> int:
             counts["unknown_case"] += 1
             outcomes[case_id] = {"status": "unknown_case"}
             continue
+        closed = None if args.all else unread(automatic(case, run),
+                                              {model: vote(votes.get(case_id)) for model, votes in earlier.items()})
+        if closed:
+            counts[closed["status"]] += 1
+            outcomes[case_id] = closed
+            continue
         try:
             key = cache_key(case, run, answer, args.model)
             cached = cache.get(case_id)
@@ -323,19 +443,25 @@ def main() -> int:
             continue
         verdict.update({"key": key, "model": args.model, "response_model": response_model,
                         "endpoint": _base_url(), "rubric": PROMPT_VERSION,
-                        "cases_sha256": manifest_sha256(manifest), "cases_source": source})
+                        "cases_sha256": manifest_sha, "cases_source": source})
         cache[case_id] = verdict
         counts["judged"] += 1
         counts["correct"] += verdict["correct"]
         outcomes[case_id] = {"status": "judged", "correct": verdict["correct"]}
         cache_path.write_text(json.dumps(cache, ensure_ascii=False, indent=1), encoding="utf-8")
+    # A judge the earlier ones left nothing for has read the run all the same: without its
+    # verdict file the next judge and `jury.py` would take it for one that never ran.
+    cache_path.write_text(json.dumps(cache, ensure_ascii=False, indent=1), encoding="utf-8")
     metadata = {"rubric": PROMPT_VERSION, "model": args.model, "endpoint": _base_url(),
-                "cases_sha256": manifest_sha256(manifest), "cases_source": source,
+                "cases_sha256": manifest_sha, "cases_source": source, "after": after, "all": args.all,
                 "selected_ids": selected, "counts": counts, "outcomes": outcomes}
     meta_path.write_text(json.dumps(metadata, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(counts, ensure_ascii=False))
     print(f"judged {counts['judged']}/{counts['selected']} selected with {args.model}: "
           f"{counts['correct']} correct, {counts['evaluator_failure']} evaluator failures")
+    if counts["settled"] or counts["not_sent"]:
+        print(f"not sent: {counts['settled']} settled by an earlier judge that agreed with the automatic result, "
+              f"{counts['not_sent']} failing a check no jury overturns (--all sends them)")
     for case_id in selected:
         if outcomes.get(case_id, {}).get("status") == "judged" and not cache[case_id]["correct"]:
             print(f"  {case_id}: {cache[case_id].get('note') or ''} missing={cache[case_id].get('missing')}")

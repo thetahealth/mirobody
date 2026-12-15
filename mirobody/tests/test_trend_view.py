@@ -267,7 +267,7 @@ def test_equivalent_units_reach_the_same_direction_and_shape() -> None:
     [1e-8, 1.01e-8, 1e-8], [1e-8, 1.02e-8, 1e-8], [1e-8, 2e-8, 1e-8],
 ])
 def test_low_scale_unit_conversion_preserves_shape(values):
-    from mirobody.units import conversion_factor
+    from mirobody.kernel.units import conversion_factor
 
     factor = conversion_factor("g/L", "ng/L")
     assert factor is not None

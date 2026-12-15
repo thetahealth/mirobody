@@ -29,8 +29,8 @@ from collections.abc import AsyncGenerator
 from types import ModuleType
 from typing import Any
 
-from mirobody.utils import Config, global_config
-from mirobody.utils.plugin_dirs import GROUP_AGENTS, entry_point_modules, import_plugin_module, resolve_plugin_dir
+from mirobody.kernel.infra import Config, global_config
+from mirobody.kernel.plugin_dirs import GROUP_AGENTS, entry_point_modules, import_plugin_module, resolve_plugin_dir
 
 logger = logging.getLogger(__name__)
 
@@ -169,7 +169,7 @@ def load_agent(dirs: list[str], config: Config | None = None) -> type | None:
 
 
 def _build_clients(klass: type, cfg: Config | None) -> dict[str, Any]:
-    from mirobody.utils.config.llm import chat_entries
+    from mirobody.kernel.infra.config.llm import chat_entries
 
     loader = getattr(klass, "load_llm_clients", None)
     if not callable(loader) or not cfg:
@@ -258,7 +258,7 @@ def available_models() -> list[str]:
     """
     if not _llm_clients:
         return []
-    from mirobody.utils.config.llm import chat_entries, entry_ready
+    from mirobody.kernel.infra.config.llm import chat_entries, entry_ready
 
     entries = chat_entries()
     # `entry_ready`, the test `chat_default` and `mirobody doctor` use, and
@@ -268,7 +268,7 @@ def available_models() -> list[str]:
     # LOCAL_BASE_URL is unset would be offered and fail at chat time.
     names = [name for name, entry in entries.items() if name in _llm_clients and entry_ready(entry)]
     # The web client preselects the first entry, so the first is the default.
-    from mirobody.utils.config.llm import default_model
+    from mirobody.kernel.infra.config.llm import default_model
 
     default = default_model()
     if default in names:
@@ -288,7 +288,7 @@ def chat_unavailable() -> str:
     DashScope key. "" too when no model is set up at all: the setup page's
     `needed` says that, and it is not a fault.
     """
-    from mirobody.utils.config.llm import chat_default, chat_entries, entry_ready
+    from mirobody.kernel.infra.config.llm import chat_default, chat_entries, entry_ready
 
     if chat_default() is None or available_models():
         return ""
@@ -307,7 +307,7 @@ def model_labels(names: list[str]) -> dict[str, str]:
     """What a person knows each entry by: the model it runs ("qwen4-35b-a3b",
     not "local"), without an OpenRouter-style vendor prefix. When two entries
     run the same model, the entry's name tells them apart."""
-    from mirobody.utils.config.llm import model_entries
+    from mirobody.kernel.infra.config.llm import model_entries
 
     entries = model_entries()
     labels = {n: str((entries.get(n) or {}).get("model") or n).rsplit("/", 1)[-1] for n in names}

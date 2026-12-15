@@ -149,7 +149,8 @@ MODELS:
     llm_type: anthropic           # the vendor's own API, not its OpenAI-compatible layer:
                                   # prompt caching and the thinking channel are only there
     api_key: ANTHROPIC_API_KEY
-    model: claude-sonnet-5-5
+    model: claude-sonnet-5-5      # a gateway's own name for it (`claude-sonnet-5-5-th`) keeps this
+                                  # model's output limit and window; `max_tokens:` sets another
     model_env: ANTHROPIC_CHAT_MODEL
     supports_image: true
     supports_pdf: true

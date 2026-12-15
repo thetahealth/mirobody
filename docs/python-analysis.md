@@ -65,7 +65,7 @@ For a source installation, install the application dependencies and download
 the calculation image:
 
 ```bash
-pip install -e '.[app,test]'
+pip install -e '.[app,test]' -c docker/constraints.txt
 docker pull python:3.12-slim
 ```
 

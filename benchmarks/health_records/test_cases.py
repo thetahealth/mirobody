@@ -6,7 +6,7 @@ import json
 import unittest
 from pathlib import Path
 
-from mirobody.engine import standardize_reading
+from mirobody.standardize.observation import standardize_reading
 from mirobody.standardize.icpc3 import resolve_condition, resolve_symptom
 from mirobody.standardize.terminology import standardize_complaint
 

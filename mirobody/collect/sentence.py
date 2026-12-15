@@ -39,7 +39,7 @@ from typing import Any
 from mirobody import standardize
 from mirobody.collect import observations as obs
 from mirobody.kernel import meds
-from mirobody.zh_fold import fold_to_hans
+from mirobody.kernel.zh_fold import fold_to_hans
 
 logger = logging.getLogger(__name__)
 
@@ -296,7 +296,7 @@ class Skip:
 
 def available() -> bool:
     """Whether a text model is configured to read a sentence."""
-    from mirobody.utils.config.llm import resolve_route
+    from mirobody.kernel.infra.config.llm import resolve_route
 
     return resolve_route("text") is not None
 
@@ -323,7 +323,7 @@ def messages_for(sentence: str, now: datetime, *, record_of: str | None = None) 
 
 async def read(sentence: str, *, now: datetime, record_of: str | None = None) -> tuple[list[Part], dict] | None:
     """The model's parts and its raw answer, or `None` when the call failed."""
-    from mirobody.utils.llm import async_get_structured_output
+    from mirobody.kernel.infra.llm import async_get_structured_output
 
     answer = await async_get_structured_output(
         messages=messages_for(sentence, now, record_of=record_of),

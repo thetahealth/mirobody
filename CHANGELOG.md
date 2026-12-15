@@ -1,5 +1,109 @@
 ## Unreleased
 
+### Breaking
+
+- **One folder per stage, and the vocabulary moved into `kernel/`.** The
+  README's ② Standardize row pointed at two places, `engine/` and
+  `standardize/`, and the vocabulary sat beside them at the package's top
+  level (`units/`, `lexical.py`, `zh_fold.py`, `value_scale.py`, `_bundle.py`,
+  `_strtab.py`, `bundle.py`), so where a stage's code lived was a thing to
+  learn rather than to see. Now ① is `collect/`, ② is `standardize/`, ③ is
+  `agent/`, and all three build on `kernel/`, the library a `pip install
+  mirobody` ships. The resolver and the vocabulary joined the kernel, which
+  already imported `units` and `lexical`; `standardize_reading` joined
+  `standardize/`; `parse_file`, which reads a document with a model, joined
+  `documents/`. Nothing behaves differently. There are no forwarding modules,
+  so the old paths raise `ModuleNotFoundError`:
+
+  | Was | Is |
+  | --- | --- |
+  | `mirobody.engine` (`resolve`, `resolve_reading`, `get_resolver`, `Resolution`, `OfflineResolver`) | `mirobody.kernel.resolver`, or `from mirobody import resolve` as before |
+  | `mirobody.engine.standardize_reading` | `mirobody.standardize.observation`, or `from mirobody import standardize_reading` |
+  | `mirobody.engine.parse_file`, `parse_text`, `Reading` | `mirobody.documents.parse`, or `from mirobody import parse_file` |
+  | `mirobody.units`, `mirobody.lexical`, `mirobody.zh_fold`, `mirobody.value_scale` | `mirobody.kernel.units`, `.lexical`, `.zh_fold`, `.value_scale` |
+  | `mirobody.bundle` and `mirobody._bundle` | `mirobody.kernel.bundle`, one module; its `__all__` is the stable part |
+
+  The top-level names (`mirobody.resolve`, `resolve_reading`,
+  `standardize_reading`, `parse_file`, `BUNDLE_VERSION`) did not move, and
+  are the imports to prefer. The library contracts now name one package,
+  `mirobody.kernel`, and forbid it from importing `mirobody.standardize` as
+  well as the other stages, so a module added to the kernel is checked
+  without editing `pyproject.toml`. `standardize/` joins the contract that
+  keeps the agent layer out. How to tell: `mirobody/` holds `kernel/`,
+  `collect/`, `standardize/` and `agent/` and no `engine/`, and
+  `lint-imports` reports no broken contract.
+- **Code more than one stage uses is in `kernel/`, once.** After the stage
+  folders, an import graph of the tree found ① and ③ still reaching into
+  each other and into `utils/` for helpers that are no stage's own work:
+  - ③'s request middleware validated a person's zone with
+    `standardize.zone_for`;
+  - the agent's file reader asked `documents.detect` which suffixes are
+    documents;
+  - a float coercion was written out twice, in `collect/query.py` and
+    `agent/chat/citations_auto.py`, beside a third in `kernel/decoders`.
+
+  Every such helper that needs only the standard library now lives in
+  `kernel/`:
+
+  | Was | Is |
+  | --- | --- |
+  | `mirobody.standardize.local_day` (`zone_for`, `resolve_tz`, `local_day`, `window_for`; no longer re-exported by `mirobody.standardize`) | `mirobody.kernel.local_day` |
+  | `mirobody.utils.req_ctx`, `.tasks`, `.plugin_dirs`, `.i18n` (with `utils/locales/`), `.coerce`, `.llm_output` | `mirobody.kernel.req_ctx`, `.tasks`, `.plugin_dirs`, `.i18n` (with `kernel/locales/`), `.coerce`, `.llm_output` |
+  | `mirobody.utils.file_types` and `mirobody.documents.detect` | `mirobody.kernel.file_types`, one module: a file's MIME type and its document kind |
+  | `mirobody.utils.log.secret_fingerprint` (and the `mirobody.utils` re-exports of it, `get_req_ctx` and `update_req_ctx`) | `mirobody.kernel.ops.secret_fingerprint`; `mirobody.kernel.req_ctx` |
+
+  Three things behave differently, all at the edges:
+  - **`coerce.number`:** the two `_number` copies read a boolean as 1.0
+    or 0.0. The one `coerce.number` reads it as `None`, as the decoders
+    always did; both callers read numeric columns, where a boolean does
+    not occur.
+  - **`IMAGE_EXTENSIONS`:** `file_types.IMAGE_EXTENSIONS` had no reader
+    and disagreed with the image suffixes the extractor uses (no `.tif`,
+    no `.heic`); it is gone.
+  - **`get_utc_now`:** it read the clock, which a kernel module does not,
+    so it moved to its one caller, `collect/files/services/report_date.py`.
+
+  What needs more than numpy did not join the library: it is
+  `kernel/infra/` (the next entry).
+
+  A stage calling another stage's own work is not shared code and did not
+  move: ① parses and codes what it stores through `standardize`, and ③'s
+  tools answer from `standardize.terminology`, `.pgx` and `.devices`.
+
+  How to tell: in the import graph, every module outside `kernel/` that two
+  stages use and that needs nothing beyond the standard library is a
+  `standardize` module ① or ③ calls for ②'s answer. `lint-imports` checks
+  every moved module under the numpy-only contracts.
+- **The shared code that needs more than numpy is `kernel/infra/`; `utils/`
+  is gone.** Shared code lived in two places, chosen by what it imported:
+  `kernel/` held what numpy is enough for, `utils/` the database, the model
+  clients and HTTP. A helper ① and ③ both use had to be looked for in both.
+  `utils/` also imported `documents.render`, so the shared layer depended on
+  ①. Now all shared code is under `kernel/`. `render` moved with the rest:
+  ①'s extraction and the model clients both render pages, and PIL is why it
+  is in `infra/`. There are no forwarding modules:
+
+  | Was | Is |
+  | --- | --- |
+  | `mirobody.utils` and everything under it (`config`, `db`, `llm`, `http`, `sse`, `net`, `prompts`, `log`, `crypto`, `ephemeral`, `scheduler`, `distributed_lock`) | `mirobody.kernel.infra`, same names below it |
+  | `mirobody.documents.render` | `mirobody.kernel.infra.render` |
+  | `python3 -I mirobody/utils/config/hardware.py` | `python3 -I mirobody/kernel/infra/config/hardware.py` (`deploy.sh` and the local-models docs say so) |
+
+  Nothing behaves differently. Two things a deployment may notice:
+  - **Logger names:** they start with `mirobody.kernel.infra.`, so a logging
+    configuration that named `mirobody.utils.…` needs the new name.
+  - **The base install:** it is still numpy only. `kernel.infra` is exempt
+    from the third-party contract and from nothing else; a new `protected`
+    contract lets only the stages import it, so no other kernel module can
+    bring SQLAlchemy or a model client into `pip install mirobody`. It stays
+    under the no-stage contract, with one ignored edge:
+    `infra.config.config` reads `mirobody.__version__`. The root package
+    names stages only under TYPE_CHECKING, so importing it loads none.
+
+  How to tell: `lint-imports` reports 7 contracts kept, and planting
+  `from mirobody.kernel.infra import db` in any other kernel module breaks
+  the new one.
+
 ### Upgrade notes
 
 - **A file uploaded before this release may be missing readings: read it
@@ -9,6 +113,99 @@
   `file_key` (docs/file-processing.md) erases what the file stored and reads
   it again. `mirobody recode` codes stored readings with the new vocabulary;
   a reading with no side printed near it keeps the decision id it had.
+
+### Changed
+
+- **The READMEs are a quarter shorter and start where most people start:
+  Docker and one model API key.** The English README ran to 247 lines and
+  2,700 words, a third of them on how to run it: a table to choose a route,
+  then three install sections. Nearly all of the repository's traffic lands
+  on the README, much of it from social links, and a reader there met a
+  table of five routes before the first command. The route most issues
+  describe, `./deploy.sh` with a single cloud key, was not among the
+  choices; no README said what LOINC, UCUM or ICPC-3 are; and the only word
+  on Theta was one closing line. The English, Chinese, Japanese and Russian
+  READMEs now run to about 185 lines (English: 184 lines and 1,944 words,
+  from 247 and 2,700). After the first screen comes "Quick start: Docker and
+  one API key" (the key, the demo sign-in, a first upload, `mirobody
+  doctor`), then "Other ways to run it": one line each for local models, no
+  Docker, Codespaces, the engine alone and Theta. "Collect · Standardize ·
+  Agent" keeps its diagram and table and now shows the three code systems on
+  one example, one line each, with a link to the docs site's new "Medical
+  codes in plain words" page. "Mirobody and Theta" names the three places a
+  record can live: this repository, the Theta app, or an organization (Theta
+  privately deployed, or a standardization API), and then "One engine, two
+  standards": the open-source edition maps to public standards (LOINC,
+  ICPC-3, UCUM) offline, by rules; Theta to a proprietary standard of 1,000+
+  indicators curated by its medical team. The side-by-side table is on the
+  docs site's home page. What left the README is where each link points: the
+  no-Docker install is a new "Without Docker" section of docs/quickstart.md
+  and its Chinese and Japanese editions, the first-run recording sits in the
+  same guide under "Run it 100% locally", the care-circle diagram stays in
+  the walkthrough, and the table of what leaves the machine is on the docs
+  site's self-host page. The image index (docs/images/README.md) quotes the
+  new lines. The line on local models names MiniCPM5-2B with GLM-OCR and the
+  setup page's medium and large sizes, and the quickstart's "Run it 100%
+  locally" says which size the script selects. How to tell: in every README
+  the first `## ` heading is the quick start and every in-page link lands on
+  a heading; `wc -l README.md` printed 184, and 194 with the Docker Hub
+  route below.
+
+- **The quick start also starts from the Docker Hub image, with no clone.**
+  Every release publishes `thetahealth4mirobody/mirobody`, and since 1.6.4
+  the image writes its own stack (`mirobody init`), but the README showed
+  only the clone and `./deploy.sh`, so the route that needs Docker alone was
+  found only in docs/quickstart.md, "With Docker only". The Docker Hub page
+  offered a source tarball for "No Git?" instead. Each README edition now
+  gives three lines after the clone (`mkdir`, `init`, `docker compose up
+  -d`) and says that `./deploy.sh` is the route where Docker Hub cannot be
+  reached, since only it falls back to a mirror; the Docker Hub page gives
+  the same lines in place of the tarball and takes effect with the next
+  release's page sync. How to tell: in an empty folder the three lines start
+  the stack; on 1.6.5 (2026-12-14) every container was healthy 31 seconds
+  after `docker compose up -d`, the demo seed logged 2,022 readings, and
+  the setup link `init` printed opened the model choice.
+
+- **The agent stack is installed at one set of versions everywhere.** The
+  image, the compose install, `scripts/install_native.sh` and both CI suites
+  now read `docker/constraints.txt`, which pins langchain, langgraph,
+  deepagents and the provider SDKs exactly. Each used to resolve whatever was
+  newest that day: on 2026-12-14 a fresh image got langchain-openai 1.8.9 and
+  deepagents 0.7.49 while a two-week-old venv held 1.7.4 and 0.7.34, and
+  these packages decide what reaches a provider's wire. A library install
+  (`pip install mirobody[agent]`) keeps the ranges in `pyproject.toml`. How
+  to tell: after `pip install -e '.[app,test]' -c docker/constraints.txt`,
+  `pip show langchain-openai` says 1.8.9; `test_pinned_agent_stack.py` fails
+  if an install path stops reading the file.
+
+- **The benchmark jury asked every judge about every answer, where one
+  verdict usually decides.** `jury.py` changes an automatic result only when
+  every judge contradicts it: a split or a missing verdict keeps it, and an
+  answer that fails on its tool, its language, a chart, a citation or the
+  long context stays failed whatever the judges say. `judge.py` sent each of
+  three judges all of a run regardless, 300 requests for 100 answers. It now
+  sends no judge an answer that fails a check no jury overturns, and
+  `--after JUDGES` names the judges that already read the run: an answer one
+  of them judged the way the automatic checks did is not sent. Run the judges
+  in turn, the cheapest first. Every answer's `final` in `jury.json` is the
+  one a jury that read everything reaches; the test compares the two for
+  every automatic result, every vote of three judges and every order of
+  asking (41,472 juries), and again through both scripts. If each judge
+  contradicts the automatic result on a share p of what it reads,
+  independently, an answer costs 1 + p + p² requests in place of 3; p has not
+  been measured, because no saved run at hand carries judge files. What is
+  given up is part of the disputed list: an answer the first judge settled
+  does not show whether a later one would have objected. `jury.py` prints
+  how many were settled, and `judge.py --all` sends every answer as before,
+  reusing verdicts already bought. An answer a judge left unread is not a
+  missing verdict, but only while that still holds: `jury.py` checks it
+  against the verdicts and the score as they are now, and an answer whose
+  earlier judge was run again and no longer agrees is `incomplete` and names
+  the judges to run again. A judge that is sent nothing writes its verdict
+  file all the same. How to tell: `jury.py` prints "the judges were asked N
+  time(s) ...; a jury that reads every answer asks M" and records it under
+  `calls` in `jury.json`, with `settled` and `not_sent` under `counts`;
+  `pytest -q mirobody/tests/test_local_jury.py`.
 
 ### Fixed
 
@@ -51,6 +248,124 @@
 - **A blood-group antigen read `Jk^a antibody`.** LOINC's newer consumer
   names write the antigen with a caret; the label now reads `Jk(a)`, as
   LOINC's older names and blood banks write it.
+- **A chat session's title has one writer, and once set it stays.** Two
+  places wrote `th_sessions.summary`. An upload through chat that a client
+  flagged `isFirstMessage` wrote "file: " and the file names cut to ten
+  characters (`file: bloo...`), and never replaced a title. After a first
+  question the agent wrote a model's title, and did replace one. On the web
+  client's sessions the upload's write did nothing, since `/api/session`
+  had already made the row; the web client never sends the flag anyway. On a
+  session an upload reached first, it inserted a row with no
+  `query_user_id`, which the by-person history does not list, and its
+  `file: bloo...` title kept the model's title from ever being written:
+  reproduced on PostgreSQL 17 with the checked-in schema. The upload's
+  writer is gone and `isFirstMessage` is no longer read; a session with
+  files gets its title from the first question, like any other. The agent's
+  writer fills only an untitled session (`''`, `NULL`, `New Session`), in
+  one statement, so two turns titling at once leave the first title, and a
+  title a person gives a session will not be overwritten. How to tell:
+  `test_only_the_chat_module_writes_th_sessions` finds the two writers, and
+  `MIROBODY_TEST_POSTGRES_DSN=… pytest mirobody/tests/test_postgres_regressions.py -k title`
+  runs the database cases, which fail on the old writer.
+
+- **The 100-question benchmark passed answers that also asserted something
+  wrong.** Its checks asked only whether the expected value appeared. Built
+  from the gold of all 100 cases, an answer that gave a wrong value and then
+  "corrected" it to the right one passed 83 of 83 times, and all six absence
+  answers passed after adding an invented reading ("8 月平均睡眠 7.2 小时，没有
+  异常" counted as reporting absence). "A no-call means your genotype is
+  normal", "positive (1+), not negative" and a latest reading given as another
+  day's also passed. Three checks now read what an answer asserts:
+  `fabricated` (a reading for the day, measure or site the record has none of,
+  or a value no tool showed), `contrary` (the opposite of an expected
+  conclusion, unnegated) and `committed` (the newest reading or an extreme
+  given as another value, or a correction between the gold and another value);
+  a requested chart must also draw only values the tools showed. A unanimous
+  jury may overturn them as it does `facts`, and the judge's rubric names the
+  same three faults. Verdicts bought under an earlier rubric were never asked
+  about those faults and overturn `facts` only (`judge.CLAIMS_RUBRIC`;
+  `jury.py` prints how many answers they called correct stay failed): before
+  that, three such verdicts turned an invented sleep duration into a jury
+  pass. On the 882 graded answers of the 2026-10 30-question runs
+  they failed three answers, each one the manual grade had marked wrong (ten
+  misreadings of correct answers there were fixed first, so that is in-sample).
+  On 260 answers written on 2026-12-14 without sight of these rules (160
+  correct, 100 wrong) the claim checks failed 6 of the first 80 correct answers
+  and, with those fixed, 4 of the next 80; all ten are fixed and are rows of
+  the contract test, so expect a few correct answers in a hundred to fail a
+  claim check on wording nobody has listed, and to need the jury. Of the 100
+  wrong answers the earlier checks passed 20 and these pass 7; the README
+  names the kinds that still pass.
+  `score.py` now rescores against the manifest a run saved and lists every
+  answer that changed in both directions. The suite is `harness100-20261210`,
+  with the questions and facts of `-20261208`; its totals are not comparable.
+  To check: `pytest -q tests/agent/test_local_eval_contract.py -k "assert or
+  record_does_not_hold or two_values or every_gold or rescoring"` and
+  `pytest -q mirobody/tests/test_local_jury.py`, then `score.py <results>` on
+  a saved run and read its `pass -> fail` lines.
+
+- **A Claude model under a gateway's name stopped answering at 4,096 output
+  tokens.** langchain-anthropic finds a model's limits by its exact name and
+  gives a name it does not know `max_tokens` 4096 and no profile. A gateway
+  renames models, so an `llm_type: anthropic` entry for `claude-sonnet-5-5-th`
+  was sent 4096 where `claude-sonnet-5-5` is sent 128000: a long answer ended
+  mid-sentence with `stop_reason: max_tokens`, thinking counted against the
+  same 4,096, and with no input window declared the summarisation and the
+  tool-result paging ran on their no-profile defaults. Such an entry now
+  takes the limits of the model it names, found by dropping the name's
+  trailing segments (`claude-fable-5.2-th`, then `claude-fable-5-2`, then
+  `claude-fable-5`), which also covers a model newer than the installed
+  package. The gateway is still asked for its own name, and an entry's
+  `max_tokens:` and `profile:` stand. How to tell: the log line
+  `limits taken from claude-sonnet-5-5` when the model is built, and
+  `test_claude_gateway_names.py`.
+- **`deepagents>=0.7.19` admitted a langchain-anthropic that raised on a
+  gateway's usage.** deepagents is what brings langchain-anthropic, and
+  before 0.7.33 it accepted releases older than 1.7.8, which add up the two
+  cache-write lifetimes and raise `TypeError: unsupported operand type(s)
+  for +=: 'int' and 'NoneType'` when a usage names only one. A relay to
+  Bedrock answers that way: 5 of 9 whole (not streamed) answers that wrote
+  to the cache failed on langchain-anthropic 1.7.4, none on 1.7.10
+  (2026-12-14). A chat turn streams and was not affected; `agent.ainvoke`
+  and any other whole answer were. The floor is now `deepagents>=0.7.33`,
+  the first release that requires langchain-anthropic 1.7.10. The Docker
+  image and a source install with `docker/constraints.txt` already held
+  1.9.1 and do not change; this is for `pip install 'mirobody[agent]'`
+  beside older packages. `test_pinned_agent_stack.py` now also fails when a
+  pinned version is outside the range `pyproject.toml` declares. How to
+  tell: `pip show langchain-anthropic` says 1.7.10 or later.
+- **Prompt caching now covers the whole conversation wherever the provider
+  can cache it; on several paths most of it was billed in full on every
+  call.**
+  Through `ChatAnthropic`, the conversation was marked for caching only by
+  the request's top-level `cache_control`, which Anthropic's own API honours
+  and Bedrock, with any gateway relaying to it, drops without an error; the
+  last message now carries a block-level breakpoint, which every platform
+  honours. Through an OpenAI-compatible client (OpenRouter and
+  the like) the breakpoint went on the last message, and langchain-openai
+  removes `cache_control` from tool and assistant blocks, so no call in a
+  tool loop carried one; it now goes on the latest question, where it
+  survives. GPT on the Responses API now sends a `prompt_cache_key` derived
+  from the system prompt, which routes repeats to where the prefix is cached.
+  Human and tool messages are sent as blocks on every call, so a message does
+  not change form once it stops being last and break the prefix. Over a
+  three-turn session relayed to Bedrock, input read from cache went from
+  41-55% to 77-81% on Claude Sonnet 5.5 and Opus 5.5 and from 10-28% to 76%
+  on GPT (two runs, on langchain-openai 1.7.4 and on 1.8.9). A Claude model
+  that still cannot be cached, one behind an OpenAI-compatible endpoint
+  other than OpenRouter's, read nothing from cache and said nothing; it now
+  logs a warning naming the model, once a process, with the way out: the
+  gateway's Anthropic-format endpoint (`llm_type: anthropic`) or OpenRouter.
+  How to tell: from the second call of a turn, `cache_read_input_tokens` (or
+  `cached_tokens`) covers the earlier tool results, not only the system
+  prompt and tools.
+
+- **OpenAI's retired o-series names still chose OpenAI's request shape.**
+  `o1`, `o3` and `o4` no longer select OpenAI's thinking parameters or the
+  Responses cache key: OpenAI's API shut down `o1`, `o3-mini` and `o4-mini`
+  on 2026-10-23 and `o3` and `o3-pro` on 2026-12-11, and its models are
+  `gpt-` now. An entry that still reaches one of those names elsewhere keeps
+  its reasoning effort by setting `thinking_style: openai`.
 
 - **The first-run recording still showed Qwen3.8-27B as the large local
   size.** `docs/images/setup-demo.gif` and its Chinese, Japanese and Russian
@@ -63,6 +378,11 @@
   48 GB Mac suggesting the large size, finding llama.cpp on the host and
   loading Qwen4-35B-A3B and GLM-OCR. How to tell: the recording's size
   cards read Small, Medium and Large, the last marked "Suits this computer".
+
+- **The roadmap still called the large local size 27B.** Its "Out of scope"
+  said photo understanding stays with "the large 27B size"; since 1.6.5 the
+  large size is Qwen4-35B-A3B, which reads photos. How to tell: `grep -n
+  '27B size' docs/local-models-roadmap.md` prints nothing.
 
 ## 1.6.5
 

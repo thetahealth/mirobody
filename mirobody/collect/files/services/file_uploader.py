@@ -22,13 +22,13 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from fastapi import UploadFile
 from mirobody.collect.files.errors import UploadError
-from mirobody.utils.config.storage import get_storage_client
+from mirobody.kernel.infra.config.storage import get_storage_client
 
 logger = logging.getLogger(__name__)
 
 
 #: What an upload may be, checked by `POST /files/upload` and by the
-#: WebSocket's `upload_start`: files `documents.detect` names a kind for, and
+#: WebSocket's `upload_start`: files `file_types` names a kind for, and
 #: the containers `GeneticHandler` opens by their bytes. Accepting a file nothing
 #: then reads is the defect this set exists to prevent, so the legacy binary
 #: `.doc`/`.ppt`/`.xls` stay out: python-docx, python-pptx and openpyxl read

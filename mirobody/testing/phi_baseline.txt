@@ -26,6 +26,20 @@ mirobody/collect/ingest/services/repair_reconcile.py	interpolation	created
 mirobody/collect/manager.py	interpolation	platform.name
 mirobody/collect/manager.py	interpolation	platform_name
 mirobody/collect/manager.py	interpolation	result
+mirobody/kernel/infra/config/config.py	interpolation	file
+mirobody/kernel/infra/config/config.py	interpolation	upper_key
+mirobody/kernel/infra/config/postgresql.py	interpolation	" ".join(str(query).split())
+mirobody/kernel/infra/config/storage/aliyun.py	interpolation	self.bucket
+mirobody/kernel/infra/config/storage/aliyun.py	interpolation	self.cdn
+mirobody/kernel/infra/config/storage/aliyun.py	interpolation	self.cdn or 'none'
+mirobody/kernel/infra/config/storage/aliyun.py	interpolation	self.endpoint
+mirobody/kernel/infra/config/storage/aws.py	interpolation	self.bucket
+mirobody/kernel/infra/config/storage/aws.py	interpolation	self.region
+mirobody/kernel/infra/config/storage/local.py	interpolation	self.base_path
+mirobody/kernel/infra/config/storage/local.py	interpolation	self.proxy_url
+mirobody/kernel/infra/db.py	interpolation	logged_query
+mirobody/kernel/plugin_dirs.py	interpolation	ep.name
+mirobody/kernel/plugin_dirs.py	interpolation	group
 mirobody/mcp/service.py	interpolation	name
 mirobody/mcp/tool.py	interpolation	", ".join(sorted(caller_ident))
 mirobody/mcp/tool.py	interpolation	dir
@@ -62,17 +76,3 @@ mirobody/task/profile_refresh.py	interpolation	result.get('last_execute_doc_id')
 mirobody/task/profile_refresh.py	interpolation	result.get('profile_id')
 mirobody/task/profile_refresh.py	interpolation	result.get('version')
 mirobody/user/auth/oauth_service.py	interpolation	err
-mirobody/utils/config/config.py	interpolation	file
-mirobody/utils/config/config.py	interpolation	upper_key
-mirobody/utils/config/postgresql.py	interpolation	" ".join(str(query).split())
-mirobody/utils/config/storage/aliyun.py	interpolation	self.bucket
-mirobody/utils/config/storage/aliyun.py	interpolation	self.cdn
-mirobody/utils/config/storage/aliyun.py	interpolation	self.cdn or 'none'
-mirobody/utils/config/storage/aliyun.py	interpolation	self.endpoint
-mirobody/utils/config/storage/aws.py	interpolation	self.bucket
-mirobody/utils/config/storage/aws.py	interpolation	self.region
-mirobody/utils/config/storage/local.py	interpolation	self.base_path
-mirobody/utils/config/storage/local.py	interpolation	self.proxy_url
-mirobody/utils/db.py	interpolation	logged_query
-mirobody/utils/plugin_dirs.py	interpolation	ep.name
-mirobody/utils/plugin_dirs.py	interpolation	group

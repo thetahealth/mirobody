@@ -71,9 +71,9 @@ async def _chat(name: str | None = None, resolve: Any = None, entry: dict | None
 
     from mirobody.agent.models.clients import build_chat_model, normalize_thinking
     from mirobody.agent.models.messages import message_reasoning, message_text
-    from mirobody.utils.config import safe_read_cfg
-    from mirobody.utils.config.llm import default_model
-    from mirobody.utils.config.llm import chat_entries
+    from mirobody.kernel.infra.config import safe_read_cfg
+    from mirobody.kernel.infra.config.llm import default_model
+    from mirobody.kernel.infra.config.llm import chat_entries
 
     name = name or default_model()
     if not name:
@@ -136,8 +136,8 @@ async def _chat(name: str | None = None, resolve: Any = None, entry: dict | None
 
 
 async def _text() -> tuple[bool, str]:
-    from mirobody.utils.config.llm import resolve_route
-    from mirobody.utils.llm.utils import async_get_structured_output
+    from mirobody.kernel.infra.config.llm import resolve_route
+    from mirobody.kernel.infra.llm.utils import async_get_structured_output
 
     spec = resolve_route("text")
     if spec is None:
@@ -149,11 +149,11 @@ async def _text() -> tuple[bool, str]:
 
 
 async def _vision() -> tuple[bool, str]:
-    from mirobody.documents.render import text_image
-    from mirobody.utils.config.llm import resolve_route
-    from mirobody.utils.llm import vision_extract
+    from mirobody.kernel.infra.render import text_image
+    from mirobody.kernel.infra.config.llm import resolve_route
+    from mirobody.kernel.infra.llm import vision_extract
 
-    from mirobody.utils.config.llm import NoProviderError
+    from mirobody.kernel.infra.config.llm import NoProviderError
 
     spec = resolve_route("vision")
     if spec is None:
@@ -171,8 +171,8 @@ async def _vision() -> tuple[bool, str]:
 
 async def _ocr() -> tuple[bool, str]:
     from mirobody.documents.ocr import vision_ocr
-    from mirobody.documents.render import text_image
-    from mirobody.utils.config.llm import resolve_route
+    from mirobody.kernel.infra.render import text_image
+    from mirobody.kernel.infra.config.llm import resolve_route
 
     spec = resolve_route("ocr")
     printed = "Glucose 5.4 mmol/L"
@@ -189,8 +189,8 @@ def _local_models() -> set[tuple[str, str, str]]:
     whose base_url is a variable, the way the shipped local entries are
     written. The key is the one its requests carry (`RouteSpec.key`): the
     vendor key, else the `server_key`'s value; "" when neither is set."""
-    from mirobody.utils.config.llm import default_model
-    from mirobody.utils.config.llm import chat_entries, endpoint_value, is_endpoint_name, read_api_key, resolve_route
+    from mirobody.kernel.infra.config.llm import default_model
+    from mirobody.kernel.infra.config.llm import chat_entries, endpoint_value, is_endpoint_name, read_api_key, resolve_route
 
     found = set()
     name = default_model()
@@ -230,7 +230,7 @@ async def _served() -> tuple[bool, str]:
 
 async def probe_surfaces() -> list[ProbeResult]:
     """chat, text, vision (and ocr when routed), one after the other (a local server may have one slot)."""
-    from mirobody.utils.config.llm import resolve_route
+    from mirobody.kernel.infra.config.llm import resolve_route
 
     probes = [("chat", _chat), ("text", _text)]
     # With no model that sees but an OCR entry routed (the small local pair:

@@ -37,8 +37,8 @@ from mirobody.agent.code_tool import COMPUTATION_NOTE, python_code, source_resul
 from mirobody.agent.tool_loader import _envelope_wrapper
 from mirobody.agent.tools._base import RecordTool
 from mirobody.kernel import tools
-from mirobody.utils.config import Config
-from mirobody.utils.config.llm import chat_entries
+from mirobody.kernel.infra.config import Config
+from mirobody.kernel.infra.config.llm import chat_entries
 
 #: The production Python engine under this study's name for its arm: the
 #: recorded runs in code_tool_language_runs.json, and their replay, key on it.

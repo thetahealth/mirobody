@@ -11,12 +11,12 @@ from typing import Any
 
 from mirobody.collect.base import LinkRequest, Platform, ProviderInfo, UserProvider
 from mirobody.collect.core import ProviderStatus
-from mirobody.utils.scheduler import scheduler
+from mirobody.kernel.infra.scheduler import scheduler
 from mirobody.collect.ingest import FormatDataInput
 from mirobody.collect.ingest import StandardHealthService
 from mirobody.collect.providers._platform.database_service import ProviderDatabaseService
 from mirobody.kernel.ops import is_driver_exception
-from mirobody.utils.config import Config
+from mirobody.kernel.infra.config import Config
 from .base import BasePullProvider
 from .pull_task import ProviderPullTask
 
@@ -214,7 +214,7 @@ class ProviderPlatform(Platform):
 
         # Installed plugins: a distribution that declares a `mirobody.providers`
         # entry point pointing at a module with a BasePullProvider subclass.
-        from mirobody.utils.plugin_dirs import GROUP_PROVIDERS, entry_point_modules
+        from mirobody.kernel.plugin_dirs import GROUP_PROVIDERS, entry_point_modules
         for module in entry_point_modules(GROUP_PROVIDERS):
             try:
                 provider = self._provider_from_module(module, Path(getattr(module, "__file__", None) or module.__name__))

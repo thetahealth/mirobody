@@ -24,9 +24,9 @@ from mirobody.collect.query import _flag_of
 from mirobody.standardize import NOTE_SERIES, parse_range
 from mirobody.task.profile_refresh import ProfileRefreshTask
 from mirobody.user import profile
-from mirobody.utils.config.llm import RouteSpec
-from mirobody.utils.llm import async_get_text_completion, clients
-from mirobody.utils.llm import utils as llm_utils
+from mirobody.kernel.infra.config.llm import RouteSpec
+from mirobody.kernel.infra.llm import async_get_text_completion, clients
+from mirobody.kernel.infra.llm import utils as llm_utils
 
 SPEC = RouteSpec(alias="local-utils", model="minicpm5-2b", api_key_env="", base_url="http://127.0.0.1:8080/v1",
                  temperature=0, extra_body={"chat_template_kwargs": {"enable_thinking": False}})
@@ -329,7 +329,7 @@ async def test_a_failed_refresh_is_still_retried(monkeypatch):
 async def test_a_reply_cut_at_max_tokens_is_returned_and_logged(monkeypatch, caplog):
     _serve(monkeypatch, EndlessModel())
 
-    with caplog.at_level("WARNING", logger="mirobody.utils.llm.utils"):
+    with caplog.at_level("WARNING", logger="mirobody.kernel.infra.llm.utils"):
         title = await async_get_text_completion([{"role": "user", "content": "title?"}], max_tokens=4)
 
     assert title == "- 尿酸: 无记录\n- 尿酸"
@@ -338,7 +338,7 @@ async def test_a_reply_cut_at_max_tokens_is_returned_and_logged(monkeypatch, cap
 
 async def test_the_anthropic_backend_logs_a_cut_the_same_way(monkeypatch, caplog):
     pytest.importorskip("anthropic")
-    from mirobody.utils.llm import backends_anthropic
+    from mirobody.kernel.infra.llm import backends_anthropic
 
     cut = SimpleNamespace(stop_reason="max_tokens", usage=SimpleNamespace(output_tokens=4),
                           content=[SimpleNamespace(type="text", text="- Glucose: 5.1")])
@@ -346,7 +346,7 @@ async def test_the_anthropic_backend_logs_a_cut_the_same_way(monkeypatch, caplog
     spec = RouteSpec(alias="anthropic-utils", model="claude-haiku-4-5-20251001", api_key_env="ANTHROPIC_API_KEY",
                      base_url="", llm_type="anthropic")
 
-    with caplog.at_level("WARNING", logger="mirobody.utils.llm.utils"):
+    with caplog.at_level("WARNING", logger="mirobody.kernel.infra.llm.utils"):
         text = await backends_anthropic.text_completion(spec, [{"role": "user", "content": "title?"}], max_tokens=4)
 
     assert text == "- Glucose: 5.1"

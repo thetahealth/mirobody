@@ -151,7 +151,8 @@ async def database(monkeypatch):
     from sqlalchemy.ext.asyncio import create_async_engine
     from mirobody.collect import observations
     from mirobody.task import ProfileRefreshTask
-    from mirobody.utils import db, tasks
+    from mirobody.kernel.infra import db
+    from mirobody.kernel import tasks
 
     schema = "regression_" + uuid4().hex
     driver_url = make_url(DSN).set(drivername="postgresql")
@@ -170,8 +171,7 @@ async def database(monkeypatch):
                      "40_devices.sql", "41_device_rules.sql", "62_personal_mcp.sql"):
             await connection.execute((root / "schema" / file).read_text(encoding="utf-8"))
         await connection.execute("INSERT INTO health_app_user(is_del,email,tz) VALUES (false,'synthetic@example.invalid','UTC')")
-        chat = (root / "schema" / "50_chat.sql").read_text(encoding="utf-8")
-        await connection.execute(chat[chat.index("CREATE TABLE IF NOT EXISTS th_chat_citation ("):])
+        await connection.execute((root / "schema" / "50_chat.sql").read_text(encoding="utf-8"))
         engine = create_async_engine(make_url(DSN).set(drivername="postgresql+psycopg"),
                                      connect_args={"options": f"-c search_path={schema} -c timezone=UTC"})
         monkeypatch.setattr(db, "_provider", lambda _: engine)
@@ -192,6 +192,57 @@ async def database(monkeypatch):
             await engine.dispose()
         await connection.execute(sql.SQL("DROP SCHEMA IF EXISTS {} CASCADE").format(sql.Identifier(schema)))
         await connection.close()
+
+
+async def _untitled_session():
+    from mirobody.agent.chat import session
+
+    return (await session.create_session("1", "1"))["data"]["session_id"]
+
+
+async def _title(database, session_id):
+    return await database("SELECT summary, query_user_id, in_use FROM th_sessions WHERE session_id = :s",
+                          {"s": session_id})
+
+
+async def test_a_session_keeps_the_first_title_it_is_given(database):
+    """`/api/session` makes the row untitled; the first title fills it and a
+    later one does not replace it. No row is made where there was none."""
+    from mirobody.agent.chat import summary
+
+    session_id = await _untitled_session()
+    assert await summary.save_conversation_summary("1", session_id, "LDL trend")
+    assert not await summary.save_conversation_summary("1", session_id, "Statin question")
+    assert not await summary.save_conversation_summary("2", session_id, "Someone else's")
+    assert await _title(database, session_id) == [{"summary": "LDL trend", "query_user_id": "1", "in_use": True}]
+
+    await database("UPDATE th_sessions SET summary = 'New Session' WHERE session_id = :s", {"s": session_id})
+    assert await summary.save_conversation_summary("1", session_id, "Sleep")
+    assert not await summary.save_conversation_summary("1", "synthetic-no-session", "Sleep")
+    assert await database("SELECT count(*) AS n FROM th_sessions") == [{"n": 1}]
+
+
+async def test_two_turns_titling_one_session_at_once_leave_one_title(database):
+    from mirobody.agent.chat import summary
+
+    session_id = await _untitled_session()
+    written = await asyncio.gather(*(summary.save_conversation_summary("1", session_id, t) for t in ("A", "B")))
+    assert sorted(written) == [False, True]
+    assert (await _title(database, session_id))[0]["summary"] == ("A" if written[0] else "B")
+
+
+async def test_a_first_turn_titles_the_session_and_a_second_asks_no_model(database, monkeypatch):
+    from mirobody.agent.chat import summary, turn
+
+    session_id = await _untitled_session()
+    await database("INSERT INTO th_messages(id, user_id, session_id, role, content, message_type) "
+                   "VALUES ('synthetic-m1', '1', :s, 'user', 'How is my LDL trending?', 'text')", {"s": session_id})
+    model = AsyncMock(side_effect=["LDL trend", "Statin question"])
+    monkeypatch.setattr(summary, "async_get_text_completion", model)
+    await turn._summarize_once("1", session_id)
+    await turn._summarize_once("1", session_id)
+    assert (await _title(database, session_id))[0]["summary"] == "LDL trend"
+    assert model.await_count == 1
 
 
 async def _write_glucose():
@@ -273,7 +324,7 @@ async def test_confirmed_unit_preserves_original_and_both_readings_enter_statist
     from mirobody.collect import observations
     from mirobody.collect.query import PostgresHealthQuery
     from mirobody.kernel import query
-    from mirobody.utils.req_ctx import set_req_ctx
+    from mirobody.kernel.req_ctx import set_req_ctx
 
     router = importlib.import_module("mirobody.server.routers.indicator_router")
     report = await _write_glucose()
@@ -303,7 +354,7 @@ async def test_confirmed_unit_preserves_original_and_both_readings_enter_statist
 
 
 async def test_a_mixed_unit_mean_keeps_its_precision_and_a_single_basis(database):
-    from mirobody import units
+    from mirobody.kernel import units
     from mirobody.collect import observations
     from mirobody.collect.query import PostgresHealthQuery
     from mirobody.kernel import query
@@ -360,7 +411,7 @@ async def test_a_series_printed_in_two_units_is_answered_in_one(database):
     from mirobody.agent.tools.health_indicators_service import HealthIndicatorsService
     from mirobody.collect import observations
     from mirobody.collect.query import PostgresHealthQuery
-    from mirobody.utils.req_ctx import set_req_ctx
+    from mirobody.kernel.req_ctx import set_req_ctx
 
     labs = {
         "th_files:synthetic-us-lab": (datetime(2025, 3, 10, tzinfo=UTC), (
@@ -601,9 +652,9 @@ async def test_median_and_sample_spread_use_every_numeric_reading(database, valu
 async def test_a_reading_of_exactly_one_enters_the_statistics(database):
     from mirobody.collect import observations
     from mirobody.collect.query import PostgresHealthQuery
-    from mirobody.engine import resolve_reading
+    from mirobody.kernel.resolver import resolve_reading
     from mirobody.kernel import query
-    from mirobody.utils.req_ctx import set_req_ctx
+    from mirobody.kernel.req_ctx import set_req_ctx
 
     drafts = [observations.Draft(name_text="Glucose", value_text=value, unit_text="mmol/L",
                                  observed_start=datetime(2026, 1, day, tzinfo=UTC))
@@ -804,7 +855,7 @@ async def test_one_reading_is_one_number_in_every_view_whatever_its_stored_pair_
     from mirobody.collect import observations
     from mirobody.collect.query import PostgresHealthQuery
     from mirobody.kernel import query
-    from mirobody.utils.req_ctx import set_req_ctx
+    from mirobody.kernel.req_ctx import set_req_ctx
 
     written = await observations.ingest("1", [
         observations.Draft(name_text="Urea nitrogen", value_text="14", unit_text="mg/dL",
@@ -839,7 +890,7 @@ async def test_a_converted_reading_counts_as_the_number_it_is_shown_as(database)
     from mirobody.collect import observations
     from mirobody.collect.query import PostgresHealthQuery
     from mirobody.kernel import query
-    from mirobody.utils.req_ctx import set_req_ctx
+    from mirobody.kernel.req_ctx import set_req_ctx
 
     for value, hour in (("69.2", 8), ("70.0", 20), ("71.4", 32)):
         await observations.ingest("1", [
@@ -917,7 +968,7 @@ async def test_a_findings_verbatim_check_is_stored_beside_it_and_read_back(datab
     from mirobody.collect import observations
     from mirobody.collect.files.services import indicator_store
     from mirobody.collect.query import PostgresHealthQuery, export_row
-    from mirobody.utils.req_ctx import set_req_ctx
+    from mirobody.kernel.req_ctx import set_req_ctx
 
     monkeypatch.setattr(observations, "user_tz", AsyncMock(return_value="UTC"))
     printed = "Both kidneys are normal in size and echotexture. No calculus, mass or hydronephrosis is seen."
@@ -1197,7 +1248,7 @@ async def test_apple_ecg_csv_upload_never_reaches_the_llm_extractor(database, mo
 async def test_apple_import_selects_one_device_before_cumulative_aggregation(database, monkeypatch, tmp_path, source_order, same_instant):
     from mirobody import cli
     from mirobody.collect.query import PostgresHealthQuery
-    from mirobody.utils.config import Config
+    from mirobody.kernel.infra.config import Config
 
     records = []
     for second, source in enumerate(source_order):
@@ -1291,7 +1342,7 @@ async def _import_as_before(export):
 
 async def test_apple_import_reads_each_day_in_the_records_own_offset(database, monkeypatch, tmp_path):
     from mirobody import cli
-    from mirobody.utils.config import Config
+    from mirobody.kernel.infra.config import Config
 
     monkeypatch.setattr(Config, "init", AsyncMock())
     # The person has no zone of their own (the fixture's is UTC) and passes none.
@@ -1303,7 +1354,7 @@ async def test_apple_import_reads_each_day_in_the_records_own_offset(database, m
 
 async def test_apple_reimport_moves_readings_and_retracts_the_days_they_left(database, monkeypatch, tmp_path):
     from mirobody import cli
-    from mirobody.utils.config import Config
+    from mirobody.kernel.infra.config import Config
 
     export = _hrv_export(tmp_path)
     await _import_as_before(export)
@@ -1337,7 +1388,7 @@ async def test_apple_reimport_preserves_daily_figures_when_calculation_fails(
     import psycopg
     from mirobody import cli
     from mirobody.standardize.aggregate.aggregators.sql_aggregator import SQLAggregator
-    from mirobody.utils.config import Config
+    from mirobody.kernel.infra.config import Config
 
     export = _hrv_export(tmp_path)
     await _import_as_before(export)
@@ -1375,7 +1426,7 @@ async def test_apple_reimport_preserves_daily_figures_when_calculation_fails(
 async def test_apple_import_and_reimport_cover_every_day_across_chunks(database, monkeypatch, tmp_path, days_count):
     from datetime import timedelta
     from mirobody import cli
-    from mirobody.utils.config import Config
+    from mirobody.kernel.infra.config import Config
 
     first = datetime(2026, 1, 1)
     records = []
@@ -1406,7 +1457,7 @@ async def test_a_phone_zone_and_an_export_offset_for_one_day_write_it_once(datab
     from mirobody import cli
     from mirobody.collect.ingest.repositories.health_data import HealthDataRepository
     from mirobody.standardize import AggregateIndicatorService
-    from mirobody.utils.config import Config
+    from mirobody.kernel.infra.config import Config
 
     pushed = [{"user_id": "1", "indicator": "hrvSDNN", "source": "apple_health", "source_id": "Apple Watch",
                "start_time": datetime.strptime(at + " +0800", "%Y-%m-%d %H:%M:%S %z").astimezone(UTC).replace(tzinfo=None),
@@ -1684,7 +1735,7 @@ async def test_an_apple_imported_plan_has_its_course_wherever_courses_are_read(d
 async def test_health_data_e2e_script_runs_over_synthetic_rows(database, monkeypatch, caplog):
     from mirobody.collect import observations
     from mirobody.server.demo import PHI_CANARY
-    from mirobody.utils.config import Config
+    from mirobody.kernel.infra.config import Config
 
     report = await observations.ingest("1", [
         observations.Draft(name_text="RestingHeartRate-RHR", value_text="60", unit_text="/min",
@@ -2122,7 +2173,7 @@ async def test_the_model_reads_each_series_once_and_nothing_the_report_printed(d
     from mirobody.collect import observations
     from mirobody.collect.query import PostgresHealthQuery
     from mirobody.kernel import query
-    from mirobody.utils.req_ctx import set_req_ctx
+    from mirobody.kernel.req_ctx import set_req_ctx
 
     labs = {
         "th_files:synthetic-us-panel": (datetime(2025, 3, 10, tzinfo=UTC), (
@@ -2498,7 +2549,7 @@ async def test_a_chinese_request_names_coded_readings_in_chinese(database):
     from mirobody.agent.tools._render import render_rest
     from mirobody.collect import observations
     from mirobody.server.routers.indicator_router import _service
-    from mirobody.utils.req_ctx import set_req_ctx
+    from mirobody.kernel.req_ctx import set_req_ctx
 
     at = datetime(2026, 7, 23, tzinfo=UTC)
     report = await observations.ingest("1", [
@@ -2539,7 +2590,7 @@ async def test_a_cite_names_its_reading_in_the_readers_language(database):
     An English one carries LOINC's consumer name, which 8480-6 does not have, so
     there it keeps the long name."""
     from mirobody.collect import citations, observations
-    from mirobody.utils.req_ctx import set_req_ctx
+    from mirobody.kernel.req_ctx import set_req_ctx
 
     at = datetime(2026, 7, 23, tzinfo=UTC)
     report = await observations.ingest("1", [
@@ -2565,7 +2616,7 @@ async def test_a_failed_files_reason_is_said_in_the_language_of_the_page_reading
     row keeps the reason as phrases and the files list says them in the
     reading request's language; a row from before phrases keeps its text."""
     from mirobody.collect.files.services.file_db_service import FileDbService
-    from mirobody.utils.req_ctx import set_req_ctx
+    from mirobody.kernel.req_ctx import set_req_ctx
 
     model_failed = [{"key": "document_not_read"}, {"key": "model_failed_to_load", "params": {"model": "glm-ocr"}}]
     await FileDbService.insert_file("1", "web_uploads/scan.png", "scan.png", "image/png", {
@@ -2709,7 +2760,7 @@ async def test_a_file_reads_processing_until_its_readings_are_extracted(database
     untouched for an hour."""
     from mirobody.collect.files.handlers.pdf import PDFHandler
     from mirobody.collect.files.services.file_db_service import FileDbService
-    from mirobody.utils.req_ctx import set_req_ctx
+    from mirobody.kernel.req_ctx import set_req_ctx
 
     keys = ["web_uploads/r1.pdf", "web_uploads/r2.pdf"]
     manager = _upload_manager(monkeypatch, _Storage(), keys)
@@ -2807,7 +2858,7 @@ async def test_reprocessing_a_file_replaces_its_readings(database, monkeypatch):
     from mirobody.collect import observations
     from mirobody.collect.files.services import file_processing_service as fps
     from mirobody.collect.files.services.file_db_service import FileDbService
-    from mirobody.utils import tasks
+    from mirobody.kernel import tasks
 
     storage = _Storage({"web_uploads/failed.pdf": b"%PDF-1.4 synthetic"})
     monkeypatch.setattr(fps, "get_storage_client", lambda: storage)

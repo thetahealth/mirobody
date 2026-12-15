@@ -3,7 +3,7 @@
 The FastAPI routers under `server/routers` answer with this shape: `code`
 0 on success, an HTTP-like code on failure, `msg` a sentence for a human,
 `data` the payload (always an object, empty on failure, so a client can read
-`data.x` without a null check). `utils/http.py:json_response_with_code`, which
+`data.x` without a null check). `kernel/infra/http.py:json_response_with_code`, which
 the Starlette routes (sign-in, passkeys, chat, MCP) answer with, writes the
 same three keys, so a client reads either without knowing which answered.
 It used to add `success` and omit an empty `data`; the web client's one

@@ -190,7 +190,7 @@ corpus was byte-identical to an independent build of the same seed (all 70
 files and `files.jsonl`). The handwriting build ships the same `clean/`.
 
 **The path.** `run.py` hands each page to the model the way the product does
-(`documents.extract`, `utils/llm/file_processors/media`): a PDF page rendered
+(`documents.extract`, `kernel/infra/llm/file_processors/media`): a PDF page rendered
 at 150 dpi, a photo downscaled only past 6 MB, then fitted to a 1536 px JPEG;
 image first, prompt after it. A text-layer PDF page gets only the tables pass,
 appended to its text layer; a scan or photo gets every pass, joined as

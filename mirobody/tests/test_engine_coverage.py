@@ -450,7 +450,7 @@ CASES: list[tuple[str, str, str]] = [
     # ── fifth sweep: the surfaces a report actually prints ───────────────────
     #
     # (a) "名称(缩写)" — the single commonest shape on a Chinese report.
-    #     Handled as a CLASS in engine/resolver.py, not row by row: strip the trailing
+    #     Handled as a CLASS in kernel/resolver.py, not row by row: strip the trailing
     #     parenthetical, resolve both halves, and refuse when they disagree
     #     (see MUST_NOT_RESOLVE for the refusals).
     ("空腹血糖(GLU)",                 r"glucose",                      r"tolerance|urine"),
@@ -1168,7 +1168,7 @@ def _strip_marker(term: str) -> str:
 
 @pytest.fixture(scope="module")
 def resolver():
-    from mirobody.engine import get_resolver
+    from mirobody.kernel.resolver import get_resolver
 
     return get_resolver()
 
@@ -1376,7 +1376,7 @@ READING_CASES: list[tuple[str, str, str, str, str]] = [
 
 @pytest.mark.parametrize("term, value, unit, expected, why", READING_CASES)
 def test_resolve_reading_is_unit_consistent(term, value, unit, expected, why):
-    from mirobody.engine import resolve_reading
+    from mirobody.kernel.resolver import resolve_reading
 
     got = resolve_reading(term, value, unit)
     assert got.loinc == expected, f"{term} @ {unit}: {why} — got {got.loinc} {got.canonical!r}"
@@ -1386,7 +1386,7 @@ def test_resolve_reading_is_unit_consistent(term, value, unit, expected, why):
 
 def test_resolve_reading_without_a_unit_matches_resolve():
     """No unit means no constraint, not a different answer."""
-    from mirobody.engine import resolve, resolve_reading
+    from mirobody.kernel.resolver import resolve, resolve_reading
 
     for term in ("total cholesterol", "空腹血糖", "HGB", "绝对不存在的指标名xyzzy"):
         assert resolve_reading(term).loinc == resolve(term).loinc
@@ -1425,7 +1425,7 @@ QUALITATIVE_READINGS: list[tuple[str, str, str, str]] = [
 
 @pytest.mark.parametrize("term, value, expected, note", QUALITATIVE_READINGS)
 def test_a_non_numeric_value_picks_a_non_numeric_code(term, value, expected, note):
-    from mirobody.engine import resolve_reading
+    from mirobody.kernel.resolver import resolve_reading
 
     got = resolve_reading(term, value, None)
     assert got.loinc == expected, f"{term} = {value}: {note} — got {got.loinc} {got.canonical!r}"
@@ -1442,14 +1442,14 @@ def test_a_non_numeric_value_picks_a_non_numeric_code(term, value, expected, not
     ],
 )
 def test_the_same_indicator_as_a_number_stays_quantitative(term, value, unit, expected):
-    from mirobody.engine import resolve_reading
+    from mirobody.kernel.resolver import resolve_reading
 
     assert resolve_reading(term, value, unit).loinc == expected
 
 
 def test_a_value_of_an_unknown_kind_places_no_constraint():
     """Narrative or empty values must not silently move the answer."""
-    from mirobody.engine import resolve, resolve_reading
+    from mirobody.kernel.resolver import resolve, resolve_reading
 
     for value in (None, "", "见报告", "clear yellow fluid"):
         assert resolve_reading("尿蛋白", value, None).loinc == resolve("尿蛋白").loinc
@@ -1469,7 +1469,7 @@ def test_a_unit_that_confirms_a_code_is_distinguishable_from_one_that_does_not()
     strongest disambiguator had been silently discarded, which is the whole
     premise of passing the unit in the first place.
     """
-    from mirobody.engine import resolve_reading
+    from mirobody.kernel.resolver import resolve_reading
 
     confirmed = resolve_reading("hemoglobin", "11.2", "g/dL")
     nonsense = resolve_reading("hemoglobin", "11.2", "furlongs/fortnight")
@@ -1493,7 +1493,7 @@ def test_an_unparseable_unit_does_not_claim_the_unit_chose_the_code():
     a shape identical to a unit-confirmed answer. 5.0 mg/dL cholesterol is
     physiologically absurd, and nothing in the result said the unit had been
     thrown away."""
-    from mirobody.engine import resolve_reading
+    from mirobody.kernel.resolver import resolve_reading
 
     r = resolve_reading("total cholesterol", "5.0", "bananas")
     assert r.evidence == ("name",)
@@ -1505,7 +1505,7 @@ def test_a_unit_that_contradicts_every_reachable_code_is_refused():
     no sibling of it is a fraction. Answering 718-7 would file a percentage
     into a g/dL series, indistinguishable from a correct row, which is why
     this is a refusal carrying its evidence rather than the name's code."""
-    from mirobody.engine import resolve_reading
+    from mirobody.kernel.resolver import resolve_reading
 
     r = resolve_reading("hemoglobin", "14", "%")
     assert not r.resolved
@@ -1521,7 +1521,7 @@ def test_a_differential_count_printed_as_a_percentage_finds_its_ratio_code():
     `neutrophils/leukocytes`; the five leukocyte types are the one place the
     denominator is determined, and the count code stays on the record as
     what the name alone would have said."""
-    from mirobody.engine import resolve_reading
+    from mirobody.kernel.resolver import resolve_reading
 
     r = resolve_reading("neutrophils", "62", "%")
     assert r.loinc == "26511-6"
@@ -1539,8 +1539,8 @@ def test_a_component_suffix_is_not_an_abbreviation_of_its_parent():
     the tail is safe to drop) -- `is_component_suffix` is what tells them
     apart, and `resolve()` must still reach two different codes for the
     parent and the suffixed child, or the child is being filed under it."""
-    from mirobody.engine import resolve
-    from mirobody.lexical import is_component_suffix, split_trailing_hyphen
+    from mirobody.kernel.resolver import resolve
+    from mirobody.kernel.lexical import is_component_suffix, split_trailing_hyphen
 
     assert split_trailing_hyphen("Total Cholesterol-TC") == ("Total Cholesterol", "TC")
     assert not is_component_suffix("TC")
@@ -1571,7 +1571,7 @@ def test_a_unit_never_moves_a_reading_to_another_specimen():
     answering it would file a serum row into a urine series. A unit may
     choose between properties of one analyte in one specimen, and when the
     specimen would have to change the reading is refused with both named."""
-    from mirobody.engine import resolve_reading
+    from mirobody.kernel.resolver import resolve_reading
 
     r = resolve_reading("albumin", "30", "mg/(24.h)")
     assert r.method == "refused"
@@ -1588,7 +1588,7 @@ def test_a_name_that_holds_two_analytes_says_which_two():
     refusal (`血脂`) never offers. `Plateletcrit (PCT)` was this test's
     example while the bare `PCT` lookup answered procalcitonin; `PCT` is a
     known tie now, read by the stem beside it, so it answers plateletcrit."""
-    from mirobody.engine import resolve
+    from mirobody.kernel.resolver import resolve
 
     r = resolve("血糖(HbA1c)")
     assert r.method == "refused"
@@ -1604,7 +1604,7 @@ def test_a_bare_abbreviation_can_tie_two_analytes_too():
     SAME commonness rank, and row order alone used to pick procalcitonin
     every time. `resolve()` now refuses it by name, both codes given, and
     `resolve_reading` settles it from the unit (see READING_CASES)."""
-    from mirobody.engine import resolve
+    from mirobody.kernel.resolver import resolve
 
     r = resolve("PCT")
     assert r.method == "refused"
@@ -1619,7 +1619,7 @@ def test_a_tie_no_unit_can_settle_is_read_by_the_name_beside_it():
     halves then disagreed. Both are concentrations, in mass or in moles, so
     a bare `PBG` stays refused whatever the unit; only the name printed
     beside it decides."""
-    from mirobody.engine import resolve, resolve_reading
+    from mirobody.kernel.resolver import resolve, resolve_reading
 
     bare = resolve("PBG")
     assert bare.method == "refused" and bare.ambiguous == ("16915-1", "2811-8")
@@ -1639,7 +1639,7 @@ def test_a_report_mark_is_answered_as_the_bare_name_would_be():
     """Stripping `测定` or a flag keeps every rule the bare name meets: a
     category stays refused, two analytes in one name stay two, and the word
     alone is no name (#234, pre-existing on main)."""
-    from mirobody.engine import resolve
+    from mirobody.kernel.resolver import resolve
 
     assert resolve("尿酸(UA)测定").term == "尿酸(UA)测定"
     assert resolve("血脂测定").method == "refused"
@@ -1653,7 +1653,7 @@ def test_testing_is_answered_only_through_an_abbreviation_that_agrees():
     analyte does, so a code needs the name and its own abbreviation to agree
     (#234, #370). The bare name alone answers only through a row written for
     the whole printed name."""
-    from mirobody.engine import resolve
+    from mirobody.kernel.resolver import resolve
 
     agrees = {
         "尿酸(UA)检测": "3084-1",
@@ -1681,7 +1681,7 @@ def test_an_element_symbol_agrees_only_with_its_own_element():
     rule left it uncoded while `钙Ca` coded. The symbol is read against the
     stem and never alone. `β2-微球蛋白β2-MG` is the stem and `β2-MG`, not
     `β2-微球蛋白β2` and `MG`, which answered magnesium on main."""
-    from mirobody.engine import resolve
+    from mirobody.kernel.resolver import resolve
 
     assert resolve("钾K").loinc == "2823-3"
     assert resolve("磷P").loinc == "2777-1"
@@ -1700,7 +1700,7 @@ def test_a_qualifier_in_brackets_is_not_read_as_an_abbreviation():
     carry no code of their own, so without a guard the stem would answer
     for them too. Each pair must keep its own correct code or abstain --
     never the other's code."""
-    from mirobody.engine import resolve
+    from mirobody.kernel.resolver import resolve
 
     # `Rh` has no alias, so the old fallback gave it 血型's OWN code, 883-9 --
     # a forward ABO-group answer for a reading that named the Rh factor.
@@ -1746,7 +1746,7 @@ def test_a_real_abbreviation_is_not_blocked_just_because_a_bracket_uses_it_too()
     them -- confirmed here by the refusal's own `rejected_reason` naming
     both codes, not merely `resolved is False`, so a future change that made
     the two analytes agree would make this test catch it too."""
-    from mirobody.engine import resolve
+    from mirobody.kernel.resolver import resolve
 
     assert resolve("C14").loinc == "30565-6"
     assert resolve("C13").loinc == "102321-7"
@@ -1778,7 +1778,7 @@ def test_an_override_chain_does_not_dead_end_on_an_organ():
     correct answers lost for 427 catches, mostly `Urine`/`Isolate`/`Air`/
     `Ventilator`/`Bld.dot`, none a dedicated-procedure specimen) -- this
     fix is independent of that, a dead override chain found along the way."""
-    from mirobody.engine import resolve
+    from mirobody.kernel.resolver import resolve
 
     assert resolve("Standing Height").loinc == "8302-2"
 
@@ -1791,7 +1791,7 @@ def test_abbreviated_override_targets_do_not_cascade_to_the_wrong_specimen():
     ranked above the urine dipstick row the override meant. Several
     `Ur`-shorthand targets (`Prot Ur Ql`, `SP GR Ur`, `Leukocyte esterase`,
     ...) had the same latent risk; all now name their full LOINC form."""
-    from mirobody.engine import resolve
+    from mirobody.kernel.resolver import resolve
 
     for term, loinc in (
         ("亚硝酸盐", "32710-6"), ("尿亚硝酸盐", "32710-6"),
@@ -1814,8 +1814,7 @@ def test_r3_lite_switches_off_a_dedicated_procedure_specimen():
     ordinary venipuncture, among every surface variant's candidates, and
     keeps today's answer when none exists. `Myelin basic protein` (CSF
     vs. Serum, genuinely tied) switches the same way."""
-    from mirobody.engine.resolver import OfflineResolver, _PROCEDURE_SYSTEMS
-    from mirobody.engine import resolve
+    from mirobody.kernel.resolver import OfflineResolver, _PROCEDURE_SYSTEMS, resolve
 
     d_dimer = resolve("D-dimer")
     assert d_dimer.loinc not in ("42499-4", "42727-8"), "must not stay on the CSF row"
@@ -1857,7 +1856,7 @@ def test_coagulation_panel_abbreviations():
     3243-3 without crossing to 3173-2 (aPTT) the way it used to -- see
     `test_a_unit_switch_keeps_the_coagulation_test_identity` for the
     mechanism."""
-    from mirobody.engine import resolve, resolve_reading
+    from mirobody.kernel.resolver import resolve, resolve_reading
 
     for term, loinc in (("PT", "5902-2"), ("APTT", "3173-2"), ("INR", "34714-6")):
         assert resolve(term).loinc == loinc, term
@@ -1895,7 +1894,7 @@ def test_a_unit_switch_keeps_the_coagulation_test_identity():
     `PPP`, the SAME venipuncture recorded at a different specimen
     GRANULARITY -- scoped to `identity` so it never substitutes for the
     specimen check on a term this mechanism does not apply to."""
-    from mirobody.engine.resolver import get_resolver
+    from mirobody.kernel.resolver import get_resolver
 
     r = get_resolver()
     tt_by_unit = r.variant_for_reading("21032-8", "17", "s")
@@ -1917,7 +1916,7 @@ def test_stool_fat_globules_keep_resolving_after_bare_fat_targets_body_mass():
     refused rather than coded to the stool analyte — accepted, because a
     stool panel prints `脂肪球`/`脂肪滴` (fat globules/droplets), a different
     string entirely, which this change must leave exactly as it found it."""
-    from mirobody.engine import resolve
+    from mirobody.kernel.resolver import resolve
 
     assert resolve("脂肪").loinc != "16853-4" and resolve("脂肪").loinc != "2270-7"
     for term in ("脂肪球", "脂肪滴"):
@@ -1934,8 +1933,8 @@ def test_a_run_of_flag_marks_does_not_backtrack():
     for a slow runner and still fails in seconds, not never."""
     import time
 
-    from mirobody.engine import resolve
-    from mirobody.lexical import strip_report_marks
+    from mirobody.kernel.resolver import resolve
+    from mirobody.kernel.lexical import strip_report_marks
 
     hostile = "尿酸" + "*" * 26 + "x"
     resolve("尿酸")  # the first call loads the bundle; that is not what is timed
@@ -1948,7 +1947,7 @@ def test_a_run_of_flag_marks_does_not_backtrack():
 
 def test_the_unit_still_selects_between_two_real_siblings():
     """The refusal above must not have cost the capability it protects."""
-    from mirobody.engine import resolve_reading
+    from mirobody.kernel.resolver import resolve_reading
 
     molar = resolve_reading("total cholesterol", "5.0", "mmol/L")
     mass = resolve_reading("total cholesterol", "193", "mg/dL")
@@ -1967,7 +1966,7 @@ def test_the_measurement_settles_a_stem_label_disagreement():
     first". `血糖(HbA1c)` is the clean demonstration: the SAME name,
     answered oppositely by two different units, because the measurement
     carries the evidence the name alone does not."""
-    from mirobody.engine import resolve, resolve_reading
+    from mirobody.kernel.resolver import resolve, resolve_reading
 
     glucose, hba1c = "2339-0", "4548-4"
     bare = resolve("血糖(HbA1c)")
@@ -2000,7 +1999,7 @@ def test_a_qualitative_cre_does_not_borrow_creatinines_scale():
     compatible and the write path keeps the reading uncoded rather than
     filing a qualitative microbiology flag as a creatinine number."""
     from mirobody.collect import observations as obs
-    from mirobody.engine import resolve_reading
+    from mirobody.kernel.resolver import resolve_reading
 
     assert resolve_reading("CRE", "阴性", "").loinc == ""
 
@@ -2028,9 +2027,9 @@ def test_the_unit_gate_admits_the_units_loinc_declares(resolver):
     """`BMI 24 kg/m2` was refused: LOINC files BMI (39156-5) as a `Ratio`
     and declares kg/m2 for it, while the family table admitted only `MCnc`
     for kg/m2. 1,247 codes were refused a unit LOINC declares for them."""
-    from mirobody._bundle import AXIS_PROPERTY, read_member
-    from mirobody.engine import resolve_reading
-    from mirobody.units import normalize_unit, unit_families
+    from mirobody.kernel.bundle import AXIS_PROPERTY, read_member
+    from mirobody.kernel.resolver import resolve_reading
+    from mirobody.kernel.units import normalize_unit, unit_families
 
     table = (read_member("loinc_units.tsv") or b"").decode("utf-8")
     assert table, "loinc_units.tsv is missing from the bundle"
@@ -2055,7 +2054,7 @@ def test_a_spirometry_percent_is_not_coded_to_the_predicted_ratio():
     the measured codes now (#343), so `FEV1/FVC 78 %` is the measured ratio,
     `FEV1%` is LOINC's own synonym for it, and a bare `FEV1 85 %`, a percent
     of predicted the name does not state, still asks."""
-    from mirobody.engine import resolve_reading
+    from mirobody.kernel.resolver import resolve_reading
 
     for name, value in (("FEV1", "85"), ("FEV1/FVC", "78"), ("FEV1%", "85")):
         assert resolve_reading(name, value, "%").loinc != "19925-7"
@@ -2068,8 +2067,8 @@ def test_a_milliequivalent_excretion_is_not_a_concentration():
     """`mEq/24h` and `mEq/kg` were spellings of `meq/L`, so `sodium 150
     mEq/24h`, a 24-hour urine excretion, answered serum sodium 2951-2 as a
     concentration."""
-    from mirobody.engine import resolve_reading
-    from mirobody.units import normalize_unit, unit_family
+    from mirobody.kernel.resolver import resolve_reading
+    from mirobody.kernel.units import normalize_unit, unit_family
 
     assert normalize_unit("mEq/24h") == "meq/(24.h)" and unit_family("meq/(24.h)") == "SRat"
     assert normalize_unit("mEq/kg") == "meq/kg" and unit_family("meq/kg") == "SCnt"
@@ -2083,7 +2082,7 @@ def test_a_chinese_length_word_is_no_metric_or_imperial_unit():
     third of a metre) to the foot, so a length printed in either was off by
     a factor of three or more. The US survey foot and inch, which `ft` and
     `in` normalize to, had no factor at all and converted to nothing."""
-    from mirobody.units import convert_value, normalize_unit
+    from mirobody.kernel.units import convert_value, normalize_unit
 
     assert normalize_unit("寸") is None and normalize_unit("尺") is None
     assert normalize_unit("英寸") == "[in_us]" and normalize_unit("英尺") == "[ft_us]"
@@ -2099,8 +2098,8 @@ def test_every_conversion_factor_is_the_one_ucum_defines():
     `standardize.canonical_units`, and the MCP `convert_unit` refused both."""
     import math
 
-    from mirobody.units import UCUM_FAMILY, conversion_factor, convert_value, convertible, scale
-    from mirobody.units.essence import magnitude
+    from mirobody.kernel.units import UCUM_FAMILY, conversion_factor, convert_value, convertible, scale
+    from mirobody.kernel.units.essence import magnitude
 
     reference: dict[tuple, str] = {}
     checked = 0
@@ -2126,7 +2125,7 @@ def test_free_prose_in_the_value_column_constrains_nothing():
     """`scales_for_value` answers (Nar, Doc) for anything it cannot read, which
     is the ABSENCE of a measurement rather than a claim about scale. Treating it
     as a constraint made `尿蛋白` + `见报告` conflict with its own correct code."""
-    from mirobody.engine import resolve, resolve_reading
+    from mirobody.kernel.resolver import resolve, resolve_reading
 
     for value in ("见报告", "clear yellow fluid"):
         r = resolve_reading("尿蛋白", value, None)
@@ -2139,8 +2138,8 @@ def test_a_signed_number_is_a_quantity_and_prose_corroborates_no_scale():
     negative result put no SCALE constraint on its reading. And prose in the
     value column, which constrains nothing, was still reported as `scale`
     evidence."""
-    from mirobody.engine import resolve_reading
-    from mirobody.value_scale import classify_value, scales_for_value
+    from mirobody.kernel.resolver import resolve_reading
+    from mirobody.kernel.value_scale import classify_value, scales_for_value
 
     assert classify_value("-2.5") == classify_value("-2 mmol/L") == classify_value("<-1") == "qn"
     assert scales_for_value("-2.5") == scales_for_value("2.5")
@@ -2153,7 +2152,7 @@ def test_a_reading_of_exactly_one_keeps_its_number():
     read as a unit with no number and stored as narrative: a series 1, 2, 3
     counted three readings and averaged two of them to 2.5."""
     from mirobody.standardize.parse import KIND_QUANTITY, parse_value
-    from mirobody.units import normalize_unit, parse_value_unit
+    from mirobody.kernel.units import normalize_unit, parse_value_unit
 
     assert parse_value_unit("1") == parse_value_unit("1.0")
     assert parse_value_unit("1").value == 1.0 and parse_value_unit("1").unit is None
@@ -2167,8 +2166,8 @@ def test_a_signed_dipstick_grade_is_not_a_quantity():
     """`+1` and `+2` are dipstick grades as often as numbers. Read as a
     quantity once signs counted, 尿蛋白 +1 left Protein [Presence] for the
     mass-concentration code and its series averaged 1 with real mg/L values."""
-    from mirobody.engine import resolve_reading
-    from mirobody.value_scale import classify_value
+    from mirobody.kernel.resolver import resolve_reading
+    from mirobody.kernel.value_scale import classify_value
 
     assert classify_value("+1") == classify_value("+2") == classify_value("-1") == "nar"
     assert classify_value("1+") == "ord"
@@ -2186,7 +2185,7 @@ def test_a_category_word_never_lands_on_a_specific_analyte():
     collection method, 电解质 a 24-hour urine narrative. An axis rule that
     rejected such candidates cost several hundred correct answers on the
     7,354-case benchmark for eight saved, so the headings are override rows."""
-    from mirobody.engine import resolve
+    from mirobody.kernel.resolver import resolve
 
     assert not resolve("尿常规").resolved            # was 19159-3, a collection method
     assert not resolve("电解质").resolved            # was 19096-7, a 24h urine narrative
@@ -2195,7 +2194,7 @@ def test_a_category_word_never_lands_on_a_specific_analyte():
 def _override_rows() -> list[tuple[int, str, str]]:
     """`(line number, term, target)` for every data row of the overrides file
     the resolver reads at runtime."""
-    from mirobody._bundle import OVERRIDES_PATH
+    from mirobody.kernel.bundle import OVERRIDES_PATH
 
     rows = []
     with open(OVERRIDES_PATH, encoding="utf-8") as f:
@@ -2239,7 +2238,7 @@ def test_every_override_row_does_its_job(resolver):
     named a LOINC COMPONENT rather than an index key and answered nothing from
     the day it was written. These checks lived in the unshipped suite, reading
     a path the file has since left."""
-    from mirobody.lexical import index_fold
+    from mirobody.kernel.lexical import index_fold
 
     rows = _override_rows()
     assert len(rows) > 500
@@ -2269,7 +2268,7 @@ def test_what_is_not_a_lab_specimen_but_is_a_result_still_resolves():
     """Excluding `^Patient` is the intuitive rule and it is wrong: these are all
     measured on the person rather than on a specimen. `Type` likewise: blood
     group is a `Type` and a real result."""
-    from mirobody.engine import resolve
+    from mirobody.kernel.resolver import resolve
 
     assert resolve("步数").loinc == "41950-7"
     assert resolve("体脂率").loinc == "41982-0"
@@ -2282,7 +2281,7 @@ def test_a_class_from_another_discipline_is_not_a_lab_result():
     never contains has nothing wrong with its PROPERTY, SCALE or SYSTEM; only
     LOINC's own CLASS column tells it apart, and the 1.5.0 cut drops those
     CLASS families from the bundle. Two measured defects were exactly that."""
-    from mirobody.engine import resolve
+    from mirobody.kernel.resolver import resolve
 
     # CLASS=CELLMARK, the flow-cytometry cell-surface marker, was answering for
     # the serum tumour marker. The cut dropped that CLASS, and both names then
@@ -2307,7 +2306,7 @@ def test_bone_density_abstains_because_every_code_names_a_site():
     `骨密度` cannot be answered without choosing a site the report did not
     print. It used to answer *Bone DXA Calcaneus*: the heel, picked
     arbitrarily."""
-    from mirobody.engine import resolve
+    from mirobody.kernel.resolver import resolve
 
     assert not resolve("骨密度").resolved
 
@@ -2315,7 +2314,7 @@ def test_bone_density_abstains_because_every_code_names_a_site():
 def test_the_class_gate_keeps_the_classes_wearables_live_in():
     """The same lesson as `^Patient`: consumer metrics live in classes that look
     'not lab'. A first attempt gated `H&P.*` and `EKG.*` and lost all of these."""
-    from mirobody.engine import resolve
+    from mirobody.kernel.resolver import resolve
 
     assert resolve("sleep duration").loinc == "93832-4"   # CLASS=H&P.HX
     assert resolve("QT间期").loinc == "8634-8"             # CLASS=EKG.MEAS
@@ -2560,7 +2559,7 @@ def test_evidence_reads_the_same_whichever_entry_point_produced_it():
     from one and True from the other for an identical resolution — a field only
     readable by someone who already knew which function had produced it.
     """
-    from mirobody.engine import resolve, resolve_reading
+    from mirobody.kernel.resolver import resolve, resolve_reading
 
     by_name = resolve("血红蛋白")
     by_reading = resolve_reading("血红蛋白", None, None)
@@ -2581,7 +2580,7 @@ def test_a_parenthetical_name_describes_its_answer_like_its_stem_does():
     """`空腹血糖(GLU)` answers through its stem, and came back with the stem's
     code but empty `evidence` and `axes`: by the field's own definition,
     nothing had corroborated a code the alias table chose."""
-    from mirobody.engine import resolve
+    from mirobody.kernel.resolver import resolve
 
     whole, stem = resolve("空腹血糖(GLU)"), resolve("空腹血糖")
     assert whole.term == "空腹血糖(GLU)"
@@ -2599,7 +2598,7 @@ def test_a_posting_row_is_an_axis_row_and_never_a_skipped_code(resolver):
     corpus row per axis row, in the same order, and lists no code it keeps
     in `loinc_skip.txt`. A re-cut that broke either would answer another
     row's code, or a code the cut meant to drop."""
-    from mirobody._bundle import AXIS_CODE, AXIS_LCN, read_member
+    from mirobody.kernel.bundle import AXIS_CODE, AXIS_LCN, read_member
 
     axis, names = resolver._axis, resolver._names
     assert len(names) == len(axis)
@@ -2699,7 +2698,7 @@ def test_a_lipoprotein_label_resolves_back_to_its_code(code):
     resolver answers with that code (#332). `脂蛋白（a）`, the app's own label
     for Lp(a), resolved to total lipoproteins; `载脂蛋白（a）` to
     apolipoprotein A."""
-    from mirobody.engine import resolve
+    from mirobody.kernel.resolver import resolve
     from mirobody.standardize import label_for
 
     label = label_for("http://loinc.org", code, "zh")

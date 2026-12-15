@@ -17,8 +17,7 @@ from dataclasses import replace
 
 import pytest
 
-from mirobody import units
-from mirobody.kernel import metrics, series
+from mirobody.kernel import metrics, series, units
 from mirobody.kernel.decoders import oura, whoop
 
 WHOOP_TZ = "America/New_York"

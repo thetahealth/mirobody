@@ -33,15 +33,21 @@ gateway. The key is kept only after one real request through it works. Then
 sign in at `http://localhost:18060` as `you@mirobody.ai`, code `111111`: a
 synthetic demo record with two people's readings is already there.
 
-No Git? The source tarball is the same checkout:
+No Git? This image writes its own stack:
 
 ```bash
-curl -L https://github.com/thetahealth/mirobody/archive/refs/heads/main.tar.gz | tar xz
-cd mirobody-main && ./deploy.sh
+mkdir mirobody && cd mirobody
+docker run --rm --user "$(id -u):$(id -g)" -v "${PWD}:/out" thetahealth4mirobody/mirobody mirobody init /out
+docker compose up -d
 ```
 
+`init` writes `compose.yaml`, the files it mounts and a `.env` of new keys
+for this install, and prints the setup link. To upgrade, `docker pull
+thetahealth4mirobody/mirobody`, then the same `init` and `docker compose up -d`.
+
 This image is not a single container: it runs beside its own Postgres, which
-`compose.yaml` starts, and `deploy.sh` generates the secrets the two share.
+`compose.yaml` starts, and `deploy.sh` or `init` generates the secrets the two
+share.
 Run on its own (`docker run`), it stops within ten seconds and says it cannot
 reach Postgres.
 

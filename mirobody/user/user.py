@@ -1,6 +1,6 @@
 """User records, and the rule for which database layer to use.
 
-**Two layers, and the boundary is atomicity.** `utils/db.execute_query` runs ONE
+**Two layers, and the boundary is atomicity.** `kernel/infra/db.execute_query` runs ONE
 statement inside its own `engine.begin()`, so anything that must commit or roll
 back together cannot use it: two calls are two transactions. That is the whole
 rule, and in this package it applies to `del_user` (two tables marked deleted
@@ -33,7 +33,7 @@ if TYPE_CHECKING:
     from psycopg_pool import AsyncConnectionPool
 
 from mirobody.kernel.ops import is_driver_exception
-from mirobody.utils.db import execute_query
+from mirobody.kernel.infra.db import execute_query
 
 logger = logging.getLogger(__name__)
 

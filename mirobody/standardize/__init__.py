@@ -2,11 +2,12 @@
 
     fold.py                  the identity of a printed name
     parse.py                 kind, number, comparator, unit
-    local_day.py             the ONE implementation of "which day is this"
     series.py                what may be plotted on one axis
     outcome.py               what a coding attempt produced, and why
     code.py                  name + unit + value kind -> a Coding, never a guess
     names.py                 a LOINC code's names in the reader's language
+    observation.py           a reading as a FHIR Observation, its coding
+                             decision attached (`standardize_reading`)
     unit_spec.py             the unit a coded series is read in, and the
                              unit a reader of a language sees it in
     icpc3.py                 a complaint or a diagnosis in a person's words
@@ -23,7 +24,7 @@
     cpic_extract.py          CPIC's published data -> the runtime asset
     indicators_info.py       the indicator catalogue
     canonical_units.py       a reading in the unit the catalogue declares
-                             for its indicator, on `mirobody.units`
+                             for its indicator, on `mirobody.kernel.units`
     value_range_validator.py what counts as a plausible value
     aggregate/               a day of points to one number, and which source
                              publishes it
@@ -68,7 +69,6 @@ because it costs a few stdlib modules and is what most callers came for.
 from typing import TYPE_CHECKING
 
 from .fold import name_key, unit_key
-from .local_day import local_day, resolve_tz, window_for, zone_for
 from .outcome import (
     LOINC_SYSTEM,
     OUTCOME_CODED,
@@ -96,7 +96,7 @@ from .unit_spec import (
     unit_profile,
 )
 from mirobody.kernel.metrics import build_indicator_name
-from mirobody.lexical import SIDE_BOTH, SIDE_LEFT, SIDE_RIGHT, heading_side, printed_side
+from mirobody.kernel.lexical import SIDE_BOTH, SIDE_LEFT, SIDE_RIGHT, heading_side, printed_side
 
 #: The pure seam, imported above. `code` is the function, not the module;
 #: `from mirobody.standardize.code import code` still reaches the module.
@@ -121,7 +121,6 @@ _SEAM = [
     "decision_id",
     "device_reading_units",
     "display_unit",
-    "local_day",
     "label_for",
     "local_series_id",
     "loinc_units",
@@ -140,7 +139,6 @@ _SEAM = [
     "release",
     "resolve_condition",
     "resolve_symptom",
-    "resolve_tz",
     "series_id",
     "series_members",
     "series_of",
@@ -154,8 +152,6 @@ _SEAM = [
     "unit_label",
     "unit_profile",
     "UnitChoice",
-    "window_for",
-    "zone_for",
 ]
 
 # name -> submodule that defines it. Every symbol another package needs is

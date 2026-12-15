@@ -16,7 +16,7 @@ from datetime import UTC, datetime
 import pytest
 
 from mirobody import standardize
-from mirobody.lexical import SIDE_BOTH, SIDE_LEFT, SIDE_RIGHT, heading_side, printed_side
+from mirobody.kernel.lexical import SIDE_BOTH, SIDE_LEFT, SIDE_RIGHT, heading_side, printed_side
 
 
 @pytest.mark.parametrize("text, side, rest", [
@@ -65,7 +65,7 @@ def test_a_heading_lends_its_side_only_to_a_name_that_states_none():
     ("Axial length OS", "mm", "66067-0"),
 ])
 def test_a_side_the_name_states_picks_that_sides_code(name, unit, code):
-    from mirobody.engine import resolve_reading
+    from mirobody.kernel.resolver import resolve_reading
 
     assert resolve_reading(name, None, unit).loinc == code
 
@@ -80,7 +80,7 @@ def test_a_side_the_name_states_picks_that_sides_code(name, unit, code):
     ("角膜曲率", "D", SIDE_LEFT, "79814-0"),
 ])
 def test_a_side_the_heading_states_picks_that_sides_code(name, unit, side, code):
-    from mirobody.engine import resolve_reading
+    from mirobody.kernel.resolver import resolve_reading
 
     assert resolve_reading(name, None, unit, side=side).loinc == code
 
@@ -88,8 +88,8 @@ def test_a_side_the_heading_states_picks_that_sides_code(name, unit, side, code)
 def test_a_name_with_one_code_per_side_and_no_side_printed_is_not_guessed():
     """`眼轴长度` answered the right eye's code: LOINC's Chinese variant lists
     that spelling under 64742-0 only."""
-    from mirobody.engine import resolve, resolve_reading
-    from mirobody.engine.resolver import unresolved_kind, unresolved_reason
+    from mirobody.kernel.resolver import resolve, resolve_reading
+    from mirobody.kernel.resolver import unresolved_kind, unresolved_reason
 
     for found in (resolve("眼轴长度"), resolve_reading("眼轴长度", "23.4", "mm")):
         assert not found.loinc and found.method == "refused"
@@ -98,7 +98,7 @@ def test_a_name_with_one_code_per_side_and_no_side_printed_is_not_guessed():
 
 
 def test_a_side_moves_only_a_measurement_that_has_sides():
-    from mirobody.engine import resolve_reading
+    from mirobody.kernel.resolver import resolve_reading
 
     # A blood test has no side; a heading's side changes nothing.
     assert resolve_reading("血红蛋白", "140", "g/L", side=SIDE_LEFT).loinc == "718-7"
@@ -109,7 +109,7 @@ def test_a_side_moves_only_a_measurement_that_has_sides():
 
 
 def test_side_variant_names_the_same_measurement_on_the_other_side():
-    from mirobody.engine import get_resolver
+    from mirobody.kernel.resolver import get_resolver
 
     resolver = get_resolver()
     assert resolver.side_variant("64742-0", SIDE_LEFT) == "66067-0"
@@ -122,7 +122,7 @@ def test_a_fetal_organ_does_not_outrank_the_persons_own():
     """`左肾` answered a fetal kidney (11825-7) once obstetric ultrasound
     joined the bundle. The fetus as a whole keeps its rank: a neural tube
     defect risk is the fetus's."""
-    from mirobody.engine import get_resolver, resolve
+    from mirobody.kernel.resolver import get_resolver, resolve
 
     left_kidney = resolve("左肾")
     assert left_kidney.loinc
@@ -135,15 +135,15 @@ def test_a_fetal_organ_does_not_outrank_the_persons_own():
 def test_names_the_new_codes_would_answer_with_a_guess_abstain(name):
     """`视力` posts only near-acuity codes and a report's 视力 is a distance
     chart; every T-score code names a site and `骨密度` names none."""
-    from mirobody.engine import resolve
-    from mirobody.engine.resolver import unresolved_kind
+    from mirobody.kernel.resolver import resolve
+    from mirobody.kernel.resolver import unresolved_kind
 
     found = resolve(name)
     assert not found.loinc and unresolved_kind(found) == "ambiguous"
 
 
 def test_the_codes_the_2026_09_cut_lost_are_back():
-    from mirobody.engine import resolve, resolve_reading
+    from mirobody.kernel.resolver import resolve, resolve_reading
 
     assert resolve_reading("CD4+ T cells", "650", "cells/uL").loinc == "24467-3"
     assert resolve("肝脏硬度").loinc == "77615-3"

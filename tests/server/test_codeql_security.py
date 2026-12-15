@@ -9,10 +9,10 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from mirobody.utils import http
-from mirobody.utils.config.config import Config
-from mirobody.utils.config.storage.local import LocalStorage
-from mirobody.utils.log import secret_fingerprint
+from mirobody.kernel.infra import http
+from mirobody.kernel.infra.config.config import Config
+from mirobody.kernel.infra.config.storage.local import LocalStorage
+from mirobody.kernel.ops import secret_fingerprint
 
 
 @pytest.mark.parametrize("status,code", [(200, 0), (400, -1), (500, -3)])
@@ -42,10 +42,10 @@ def test_log_fingerprint_is_keyed_and_correlates_within_a_process(monkeypatch):
     assert secret_fingerprint(value) != "sha256:" + hashlib.sha256(value.encode()).hexdigest()[:12]
     assert value not in secret_fingerprint(value)
     assert secret_fingerprint(None) == secret_fingerprint("") == "<none>"
-    from mirobody.utils import log
+    from mirobody.kernel import ops
 
     previous = secret_fingerprint(value)
-    monkeypatch.setattr(log, "_fingerprint_key", b"synthetic-different-key")
+    monkeypatch.setattr(ops, "_fingerprint_key", b"synthetic-different-key")
     assert secret_fingerprint(value) != previous
 
 
@@ -114,14 +114,14 @@ async def test_local_storage_rejects_symlink_escape_and_allows_nested_files(tmp_
 
 
 def test_ephemeral_lookup_index_remains_byte_identical():
-    from mirobody.utils.ephemeral import EphemeralStore
+    from mirobody.kernel.infra.ephemeral import EphemeralStore
 
     value = "synthetic-oauth-state"
     assert EphemeralStore._hash(value) == hashlib.sha256(value.encode()).digest()
 
 
 def test_storage_failure_log_never_includes_vendor_exception_text(caplog):
-    from mirobody.utils.config.storage.abstract import storage_failure
+    from mirobody.kernel.infra.config.storage.abstract import storage_failure
 
     message = "synthetic-secret-from-vendor"
     try:
@@ -135,14 +135,13 @@ def test_storage_failure_log_never_includes_vendor_exception_text(caplog):
 
 
 def test_standardize_error_cannot_echo_an_arbitrary_extraction_exception(monkeypatch):
-    from mirobody import engine
-    from mirobody.engine.parse import ExtractionError
+    from mirobody.documents import parse
     records_router = importlib.import_module("mirobody.server.routers.records_router")
 
     async def fail(*args, **kwargs):
-        raise ExtractionError("synthetic-private-report-content")
+        raise parse.ExtractionError("synthetic-private-report-content")
 
-    monkeypatch.setattr(engine, "parse_text", fail)
+    monkeypatch.setattr(parse, "parse_text", fail)
     app = FastAPI()
     app.include_router(records_router.router)
     app.dependency_overrides[records_router.verify_token] = lambda: "1"
@@ -162,8 +161,8 @@ def test_failed_provider_decryption_logs_only_ciphertext_fingerprint(monkeypatch
 
 
 def test_unavailable_model_diagnostic_contains_metadata_not_key_value(monkeypatch, caplog):
-    from mirobody.utils.config import llm
-    from mirobody.utils.llm import utils
+    from mirobody.kernel.infra.config import llm
+    from mirobody.kernel.infra.llm import utils
 
     spec = llm.RouteSpec(alias="synthetic", model="synthetic", api_key_env="SYNTHETIC_API_KEY", base_url="")
     monkeypatch.setattr(llm, "route_candidates", lambda surface: [spec])

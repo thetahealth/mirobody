@@ -27,7 +27,7 @@ counts and keys, never what the person takes.
 
 Storage (``MedicationStore``, ``DoseLogStore``) and terminology lookup
 (``Terminology``) are ports the consumer implements; this module ships no
-drug database. Pure: stdlib plus ``mirobody.units`` and ``mirobody.kernel.series``.
+drug database. Pure: stdlib plus ``mirobody.kernel.units`` and ``mirobody.kernel.series``.
 """
 
 from __future__ import annotations
@@ -42,8 +42,7 @@ from datetime import date, datetime, timedelta, tzinfo
 from importlib import resources
 from typing import Literal, NamedTuple, Protocol
 
-from mirobody import units
-from . import query
+from . import query, units
 from .series import day_bounds_ms, stable_hash, zone
 
 MS = 1000

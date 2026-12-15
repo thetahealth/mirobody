@@ -23,7 +23,7 @@ import unicodedata
 from functools import lru_cache
 from importlib import resources
 
-from mirobody.zh_fold import fold_to_hans
+from mirobody.kernel.zh_fold import fold_to_hans
 
 from .fold import name_key
 

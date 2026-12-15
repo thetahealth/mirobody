@@ -30,11 +30,11 @@ from .registry import llm_client, llm_client_names
 from mirobody.kernel import query
 from mirobody.kernel.series import offset_name, zone
 from mirobody.kernel.ops import is_driver_exception
-from mirobody.utils.i18n import localize
-from mirobody.utils.req_ctx import get_req_ctx
-from mirobody.utils.config import global_config, safe_read_cfg
-from mirobody.utils.config.llm import chat_entries, default_model
-from mirobody.utils.llm.answering import answering
+from mirobody.kernel.i18n import localize
+from mirobody.kernel.req_ctx import get_req_ctx
+from mirobody.kernel.infra.config import global_config, safe_read_cfg
+from mirobody.kernel.infra.config.llm import chat_entries, default_model
+from mirobody.kernel.infra.llm.answering import answering
 
 from . import harness
 from .errors import AgentError, ConfigError, client_safe_error
@@ -64,7 +64,7 @@ def _zone(name: str | None) -> str:
     profile: `CST` or `Etc/Unknown` failed every turn in the system prompt,
     and an offset the record tools read as +08:00 put the prompt's "now" in
     the default zone, a day boundary away from the tools' "today"."""
-    from mirobody.utils.config import get_default_timezone
+    from mirobody.kernel.infra.config import get_default_timezone
 
     for candidate in (name, get_default_timezone()):
         if not candidate:
@@ -81,7 +81,7 @@ def _zone(name: str | None) -> str:
 def _route(model: str) -> Any:
     """The resolved route (`config.llm.RouteSpec`) of the chat entry `model`,
     or None when it is not one."""
-    from mirobody.utils.config.llm import resolve_named
+    from mirobody.kernel.infra.config.llm import resolve_named
 
     return resolve_named(model) if model in chat_entries() else None
 
@@ -448,7 +448,7 @@ class MirobodyAgent:
         """
         if (getattr(client, "profile", None) or {}).get("image_inputs") is False:
             return False
-        from mirobody.utils.config.served import sees, served_vision
+        from mirobody.kernel.infra.config.served import sees, served_vision
 
         spec = _route(model)
         if spec is None:
@@ -464,7 +464,7 @@ class MirobodyAgent:
         KV cache reads a prompt at a quarter of the speed on x86), so the
         server, not the entry, says how much fits. A copy: the next turn asks
         again, and a server restarted with another preset is followed."""
-        from mirobody.utils.config.served import served_context
+        from mirobody.kernel.infra.config.served import served_context
 
         profile = getattr(client, "profile", None) or {}
         window = profile.get("max_input_tokens")
@@ -487,7 +487,7 @@ class MirobodyAgent:
         then waits for the load with no sign of life: 14 minutes, measured on
         a 4-core CPU on the first start (2026-10-07). An `unloaded` model is
         left to the request, which is what starts its load."""
-        from mirobody.utils.config.served import still_loading
+        from mirobody.kernel.infra.config.served import still_loading
 
         return still_loading(_route(model))
 

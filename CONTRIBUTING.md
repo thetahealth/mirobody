@@ -74,7 +74,7 @@ the mail client.
     you had broken something. The real gates:
 
     ```bash
-    pip install -e '.[app,test]'    # everything
+    pip install -e '.[app,test]' -c docker/constraints.txt   # everything, at the versions CI tests
 
     pytest                # the tests this repo ships: the resolver
                           # benchmark and the cross-language identity gate
@@ -174,8 +174,8 @@ behaviour the code had not had for a year.
 ### Docstrings
 
 Module docstrings say what the module is *and what it is not* when confusion is
-likely — e.g. `utils/crypto.py` states it is AES-GCM for stored values, not the
-Fernet encrypter in `utils/config/encrypt.py`. Public functions document the contract
+likely — e.g. `kernel/infra/crypto.py` states it is AES-GCM for stored values, not the
+Fernet encrypter in `kernel/infra/config/encrypt.py`. Public functions document the contract
 callers depend on, not the implementation.
 
 ### Verify before you assert

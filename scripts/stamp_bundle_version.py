@@ -35,7 +35,7 @@ import hashlib
 import sys
 import tarfile
 
-from mirobody._bundle import BUNDLE_PATH, VERSION_MEMBER, bundle_version
+from mirobody.kernel.bundle import BUNDLE_PATH, VERSION_MEMBER, bundle_version
 
 
 def content_digest(path: str) -> str:

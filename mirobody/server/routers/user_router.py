@@ -8,14 +8,14 @@ from fastapi import APIRouter, Depends, Header
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from mirobody import standardize
 from mirobody.user.auth.jwt import ACCESS_TOKEN_TYPE, validator_from_config
 from mirobody.server.auth import verify_token
 from mirobody.server.envelope import err, failed, ok
-from mirobody.utils import execute_query
-from mirobody.utils.config import get_default_timezone, global_config
+from mirobody.kernel.infra import execute_query
+from mirobody.kernel.infra.config import get_default_timezone, global_config
 from mirobody.user import care_circle as cc
 from mirobody.user.user import get_user
+from mirobody.kernel.local_day import zone_for
 from mirobody.kernel.ops import is_driver_exception
 
 logger = logging.getLogger(__name__)
@@ -81,7 +81,7 @@ def _is_zone(tz: str) -> bool:
     """Whether `tz` is a zone the record's days can be cut in. An unknown one
     used to be stored and then read as UTC wherever a day was computed."""
     try:
-        standardize.zone_for(tz)
+        zone_for(tz)
     except ValueError:
         return False
     return True

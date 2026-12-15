@@ -44,10 +44,11 @@ from functools import lru_cache
 from datetime import date, datetime
 from typing import Any
 
-from mirobody import standardize, units
-from mirobody.kernel import metrics, quality, series
+from mirobody import standardize
+from mirobody.kernel import metrics, quality, series, units
+from mirobody.kernel.local_day import local_day, resolve_tz, window_for, zone_for
 from mirobody.kernel.ops import is_driver_exception
-from mirobody.utils import db
+from mirobody.kernel.infra import db
 
 logger = logging.getLogger(__name__)
 
@@ -180,7 +181,7 @@ class Draft:
     shows. `observed_start` is required; a naive datetime is wall clock in
     `tz` (a report's "2026-03-04 08:15"), an aware one is an instant. `tz`
     is what the SOURCE said about its zone, resolved against the person's
-    own by `standardize.resolve_tz`; empty means "the source did not say".
+    own by `local_day.resolve_tz`; empty means "the source did not say".
     """
 
     name_text: str
@@ -266,8 +267,8 @@ def _placed(draft: Draft, user_tz: str) -> tuple[str, str, datetime, datetime]:
     """`(tz, tz_source, start, end)` of a draft that has a start: its zone, and
     its times as aware instants, a naive time being wall clock in that zone.
     An instant's end is its start."""
-    tz, tz_source = standardize.resolve_tz(draft.tz, user_tz)
-    zone = standardize.zone_for(tz)
+    tz, tz_source = resolve_tz(draft.tz, user_tz)
+    zone = zone_for(tz)
     start = draft.observed_start if draft.observed_start.tzinfo else draft.observed_start.replace(tzinfo=zone)
     end = draft.observed_end if draft.observed_end is not None else start
     end = end if end.tzinfo else end.replace(tzinfo=zone)
@@ -321,7 +322,7 @@ def prepare(
     side = standardize.heading_side(name, _clean(draft.panel_text))
     local_key = f"{name_key}|{unit_part}" + (f"|{side}" if side else "")
     stream_key = f"{local_key}|{provenance.source_kind}:{provenance.vendor or ''}"
-    window = draft.window or standardize.window_for(name)
+    window = draft.window or window_for(name)
     ref_low, ref_high = standardize.parse_range(_clean(draft.ref_text))
 
     row: dict[str, Any] = {
@@ -341,7 +342,7 @@ def prepare(
         "observed_end": end,
         "tz": tz,
         "tz_source": tz_source,
-        "local_date": standardize.local_day(start, tz, window),
+        "local_date": local_day(start, tz, window),
         "grain": grain,
         "stat": draft.stat or ("" if grain == GRAIN_INSTANT else STAT_AS_REPORTED),
         "name_text": name,
@@ -788,7 +789,7 @@ async def ingest(
     else:
         sources = [provenance] * len(drafts)
         extraction_source = provenance
-    now = now or datetime.now(tz=standardize.zone_for("UTC"))
+    now = now or datetime.now(tz=zone_for("UTC"))
 
     async with db.transaction() as tx:
         if extraction_source is not None and extraction_source.extractor:
@@ -1087,7 +1088,7 @@ async def amend(
             row_ix=old.get("row_ix"), member_of=old.get("member_of"),
             derived_from=tuple(old.get("derived_from") or ()),
         )
-        row = prepare(draft, provenance, str(user_id), user_tz, now=now or datetime.now(tz=standardize.zone_for("UTC")))
+        row = prepare(draft, provenance, str(user_id), user_tz, now=now or datetime.now(tz=zone_for("UTC")))
         unchanged_note = note is None or note == (old.get("prior_note") or "")
         if row["fingerprint"] == old["fingerprint"] and unchanged_note:
             return int(observation_id)
@@ -1114,7 +1115,7 @@ async def redate(user_id: str, source_ref: str, when: datetime, *, user_tz: str 
     rows = await _select_by_source(user_id, source_ref)
     moved = skipped = 0
     for r in rows:
-        target = when if when.tzinfo else when.replace(tzinfo=standardize.zone_for(r["tz"]))
+        target = when if when.tzinfo else when.replace(tzinfo=zone_for(r["tz"]))
         if r["observed_start"] == target and r["observed_end"] == target:
             skipped += 1
             continue
@@ -1596,7 +1597,7 @@ async def legacy_present(rows: list[dict[str, Any]]) -> list[bool]:
     the new model would reject is not present."""
     present = [False] * len(rows)
     zones: dict[str, str] = {}
-    now = datetime.now(tz=standardize.zone_for("UTC"))
+    now = datetime.now(tz=zone_for("UTC"))
     async with db.transaction() as tx:
         for ix, r in enumerate(rows):
             uid = str(r.get("user_id") or "")

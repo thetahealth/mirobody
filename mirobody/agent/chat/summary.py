@@ -7,14 +7,13 @@ Automatically selects the best available LLM provider.
 
 import json
 import logging
-from datetime import datetime
 from typing import Any
 from mirobody.agent.wire.blocks import answer_text, upgrade
 from mirobody.kernel.citations import strip as strip_citations
 from mirobody.kernel.ops import is_driver_exception
-from mirobody.utils import execute_query
-from mirobody.utils.llm import async_get_text_completion
-from mirobody.utils.llm_output import strip_code_fence, strip_wrapping
+from mirobody.kernel.infra import execute_query
+from mirobody.kernel.infra.llm import async_get_text_completion
+from mirobody.kernel.llm_output import strip_code_fence, strip_wrapping
 
 logger = logging.getLogger(__name__)
 
@@ -132,8 +131,8 @@ async def generate_and_save_summary(user_id: str, session_id: str, provider: str
         
         summary = await generate_summary(conversation_text.strip(), provider=provider)
 
-        await save_conversation_summary(user_id, session_id, summary)
-
+        if not await save_conversation_summary(user_id, session_id, summary):
+            return None
         logger.info("conversation summary saved: session=%s chars=%d", session_id, len(summary))
         return {"event": "summary_generated", "session_id": session_id, "summary": summary}
 
@@ -145,32 +144,30 @@ async def generate_and_save_summary(user_id: str, session_id: str, provider: str
 #-----------------------------------------------------------------------------
 
 async def save_conversation_summary(user_id: str, session_id: str, summary: str) -> bool:
+    """Title a session that has no title yet; True if this call wrote it.
+
+    The only writer of `th_sessions.summary`. A title, once set, stays: the
+    sidebar keeps the name a person last saw, and a title someone gives a
+    session is not replaced by a generated one. `/api/session` creates the row
+    with an empty title, so this fills it rather than inserting one: an upload
+    used to insert its own row with no `query_user_id` and a ten-character
+    "file: ..." title that kept the generated one from ever being written.
+    The condition is in the statement, so two turns titling at once leave the
+    first title, not whichever wrote last.
+    """
     try:
-        logger.info("saving conversation summary: session=%s chars=%d", session_id, len(summary))
-
-        summary_sql = """
-            INSERT INTO th_sessions (
-                user_id, session_id, summary, created_at, in_use
-            )
-            VALUES (:user_id, :session_id, :summary, :created_at, :in_use) 
-            ON CONFLICT (session_id) DO UPDATE SET
-                summary = EXCLUDED.summary,
-                in_use = TRUE
+        rows = await execute_query(
+            """
+            UPDATE th_sessions SET summary = :summary, in_use = TRUE
+            WHERE session_id = :session_id AND user_id = :user_id
+              AND (summary IS NULL OR summary IN ('', 'New Session'))
             RETURNING session_id
-        """
-
-        await execute_query(
-            summary_sql,
-            params={
-                "user_id": user_id,
-                "session_id": session_id,
-                "summary": summary,
-                "created_at": datetime.now(),
-                "in_use": True,
-            }
+            """,
+            params={"user_id": user_id, "session_id": session_id, "summary": summary},
         )
-
-        return True
+        written = bool(rows)
+        logger.info("conversation summary: session=%s chars=%d written=%s", session_id, len(summary), written)
+        return written
 
     except Exception as e:
         logger.error("saving conversation summary failed: error_type=%s", type(e).__name__,

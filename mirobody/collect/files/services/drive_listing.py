@@ -20,7 +20,7 @@ async def regenerate_file_url(file_key: str, content_type: str = "application/oc
     `content_type`; "" when none can be made."""
     if not file_key:
         return ""
-    from mirobody.utils.config.storage import get_storage_client
+    from mirobody.kernel.infra.config.storage import get_storage_client
 
     try:
         url, err = await get_storage_client().generate_signed_url(

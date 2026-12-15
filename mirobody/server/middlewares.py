@@ -7,7 +7,7 @@ from typing import Any
 from collections.abc import Awaitable, Callable
 
 from psycopg_pool import AsyncConnectionPool
-from mirobody.utils.ephemeral import EphemeralStore
+from mirobody.kernel.infra.ephemeral import EphemeralStore
 
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.responses import JSONResponse, Response
@@ -15,13 +15,13 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from mirobody.kernel.ops import is_driver_exception
-from mirobody.standardize import zone_for
+from mirobody.kernel.local_day import zone_for
 from mirobody.server.envelope import err
-from mirobody.utils.i18n import language_from_headers
+from mirobody.kernel.i18n import language_from_headers
 
 from mirobody.user import JwtTokenValidator
 from mirobody.user.auth.bearer import aal2_required_response, bearer_subject, lacks_second_factor, mcp_resource
-from mirobody.utils.http import loggable_path, request_origin
+from mirobody.kernel.infra.http import loggable_path, request_origin
 
 logger = logging.getLogger(__name__)
 
@@ -223,12 +223,12 @@ class JwtMiddleware(BaseHTTPMiddleware):
 
         if request.state.user_id > 0:
             ctx["user_id"] = request.state.user_id
-            # What `utils/log.py` reads from the context besides the trace id.
+            # What `kernel/infra/log.py` reads from the context besides the trace id.
             # A capability path (/mcp/<token>, /api/share/<id>) is digested.
             ctx["path"] = loggable_path(request.url.path)
             ctx["method"] = request.method
 
-            # Get user's language. Parsed by `utils.i18n`, which the WebSocket
+            # Get user's language. Parsed by `kernel.i18n`, which the WebSocket
             # upload handshake also calls: this used to be the only copy, and
             # the socket had no language at all.
             request.state.language = language_from_headers(request.headers)
@@ -243,7 +243,7 @@ class JwtMiddleware(BaseHTTPMiddleware):
                     ctx["timezone"] = request.state.timezone
                     break
 
-        from mirobody.utils.req_ctx import REQ_CTX
+        from mirobody.kernel.req_ctx import REQ_CTX
         REQ_CTX.set(ctx)
 
         #-------------------------------------------------

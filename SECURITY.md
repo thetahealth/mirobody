@@ -98,7 +98,7 @@ others:
 - **The device-credential key is `DATABASE_DECRYPTION_KEY`, a third value
   from `CONFIG_ENCRYPTION_KEY` and `PG_ENCRYPTION_KEY`.** It backs the
   AES-GCM encryption of device credentials and OAuth tokens
-  (`mirobody/utils/crypto.py`); `config.devices.yaml` ships it under the same
+  (`mirobody/kernel/infra/crypto.py`); `config.devices.yaml` ships it under the same
   `REPLACE_THIS_VALUE_IN_PRODUCTION` placeholder. `deploy.sh` generates it
   like the other secrets on a fresh install. On an existing database it
   leaves `.env` alone instead: the YAML placeholder is already the value in

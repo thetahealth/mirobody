@@ -115,7 +115,7 @@ PG_TIMEOUT: 10
 JWT_KEY: {jwt_key}
 CONFIG_ENCRYPTION_KEY: {config_key}
 
-# Package-relative, which `utils/plugin_dirs.resolve_plugin_dir` turns into the
+# Package-relative, which `kernel/plugin_dirs.resolve_plugin_dir` turns into the
 # dotted name — so these resolve from site-packages, not just from a checkout.
 MCP_TOOL_DIRS:
   - mirobody/agent/tools
@@ -247,11 +247,11 @@ def _cmd_doctor(args: argparse.Namespace) -> None:
     # `dotenv` rather than a stack of its own: the configuration layer is what
     # this reads, and it arrives with either [app] or [parse]. Without the
     # guard a default install answered `mirobody doctor` with a traceback out
-    # of `utils/config/config.py`, which is the failure the guard exists for.
+    # of `kernel/infra/config/config.py`, which is the failure the guard exists for.
     _require_extra("doctor", "app", "dotenv", "the configuration stack")
 
-    from mirobody.utils.config import Config
-    from mirobody.utils.config.doctor import format_report, provider_report
+    from mirobody.kernel.infra.config import Config
+    from mirobody.kernel.infra.config.doctor import format_report, provider_report
 
     async def configure() -> None:
         await Config.init(yaml_filenames=args.configs)
@@ -264,7 +264,7 @@ def _cmd_doctor(args: argparse.Namespace) -> None:
         # reported "no model" for it. Without a database it says nothing,
         # and does not wait the driver's 75 s to say it.
         try:
-            from mirobody.utils.config import settings
+            from mirobody.kernel.infra.config import settings
 
             await asyncio.wait_for(settings.apply(), timeout=5)
         except Exception:
@@ -321,7 +321,7 @@ def _cmd_migrate_observations(args: argparse.Namespace) -> None:
     and drop it once every row is proven moved. Bounded and safe to re-run;
     see `collect/migrate_observations.py`."""
     _require_extra("migrate-observations", "app", "sqlalchemy", "the database layer")
-    from mirobody.utils.config import Config
+    from mirobody.kernel.infra.config import Config
     from mirobody.collect.migrate_observations import RETIRED, migrate
 
     asyncio.run(Config.init(yaml_filenames=args.configs))
@@ -367,7 +367,7 @@ def _cmd_migrate_genotypes(args: argparse.Namespace) -> None:
     """Publish 1.5.1 raw genotype rows without inventing normalized calls."""
     _require_extra("migrate-genotypes", "app", "sqlalchemy", "the database layer")
     from mirobody.collect.migrate_genotypes import migrate
-    from mirobody.utils.config import Config
+    from mirobody.kernel.infra.config import Config
 
     asyncio.run(Config.init(yaml_filenames=args.configs))
     counts = asyncio.run(migrate(user_id=args.user or None, max_users=args.max_users))
@@ -382,8 +382,8 @@ def _cmd_recode(args: argparse.Namespace) -> None:
     """Replay the coding of every stored observation under the installed
     vocabulary and the current rules and aliases; see `observations.recode`."""
     _require_extra("recode", "app", "sqlalchemy", "the database layer")
-    from mirobody.utils.config import Config
-    from mirobody.utils import execute_query
+    from mirobody.kernel.infra.config import Config
+    from mirobody.kernel.infra import execute_query
     from mirobody.collect.observations import recode
 
     async def run() -> None:
@@ -464,8 +464,7 @@ def _cmd_resolve(args: argparse.Namespace) -> None:
     if args.symptom or args.condition:
         _print_icpc3(args.terms, width, condition=args.condition)
         return
-    from mirobody.engine import get_resolver
-    from mirobody.engine.resolver import unresolved_reason
+    from mirobody.kernel.resolver import get_resolver, unresolved_reason
 
     try:
         resolver = get_resolver()   # first call pays the bundle load (~seconds)
@@ -518,7 +517,7 @@ def _cmd_parse(args: argparse.Namespace) -> None:
     """
     _require_extra("parse", "parse", "pypdfium2", "the document extraction stack")
 
-    from mirobody.engine import parse_file
+    from mirobody.documents.parse import parse_file
 
     if not os.path.isfile(args.file):
         sys.exit(f"mirobody parse: no such file: {args.file}")
@@ -658,8 +657,8 @@ async def _store_export(args: argparse.Namespace) -> dict[str, int]:
     from mirobody.kernel import decoders
     from mirobody.kernel.decoders import apple, apple_export
     from mirobody.standardize import AggregateIndicatorService
-    from mirobody.utils import execute_query
-    from mirobody.utils.config import Config
+    from mirobody.kernel.infra import execute_query
+    from mirobody.kernel.infra.config import Config
 
     await Config.init(yaml_filenames=args.config)
     user = str(args.into)

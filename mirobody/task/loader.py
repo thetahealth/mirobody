@@ -16,7 +16,7 @@ import logging
 import os
 
 from mirobody.kernel.ops import is_driver_exception
-from mirobody.utils.plugin_dirs import import_plugin_module, resolve_plugin_dir
+from mirobody.kernel.plugin_dirs import import_plugin_module, resolve_plugin_dir
 
 logger = logging.getLogger(__name__)
 
@@ -44,7 +44,7 @@ def _load_tasks_from_directory(dir: str, skip: set[str] | None = None) -> None:
     if not target:
         return
 
-    # Same resolution as MCP tools and chat agents: see utils/plugin_dirs.py
+    # Same resolution as MCP tools and chat agents: see kernel/plugin_dirs.py
     # for why the path-string-to-module-name rule this replaces was unsound.
     target, module_prefix = resolve_plugin_dir(target)
 

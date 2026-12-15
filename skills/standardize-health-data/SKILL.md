@@ -55,7 +55,7 @@ key. Ask the user for a key only if they want `mirobody parse` itself.
 | A document: PDF, photo, Excel, Word, PowerPoint, CSV, text | `mirobody parse <file>` |
 | An Apple Health `export.zip` or `export.xml` | `mirobody import apple <path> --out facts.jsonl` |
 | A symptom or a diagnosis in words | `resolve_symptom(text)` / `resolve_condition(text)` |
-| A unit to normalize or convert | `mirobody.units` |
+| A unit to normalize or convert | `mirobody.kernel.units` |
 | A FHIR Observation for another system | `standardize_reading(name, value, unit)` |
 | A report to explain to the person it belongs to | Sections 1 and 8 |
 | Garmin, Oura or WHOOP data | Connect the device to a running Mirobody (the `mirobody` skill); there is no standalone export reader |
@@ -83,7 +83,7 @@ name is two codes depending on what was measured**. Pass the value and unit
 whenever the source prints them:
 
 ```python
-from mirobody.engine import resolve, resolve_reading
+from mirobody import resolve, resolve_reading
 
 resolve("total cholesterol").loinc                          # '2093-3'   [Mass/volume], the common default
 resolve_reading("total cholesterol", "5.0", "mmol/L").loinc  # '14647-2'  [Moles/volume]: the unit picked the code
@@ -179,7 +179,7 @@ first, and send a diagnosis to `resolve_condition`, not `resolve_symptom`.
 ## 5. Units
 
 ```python
-from mirobody.units import normalize_unit, unit_family, convert_value, parse_value_unit
+from mirobody.kernel.units import normalize_unit, unit_family, convert_value, parse_value_unit
 
 normalize_unit("mmol/l")                 # 'mmol/L'    UCUM spelling
 normalize_unit("10^9/L")                 # '10*9/L'
@@ -198,7 +198,7 @@ the argument: the bridge is the molar mass of what that code measures.
 ## 6. A FHIR Observation
 
 ```python
-from mirobody.engine import standardize_reading
+from mirobody import standardize_reading
 standardize_reading("血红蛋白", "13.5", "g/dL")
 ```
 

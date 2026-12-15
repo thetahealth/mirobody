@@ -38,7 +38,9 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Protocol
 
-from . import detect, render
+from mirobody.kernel import file_types
+
+from mirobody.kernel.infra import render
 
 logger = logging.getLogger(__name__)
 
@@ -768,7 +770,7 @@ def pptx_text_sync(data: bytes) -> str:
 
 
 async def office_text(data: bytes, which: str) -> str:
-    return await asyncio.to_thread(docx_text_sync if which == detect.KIND_DOCX else pptx_text_sync, data)
+    return await asyncio.to_thread(docx_text_sync if which == file_types.KIND_DOCX else pptx_text_sync, data)
 
 
 # --- text ----------------------------------------------------------------------------
@@ -813,7 +815,7 @@ async def extract_text(
     dpi: int = RENDER_DPI,
     ocr_concurrency: int = OCR_CONCURRENCY,
 ) -> str:
-    """The text of one document, by `detect.kind`; ``""`` when nothing here reads
+    """The text of one document, by `file_types.kind`; ``""`` when nothing here reads
     that kind (or ``kinds`` excludes it). Cached by content digest for the kinds
     that cost a parser or a model call, never for plain text and never when
     pages are missing (`PartialText`). The PDF knobs (scan threshold, render
@@ -824,29 +826,29 @@ async def extract_text(
     # `TypeError: Invalid input type 'bytearray'`, so EVERY PDF uploaded through
     # the product failed to extract, on every key. Normalised here because this
     # is the one entry every `kind` goes through; the storage backends
-    # (`utils/config/storage/local.py`, `aliyun.py`) each already do the same
+    # (`kernel/infra/config/storage/local.py`, `aliyun.py`) each already do the same
     # conversion for their own consumer, which is how the type was known and
     # this door still missed.
     if isinstance(data, (bytearray, memoryview)):
         data = bytes(data)
 
-    which = detect.kind(filename, content_type, data)
+    which = file_types.kind(filename, content_type, data)
     if which is None or (kinds is not None and which not in kinds):
         return ""
-    if which == detect.KIND_TEXT:
+    if which == file_types.KIND_TEXT:
         return decode_text(data)
     key = digest(data) if cache is not None else None
     if key is not None:
         cached = await cache.get(key)
         if cached is not None:
             return cached
-    if which == detect.KIND_PDF:
+    if which == file_types.KIND_PDF:
         text = await pdf_text(data, ocr=ocr, tables=tables, min_page_text=min_page_text, dpi=dpi, concurrency=ocr_concurrency)
-    elif which == detect.KIND_IMAGE:
+    elif which == file_types.KIND_IMAGE:
         if ocr is None:
             return ""
-        text = await image_text(data, detect.image_mime(filename, content_type, data), ocr=ocr)
-    elif which == detect.KIND_XLSX:
+        text = await image_text(data, file_types.image_mime(filename, content_type, data), ocr=ocr)
+    elif which == file_types.KIND_XLSX:
         text = await xlsx_text(data)
     else:
         text = await office_text(data, which)

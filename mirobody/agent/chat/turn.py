@@ -54,11 +54,11 @@ from mirobody.agent.wire.blocks import (
 
 from mirobody.kernel.ops import is_driver_exception
 from mirobody.user.care_circle import CareCircleDenied, resolve_subject, shared_with_me
-from mirobody.utils import execute_query, safe_read_cfg
-from mirobody.utils.sse import heartbeat_seconds
-from mirobody.utils.config import get_default_timezone
-from mirobody.utils.i18n import localize
-from mirobody.utils.tasks import spawn
+from mirobody.kernel.infra import execute_query, safe_read_cfg
+from mirobody.kernel.infra.sse import heartbeat_seconds
+from mirobody.kernel.infra.config import get_default_timezone
+from mirobody.kernel.i18n import localize
+from mirobody.kernel.tasks import spawn
 
 logger = logging.getLogger(__name__)
 
@@ -132,7 +132,7 @@ async def run(params: ChatStreamRequest) -> AsyncGenerator[dict[str, Any], None]
         # The title comes from the user's question alone, so it need not wait
         # for the answer: the sidebar fills in seconds earlier this way. Except
         # on a local model, where it would take half of the model the answer
-        # is written by, and waits for it (`utils/llm/answering.py`).
+        # is written by, and waits for it (`kernel/infra/llm/answering.py`).
         if saved:
             spawn(_summarize_once(params.user_id, params.session_id))
 
@@ -217,7 +217,11 @@ async def _save_answer(params: ChatStreamRequest, reply_id: str, transcript: lis
 
 
 async def _summarize_once(user_id: str, session_id: str) -> None:
-    """Fire-and-forget summary generation; skip if the session already has one."""
+    """Title an untitled session, in the background.
+
+    This read only spares a model call on a session that has a title;
+    `save_conversation_summary` decides whether a title is written.
+    """
     try:
         result = await execute_query(
             "SELECT summary FROM th_sessions "
@@ -226,8 +230,8 @@ async def _summarize_once(user_id: str, session_id: str) -> None:
         )
         if result and (not result[0].get("summary") or result[0].get("summary") == "New Session"):
             from mirobody.agent.chat.summary import generate_and_save_summary
-            await generate_and_save_summary(user_id=user_id, session_id=session_id, provider=None)
-            logger.info("Summary generated (session=%s)", session_id)
+            if await generate_and_save_summary(user_id=user_id, session_id=session_id, provider=None):
+                logger.info("Summary generated (session=%s)", session_id)
     except Exception as e:
         logger.error("summary generation failed: error_type=%s", type(e).__name__,
                      exc_info=not is_driver_exception(e))
@@ -323,7 +327,7 @@ async def _pump(
     queue: asyncio.Queue = asyncio.Queue()
     spawn(_accumulate(blocks, params, queue))
 
-    # Silence-triggered keepalive (see `utils/sse.py` for why it must be
+    # Silence-triggered keepalive (see `kernel/infra/sse.py` for why it must be
     # silence-triggered and how short the interval has to be). A `heartbeat`
     # block rather than an SSE comment, because blocks are the unit here.
     interval = heartbeat_seconds(read=safe_read_cfg)

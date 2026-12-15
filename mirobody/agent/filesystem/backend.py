@@ -61,9 +61,9 @@ from deepagents.backends.protocol import (
 )
 
 from mirobody.kernel.ops import is_driver_exception
-from mirobody.utils.db import execute_query
+from mirobody.kernel.infra.db import execute_query
 from .coercion import coerce_to_int
-from mirobody.documents import detect
+from mirobody.kernel import file_types
 from .naming import MULTIMODAL_EXTS
 
 logger = logging.getLogger(__name__)
@@ -230,7 +230,7 @@ class PgFilesystemBackend(BackendProtocol):
 
     async def _get_from_storage(self, key: str) -> bytes | None:
         try:
-            from mirobody.utils.config.storage.factory import get_storage_client
+            from mirobody.kernel.infra.config.storage.factory import get_storage_client
             content, err = await get_storage_client().get(key)
         except Exception as e:
             logger.error("object storage read failed: error_type=%s", type(e).__name__,
@@ -593,7 +593,7 @@ class PgFilesystemBackend(BackendProtocol):
 #: the extract branch even though `extract_text` reads it, and `.xls`/`.ppt`/
 #: `.xlsb` were present without `.doc`, which is arbitrary. `documents` decides
 #: what a document is; this module decides what to do with one.
-_TEXT_DOC_EXTS = frozenset(detect.DOCUMENT_SUFFIXES)
+_TEXT_DOC_EXTS = frozenset(file_types.DOCUMENT_SUFFIXES)
 _IMAGE_EXTS = frozenset({".png", ".jpg", ".jpeg", ".gif", ".webp", ".heic", ".heif"})
 
 _NO_VISION_TEXT = (

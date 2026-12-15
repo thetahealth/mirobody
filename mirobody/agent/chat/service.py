@@ -23,9 +23,9 @@ from mirobody.user import JwtTokenValidator
 from mirobody.user.auth.bearer import bearer_subject
 from mirobody.user.user import get_user_info
 from mirobody.user.care_circle import beneficiary_users
-from mirobody.utils.req_ctx import update_req_ctx
-from mirobody.utils.sse import sse_headers
-from mirobody.utils import json_response_with_code, json_response, global_config, Request, Response, StreamingResponse, Route
+from mirobody.kernel.req_ctx import update_req_ctx
+from mirobody.kernel.infra.sse import sse_headers
+from mirobody.kernel.infra import json_response_with_code, json_response, global_config, Request, Response, StreamingResponse, Route
 
 logger = logging.getLogger(__name__)
 
@@ -380,7 +380,7 @@ class ChatService:
                 logger.warning("no profile zone or language for a chat: user_id=%s", user_id)
             else:
                 if "timezone" not in params:
-                    from mirobody.utils.config import get_default_timezone
+                    from mirobody.kernel.infra.config import get_default_timezone
                     params["timezone"] = user_info.timezone if user_info.timezone else get_default_timezone()
                 if "language" not in params:
                     params["language"] = user_info.language if user_info.language else "en"
@@ -422,7 +422,7 @@ class ChatService:
         # the real clock as if it had been honoured.
         if body.as_of:
             from mirobody.agent.clock import eval_as_of_enabled, parse_as_of
-            from mirobody.utils.config import get_default_timezone
+            from mirobody.kernel.infra.config import get_default_timezone
 
             if not eval_as_of_enabled():
                 return json_response_with_code(

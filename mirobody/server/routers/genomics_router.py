@@ -13,7 +13,7 @@ from fastapi.responses import StreamingResponse
 from mirobody.agent.tools.genetic_service import GeneticService
 from mirobody.server.auth import subject_for, verify_token
 from mirobody.server.envelope import ErrorResponse, StandardResponse
-from mirobody.utils import execute_query
+from mirobody.kernel.infra import execute_query
 
 logger = logging.getLogger(__name__)
 

@@ -82,7 +82,9 @@ jobs:
 
     - name: Full suite and the import contracts
       run: |
-        pip install -e '.[app,test]'
+        # The versions the image ships (docker/constraints.txt), not whatever
+        # is newest today: what this suite passes on is what users run.
+        pip install -e '.[app,test]' -c docker/constraints.txt
         pytest -q
         python demo/test_export.py
         python -m unittest discover -s benchmarks/genomics -p 'test_*.py'

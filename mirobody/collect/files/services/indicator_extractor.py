@@ -39,8 +39,8 @@ from mirobody.collect.files.services.table_indicators import (
     value_key,
     without_rows,
 )
-from mirobody.utils.coerce import parse_date
-from mirobody.utils.req_ctx import request_language
+from mirobody.kernel.coerce import parse_date
+from mirobody.kernel.req_ctx import request_language
 
 logger = logging.getLogger(__name__)
 
@@ -295,7 +295,7 @@ class IndicatorExtractor:
         """
         if not original_text or not original_text.strip():
             return ""
-        from mirobody.utils.llm import async_get_structured_output
+        from mirobody.kernel.infra.llm import async_get_structured_output
 
         answer = await async_get_structured_output(
             messages=[
@@ -436,7 +436,7 @@ class IndicatorExtractor:
     @staticmethod
     async def _llm_extract_one(original_text: str, language: str, *, remainder: bool = False) -> dict | None:
         """One request: the whole text given, `indicators` and `content_info`, or None."""
-        from mirobody.utils.llm import async_get_structured_output
+        from mirobody.kernel.infra.llm import async_get_structured_output
 
         note = f"{REMAINDER_NOTE}\n\n" if remainder else ""
         messages = [

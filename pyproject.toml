@@ -17,7 +17,7 @@ authors = [
 description = "Mirror your body in data: one standardized, self-hosted record of your lab reports, wearables and genetics, with every number traced to its source."
 readme = "README.md"
 # 3.12+ is a hard floor, not a preference: the codebase uses PEP 701 f-strings
-# (nested same-type quotes, e.g. utils/config/config.py), which are a SyntaxError
+# (nested same-type quotes, e.g. kernel/infra/config/config.py), which are a SyntaxError
 # on 3.11 — the package cannot even be imported there.
 requires-python = ">=3.12"
 # What people actually search PyPI for; the vocabulary names are the moat.
@@ -57,14 +57,14 @@ classifiers = [
 # lying about it.
 #
 # So: base is what `resolve()` and the vocabulary modules actually need, which
-# is numpy and nothing else (measured — `import mirobody.engine` pulls zero
-# third-party packages; numpy is imported inside `OfflineResolver.__init__`).
+# is numpy and nothing else (measured: `import mirobody.kernel.resolver` pulls
+# zero third-party packages; numpy is imported inside `OfflineResolver.__init__`).
 dependencies = [
-    # ② Standardize. `_bundle` and `_strtab` read the shipped offset arrays with
-    # it, and the resolver builds its lookup orders from them. It went
-    # undeclared for a long time and worked only because pandas (since
-    # removed) happened to pull it in, i.e. `mirobody resolve` depended on a
-    # transitive accident.
+    # The resolver. `kernel.bundle` and `kernel._strtab` read the shipped
+    # offset arrays with it, and the resolver builds its lookup orders from
+    # them. It went undeclared for a long time and worked only because pandas
+    # (since removed) happened to pull it in, i.e. `mirobody resolve` depended
+    # on a transitive accident.
     "numpy",
     # zoneinfo's data where the OS has none. Without it a Windows library
     # install resolved no named zone, UTC included, and the minimal test
@@ -137,7 +137,7 @@ parse = [
     "python-pptx>=1.0",
     # The engine's own model access, via direct SDKs. The agent FRAMEWORK stack
     # (LangChain, deepagents) is a different thing and lives in [app].
-    "azure-identity>=1.15.0",  # Azure OpenAI WIF token provider (utils/config/llm.py)
+    "azure-identity>=1.15.0",  # Azure OpenAI WIF token provider (kernel/infra/config/llm.py)
     "openai>=2.11.0",
     # `_build_anthropic` did a bare `import anthropic` that only resolved
     # because langchain-anthropic dragged it in, so configuring an Anthropic key
@@ -149,22 +149,22 @@ parse = [
     # parameters against the installed signature rather than a hardcoded list,
     # and the next removal costs a DEBUG line instead of an outage.
     "anthropic>=1.5",
-    # `utils/config` is on the parse path (the client factory reads config), and
+    # `kernel/infra/config` is on the parse path (the client factory reads config), and
     # it needs these three.
     "python-dotenv",
-    # Uses only the modern YAML() API (utils/config/config.py); load+dump of
+    # Uses only the modern YAML() API (kernel/infra/config/config.py); load+dump of
     # the real config.yaml verified on 0.19, so no upper cap.
     "ruamel.yaml>=0.17",
     "cryptography",
-    # `utils/net.fetch_bounded`, the bounded downloader a library consumer
+    # `kernel/infra/net.fetch_bounded`, the bounded downloader a library consumer
     # fetches caller-supplied URLs with.
     "aiohttp",
-    # `utils/http.py` is built on Starlette's Request/Response and
-    # `utils/__init__` re-exports them, so importing anything under utils needs
-    # it. (FastAPI is a web *framework* and stays in [app].)
+    # `kernel/infra/http.py` is built on Starlette's Request/Response and
+    # `kernel/infra/__init__` re-exports them, so importing anything under
+    # kernel.infra needs it. (FastAPI is a web *framework* and stays in [app].)
     "starlette",
     "pydantic",
-    # `utils/prompts.py` — the strict Jinja renderer every prompt package uses.
+    # `kernel/infra/prompts.py` — the strict Jinja renderer every prompt package uses.
     "jinja2",
 ]
 
@@ -192,14 +192,14 @@ agent = [
     "psycopg[pool]",
     "psycopg-pool>=3.2",
     "jinja2",
-    # `utils/config` — the client factory, the checkpointer and the registry
-    # read configuration through it. `mirobody.utils` itself resolves its
-    # re-exports lazily, so importing one helper (`utils.sse`, `utils.prompts`,
+    # `kernel/infra/config` — the client factory, the checkpointer and the registry
+    # read configuration through it. `mirobody.kernel.infra` itself resolves its
+    # re-exports lazily, so importing one helper (`kernel.infra.sse`, `kernel.infra.prompts`,
     # …) pulls none of this.
     "ruamel.yaml",
     "python-dotenv",
     "cryptography",
-    # `utils/net.fetch_bounded` (see [parse]).
+    # `kernel/infra/net.fetch_bounded` (see [parse]).
     "aiohttp",
     # Model clients: the two families the shipped config.yaml uses. Every other
     # family is one `pip install` away and NOT declared here: `init_chat_model`
@@ -230,19 +230,25 @@ agent = [
     # (breaking change, May 2026) and now requires the 2.x 'steps' schema,
     # which only the >=2.0 SDK can send/parse. No upper cap.
     "google-genai>=2.0.0",
-    # Floor at 0.7.5. 0.7 is where the BackendProtocol settled: the deprecated
-    # `*_info` / `grep_raw` shims are gone (we never used them), `glob`/`grep`
-    # take `path: str | None`, `grep` gained a `max_count` cap that
-    # CompositeBackend splits across mounts, and `delete` arrived as an optional
-    # protocol method (PgFilesystemBackend does not implement it; the tool is
-    # excluded by name — see agent/agent.py `_EXCLUDED_NATIVE_TOOLS`).
+    # 0.7 is where the BackendProtocol settled: the deprecated `*_info` /
+    # `grep_raw` shims are gone (we never used them), `glob`/`grep` take
+    # `path: str | None`, `grep` gained a `max_count` cap that CompositeBackend
+    # splits across mounts, and `delete` arrived as an optional protocol method
+    # (PgFilesystemBackend does not implement it; the tool is excluded by name:
+    # see agent/agent.py `_EXCLUDED_NATIVE_TOOLS`).
     # NOTE 0.7 also DROPPED `TodoListMiddleware` from the default middleware
     # stack, so `write_todos` no longer exists unless a caller adds it back.
     # the agent intentionally does not — see agent/agent.py `_build_agent`.
-    # Floor raised to 0.7.14 on 2026-09-16; the API this repository binds
-    # (`create_deep_agent`, `HarnessProfile`, the backends, `get_model_provider`)
-    # is byte-identical across 0.7.5..0.7.14, and 0.7.14 pulls langchain 1.4.
-    "deepagents>=0.7.19",
+    # The floor is 0.7.33 for two reasons. `agent/middleware/no_vision.py`
+    # imports `deepagents.middleware.unsupported_content`, which first ships in
+    # 0.7.19. And deepagents is what brings langchain-anthropic: 0.7.33 is the
+    # first to require one (>=1.7.10) that reads a usage naming a single
+    # cache-write lifetime. Before langchain-anthropic 1.7.8 a whole (not
+    # streamed) answer that wrote to the cache through a relay to Bedrock
+    # raised TypeError (2026-12-14: 5 of 9 calls on 1.7.4, none on 1.7.10).
+    # `docker/constraints.txt` pins the versions the suite runs on, and
+    # `test_pinned_agent_stack.py` fails when a pin falls below a floor here.
+    "deepagents>=0.7.33",
     # Conversation memory: the agent graph is compiled with an AsyncPostgresSaver
     # keyed on thread_id = session_id, so LangGraph replays the real message
     # objects. This replaced a hand-rolled rebuild of history from persisted UI
@@ -331,8 +337,8 @@ include = ["mirobody", "mirobody.*"]
     "**/*.jinja",
     "**/*.so",
     # ── engine data bundles (Git LFS) ────────────────────────────────────────
-    # These are not optional extras: `mirobody.engine.resolve` — the front door
-    # of ② Standardize, and the one line the README leads with — reads
+    # These are not optional extras: `mirobody.resolve` (kernel/resolver.py), the
+    # one line the README leads with, reads
     # res/loinc/fhir_loinc_bundle.tar.gz and res/loinc/aliases_src/*.tsv
     # at import time. Until 1.0.62 only *.bin was listed here, so every published
     # wheel shipped an engine that could not resolve anything. Keep .gz/.npy/.tsv
@@ -406,7 +412,7 @@ markers = [
 #
 # The engine follows the langchain / langchain-core layering: the DATA ENGINE
 # (① Collect: collect · ② Standardize: standardize, plus the shared
-# utils/user/mcp/task infra) must stay importable without any agent framework,
+# kernel.infra/user/mcp/task infra) must stay importable without any agent framework,
 # while the AGENT LAYER (③ Agent: agent, server) is the only place LangChain
 # and friends may appear. These contracts turn that rule from a convention into
 # a CI check.
@@ -421,35 +427,13 @@ include_external_packages = true
 name = "engine is agent-framework-free (the langchain-core rule)"
 type = "forbidden"
 source_modules = [
-    # The LIBRARY — what `pip install mirobody` ships and a consumer imports.
-    "mirobody._bundle",
-    "mirobody._strtab",
-    "mirobody.engine",
-    "mirobody.lexical",
+    # The LIBRARY: what `pip install mirobody` ships and a consumer imports.
+    # A package, so every module under kernel/ is a source, a new one included.
     "mirobody.kernel",
-    "mirobody.kernel.citations",
-    "mirobody.kernel.connect",
-    "mirobody.kernel.events",
-    "mirobody.kernel.evidence",
-    "mirobody.kernel.meds",
-    "mirobody.kernel.memory",
-    "mirobody.kernel.metrics",
-    "mirobody.kernel.ops",
-    "mirobody.kernel.query",
-    "mirobody.kernel.overlay",
-    "mirobody.kernel.quality",
-    "mirobody.kernel.series",
-    "mirobody.kernel.sink",
-    "mirobody.kernel.tools",
-    "mirobody.units",
-    "mirobody.kernel.decoders",
-    "mirobody.value_scale",
-    "mirobody.zh_fold",
+    # The stages and the infrastructure under them.
     "mirobody.standardize",
-    # The rest of the engine.
     "mirobody.collect",
     "mirobody.documents",
-    "mirobody.utils",
     "mirobody.user",
     "mirobody.task",
     "mirobody.mcp",
@@ -470,52 +454,32 @@ forbidden_modules = [
 [[tool.importlinter.contracts]]
 name = "the library layer stands alone (the numpy-only rule)"
 # What makes `dependencies = ["numpy"]` true, and the only way to keep it true.
-# These modules are everything a default `pip install mirobody` is for, and
-# every import they add is a package somebody who only wanted `unit_family` has
-# to download. They may import each other and nothing else in this package —
-# `mirobody.utils` alone would put starlette, ruamel, aiohttp and cryptography
-# back in base.
-#
-# `mirobody.engine` is deliberately NOT in this list: `parse_file` reaches into
-# `utils.llm`, which is the [parse] extra, and does so inside the function so
-# `resolve` never pays for it. That seam is the exception that needs the rule
-# written down. `mirobody.standardize` codes through the engine and inherits
-# the same exemption; it is held to the agent-framework rule above instead.
+# The kernel is everything a default `pip install mirobody` is for, and every
+# import it adds is a package somebody who only wanted `unit_family` has to
+# download. Its modules may import each other and nothing else in this package.
+# `mirobody.standardize` is forbidden as well, so the vocabulary the three
+# stages share cannot come to depend on one of them. `kernel.infra` is held to
+# this contract too: it may use third-party packages, never a stage.
 type = "forbidden"
 source_modules = [
-    "mirobody._bundle",
-    "mirobody._strtab",
-    "mirobody.lexical",
     "mirobody.kernel",
-    "mirobody.kernel.citations",
-    "mirobody.kernel.connect",
-    "mirobody.kernel.events",
-    "mirobody.kernel.evidence",
-    "mirobody.kernel.meds",
-    "mirobody.kernel.memory",
-    "mirobody.kernel.metrics",
-    "mirobody.kernel.ops",
-    "mirobody.kernel.query",
-    "mirobody.kernel.overlay",
-    "mirobody.kernel.quality",
-    "mirobody.kernel.series",
-    "mirobody.kernel.sink",
-    "mirobody.kernel.tools",
-    "mirobody.units",
-    "mirobody.kernel.decoders",
-    "mirobody.value_scale",
-    "mirobody.zh_fold",
+]
+# The one kernel import of the root package: configuration reads
+# `mirobody.__version__`. The root names `documents` and `standardize` only
+# under TYPE_CHECKING and resolves its exports lazily, so importing it loads
+# no stage; this edge is ignored, not the root's.
+ignore_imports = [
+    "mirobody.kernel.infra.config.config -> mirobody",
 ]
 forbidden_modules = [
     "mirobody.agent",
-    "mirobody.engine",
     "mirobody.mcp",
     "mirobody.collect",
     "mirobody.documents",
     "mirobody.server",
+    "mirobody.standardize",
     "mirobody.task",
     "mirobody.user",
-    "mirobody.utils",
 ]
 
 [[tool.importlinter.contracts]]
@@ -527,28 +491,14 @@ name = "the library layer is stdlib + numpy (third-party packages are forbidden)
 # fails when a new dependency is missing below.
 type = "forbidden"
 source_modules = [
-    "mirobody._bundle",
-    "mirobody._strtab",
     "mirobody.kernel",
-    "mirobody.kernel.citations",
-    "mirobody.kernel.connect",
-    "mirobody.kernel.events",
-    "mirobody.kernel.evidence",
-    "mirobody.lexical",
-    "mirobody.kernel.meds",
-    "mirobody.kernel.memory",
-    "mirobody.kernel.metrics",
-    "mirobody.kernel.ops",
-    "mirobody.kernel.overlay",
-    "mirobody.kernel.quality",
-    "mirobody.kernel.query",
-    "mirobody.kernel.series",
-    "mirobody.kernel.sink",
-    "mirobody.kernel.tools",
-    "mirobody.units",
-    "mirobody.value_scale",
-    "mirobody.kernel.decoders",
-    "mirobody.zh_fold",
+]
+# The shared code that needs a database, a model client or the network. The
+# contract below keeps every other kernel module from importing it, so these
+# packages still never reach a base install.
+ignore_imports = [
+    "mirobody.kernel.infra -> *",
+    "mirobody.kernel.infra.** -> *",
 ]
 forbidden_modules = [
     "PIL",
@@ -608,36 +558,37 @@ forbidden_modules = [
 ]
 
 [[tool.importlinter.contracts]]
+name = "only the stages import kernel.infra (the rest of the kernel stays numpy-only)"
+# kernel.infra is exempt from the third-party rule above, so this is what keeps
+# a base install numpy-only: a kernel module that imported it would bring
+# SQLAlchemy, a model client or aiohttp with it. A `forbidden` contract cannot
+# say this, because kernel.infra is inside the package it would restrict.
+type = "protected"
+protected_modules = ["mirobody.kernel.infra"]
+allowed_importers = [
+    "mirobody.kernel.infra",
+    "mirobody.collect",
+    "mirobody.documents",
+    "mirobody.task",
+    "mirobody.user",
+    "mirobody.standardize",
+    "mirobody.agent",
+    "mirobody.server",
+    "mirobody.mcp",
+    "mirobody.cli",
+    "mirobody.tests",
+]
+
+[[tool.importlinter.contracts]]
 name = "engine does not import the agent layer"
 type = "forbidden"
 source_modules = [
-    # The LIBRARY — what `pip install mirobody` ships and a consumer imports.
-    "mirobody._bundle",
-    "mirobody._strtab",
-    "mirobody.engine",
-    "mirobody.lexical",
+    # The LIBRARY: what `pip install mirobody` ships and a consumer imports.
+    # A package, so every module under kernel/ is a source, a new one included.
     "mirobody.kernel",
-    "mirobody.kernel.citations",
-    "mirobody.kernel.connect",
-    "mirobody.kernel.events",
-    "mirobody.kernel.evidence",
-    "mirobody.kernel.meds",
-    "mirobody.kernel.memory",
-    "mirobody.kernel.metrics",
-    "mirobody.kernel.ops",
-    "mirobody.kernel.query",
-    "mirobody.kernel.overlay",
-    "mirobody.kernel.quality",
-    "mirobody.kernel.series",
-    "mirobody.kernel.sink",
-    "mirobody.kernel.tools",
-    "mirobody.units",
-    "mirobody.kernel.decoders",
-    "mirobody.value_scale",
-    "mirobody.zh_fold",
+    "mirobody.standardize",
     "mirobody.collect",
     "mirobody.documents",
-    "mirobody.utils",
     "mirobody.task",
 ]
 forbidden_modules = [
@@ -646,7 +597,7 @@ forbidden_modules = [
 ]
 # No documented seams remain. The health profile (`user/profile.py`) used to
 # live under agent/chat and needed two ignore entries here; it reaches the
-# model through `utils.llm`, which is engine-side, so it moved.
+# model through `kernel.infra.llm`, which is engine-side, so it moved.
 ignore_imports = []
 
 [[tool.importlinter.contracts]]

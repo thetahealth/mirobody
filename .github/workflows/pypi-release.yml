@@ -64,7 +64,7 @@ jobs:
     # what stands between that and PyPI, so it runs, and it can fail.
     - name: Install package dependencies
       run: |
-        pip install -e '.[app,test]'
+        pip install -e '.[app,test]' -c docker/constraints.txt
 
     - name: Test suite and import contracts
       run: |
@@ -170,7 +170,7 @@ jobs:
         "$VPY" -c "import mirobody; print(f'Version: {mirobody.__version__}')"
         "$VBIN/mirobody" resolve "LDL cholesterol" "hemoglobin" "血糖"
         "$VPY" -c "
-        from mirobody.engine import resolve
+        from mirobody import resolve
         r = resolve('hemoglobin')
         assert r.resolved and r.loinc, f'offline resolve is broken in the wheel: {r}'
         print('offline resolve OK:', r.loinc, r.canonical)
@@ -178,13 +178,14 @@ jobs:
         # ① The BARE install is the LIBRARY, and the gate says exactly that:
         # numpy is the only third-party package it may reach for. This replaced
         # a weaker check that only asserted "FastAPI is absent" while importing
-        # `mirobody.utils` / `collect.files` / `mcp` — modules that now need
+        # `mirobody.kernel.infra` / `collect.files` / `mcp` — modules that now need
         # the [parse] and [app] extras, and that were only importable before
         # because base carried 93 packages.
         "$VPY" -c "
-        import sys
-        import mirobody, mirobody.engine, mirobody.units, mirobody.lexical
-        import mirobody.value_scale, mirobody.zh_fold
+        import importlib, pkgutil, sys
+        import mirobody, mirobody.kernel
+        for m in pkgutil.walk_packages(mirobody.kernel.__path__, 'mirobody.kernel.'):
+            importlib.import_module(m.name)
         third = sorted({
             m.split('.')[0] for m in sys.modules
             if m.split('.')[0] not in sys.stdlib_module_names
@@ -204,7 +205,7 @@ jobs:
             'gate is vacuous: FastAPI is installed, so this cannot prove [parse] '
             'stands on its own'
         )
-        import mirobody.utils, mirobody.utils.llm
+        import mirobody.kernel.infra, mirobody.kernel.infra.llm
         import mirobody.collect, mirobody.collect.files
         import mirobody.standardize
         print('[parse] imports clean on a FastAPI-free install')

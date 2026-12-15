@@ -9,8 +9,8 @@ import logging
 from mirobody.kernel.ops import is_driver_exception
 from mirobody.user import UserService as BaseUserService
 from mirobody.user.auth.jwt import JwtTokenValidator
-from mirobody.utils.config import global_config
-from mirobody.utils import execute_query
+from mirobody.kernel.infra.config import global_config
+from mirobody.kernel.infra import execute_query
 from typing import Any
 
 logger = logging.getLogger(__name__)

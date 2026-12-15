@@ -3,7 +3,7 @@
 import logging
 
 from mirobody.kernel.ops import is_driver_exception
-from mirobody.utils.scheduler import PullTask, ScheduleType
+from mirobody.kernel.infra.scheduler import PullTask, ScheduleType
 from .base import BasePullProvider
 
 logger = logging.getLogger(__name__)

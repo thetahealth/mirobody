@@ -11,10 +11,12 @@ filed under.
 
 ## What is here
 
-The pure seam (`fold`, `parse`, `local_day`, `series`, `outcome`, `code`,
-`icpc3`) folds a printed name, types a value, places its day and codes it;
-it has no database, clock or model. `names` says what a code is called in the
-reader's language, looked up per request and never stored. Around it: the device crosswalks
+The pure seam (`fold`, `parse`, `series`, `outcome`, `code`, `icpc3`)
+folds a printed name, types a value and codes it; it has no database, clock
+or model. The day a reading belongs to comes from `mirobody.kernel.local_day`,
+which every stage that writes a day shares. `names` says what a code is called in the
+reader's language, looked up per request and never stored, and `observation`
+writes a coded reading as a FHIR Observation. Around it: the device crosswalks
 (`devices.py`, `device_bundle.py`), the terminology tools' bodies
 (`terminology.py`), the genotype and pharmacogenomics lookups (`genotype*.py`,
 `pgx.py`, `cpic_extract.py`), and the device indicator catalogue with its
@@ -24,7 +26,7 @@ units and ranges:
 mirobody/standardize/
 ├── indicators_info.py       # StandardIndicator: the catalogue: name, category,
 │                            #   stored unit, aggregation methods, per language
-├── canonical_units.py       # convert_to_standard(), on mirobody.units
+├── canonical_units.py       # convert_to_standard(), on mirobody.kernel.units
 ├── value_range_validator.py # per-indicator plausible-range checks (rules from DB)
 ├── aggregate/               # daily summaries and election (aggregate/README.md)
 └── derive/                  # quantities computed from those summaries
@@ -116,7 +118,7 @@ revisions of it carried casing and unit errors.
 
 ## 🔧 Conversion examples
 
-What `convert_to_standard()` does on the ingest path, its arithmetic from `mirobody.units`:
+What `convert_to_standard()` does on the ingest path, its arithmetic from `mirobody.kernel.units`:
 
 ```python
 convert_to_standard(StandardIndicator.WEIGHT, 154.5, "lb")          # (70.08, "kg")

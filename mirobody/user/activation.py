@@ -21,7 +21,7 @@ from datetime import UTC, datetime, timedelta
 
 from mirobody.user import care_circle as cc
 from mirobody.user.user import get_user
-from mirobody.utils.db import execute_query
+from mirobody.kernel.infra.db import execute_query
 
 #: Reserved by RFC 2606: no mail is ever delivered to it, so no sign-in code
 #: can reach a managed account's address.

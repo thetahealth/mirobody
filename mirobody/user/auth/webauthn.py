@@ -5,7 +5,7 @@ import secrets
 import time
 
 from psycopg_pool import AsyncConnectionPool
-from mirobody.utils.ephemeral import EphemeralStore
+from mirobody.kernel.infra.ephemeral import EphemeralStore
 
 from webauthn import (
     generate_registration_options,
@@ -28,7 +28,7 @@ from .bearer import aal2_required_response, bearer_subject, lacks_second_factor
 from .jwt import AbstractTokenValidator
 
 from mirobody.kernel.ops import is_driver_exception
-from mirobody.utils import json_response_with_code, json_response, get_jwt_token, Request, Response, Route
+from mirobody.kernel.infra import json_response_with_code, json_response, get_jwt_token, Request, Response, Route
 
 from mirobody.user.user import get_user
 

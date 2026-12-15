@@ -33,7 +33,7 @@ from zoneinfo import ZoneInfo
 
 from mirobody.collect import observations
 from mirobody.kernel.ops import is_driver_exception
-from mirobody.utils.coerce import get_utc_now, parse_date
+from mirobody.kernel.coerce import parse_date
 
 from .file_db_service import FileDbService
 
@@ -84,6 +84,11 @@ async def set_file_report_date(owner: str, file_key: str, when: datetime | None)
     return {"file_key": file_key, "report_date": report_date, "moved": moved, "skipped": skipped}
 
 
+def _utc_now() -> datetime:
+    """Now in UTC, naive: the shape the timestamp columns store."""
+    return datetime.now(ZoneInfo("UTC")).replace(tzinfo=None)
+
+
 async def get_user_current_time_with_timezone(user_id: str) -> datetime:
     """Get current time in user's timezone, falls back to UTC"""
     try:
@@ -91,19 +96,19 @@ async def get_user_current_time_with_timezone(user_id: str) -> datetime:
 
         first_record = await get_user(user_id=user_id)
         if not first_record:
-            return get_utc_now()
+            return _utc_now()
 
         user_tz = (first_record.get("tz") or "").strip()
         if not user_tz:
-            return get_utc_now()
+            return _utc_now()
 
         try:
             return datetime.now(ZoneInfo(user_tz)).replace(tzinfo=None)
         except Exception:
-            return get_utc_now()
+            return _utc_now()
 
     except Exception:
-        return get_utc_now()
+        return _utc_now()
 
 #: One upload batch's stand-in for "now" (#301), keyed by `message_id`: each
 #: undated screenshot fell back to its OWN "now" seconds apart, so a card value

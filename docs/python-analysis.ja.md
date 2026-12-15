@@ -34,7 +34,7 @@
 ソースからインストールした場合は、アプリの依存関係をインストールし、計算用イメージを取得します。
 
 ```bash
-pip install -e '.[app,test]'
+pip install -e '.[app,test]' -c docker/constraints.txt
 docker pull python:3.12-slim
 ```
 

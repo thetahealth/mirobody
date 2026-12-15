@@ -4,7 +4,7 @@ import os
 from typing import Any
 from collections.abc import Callable
 from psycopg_pool import AsyncConnectionPool
-from mirobody.utils.ephemeral import EphemeralStore
+from mirobody.kernel.infra.ephemeral import EphemeralStore
 
 from starlette.requests import Request
 from starlette.responses import Response, JSONResponse
@@ -42,7 +42,7 @@ logger = logging.getLogger(__name__)
 def _model_setup() -> dict[str, str]:
     """`needed` sends the web client to its first-run page: no chat model is
     usable yet. Read per request, because the page changes it."""
-    from mirobody.utils.config.llm import chat_default
+    from mirobody.kernel.infra.config.llm import chat_default
 
     return {"__MODEL_SETUP__": "needed" if chat_default() is None else "ready"}
 
@@ -54,7 +54,7 @@ def _print_setup_link(port: int) -> None:
     it takes a signed-in session too, and a token repeated at every boot would
     sit in every log shipper for good."""
     from mirobody.server.routers.setup_router import setup_token
-    from mirobody.utils.config.llm import chat_default
+    from mirobody.kernel.infra.config.llm import chat_default
 
     if chat_default() is None:
         print(f"Mirobody: no model is set up yet. Open http://localhost:{port}/setup?token={setup_token()}"
@@ -348,7 +348,7 @@ class Server:
     @staticmethod
     async def start(yaml_files: list[str] | None = None, fastapi_routers: list | None = None):
         # Load configuration via file.
-        from mirobody.utils import Config
+        from mirobody.kernel.infra import Config
         if fastapi_routers is None:
             fastapi_routers = []
         if yaml_files is None:
@@ -376,14 +376,14 @@ class Server:
 
         # A key or local address saved from the first-run page, applied before
         # the agent builds its model clients (`.env` still wins).
-        from mirobody.utils.config import settings
+        from mirobody.kernel.infra.config import settings
         await settings.apply()
 
         # Which LLM surfaces have a provider, before the first request finds
         # out: a zero-key server used to boot in silence (#68). After the
         # saved settings, or a deployment set up in the browser logs "no LLM
         # API key is set" at every boot while its model works.
-        from mirobody.utils.config.doctor import log_report, provider_report
+        from mirobody.kernel.infra.config.doctor import log_report, provider_report
         log_report(provider_report(), logger)
 
         server = Server(
@@ -445,7 +445,7 @@ class Server:
 
         from mirobody.server.envelope import err
         from mirobody.user.care_circle import CareCircleDenied
-        from mirobody.utils.http import loggable_path
+        from mirobody.kernel.infra.http import loggable_path
 
         @app.exception_handler(CareCircleDenied)
         async def _care_circle_denied(request, exc: CareCircleDenied):

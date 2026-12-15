@@ -91,7 +91,7 @@ SAFE_EXACT = frozenset(
         "key",
         "keys",
         # Config KEY NAMES, for the 1.3.x -> 1.4.0 alias warnings in
-        # `utils/config/config.py`. Exact names, not a `.*_key$` rule: that
+        # `kernel/infra/config/config.py`. Exact names, not a `.*_key$` rule: that
         # would also wave through `api_key` and `secret_key`, which are the
         # one thing a log line must never carry.
         "old_key",
@@ -155,7 +155,7 @@ def is_safe_expr(node: ast.AST) -> bool:
         # prefix that answers "same stored value as last time?" and carries
         # none of it. Refusing it pushed one call site into logging
         # `ciphertext[:20]` instead, which the baseline then grandfathered.
-        if fn in ("secret_fingerprint", "log.secret_fingerprint", "utils.secret_fingerprint"):
+        if fn in ("secret_fingerprint", "ops.secret_fingerprint"):
             return True
         if fn in ("str", "int", "float", "bool", "repr", "round", "abs", "sorted", "list", "tuple"):
             return all(is_safe_expr(a) for a in node.args)
@@ -289,23 +289,21 @@ def lint_paths(paths: Iterable[Path | str], *, root: Path | None = None) -> tupl
 
 #: The trees the shipped baseline covers, and the ONE place that list lives.
 #:
-#: Every package that logs. Left out: `testing/` and `units/`, which log
-#: nothing, and the top-level modules, whose one logger (`_bundle.py`) names
-#: only the shipped data bundle's own files. CI, the test and the pre-commit
-#: hook all read this constant: `baseline_lines` over a different tree set
-#: writes a different file, and two copies of a list like this drift silently.
+#: Every package that logs. Left out: `testing/`, which logs nothing, and the
+#: top-level modules, whose one logging call (`cli.py`) sets the level. CI,
+#: the test and the pre-commit hook all read this constant: `baseline_lines`
+#: over a different tree set writes a different file, and two copies of a list
+#: like this drift silently.
 DEFAULT_TREES: tuple[str, ...] = (
     "mirobody/agent",
     "mirobody/collect",
     "mirobody/documents",
-    "mirobody/engine",
     "mirobody/kernel",
     "mirobody/mcp",
     "mirobody/server",
     "mirobody/standardize",
     "mirobody/task",
     "mirobody/user",
-    "mirobody/utils",
 )
 
 
