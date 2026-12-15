@@ -2658,6 +2658,16 @@ AVERAGE BLOOD GLUCOSE	Glucose mean value [Mass/volume] in Blood Estimated from g
 HbA1c (GLYCOSYLATED HEMOGLOBIN), BLOOD	HbA1c
 Testosterone, Total	Testosterone [Mass/volume] in Serum or Plasma
 LH:FSH Ratio	Lutropin/Follitropin [Ratio] in Serum or Plasma
+# ── Casts, the generic word (2026-12-08) ──────────────────────────────────
+# `管型` is every cast a urine sediment shows, and its index key posts all 109
+# cast codes; the commonness rank chose renal tubular casts (30079-8), one
+# kind of cast, for the count of all of them.
+管型	Casts [#/area] in Urine sediment by Microscopy low power field
+尿管型	Casts [#/area] in Urine sediment by Microscopy low power field
+# A field the name prints wins: without these rows the parenthesis was cut
+# off and the row above answered the low-power count.
+尿管型（高倍视野）	Casts [#/area] in Urine sediment by Microscopy high power field
+尿管型（高倍視野）	Casts [#/area] in Urine sediment by Microscopy high power field
 
 # ── Names the 2026-12 cut's new codes took over (#449) ───────────────────
 # Keeping both eyes also brought in fetal ultrasound, cell-marker and
@@ -2757,3 +2767,9 @@ blood product disposition [type]	!not_reading
 Comp. AL	Right eye Axial length
 Comp AL	Right eye Axial length
 
+# ── A stimulated proliferation test (2026-12-15) ─────────────────────────
+# LOINC's Chinese name for 69013-1. Its parenthesis is cut off before the
+# index is asked, the rest splits at the slash, and `植物血凝素` alone posts
+# the lectin stains: with cell-response codes no longer lifted over serum
+# antibodies, a lectin stain won it.
+淋巴细胞增殖最大值/CD3（植物血凝素）	Lymphocyte proliferation.phytohemagglutinin.maximum/CD3 in Blood by Flow cytometry (FC)

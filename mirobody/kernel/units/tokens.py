@@ -214,7 +214,12 @@ ALIASES: dict[str, list[str]] = {
     'g/d': ['g/24h', 'g/day'],
     'g/dL': ['g/dl', 'g/DL', 'G/DL', 'g%', 'gm/dL', 'gm/dl'],
     'kU/L': ['kU/L', 'KU/L'],
-    'k[IU]/L': ['kIU/L'],
+    # `kUA/L` is how ImmunoCAP prints an allergen-specific IgE, the A for
+    # allergen. It is calibrated to the WHO IgE standard, so it is the same
+    # quantity as kIU/L, and LOINC 2.83 gives `k[IU]/L` as the example unit
+    # on 1,316 of the active Qn `Ab.IgE` codes. Unknown, it left the unit gate
+    # without a unit, and `牛奶 2.1 kUA/L` kept a [Presence] code.
+    'k[IU]/L': ['kIU/L', 'kUA/L', 'KUA/L', 'kUa/L', 'kU_A/L', 'kUA/l'],
     'kat/L': ['katal/L'],
     'mCi': ['MCI', 'mCi'],
     'mL/(24.h)': ['mL/24h'],

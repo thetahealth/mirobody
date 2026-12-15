@@ -49,9 +49,14 @@ _VALUE_ORD_RE = re.compile(
     r"[+-]{1,4}"                     # +, ++, +++, ++++, -
     r"|\+/\-"                        # +/-
     r"|[1-4]\s*\+"                   # 1+, 2+
-    r"|trace"
+    r"|trace|±"
     r"|微量|可疑"
     r"|微量陽性|微量阳性"
+    r"|弱阳性|弱陽性|weak(?:ly)? positive"
+    # Found or not, as a smear or a detection assay prints it: a presence,
+    # which LOINC scales `Ord`. As `nom` it also admitted the `Nom`
+    # morphology codes, and `尿红细胞 未见` could switch to one.
+    r"|未?(?:检出|檢出|查见|查見|找见|找見|见|見)"
     r")\s*$",
     re.IGNORECASE,
 )
@@ -86,7 +91,7 @@ VALUE_NOM_TOKENS: frozenset[str] = frozenset({
     "rh+", "rh-", "rh positive", "rh negative",
     # CJK
     "阳性", "阴性", "陽性", "陰性",
-    "陽", "陰",
+    "陽", "陰", "阳", "阴",
     "陽性反応", "陰性反応",
     "양성", "음성",
     # Spanish / German / French / Russian
@@ -102,6 +107,27 @@ VALUE_NOM_TOKENS: frozenset[str] = frozenset({
     # (narrative) and 8601-7's `Nom` scale refused it (issue #334).
     "sinus rhythm", "atrial fibrillation", "inconclusive",
 })
+
+# A polarity word followed by its own mark: `Negative(-)`, `阳性（+）`,
+# `Negative(NEG)`, `Negative-`. The mark repeats the word, so the value is the
+# word's class; a graded mark (`阳性(++)`, `阳性(±)`) makes it ordinal. On
+# real reports these were the commonest spellings of a negative result and
+# read as prose, so a `Negative(-)` placed no constraint on the code's scale
+# while `Negative` did.
+_MARKED_POLARITY = re.compile(
+    r"^\s*(?P<word>[^\d()（）+\-±]+?)\s*"
+    r"(?:[(（]\s*(?P<bracketed>[+\-±]{1,4}|neg|pos)\s*[)）]|(?P<glued>[+\-±]{1,4}))\s*$",
+    re.IGNORECASE,
+)
+
+
+def _marked_polarity(s: str) -> str | None:
+    match = _MARKED_POLARITY.match(s)
+    if not match or match.group("word").strip().lower() not in VALUE_NOM_TOKENS:
+        return None
+    mark = (match.group("bracketed") or match.group("glued")).lower()
+    return "ord" if len(mark) > 1 and mark not in ("neg", "pos") or "±" in mark else "nom"
+
 
 def classify_value(value: str | None) -> str | None:
     """An observed value -> its scale class, or None when there is nothing to go on.
@@ -121,7 +147,7 @@ def classify_value(value: str | None) -> str | None:
         return "nom"
     if _VALUE_QN_RE.match(s) and not _SIGNED_WHOLE_RE.match(s):
         return "qn"
-    return "nar"
+    return _marked_polarity(s) or "nar"
 
 
 #: scale class -> the SCALE_TYP values that may ADMIT it: a hard filter, so
