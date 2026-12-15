@@ -343,8 +343,12 @@ class WebSocketFileUploadManager:
             # Decode file data
             import base64
 
+            # `validate=True`: by default b64decode DROPS every character outside
+            # the alphabet, so a chunk of "%%%" decoded to b"" and the file was
+            # "received successfully" at 0 bytes. The web client and the e2e
+            # harness send plain base64 (an empty file's chunk is "", still valid).
             try:
-                file_content = base64.b64decode(chunk_data)
+                file_content = base64.b64decode(chunk_data, validate=True)
             except (TypeError, ValueError):
                 await self.send_message(
                     connection_id,

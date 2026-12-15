@@ -141,8 +141,13 @@ def with_extension(generated: str, extension: str) -> str:
     asked for a name, never for a file type: MiniCPM5-2B named a re-read PDF
     `2026-08-28_体检报告_摘要.ext` and another `…_摘要.txt` (the text it was
     shown came as a .txt), and two models then took the name for a second
-    file and tried to open it (benchmarks/local_models, 2026-10-07)."""
-    stem = generated.strip()
+    file and tried to open it (benchmarks/local_models, 2026-10-07).
+
+    A path separator in the name becomes `-`. A model names a report by
+    what it shows, units included: "TSH检验结果_2.1mIU/L" was stored as
+    such, and the agent's `/library`, which keeps one path segment, listed
+    it as `L.txt` (2026-12-15)."""
+    stem = generated.strip().replace("/", "-").replace("\\", "-")
     root, ext = os.path.splitext(stem)
     if root and (ext.lower() in MIME_BY_EXT or ext.lower() in _PLACEHOLDER_EXTS):
         stem = root.rstrip(". ")
