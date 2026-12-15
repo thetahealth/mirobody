@@ -377,7 +377,7 @@ def load_tools_from_directory(dir: str) -> tuple[dict, list]:
     # so a directory OUTSIDE the package has to work. It did not: the old rule
     # derived the module name from the path string, which only doubles as a
     # dotted package for paths under CWD spelled exactly that way. See
-    # utils/plugin_dirs.py for what that cost.
+    # kernel/plugin_dirs.py for what that cost.
     target_directory, module_name_prefix = resolve_plugin_dir(dir)
 
     if not target_directory:

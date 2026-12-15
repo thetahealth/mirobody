@@ -228,7 +228,7 @@ class JwtMiddleware(BaseHTTPMiddleware):
             ctx["path"] = loggable_path(request.url.path)
             ctx["method"] = request.method
 
-            # Get user's language. Parsed by `utils.i18n`, which the WebSocket
+            # Get user's language. Parsed by `kernel.i18n`, which the WebSocket
             # upload handshake also calls: this used to be the only copy, and
             # the socket had no language at all.
             request.state.language = language_from_headers(request.headers)

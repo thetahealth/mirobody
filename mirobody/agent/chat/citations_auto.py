@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from mirobody.kernel.coerce import number
 from mirobody.kernel.units import normalize_unit
 
 _NUM = re.compile(r"(?<![A-Za-z0-9_.])[-+−]?\d+(?:,\d{3})*(?:\.\d+)?(?:[eE][-+]?\d+)?")
@@ -288,23 +289,16 @@ def _claim(before: str, context: str) -> tuple[str, int] | None:
     return None
 
 
-def _number(value: Any) -> float | None:
-    try:
-        return float(value)  # type: ignore[arg-type]
-    except (TypeError, ValueError):
-        return None
-
-
 def _endpoints_agree(row: dict[str, Any], direction: int) -> bool:
     """Whether the row's two ends moved the way the sentence says they did."""
     if not direction:
         return True
-    first = _number(row.get("first_third_mean"))
+    first = number(row.get("first_third_mean"))
     if first is None:
-        first = _number(row.get("first"))
-    last = _number(row.get("last_third_mean"))
+        first = number(row.get("first"))
+    last = number(row.get("last_third_mean"))
     if last is None:
-        last = _number(row.get("last"))
+        last = number(row.get("last"))
     if first is None or last is None:
         return True
     return (last - first) * direction > 0

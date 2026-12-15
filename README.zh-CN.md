@@ -38,7 +38,17 @@ git clone --depth 1 https://github.com/thetahealth/mirobody.git && cd mirobody
 ./deploy.sh
 ```
 
-1. **填一个 Key。** 打开脚本打印的设置链接，填入 [OpenRouter](https://openrouter.ai/keys)、[OpenAI](https://platform.openai.com/api-keys)、[Gemini](https://aistudio.google.com/apikey)、[Anthropic](https://platform.claude.com/settings/keys)、DeepSeek、DashScope 的 Key，或任何 OpenAI 兼容网关的 Key（网关背后的模型要能读图）。Key 经一次真实请求验证通过后才会保存。想跳过设置页，首次运行时直接带上 Key：`OPENROUTER_API_KEY=sk-or-... ./deploy.sh`。
+不想 clone，也可以直接用 Docker Hub 上的镜像，每个版本都会发布：
+
+```bash
+mkdir mirobody && cd mirobody
+docker run --rm --user "$(id -u):$(id -g)" -v "${PWD}:/out" thetahealth4mirobody/mirobody mirobody init /out
+docker compose up -d
+```
+
+`init` 会写出 `compose.yaml` 和一个带本次安装新密钥的 `.env`（[详细说明与升级](docs/quickstart.zh-CN.md#docker-only)）。连不上 Docker Hub 时请用 `./deploy.sh`，它会换用镜像源。
+
+1. **填一个 Key。** 打开 `deploy.sh` 或 `init` 打印的设置链接，填入 [OpenRouter](https://openrouter.ai/keys)、[OpenAI](https://platform.openai.com/api-keys)、[Gemini](https://aistudio.google.com/apikey)、[Anthropic](https://platform.claude.com/settings/keys)、DeepSeek、DashScope 的 Key，或任何 OpenAI 兼容网关的 Key（网关背后的模型要能读图）。Key 经一次真实请求验证通过后才会保存。想跳过设置页，首次运行时直接带上 Key：`OPENROUTER_API_KEY=sk-or-... ./deploy.sh`。
 2. **登录并提问。** 打开 `http://localhost:18060`，在「邮箱验证码」标签用 `you@mirobody.ai` 和验证码 `111111` 登录，问**「我的胆固醇有什么变化？」**示例包含 **2,022 条读数**：你自己的档案，以及 `mom@mirobody.ai` 以只读方式共享给你的档案。
 3. **加一份报告。** 在「数据」页上传 [`demo/upload/`](demo/) 里的一份合成样例，看它汇入同一条趋势。放真实记录之前，请先按[服务器部署设置](https://docs.mirobody.ai/zh/deployment/production)配置好。
 

@@ -115,7 +115,7 @@ PG_TIMEOUT: 10
 JWT_KEY: {jwt_key}
 CONFIG_ENCRYPTION_KEY: {config_key}
 
-# Package-relative, which `utils/plugin_dirs.resolve_plugin_dir` turns into the
+# Package-relative, which `kernel/plugin_dirs.resolve_plugin_dir` turns into the
 # dotted name — so these resolve from site-packages, not just from a checkout.
 MCP_TOOL_DIRS:
   - mirobody/agent/tools

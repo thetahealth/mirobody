@@ -6,7 +6,6 @@ it and every file filed in `th_files` when the batch is done.
 
 from __future__ import annotations
 
-from mirobody.collect.files.services.conversation_summary import generate_and_save_summary
 import asyncio
 import json
 import logging
@@ -184,7 +183,6 @@ class WebSocketFileUploadManager:
             message_id = message_data.get("messageId") or str(uuid.uuid4())
             session_id = message_data.get("sessionId") or str(uuid.uuid4())
             query = message_data.get("query", "")
-            is_first_message = message_data.get("isFirstMessage", False)
             files_info = message_data.get("files", [])
             query_user_id = message_data.get("query_user_id", "")  # User ID for proxy upload
             
@@ -247,7 +245,6 @@ class WebSocketFileUploadManager:
                 "progress": 0,
                 "created_at": datetime.now(),
                 "uploaded_files": [],
-                "is_first_message": is_first_message,
                 "query_user_id": query_user_id,
             }
 
@@ -286,23 +283,6 @@ class WebSocketFileUploadManager:
             self.upload_sessions[message_id] = session_info
             # What a delete reads to cancel this upload before it is filed (#240).
             await upload_state.register(real_user_id, message_id)
-
-            # A new chat session gets its sidebar title from the files.
-            if is_first_message:
-                try:
-                    file_names = [f.get("filename", "unknown") for f in files_info]
-                    file_names_str = ", ".join(file_names) if file_names else "unknown files"
-                    summary_message = f"file: {file_names_str}"
-
-                    await generate_and_save_summary(
-                        user_id=real_user_id,
-                        session_id=session_id,
-                        user_message=summary_message,
-                        provider="system",
-                    )
-                except Exception as e:
-                    logger.error("session summary failed: session_id=%s error_type=%s", session_id, type(e).__name__,
-                                 exc_info=not is_driver_exception(e))
 
             # Send upload start confirmation
             await self.send_message(

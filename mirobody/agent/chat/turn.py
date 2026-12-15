@@ -217,7 +217,11 @@ async def _save_answer(params: ChatStreamRequest, reply_id: str, transcript: lis
 
 
 async def _summarize_once(user_id: str, session_id: str) -> None:
-    """Fire-and-forget summary generation; skip if the session already has one."""
+    """Title an untitled session, in the background.
+
+    This read only spares a model call on a session that has a title;
+    `save_conversation_summary` decides whether a title is written.
+    """
     try:
         result = await execute_query(
             "SELECT summary FROM th_sessions "
@@ -226,8 +230,8 @@ async def _summarize_once(user_id: str, session_id: str) -> None:
         )
         if result and (not result[0].get("summary") or result[0].get("summary") == "New Session"):
             from mirobody.agent.chat.summary import generate_and_save_summary
-            await generate_and_save_summary(user_id=user_id, session_id=session_id, provider=None)
-            logger.info("Summary generated (session=%s)", session_id)
+            if await generate_and_save_summary(user_id=user_id, session_id=session_id, provider=None):
+                logger.info("Summary generated (session=%s)", session_id)
     except Exception as e:
         logger.error("summary generation failed: error_type=%s", type(e).__name__,
                      exc_info=not is_driver_exception(e))

@@ -87,7 +87,7 @@ class Names:
 
 def is_chinese(language: str) -> bool:
     """`zh`, `zh-CN`, `zh_TW`, `zh-Hant`: every Chinese reader gets the Simplified
-    names, as the server's other strings do (`utils.i18n.LANGUAGE_CODES`). The
+    names, as the server's other strings do (`kernel.i18n.LANGUAGE_CODES`). The
     Parts cannot be converted to Traditional: LOINC's licence (section 2) forbids
     changing a variant's text."""
     return re.split(r"[-_]", (language or "").strip().lower(), maxsplit=1)[0] == "zh"
