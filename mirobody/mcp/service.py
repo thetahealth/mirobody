@@ -162,11 +162,12 @@ def _tool_result(result: Any) -> dict:
     text = data if isinstance(data, str) else json.dumps(
         data, ensure_ascii=False, separators=(',', ':'), cls=ResponseEncoder)
     answer: dict = {"content": [{"type": "text", "text": text}], "isError": is_error}
-    if not is_error:
-        if isinstance(data, dict):
-            answer["structuredContent"] = data
-        elif isinstance(data, list):
-            answer["structuredContent"] = {"data": data}
+    if not is_error and isinstance(data, (dict, list)):
+        # Read back from the text, so both say the same and both are JSON: a
+        # `datetime` the text encoded stayed an object here, and the HTTP
+        # response's own `json.dumps` raised on it.
+        structured = json.loads(text)
+        answer["structuredContent"] = structured if isinstance(data, dict) else {"data": structured}
     return answer
 
 #-----------------------------------------------------------------------------
@@ -336,16 +337,20 @@ class McpService:
         from mirobody.kernel.infra import execute_query
 
         hidden: set[str] = set()
+        # One query per probe, not per tool: the two genotype tools share one.
+        answered: dict[str, bool | None] = {}
         for name, probe in self._DATA_GATED.items():
             if name not in self._callable:
                 continue
-            try:
-                rows = await execute_query(probe, {"uid": str(user_id)}, log_sql=False)
-                if not rows:
-                    hidden.add(name)
-            except Exception as e:
-                logger.warning("MCP: data gate check failed: tool_name=%s error_type=%s",
-                               name, type(e).__name__)
+            if probe not in answered:
+                try:
+                    answered[probe] = bool(await execute_query(probe, {"uid": str(user_id)}, log_sql=False))
+                except Exception as e:
+                    answered[probe] = None
+                    logger.warning("MCP: data gate check failed: tool_name=%s error_type=%s",
+                                   name, type(e).__name__)
+            if answered[probe] is False:
+                hidden.add(name)
         return hidden
 
     def _unavailable_tools(self) -> set[str]:

@@ -64,22 +64,28 @@ def _seams() -> list[tuple[str, Callable, Callable]]:
 
 
 def refused(ours: Callable, theirs: Callable) -> list[str]:
-    """The upstream parameters `ours` cannot receive."""
-    mine = inspect.signature(ours).parameters
-    takes_any_positional = any(p.kind is p.VAR_POSITIONAL for p in mine.values())
-    takes_any_keyword = any(p.kind is p.VAR_KEYWORD for p in mine.values())
-    my_positional = sum(p.kind in _POSITIONAL for p in mine.values())
-
+    """The upstream parameters `ours` cannot receive, in each way upstream's
+    signature lets a caller pass them: by position (with the ones before it)
+    and by keyword, each tried with `Signature.bind_partial`. Counting a
+    `**kwargs` as a place for an extra positional, the check passed an
+    override that a positional call then refused."""
+    mine = inspect.signature(ours)
+    params = [p for p in inspect.signature(theirs).parameters.values()
+              if p.kind not in (inspect.Parameter.VAR_POSITIONAL, inspect.Parameter.VAR_KEYWORD)]
     missing = []
-    for index, param in enumerate(inspect.signature(theirs).parameters.values()):
-        if param.kind in (param.VAR_POSITIONAL, param.VAR_KEYWORD) or param.name in mine:
-            continue
-        if param.kind is param.KEYWORD_ONLY:
-            if not takes_any_keyword:
+    for index, param in enumerate(params):
+        calls = []
+        if param.kind in _POSITIONAL:
+            calls.append((range(index + 1), {}))
+        if param.kind is not inspect.Parameter.POSITIONAL_ONLY:
+            before = sum(p.kind is inspect.Parameter.POSITIONAL_ONLY for p in params[:index])
+            calls.append((range(before), {param.name: index}))
+        for args, kwargs in calls:
+            try:
+                mine.bind_partial(*args, **kwargs)
+            except TypeError:
                 missing.append(param.name)
-        # A positional parameter under another name is still received by position.
-        elif index >= my_positional and not takes_any_positional and not takes_any_keyword:
-            missing.append(param.name)
+                break
     return missing
 
 
@@ -110,15 +116,19 @@ def test_the_check_refuses_the_signature_that_broke():
     def fixed_signature(self, backend, messages, session_id): ...
     def passes_the_rest(self, backend, messages, session_id, **kwargs): ...
     def renamed_positional(self, b, m, s, *, create=False): ...
+    def keywords_only(self, **kwargs): ...
 
     assert refused(fixed_signature, upstream) == ["create"]
     assert refused(passes_the_rest, upstream) == []
-    assert refused(renamed_positional, upstream) == []
+    # Upstream may pass these by keyword, and a renamed parameter takes them
+    # by position only; a bare `**kwargs` takes them by keyword only.
+    assert refused(renamed_positional, upstream) == ["backend", "messages", "session_id"]
+    assert refused(keywords_only, upstream) == ["backend", "messages", "session_id"]
 
 
 #: Private upstream names imported by name. An import at module top fails
-#: loudly; `get_model_provider` is imported inside a try, and losing it would
-#: only log a warning while the harness profile went to the wrong key.
+#: loudly at import; these are imported where they are used, so losing one
+#: would surface only on the path that reaches it.
 PRIVATE_IMPORTS = (
     ("deepagents._models", "get_model_provider"),
     ("deepagents.backends.utils", "_EXTENSION_TO_FILE_TYPE"),
@@ -159,10 +169,14 @@ def test_the_model_is_not_offered_delegation():
     assert not {"task", "execute"} & offered, offered
 
 
-def test_a_model_whose_provider_cannot_be_read_still_builds():
-    """deepagents reads the key through the model's `_get_ls_params` and
-    catches three exception types; a wrapper raising anything else is a
-    model with no key, logged, and the build goes on."""
+@pytest.mark.parametrize("error", [NotImplementedError, RuntimeError])
+def test_a_model_whose_provider_cannot_be_read_builds_or_fails_as_deepagents_does(error):
+    """deepagents reads the key through the model's `_get_ls_params` when it
+    builds, and catches three exception types. The harness caught every type
+    and logged that the build went on, then deepagents read it again and the
+    build stopped there. One of the three is a model with no key, and the
+    graph builds; any other stops the build with the model's own error."""
+    from deepagents.backends import StateBackend
     from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
     from langchain_core.messages import AIMessage
 
@@ -170,8 +184,12 @@ def test_a_model_whose_provider_cannot_be_read_still_builds():
 
     class _Model(GenericFakeChatModel):
         def _get_ls_params(self, stop=None, **kwargs):
-            raise RuntimeError("no provider here")
+            raise error("no provider here")
 
     model = _Model(messages=iter([AIMessage(content="done")]))
+    if error is RuntimeError:
+        with pytest.raises(RuntimeError, match="no provider here"):
+            harness.assemble(model=model, tools=[], system_prompt="x", backend=StateBackend())
+        return
     assert harness.provider_key(model) is None
-    assert harness.disable_general_purpose_subagent(model) is None
+    assert harness.assemble(model=model, tools=[], system_prompt="x", backend=StateBackend()) is not None

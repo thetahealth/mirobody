@@ -18,9 +18,10 @@ Mirobody-specific middleware on top of the deepagents stack:
   refused before it runs again (`mirobody.kernel.tools.RetryLedger`).
 - `NoVisionReadMiddleware`: for a model that cannot see, `read_file` answers an
   image with its OCR text instead of an image block.
+- `RefusalAnswerMiddleware`: a refusal block becomes an answer of the model's
+  words, kept in the thread, in place of langchain's, which raised.
 
-The filesystem pieces and tool-call patching come from upstream `deepagents`,
-the refusal check (`harness.standard_middleware`) from `langchain`.
+The filesystem pieces and tool-call patching come from upstream `deepagents`.
 GenotypeSafeSummarizationMiddleware replaces its summarization slot so history
 files and the separate summary model do not receive genotype tool rows.
 `agent.MirobodyAgent._build_agent` assembles the stack. Note `TodoListMiddleware` is NOT among them:
@@ -34,6 +35,7 @@ from .prompt_caching import UniversalPromptCachingMiddleware
 from .genotype_row_guard import GenotypeRowGuardMiddleware
 from .genotype_summarization import GenotypeSafeSummarizationMiddleware
 from .no_vision import NoVisionReadMiddleware
+from .refusal import RefusalAnswerMiddleware
 from .retry_governance import RetryGovernanceMiddleware
 from .tool_faults import InvalidToolCallRepairMiddleware, ToolFaultMiddleware
 from .written_call import WrittenCallMiddleware
@@ -45,6 +47,7 @@ __all__ = [
     "GenotypeRowGuardMiddleware",
     "GenotypeSafeSummarizationMiddleware",
     "NoVisionReadMiddleware",
+    "RefusalAnswerMiddleware",
     "RetryGovernanceMiddleware",
     "ToolFaultMiddleware",
     "UniversalPromptCachingMiddleware",

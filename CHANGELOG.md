@@ -524,6 +524,23 @@
   and any value is accepted; the provider's own type decides the link, as
   `docs/provider-guide.md` says. How to tell: `pytest -q
   mirobody/tests/test_provider_link_types.py`.
+- **A refusal was shown and then forgotten.** When the model declined,
+  langchain's refusal middleware raised out of the graph: the turn showed the
+  model's words, but no reply was stored, so the next turn's model read two
+  questions in a row and none of what it had said. The harness's own
+  `RefusalAnswerMiddleware` takes its place (deepagents replaces it by name)
+  and turns the refusal into the turn's answer inside the graph, in the
+  asker's language when the model gave no words. How to tell: `pytest -q
+  mirobody/tests/test_model_refusal.py`.
+- **An MCP tool that answered with a date broke the HTTP response.** The
+  text of a tool's answer was encoded with dates as ISO strings, but
+  `structuredContent` kept the Python `datetime`, and the JSON-RPC response's
+  own encoder raised on it. `structuredContent` is now read back from the
+  text, so the two always agree. A `tools/list` probes the database once per
+  question rather than once per tool (the two genotype tools shared one), and
+  the `mcp result` log's `size_bytes` is the response body's byte length,
+  where it counted characters of a second encoding. How to tell: `pytest -q
+  mirobody/tests/test_mcp_answers.py`.
 - **Three upload inputs were taken without complaint and handled wrongly.**
   A negative `limit` or `offset` on `GET /api/v1/data/uploaded-files` went
   into the SQL and answered 500 "Failed to get uploaded files."; it is now
