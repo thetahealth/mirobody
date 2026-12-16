@@ -481,6 +481,30 @@
   for this rather than once per pair, so 100 rows printed `Negative` take
   about 3 ms rather than 155. How to tell: `pytest -q
   mirobody/tests/test_extraction_regressions.py`.
+- **Three paths through stored rows lost a side or a reading.** All three
+  follow from this release's per-eye identity (#449):
+  - The batch sweep that retracts a card value printed again on another
+    screenshot of one upload grouped by name, value, unit and time. A file
+    with both eyes measured alike, and a second file repeating the right
+    eye, lost the left eye as the right eye's copy. The heading's side is
+    now part of the group, read from `panel_text`, so rows written before
+    the key carried it count too.
+  - A migration numbered a file's second reading of one folded name at one
+    time (`K1` and `k1`) `repeat:2` within one call, and
+    `migrate-observations --verify-only` looked for it unnumbered and called
+    it missing; written one row per batch, the second met the first's
+    identity and was counted `differs`. A migration's numbers now start
+    from the ones already stored, and verification reads them the same way.
+    A file upload still numbers within its own call.
+  - A row written before the side was keyed kept its heading, but a recode
+    left both eyes' uncoded readings in one local series while a new upload
+    split them. The coder now reads the heading's side for the local series
+    of any row.
+
+  How to tell: the three tests beside
+  `test_each_eye_is_coded_to_its_own_series_and_a_recode_keeps_it` in
+  `mirobody/tests/test_postgres_regressions.py`, with
+  `MIROBODY_TEST_POSTGRES_DSN` set.
 - **Three upload inputs were taken without complaint and handled wrongly.**
   A negative `limit` or `offset` on `GET /api/v1/data/uploaded-files` went
   into the SQL and answered 500 "Failed to get uploaded files."; it is now

@@ -1135,6 +1135,82 @@ async def test_each_eye_is_coded_to_its_own_series_and_a_recode_keeps_it(databas
     assert replay.scanned == 9 and replay.changed == 0
 
 
+async def test_a_recode_splits_the_eyes_of_a_row_written_before_the_side_was_keyed(database, monkeypatch):
+    """A row written before `prepare` keyed the heading's side kept the
+    heading in `panel_text` but filed both eyes' uncoded `AL` under one local
+    series; a recode now reads the side from the heading, as a new upload of
+    the page does."""
+    from mirobody import standardize
+    from mirobody.collect import observations
+    from mirobody.collect.files.services import indicator_store
+
+    monkeypatch.setattr(observations, "user_tz", AsyncMock(return_value="UTC"))
+    at = datetime(2026, 11, 1, tzinfo=UTC)
+    rows = [{"original_indicator": "AL", "value": "23.4", "unit": "mm", "panel": panel}
+            for panel in ("轴长值 OD | 右", "轴长值 OS | 左")]
+    with monkeypatch.context() as earlier:
+        earlier.setattr(standardize, "heading_side", lambda name, panel: "")
+        for i, row in enumerate(rows):
+            await indicator_store.save_indicators_to_db("1", [row], at, "extracted", f"synthetic-old-{i}")
+    merged = await database("SELECT series_id FROM v_observation ORDER BY id", log_sql=False)
+    assert merged[0]["series_id"] == merged[1]["series_id"]
+
+    await database("UPDATE th_coding_current SET release = 'synthetic-old'", log_sql=False)
+    await observations.recode("1")
+    for i, row in enumerate(rows):
+        await indicator_store.save_indicators_to_db("1", [row], at, "extracted", f"synthetic-new-{i}")
+    series_ids = [r["series_id"] for r in await database("SELECT series_id FROM v_observation ORDER BY id",
+                                                         log_sql=False)]
+    assert series_ids[:2] == series_ids[2:] == ["local:al|mm|right", "local:al|mm|left"]
+
+
+async def test_a_batch_sweep_keeps_the_other_eye(database):
+    """Two files of one batch, the first with both eyes measured alike and
+    the second repeating the right eye: the sweep grouped by name, value and
+    time and retracted the left eye as the right eye's copy. Only the second
+    file's right eye is a copy."""
+    from mirobody.collect import observations
+    from mirobody.collect.files.services import indicator_store
+
+    at = datetime(2026, 3, 1, 8, tzinfo=UTC)
+    right = {"original_indicator": "眼轴长度", "value": "23.4", "unit": "mm", "panel": "轴长值 OD | 右"}
+    left = {**right, "panel": "轴长值 OS | 左"}
+    for i, rows in enumerate(([right, left], [right])):
+        await _batch_file_row(database, file_key=f"synthetic-eyes-{i}", batch_id="synthetic-eyes")
+        await indicator_store.save_indicators_to_db("1", rows, at, "extracted", f"synthetic-eyes-{i}")
+    assert await observations.retract_batch_duplicates("1", "synthetic-eyes") == 1
+    stored = await database("SELECT code, source_ref FROM v_observation ORDER BY id", log_sql=False)
+    assert [(r["code"], r["source_ref"]) for r in stored] == [
+        ("64742-0", "th_files:synthetic-eyes-0"), ("66067-0", "th_files:synthetic-eyes-0")]
+
+
+async def test_a_migration_numbers_a_files_repeats_alike_in_any_batching(database, monkeypatch):
+    """`K1` and `k1` of one file at one time fold to one name: one call wrote
+    the second as `repeat:2` and verification looked for it unnumbered, so a
+    finished migration reported it missing; written one row per batch, the
+    second met the first's identity and was counted `differs`."""
+    from mirobody.collect import observations
+
+    monkeypatch.setattr(observations, "user_tz", AsyncMock(return_value="UTC"))
+    at = datetime(2026, 3, 1, 8, tzinfo=UTC)
+
+    def legacy(file, name, value):
+        return {"user_id": "1", "source_table": "th_files", "source_table_id": file, "indicator": name,
+                "start_time": at, "value": value, "unit": "D"}
+
+    together = [legacy("synthetic-one-call", "K1", "41.37"), legacy("synthetic-one-call", "k1", "41.39")]
+    assert (await observations.ingest_legacy(together, on_conflict=observations.ON_CONFLICT_VERIFY)).inserted == 2
+    assert await observations.legacy_present(together) == [True, True]
+
+    apart = [legacy("synthetic-batched", "K1", "41.37"), legacy("synthetic-batched", "k1", "41.39")]
+    for row in apart:
+        report = await observations.ingest_legacy([row], on_conflict=observations.ON_CONFLICT_VERIFY)
+        assert (report.inserted, report.differs) == (1, 0)
+    assert await observations.legacy_present(apart) == [True, True]
+    again = await observations.ingest_legacy(apart[::-1], on_conflict=observations.ON_CONFLICT_VERIFY)
+    assert (again.inserted, again.skipped, again.differs) == (0, 2, 0)
+
+
 async def test_an_ecg_pages_abbreviations_are_coded_and_stay_coded_on_recode(database, monkeypatch):
     """#281 item 3, from the page's text to the stored coding: the table
     rules carry the `心电图` heading into `panel_text`, the writer codes `HR`
