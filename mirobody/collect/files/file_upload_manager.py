@@ -101,8 +101,13 @@ class WebSocketFileUploadManager:
                 count += 1
         return count
 
-    async def disconnect(self, connection_id: str):
-        """Disconnect WebSocket connection"""
+    async def disconnect(self, connection_id: str, websocket: WebSocket | None = None):
+        """Disconnect WebSocket connection. Given `websocket`, only while it is
+        still the one registered: a tab that reconnects under its connection
+        id replaces the old socket, and the old socket's exit cleared the new
+        one's mapping and its upload in flight."""
+        if websocket is not None and self.active_connections.get(connection_id) is not websocket:
+            return
         if connection_id in self.active_connections:
             del self.active_connections[connection_id]
             logger.info("upload socket disconnected: connection_id=%s", connection_id)
@@ -133,7 +138,7 @@ class WebSocketFileUploadManager:
             if websocket.client_state.value != 1:  # Not in OPEN state
                 logger.info("upload socket closed, message not sent: connection_id=%s type=%s",  # phi: ok a message type this module names
                             connection_id, message.get("type", "unknown"))
-                await self.disconnect(connection_id)
+                await self.disconnect(connection_id, websocket)
                 return False
 
             message_json = json.dumps(message, ensure_ascii=False)
@@ -142,7 +147,7 @@ class WebSocketFileUploadManager:
         except Exception as e:
             logger.debug("upload socket send failed: connection_id=%s error_type=%s", connection_id, type(e).__name__)
             # Automatically clean up connection on send failure
-            await self.disconnect(connection_id)
+            await self.disconnect(connection_id, websocket)
             return False
 
     async def send_message_by_message_id(self, message_id: str, message: dict) -> bool:
@@ -350,6 +355,7 @@ class WebSocketFileUploadManager:
             try:
                 file_content = base64.b64decode(chunk_data, validate=True)
             except (TypeError, ValueError):
+                session["status"] = "failed"
                 await self.send_message(
                     connection_id,
                     {
@@ -392,6 +398,7 @@ class WebSocketFileUploadManager:
             # A chunk outside the declared count would let the count complete
             # with a real chunk missing, and the file be assembled without it.
             if not 0 <= chunk_index < existing_file["total_chunks"]:
+                session["status"] = "failed"
                 await self.send_message(
                     connection_id,
                     {"type": "upload_error", "messageId": message_id, "filename": filename, "status": "failed",
@@ -1120,12 +1127,20 @@ class WebSocketFileUploadManager:
             real_user_id = message_data.get("_real_user_id") or connection_id.split("_")[0]
             session = self._session_for(message_id, real_user_id)
             if session is not None:
-
-                # Update session status
-                session["status"] = "completed"
                 session["end_time"] = datetime.now()
+                # The end of the upload, not of the processing, which owns
+                # the session's status from the last chunk on. A chunk that
+                # failed, or a file that never arrived, was confirmed
+                # "completed" and nothing was processed.
+                if session.get("status") == "failed" or not session.get("processing_started"):
+                    session["status"] = "failed"
+                    await self.send_message(
+                        connection_id,
+                        {"type": "upload_end_response", "messageId": message_id, "status": "error",
+                         "message": "File upload incomplete", "timestamp": datetime.now().isoformat()},
+                    )
+                    return False
 
-                # Send confirmation message
                 await self.send_message(
                     connection_id,
                     {

@@ -60,7 +60,7 @@ class _Manager:
     async def connect(self, websocket, connection_id):
         self.calls.append(("connect", connection_id))
 
-    async def disconnect(self, connection_id):
+    async def disconnect(self, connection_id, websocket=None):
         self.calls.append(("disconnect", connection_id))
 
     async def _upload(self, step, connection_id, message):
@@ -207,3 +207,21 @@ def test_a_socket_with_an_upload_in_flight_gets_the_longer_limit(monkeypatch):
     calls = _run(monkeypatch, socket, manager=_Manager(uploading=True))
     assert (calls[1][2]["timeout_type"], calls[1][2]["active_uploads_count"]) == ("upload", 1)
     assert socket.closed == [(1000, "Idle timeout")]
+
+
+def test_an_old_sockets_exit_leaves_the_tabs_new_socket_and_its_upload():
+    """A tab that reconnects under its connection id replaces the old socket;
+    the old socket's exit then cleared the new one's mapping and its upload
+    in flight, and the new socket's progress went nowhere."""
+    from mirobody.collect.files.file_upload_manager import WebSocketFileUploadManager
+
+    manager = WebSocketFileUploadManager()
+    old, new = _Socket(), _Socket()
+    manager.active_connections["7_tab"] = new
+    manager.upload_sessions["m1"] = {"user_id": "7", "connection_id": "7_tab", "status": "uploading"}
+
+    asyncio.run(manager.disconnect("7_tab", old))
+    assert manager.active_connections["7_tab"] is new and "m1" in manager.upload_sessions
+
+    asyncio.run(manager.disconnect("7_tab", new))
+    assert "7_tab" not in manager.active_connections and not manager.upload_sessions

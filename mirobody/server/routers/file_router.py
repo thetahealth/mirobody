@@ -387,7 +387,7 @@ async def websocket_upload_health_report(
                          exc_info=not is_driver_exception(e))
         finally:
             if connection_id:
-                await websocket_file_upload_manager.disconnect(connection_id)
+                await websocket_file_upload_manager.disconnect(connection_id, websocket)
                 logger.info("upload socket closed: user_id=%s connection_id=%s", user_id, connection_id)
 
 

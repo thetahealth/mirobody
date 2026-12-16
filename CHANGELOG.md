@@ -505,6 +505,25 @@
   `test_each_eye_is_coded_to_its_own_series_and_a_recode_keeps_it` in
   `mirobody/tests/test_postgres_regressions.py`, with
   `MIROBODY_TEST_POSTGRES_DSN` set.
+- **An upload that failed said it had completed, and a reconnect lost one in
+  flight.** The client sends `upload_end` after its last chunk whatever
+  happened to it, and the handler answered "completed" unconditionally: a
+  chunk refused as not base64 was followed by a completed upload with
+  nothing received and nothing processed. A refused chunk now marks the
+  upload failed, and `upload_end` answers `error` "File upload incomplete"
+  unless every declared file arrived; it no longer overwrites the status the
+  processing reports. A tab that reconnects under its connection id replaces
+  the old socket, and the old socket's exit then removed the new socket and
+  its upload in flight; a socket now leaves only if it is still the one
+  registered. How to tell: `pytest -q mirobody/tests/test_upload_socket.py
+  mirobody/tests/test_upload_input_edges.py`.
+- **Garmin could not be linked by sending back what the provider list said.**
+  `GET /user/providers` gives Garmin's `auth_type` as `oauth1`; `POST
+  /user/providers/link` required the field and its enum had no `oauth1`, so
+  the request was a 422 with the field or without it. The field is optional
+  and any value is accepted; the provider's own type decides the link, as
+  `docs/provider-guide.md` says. How to tell: `pytest -q
+  mirobody/tests/test_provider_link_types.py`.
 - **Three upload inputs were taken without complaint and handled wrongly.**
   A negative `limit` or `offset` on `GET /api/v1/data/uploaded-files` went
   into the SQL and answered 500 "Failed to get uploaded files."; it is now

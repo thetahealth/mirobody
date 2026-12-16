@@ -103,6 +103,26 @@ def test_a_base64_chunk_and_an_empty_files_chunk_are_received():
     assert not [m for m in sent if m["type"] == "upload_error"]
 
 
+def test_an_upload_whose_chunk_failed_does_not_end_completed():
+    """The client sends `upload_end` after its last chunk whatever happened
+    to it: a refused chunk, then the end, was confirmed "completed" with
+    nothing received and nothing processed."""
+    manager, sent = _manager()
+    assert _chunk(manager, "%%%") is False
+    assert asyncio.run(manager.handle_upload_end("1_tab", {"messageId": "m1", "_real_user_id": "1"})) is False
+    assert (sent[-1]["type"], sent[-1]["status"], sent[-1]["message"]) == (
+        "upload_end_response", "error", "File upload incomplete")
+    assert manager.upload_sessions["m1"]["status"] == "failed"
+
+
+def test_the_end_of_an_upload_leaves_its_processing_status_alone():
+    manager, sent = _manager()
+    manager.upload_sessions["m1"].update(status="processing", processing_started=True)
+    assert asyncio.run(manager.handle_upload_end("1_tab", {"messageId": "m1", "_real_user_id": "1"})) is True
+    assert (sent[-1]["type"], sent[-1]["status"]) == ("upload_end_response", "completed")
+    assert manager.upload_sessions["m1"]["status"] == "processing"
+
+
 # -- a generated name is one path segment --------------------------------------------
 
 
