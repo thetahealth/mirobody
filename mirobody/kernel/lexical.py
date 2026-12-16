@@ -541,15 +541,7 @@ def printed_side(text: str) -> Side:
     another script is not read (`OD值` is optical density).
     """
     text = text or ""
-    found: list[tuple[int, int, str]] = []
-    for pattern, fixed in _SIDE_PATTERNS:
-        for m in pattern.finditer(text):
-            if any(m.start() < end and start < m.end() for start, end, _ in found):
-                continue
-            word = m.group(1) if m.groups() and m.group(1) else m.group(0)
-            side = fixed or _SIDE_WORD.get(word.upper()) or _SIDE_WORD.get(word[:4].upper(), "")
-            if side:
-                found.append((m.start(), m.end(), side))
+    found = _side_spans(text)
     if len({side for _, _, side in found}) != 1:
         return Side("", text)
     rest = text
@@ -565,15 +557,59 @@ def printed_side(text: str) -> Side:
     return Side(found[0][2], rest)
 
 
+def _side_spans(text: str) -> list[tuple[int, int, str]]:
+    """Where `text` states a side: (start, end, side) per word, first
+    pattern first, none overlapping."""
+    found: list[tuple[int, int, str]] = []
+    for pattern, fixed in _SIDE_PATTERNS:
+        for m in pattern.finditer(text):
+            if any(m.start() < end and start < m.end() for start, end, _ in found):
+                continue
+            word = m.group(1) if m.groups() and m.group(1) else m.group(0)
+            side = fixed or _SIDE_WORD.get(word.upper()) or _SIDE_WORD.get(word[:4].upper(), "")
+            if side:
+                found.append((m.start(), m.end(), side))
+    return found
+
+
 def heading_side(name: str, heading: str) -> str:
     """The side a section heading lends a reading whose name states none:
     an eye report prints `Comp. AL` in both columns and OD or OS above each
     (#449). "" when the name states its own side or the heading states none.
     A device reading has no heading; reading its name for a side anyway was
-    about 39% of `prepare` and `coding_for` on 5,000 heart-rate readings."""
+    about 39% of `prepare` and `coding_for` on 5,000 heart-rate readings.
+
+    Both sides fused to one organ inside a longer heading (`双肾` in
+    `体检肝胆胰脾双肾彩超检查`) is an exam's scope, not a column: it reaches
+    only a name of that organ (`肾脏`), never the liver beside it. One side
+    on an organ (`左肾` over `长径`) is a section by side and reaches all."""
     if not heading:
         return ""
-    return "" if printed_side(name).side else printed_side(heading).side
+    if printed_side(name).side:
+        return ""
+    spans = _side_spans(heading)
+    sides = {side for _, _, side in spans}
+    if len(sides) != 1:
+        return ""
+    side = sides.pop()
+    if side == SIDE_BOTH and not any(_both_reach(heading, start, end, name) for start, end, _ in spans):
+        return ""
+    return side
+
+
+def _both_reach(heading: str, start: int, end: int, name: str) -> bool:
+    """Whether the both-sides word at `heading[start:end]` reaches `name`.
+    A word of its own (`OU`, `（双侧）`, a heading `双眼`) reaches every
+    reading; one fused to an organ (`双肾`, `双侧甲状腺`) reaches the name
+    that organ is in."""
+    organ = heading[end:end + 1]
+    if heading[start:end] not in ("左右", "双", "雙", "両") or not organ or organ not in _CJK_BODY:
+        return True
+    if organ in _CJK_MARKER:
+        organ = heading[end + 1:end + 2]
+        if not organ or re.match(rf"[{_DELIMIT}]", organ):
+            return True
+    return organ in name
 
 
 # A specimen word printed before the analyte: `血清促甲状腺激素`, `尿肌酐`,

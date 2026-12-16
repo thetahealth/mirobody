@@ -655,7 +655,10 @@
   (#449).** LOINC puts the side in the code (64742-0 is the right eye's
   axial length, 66067-0 the left's). The resolver now reads a side from the
   name (`右眼眼压`, `IOP OD`, `眼压(左)`) or, when the name has none, from
-  its section heading (`轴长值 OS | 左`), and answers that side's code. A
+  its section heading (`轴长值 OS | 左`), and answers that side's code. Both
+  sides fused to one organ in an exam's title (`双肾` in
+  `体检肝胆胰脾双肾彩超检查`) is the exam's scope: it reaches the kidneys'
+  readings only, so the liver and spleen under it keep their one series. A
   name with one code per side and no side printed anywhere (`眼轴长度`) is
   `needs-input`, reason `side:unstated`, instead of the right eye's code
   LOINC's Chinese variant happens to list it under. Uncoded readings of the
