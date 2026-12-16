@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import json
 from datetime import datetime
 
 import pytest
@@ -33,14 +34,27 @@ def test_every_method_in_the_table_is_answered_by_a_coroutine_of_the_service():
     # A record tool's envelope says `status`, not `success`.
     ({"status": "error", "message": "denied"}, '{"status":"error","message":"denied"}', True, None),
     ({"rows": 3}, '{"rows":3}', False, {"rows": 3}),
+    # Structured content is what the text says, so it is JSON too: a
+    # `datetime` left as an object stopped the HTTP response's `json.dumps`.
     ({"success": True, "data": {"at": datetime(2026, 12, 11, 9, 30)}}, '{"at":"2026-12-11T09:30:00"}', False,
-     {"at": datetime(2026, 12, 11, 9, 30)}),
+     {"at": "2026-12-11T09:30:00"}),
+    ({"success": True, "data": [datetime(2026, 12, 11)]}, '["2026-12-11T00:00:00"]', False,
+     {"data": ["2026-12-11T00:00:00"]}),
 ])
 def test_a_tool_answer_becomes_text_an_error_flag_and_structured_content(result, text, is_error, structured):
     answer = service._tool_result(result)
     assert answer["content"] == [{"type": "text", "text": text}]
     assert answer["isError"] is is_error
     assert answer.get("structuredContent") == structured
+
+
+def test_a_tool_answer_with_a_datetime_reaches_the_client_as_json():
+    from mirobody.kernel.infra.http import jsonrpc_result
+
+    response = jsonrpc_result(id=1, result=service._tool_result({"success": True, "data": {"at": datetime(2026, 12, 11)}}),
+                              method="tools/call", disable_log=True)
+    body = json.loads(response.body)
+    assert body["result"]["structuredContent"] == {"at": "2026-12-11T00:00:00"}
 
 
 def test_a_method_outside_the_table_is_not_found_and_does_not_log_its_name(monkeypatch):
@@ -58,3 +72,26 @@ def test_a_method_outside_the_table_is_not_found_and_does_not_log_its_name(monke
     svc = service.McpService.__new__(service.McpService)
     assert asyncio.run(svc.mcp_handler(Request())) == "refused"
     assert (logged[0]["code"], logged[0]["method"]) == (service.CODE_METHOD_NOT_FOUND, "")
+
+
+def test_a_tool_list_asks_each_data_question_once(monkeypatch):
+    """The two genotype tools hide on one probe; a list asked it twice, four
+    queries for three questions. A failed probe still hides nothing."""
+    from mirobody.kernel import infra
+
+    asked: list[str] = []
+
+    async def execute_query(sql, params, log_sql=True):
+        asked.append(sql)
+        if "v_observation" in sql:
+            raise RuntimeError("the database is down")
+        return [] if "th_genotype_set" in sql else [{"?column?": 1}]
+
+    monkeypatch.setattr(infra, "execute_query", execute_query)
+    svc = service.McpService.__new__(service.McpService)
+    svc._callable = {name: {} for name in service.McpService._DATA_GATED}
+
+    hidden = asyncio.run(svc._data_gated_tools("1"))
+
+    assert hidden == {"query_genetic_data", "query_pharmacogenomics"}
+    assert len(asked) == len(set(asked)) == 3

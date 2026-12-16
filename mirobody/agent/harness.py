@@ -39,15 +39,10 @@ def provider_key(model: Any) -> str | None:
     `test_upstream_seams.py` fails if the function moves."""
     from deepagents._models import get_model_provider
 
-    try:
-        return get_model_provider(model)
-    except Exception as exc:
-        # Upstream catches only AttributeError, TypeError and
-        # NotImplementedError from the model's `_get_ls_params`. Any other
-        # error from a wrapper would end the build, where no key only leaves
-        # the `task` subagent on (`disable_general_purpose_subagent`).
-        logger.warning("could not derive the harness provider key: error_type=%s", type(exc).__name__)
-        return None
+    # Not caught here: upstream answers None for the three errors it expects
+    # from `_get_ls_params`, and `create_deep_agent` reads the key again, so
+    # any other error stops the build there whatever this returned.
+    return get_model_provider(model)
 
 
 def disable_general_purpose_subagent(model: Any, *, excluded_tools: Iterable[str] = ()) -> str | None:
@@ -100,6 +95,7 @@ def standard_middleware(
     model_call_limit: int = 50,
     tool_call_limits: Mapping[str, int] | None = None,
     tail: Iterable[Any] = (),
+    language: str = "",
 ) -> list:
     """The middleware stack every agent here runs, outermost first.
 
@@ -122,21 +118,22 @@ def standard_middleware(
     7. one cap per named tool (``exit_behavior="continue"``: the tool is
        removed for the rest of the turn, the turn goes on);
     8. ``tail``: whatever the agent adds last (prompt caching);
-    9. langchain's `ModelRefusalMiddleware`: a reply that is a refusal block
-       raises `ModelRefusalError`, which the turn shows as the model's words.
-       deepagents adds it to its own stack from some release on (0.7.48 has
-       it, 0.7.31 does not); named here, it is there on every one, and where
-       deepagents has its own this instance takes that place.
+    9. refusal: a reply that is a refusal block becomes an answer of the
+       model's words, kept in the thread (`RefusalAnswerMiddleware`, in the
+       asker's `language` when the model gave no words). It is named as
+       langchain's `ModelRefusalMiddleware`, which deepagents adds from
+       0.7.48 on and which raised out of the graph, so it takes that place.
 
     A fresh stack per build is a fresh retry ledger per turn, which is what
     "already tried that" has to mean.
     """
-    from langchain.agents.middleware import ModelRefusalMiddleware, ToolCallLimitMiddleware
+    from langchain.agents.middleware import ToolCallLimitMiddleware
 
     from .middleware import (
         EmptyAnswerRepairMiddleware,
         InvalidToolCallRepairMiddleware,
         ModelCallBudgetMiddleware,
+        RefusalAnswerMiddleware,
         RetryGovernanceMiddleware,
         ToolFaultMiddleware,
         WrittenCallMiddleware,
@@ -153,7 +150,7 @@ def standard_middleware(
     for tool_name, limit in (tool_call_limits or {}).items():
         stack.append(ToolCallLimitMiddleware(tool_name=tool_name, run_limit=limit, exit_behavior="continue"))
     stack.extend(tail)
-    stack.append(ModelRefusalMiddleware())
+    stack.append(RefusalAnswerMiddleware(language))
     return stack
 
 

@@ -27,6 +27,20 @@ def test_the_link_request_carries_no_auth_type():
     assert "auth_type" not in inspect.signature(PlatformManager.link_provider).parameters
 
 
+@pytest.mark.parametrize("auth_type", ["oauth1", "oauth2", None])
+def test_the_http_link_request_takes_the_type_the_listing_gave(auth_type):
+    """The provider list hands Garmin's client `oauth1`; the HTTP body
+    required a type and its enum had no `oauth1`, so sending back what the
+    list said, or nothing, was a 422 before the provider was reached."""
+    pytest.importorskip("fastapi", reason="the server layer needs the [app] extra")
+    from mirobody.server.routers.public_router import LinkProviderRequest
+
+    body = {"provider_slug": "theta_garmin", "platform": "theta"}
+    if auth_type is not None:
+        body["auth_type"] = auth_type
+    assert LinkProviderRequest(**body).provider_slug == "theta_garmin"
+
+
 def test_every_link_type_is_one_a_provider_or_the_listing_uses():
     assert {member.name for member in LinkType} == {
         "OAUTH1", "OAUTH2", "OAUTH", "PASSWORD", "SERVICE", "PLATFORM", "CUSTOMIZED", "NONE"}

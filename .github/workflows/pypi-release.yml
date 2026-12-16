@@ -184,8 +184,18 @@ jobs:
         "$VPY" -c "
         import importlib, pkgutil, sys
         import mirobody, mirobody.kernel
-        for m in pkgutil.walk_packages(mirobody.kernel.__path__, 'mirobody.kernel.'):
-            importlib.import_module(m.name)
+        # kernel.infra needs the extras by design and step ② imports it with
+        # them. walk_packages imports every package it descends into, so it
+        # reached kernel/infra/config and stopped this job on 'dotenv' before
+        # any upload; the walk below steps around that one package.
+        def walk(package):
+            for m in pkgutil.iter_modules(package.__path__, package.__name__ + '.'):
+                if m.name == 'mirobody.kernel.infra':
+                    continue
+                module = importlib.import_module(m.name)
+                if m.ispkg:
+                    walk(module)
+        walk(mirobody.kernel)
         third = sorted({
             m.split('.')[0] for m in sys.modules
             if m.split('.')[0] not in sys.stdlib_module_names

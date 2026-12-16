@@ -73,6 +73,10 @@ def test_an_about_in_the_heading_leaves_an_unsided_decision_as_it_was():
     ("眼压(左)", "mmHg", "79893-4"),
     ("Right eye Intraocular pressure", "mmHg", "79892-6"),
     ("Axial length OS", "mm", "66067-0"),
+    # `left` alone resolves, so the bracket read two analytes and the unit
+    # then chose body height; the side word is no analyte.
+    ("Axial length (left)", "mm", "66067-0"),
+    ("Axial Length (right)", "mm", "64742-0"),
 ])
 def test_a_side_the_name_states_picks_that_sides_code(name, unit, code):
     from mirobody.kernel.resolver import resolve_reading
@@ -195,6 +199,24 @@ def test_an_alias_confirmed_on_one_eye_codes_the_other_eye_to_its_side():
     alias = standardize.Alias("user", standardize.LOINC_SYSTEM, "64742-0")
     assert _code("Comp. AL", "mm", "OS", alias=alias).code == "66067-0"
     assert _code("Comp. AL", "mm", "OD", alias=alias).code == "64742-0"
+
+
+def test_an_alias_confirmed_on_one_eye_does_not_take_both_eyes():
+    # `OU` has no code; the right eye's alias kept its code for it.
+    alias = standardize.Alias("user", standardize.LOINC_SYSTEM, "64742-0")
+    both = _code("眼轴长度", "mm", "轴长值 OU | 双眼", alias=alias)
+    assert (both.outcome, both.reason, both.code) == (standardize.OUTCOME_NEEDS_INPUT, "side:unstated", None)
+
+
+def test_a_side_in_the_name_reaches_the_panel_as_a_heading_side_does():
+    # The panel lists `K1`; `K1 OS` folded to `k1 os` and found no row.
+    in_heading = _code("K1", "D", "角膜曲率值 OS")
+    in_name = _code("K1 OS", "D", "角膜曲率值")
+    assert in_heading.code == in_name.code == "28996-7"
+
+
+def test_a_bracketed_side_codes_the_eye_not_body_height():
+    assert _code("Axial length (left)", "mm", "IOLMaster").code == "66067-0"
 
 
 # ── the file pipeline ─────────────────────────────────────────────────────────

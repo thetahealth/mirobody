@@ -4,8 +4,9 @@ langchain's `ModelRefusalMiddleware` raises `ModelRefusalError` when the
 model's reply is a refusal block. deepagents 0.7.48 has it in its default
 stack and 0.7.31 does not, so the same reply ended a turn two ways: as "The
 service hit an internal error (ModelRefusalError). Please try again", or with
-no answer at all. The harness names the middleware itself, and the turn shows
-what the model said.
+no answer at all. Raised, it also left the graph before a reply was stored,
+so the next turn did not see it. The harness's own middleware takes that
+place and answers with what the model said, inside the graph.
 """
 
 from __future__ import annotations
@@ -102,3 +103,43 @@ def test_a_refusal_block_reaches_the_person_through_the_built_agent():
     blocks = asyncio.run(run())
     assert ERROR not in [b["type"] for b in blocks]
     assert "".join(b.get("text", "") for b in blocks if b["type"] == TEXT) == "I can't help with that request."
+
+
+def test_a_refusal_is_in_the_thread_the_next_turn_reads():
+    """Raised out of the graph, the refusal was shown and never stored: the
+    next turn's model saw two questions in a row (`human`, `human`)."""
+    from deepagents.backends import StateBackend
+    from langchain_core.language_models.chat_models import BaseChatModel
+    from langchain_core.messages import AIMessage
+    from langchain_core.outputs import ChatGeneration, ChatResult
+    from langgraph.checkpoint.memory import InMemorySaver
+
+    from mirobody.agent import harness
+
+    seen: list[list[str]] = []
+
+    class _Model(BaseChatModel):
+        @property
+        def _llm_type(self) -> str:
+            return "declines-once"
+
+        def _generate(self, messages, stop=None, run_manager=None, **kwargs):
+            seen.append([m.type for m in messages if m.type != "system"])
+            reply = [{"type": "refusal", "refusal": "I decline."}] if len(seen) == 1 else "ok"
+            return ChatResult(generations=[ChatGeneration(message=AIMessage(content=reply))])
+
+        def bind_tools(self, tools, **kwargs):
+            return self
+
+    graph = harness.assemble(model=_Model(), tools=[], system_prompt="x", backend=StateBackend(),
+                             middleware=harness.standard_middleware(), checkpointer=InMemorySaver())
+
+    async def turn(question: str) -> str:
+        stream = MirobodyAgent._stream_agent_response(
+            None, agent=graph, messages=[{"role": "user", "content": question}],
+            config={"configurable": {"thread_id": "synthetic"}})
+        return "".join(b.get("text", "") for b in [block async for block in stream] if b["type"] == TEXT)
+
+    assert asyncio.run(turn("hello")) == "I decline."
+    asyncio.run(turn("why?"))
+    assert seen[1] == ["human", "ai", "human"]

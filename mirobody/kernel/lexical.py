@@ -568,7 +568,11 @@ def printed_side(text: str) -> Side:
 def heading_side(name: str, heading: str) -> str:
     """The side a section heading lends a reading whose name states none:
     an eye report prints `Comp. AL` in both columns and OD or OS above each
-    (#449). "" when the name states its own side or the heading states none."""
+    (#449). "" when the name states its own side or the heading states none.
+    A device reading has no heading; reading its name for a side anyway was
+    about 39% of `prepare` and `coding_for` on 5,000 heart-rate readings."""
+    if not heading:
+        return ""
     return "" if printed_side(name).side else printed_side(heading).side
 
 

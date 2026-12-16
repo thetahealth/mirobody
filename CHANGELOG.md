@@ -441,6 +441,113 @@
 
 ### Fixed
 
+- **Six coding answers the review of this release found wrong.** Four come
+  from this release's eye and rule-class work and never shipped:
+  - `Axial length (left)` read `left` as a second analyte, and the unit then
+    chose body height (8302-2), whose LOINC names include `Axial length`.
+    A half that is only a side word is no analyte now, so the name codes the
+    left eye's axial length (66067-0), as `Axial length OS` did.
+  - An alias confirmed on the right eye coded an `OU` column (both eyes, no
+    code) to the right eye; it now asks `side:unstated`, as a panel row does.
+    `K1 OS` under `角膜曲率值` found no panel row, because the panel lists
+    `K1`; the side the name states now reaches the panel as a heading's does.
+  - `白色念珠菌 检出` (an organism found, against an allergen IgE code) put the
+    printed value into the refusal's reason, which becomes the evidence of a
+    decision row every reading of that name and unit shares and which
+    erasing a record does not delete. The reason names the code only, and
+    the coder calls it `value:conflict` rather than `unit:conflict`.
+  - A stored `k[IU]/L` or `[IU]/mL` did not pass the IgE unit check the
+    printed `kUA/L` passed, so recoding a stored row and reading the report
+    again disagreed under one decision id. `HPV 81` (no LOINC code alone)
+    was asked about as `name:ambiguous`; it is refused as `engine:uncoded`.
+
+  One is older: `CMV-Ab` refused to answer through `CMV` alone (#322), but
+  the bracket shape did not, so `甲型流感病毒(抗体)` answered the influenza A
+  RNA code and `CMV(Ab)` a DNA load. A bracketed `Ab`, `Ag`, `抗体` or `抗原`
+  now holds the answer to that role, trying the role joined back to its name
+  (`甲型流感病毒抗体`, 22096-2) first. Two capitals that are initials
+  (`阴离子间隙（AG）`) are not a role. The 40,559-name answer snapshot is
+  unchanged. How to tell: `pytest -q mirobody/tests/test_laterality.py
+  mirobody/tests/test_rule_error_classes.py`.
+- **Two readings of one page were stored as one.** `same_reading`, which
+  folds two reads of one printed row into one stored row, compared the value
+  less its unit, so a blood `白细胞 5 10^9/L` and a urine `白细胞 5 /HPF`
+  under one table were one reading and the urine row was lost. Two units one
+  value cannot share now keep two readings; a unit only one row prints, or
+  `10^9/L` beside `10*9/L`, still folds. And a model's row was dropped
+  whenever the table rules had read a row of the same name, so a right eye's
+  table hid the left eye's prose under it; the name now stands for the
+  rules' row only on the same side. The rows of a document are read once
+  for this rather than once per pair, so 100 rows printed `Negative` take
+  about 3 ms rather than 155. How to tell: `pytest -q
+  mirobody/tests/test_extraction_regressions.py`.
+- **Three paths through stored rows lost a side or a reading.** All three
+  follow from this release's per-eye identity (#449):
+  - The batch sweep that retracts a card value printed again on another
+    screenshot of one upload grouped by name, value, unit and time. A file
+    with both eyes measured alike, and a second file repeating the right
+    eye, lost the left eye as the right eye's copy. The heading's side is
+    now part of the group, read from `panel_text`, so rows written before
+    the key carried it count too.
+  - A migration numbered a file's second reading of one folded name at one
+    time (`K1` and `k1`) `repeat:2` within one call, and
+    `migrate-observations --verify-only` looked for it unnumbered and called
+    it missing; written one row per batch, the second met the first's
+    identity and was counted `differs`. A migration's numbers now start
+    from the ones already stored, and verification reads them the same way.
+    A file upload still numbers within its own call.
+  - A row written before the side was keyed kept its heading, but a recode
+    left both eyes' uncoded readings in one local series while a new upload
+    split them. The coder now reads the heading's side for the local series
+    of any row.
+
+  How to tell: the three tests beside
+  `test_each_eye_is_coded_to_its_own_series_and_a_recode_keeps_it` in
+  `mirobody/tests/test_postgres_regressions.py`, with
+  `MIROBODY_TEST_POSTGRES_DSN` set.
+- **An upload that failed said it had completed, and a reconnect lost one in
+  flight.** The client sends `upload_end` after its last chunk whatever
+  happened to it, and the handler answered "completed" unconditionally: a
+  chunk refused as not base64 was followed by a completed upload with
+  nothing received and nothing processed. A refused chunk now marks the
+  upload failed, and `upload_end` answers `error` "File upload incomplete"
+  unless every declared file arrived; it no longer overwrites the status the
+  processing reports. A tab that reconnects under its connection id replaces
+  the old socket, and the old socket's exit then removed the new socket and
+  its upload in flight; a socket now leaves only if it is still the one
+  registered. How to tell: `pytest -q mirobody/tests/test_upload_socket.py
+  mirobody/tests/test_upload_input_edges.py`.
+- **Garmin could not be linked by sending back what the provider list said.**
+  `GET /user/providers` gives Garmin's `auth_type` as `oauth1`; `POST
+  /user/providers/link` required the field and its enum had no `oauth1`, so
+  the request was a 422 with the field or without it. The field is optional
+  and any value is accepted; the provider's own type decides the link, as
+  `docs/provider-guide.md` says. How to tell: `pytest -q
+  mirobody/tests/test_provider_link_types.py`.
+- **A refusal was shown and then forgotten.** When the model declined,
+  langchain's refusal middleware raised out of the graph: the turn showed the
+  model's words, but no reply was stored, so the next turn's model read two
+  questions in a row and none of what it had said. The harness's own
+  `RefusalAnswerMiddleware` takes its place (deepagents replaces it by name)
+  and turns the refusal into the turn's answer inside the graph, in the
+  asker's language when the model gave no words. How to tell: `pytest -q
+  mirobody/tests/test_model_refusal.py`.
+- **An MCP tool that answered with a date broke the HTTP response.** The
+  text of a tool's answer was encoded with dates as ISO strings, but
+  `structuredContent` kept the Python `datetime`, and the JSON-RPC response's
+  own encoder raised on it. `structuredContent` is now read back from the
+  text, so the two always agree. A `tools/list` probes the database once per
+  question rather than once per tool (the two genotype tools shared one), and
+  the `mcp result` log's `size_bytes` is the response body's byte length,
+  where it counted characters of a second encoding. How to tell: `pytest -q
+  mirobody/tests/test_mcp_answers.py`.
+- **Device readings and lab names cost more CPU than they needed.**
+  `heading_side` read a device reading's name for a side although a device
+  reading has no heading, and the resolver decoded seven fields of every
+  candidate to compare one. On the review's micro-benchmark, 5,000 heart-rate
+  readings through `prepare` and `coding_for` take 100 ms rather than 169,
+  and 1,000 lab-name lookups 312 ms rather than 413; every answer is the
+  same, and the 40,559-name answer snapshot is unchanged.
 - **Three upload inputs were taken without complaint and handled wrongly.**
   A negative `limit` or `offset` on `GET /api/v1/data/uploaded-files` went
   into the SQL and answered 500 "Failed to get uploaded files."; it is now

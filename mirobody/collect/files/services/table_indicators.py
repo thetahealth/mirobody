@@ -63,7 +63,7 @@ from mirobody import standardize
 from mirobody.collect.sentence import blood_pressure
 from mirobody.standardize.panels import panel_of
 from mirobody.standardize.parse import KIND_ABSENT, RANGE_SEPARATOR
-from mirobody.kernel.units import normalize_unit
+from mirobody.kernel.units import conversion_factor, normalize_unit
 from mirobody.kernel.zh_fold import fold_to_hans
 
 EXTRACTOR = "rules:table@v1"
@@ -1402,22 +1402,59 @@ def same_reading(a: dict, b: dict, *, misread: bool = False) -> bool:
     summary page stored `Apolipoprotein A1 1.69 g/L↑` and `Apolipoprotein B
     0.58 g/L↓` beside the table's rows. Two analytes with one value (`EO%` and
     `EO#`, both 0.6) stay two readings, and so do two sides of the body,
-    whether the name or the section heading says which (`_side`): an eye
+    whether the name or the section heading says which (`printed`): an eye
     report prints `Comp. AL` under `轴长值 OD | 右` and again under `轴长值 OS |
-    左`, and two eyes measured alike were one reading (#449)."""
-    if value_key(str(a.get("value", ""))) != value_key(str(b.get("value", ""))):
-        return False
-    side_a, side_b = _side(a), _side(b)
-    if side_a and side_b and side_a != side_b:
-        return False
-    return same_analyte(str(a.get("original_indicator", "")).strip(), str(b.get("original_indicator", "")).strip(),
-                         misread=misread)
+    左`, and two eyes measured alike were one reading (#449). So do two units
+    one value cannot share: blood `白细胞 5 10^9/L` and urine `白细胞 5 /HPF`.
+    A unit only one row prints, or one that does not normalize, says nothing."""
+    return same_printed(printed(a), printed(b), misread=misread)
 
 
-def _side(row: dict) -> str:
-    """The side a row's own name states, else the side its heading states."""
-    return (standardize.printed_side(str(row.get("original_indicator") or "")).side
-            or standardize.printed_side(str(row.get("panel") or "")).side)
+@dataclass(frozen=True, slots=True)
+class Name:
+    """What `same_analyte` compares of a printed name, read once."""
+    text: str
+    key: str
+    side: str
+    base: str
+    bracket: str
+
+
+def name_of(text: str) -> Name:
+    text = text.strip()
+    base, bracket = _base_and_bracket(text)
+    return Name(text, _key(text), standardize.printed_side(text).side, base, bracket)
+
+
+@dataclass(frozen=True, slots=True)
+class Printed:
+    """What `same_reading` compares of one extracted row, read once: a
+    document's rows are compared pairwise, and reading each pair afresh cost
+    4,950 comparisons' worth of value, side and name parsing for 100 rows
+    printed `Negative`. Built per call, never cached: the value is a
+    person's."""
+    value: tuple
+    side: str
+    unit: str
+    name: Name
+
+
+def printed(row: dict) -> Printed:
+    name = name_of(str(row.get("original_indicator", "")))
+    return Printed(value_key(str(row.get("value", ""))),
+                   name.side or standardize.printed_side(str(row.get("panel") or "")).side,
+                   normalize_unit(str(row.get("unit") or "").strip()) or "", name)
+
+
+def same_printed(a: Printed, b: Printed, *, misread: bool = False) -> bool:
+    """`same_reading` on rows already read by `printed`."""
+    if a.value != b.value:
+        return False
+    if a.side and b.side and a.side != b.side:
+        return False
+    if a.unit and b.unit and a.unit != b.unit and conversion_factor(a.unit, b.unit) != 1:
+        return False
+    return _same_name(a.name, b.name, misread=misread)
 
 
 #: A name's trailing bracketed part: an abbreviation (`(HGB)`, `（ApoB）`).
@@ -1437,21 +1474,23 @@ def same_analyte(x: str, y: str, *, misread: bool = False) -> bool:
     that state two sides: `K1(右)` less its bracket is `K1(左)` less its
     bracket, and `IOP OD` and `IOP OS` coded to one series once the side was
     read as noise (#449)."""
-    kx, ky = _key(x), _key(y)
+    return _same_name(name_of(x), name_of(y), misread=misread)
+
+
+def _same_name(x: Name, y: Name, *, misread: bool = False) -> bool:
+    kx, ky = x.key, y.key
     if not kx or not ky:
         return False
-    side_x, side_y = standardize.printed_side(x).side, standardize.printed_side(y).side
-    if side_x and side_y and side_x != side_y:
+    if x.side and y.side and x.side != y.side:
         return False
-    (bx, ax), (by, ay) = _base_and_bracket(x), _base_and_bracket(y)
     # One name, the same name less its bracket, or the bracket alone; never
     # two brackets alike under two names (`Glucose(GLU)`, `Urine glucose(GLU)`).
-    if kx == ky or (bx and bx == by) or (ax and ax == ky) or (ay and ay == kx):
+    if kx == ky or (x.base and x.base == y.base) or (x.bracket and x.bracket == ky) or (y.bracket and y.bracket == kx):
         return True
     if misread and difflib.SequenceMatcher(None, kx, ky).ratio() >= 0.8:
         return True
-    series = _series_of_name(x)
-    return bool(series) and series == _series_of_name(y)
+    series = _series_of_name(x.text)
+    return bool(series) and series == _series_of_name(y.text)
 
 
 def value_key(value: str) -> tuple:
@@ -1479,4 +1518,7 @@ def _series_of_name(name: str) -> str:
     return coding.series_id if coding.coded else ""
 
 
-__all__ = ["EXTRACTOR", "left_for_model", "same_analyte", "same_reading", "status_of", "table_indicators", "value_key", "without_rows"]
+__all__ = [
+    "EXTRACTOR", "Printed", "left_for_model", "printed", "same_analyte", "same_printed", "same_reading", "status_of",
+    "table_indicators", "value_key", "without_rows",
+]

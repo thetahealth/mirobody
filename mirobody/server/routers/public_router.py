@@ -20,7 +20,6 @@ import json
 import logging
 import os
 from datetime import datetime
-from enum import Enum
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -52,23 +51,15 @@ API_PREFIX = os.environ.get("COLLECT_API_PREFIX", "/api/v1/pulse").rstrip("/")
 router = APIRouter(prefix=API_PREFIX, tags=["collect"])
 
 
-class AuthType(str, Enum):
-    """Authentication type enumeration"""
-
-    PASSWORD = "password"
-    OAUTH2 = "oauth2"
-    TOKEN = "token"
-    CUSTOMIZED = "customized"
-
-
 class LinkProviderRequest(BaseModel):
     """Connect Provider request model"""
 
     provider_slug: str = Field(..., description="Provider slug")
     platform: str = Field(..., description="Platform name")
-    # Read from clients that send it and decided by nothing: a provider links
-    # by its own `info.auth_type` (docs/provider-guide.md, "Linking").
-    auth_type: AuthType = Field(..., description="Authentication type")
+    # Decided by nothing: a provider links by its own `info.auth_type`
+    # (docs/provider-guide.md, "Linking"). Required and closed, it refused the
+    # `oauth1` the provider list hands Garmin's client, so any value or none.
+    auth_type: str | None = Field(None, description="Ignored: the provider's own type decides")
 
     # Authentication credentials (optional)
     username: str | None = Field(None, description="Username for auth")

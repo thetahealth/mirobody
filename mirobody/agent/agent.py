@@ -525,8 +525,10 @@ class MirobodyAgent:
         file_list: list[dict[str, Any]] | None = None,
         supports_file_block: bool = False,
         supports_image: bool = True,
+        language: str = "",
     ) -> tuple[Any, Any]:
-        """The compiled graph and the backend it reads through."""
+        """The compiled graph and the backend it reads through. `language` is
+        the asker's, for a sentence the harness says itself."""
         try:
             # Build the deepagents virtual filesystem (CompositeBackend). User
             # uploads + history are auto-mounted at /uploads/ and /library/ as
@@ -570,6 +572,7 @@ class MirobodyAgent:
                 # is the one a confused model can spin on.
                 tool_call_limits=tool_call_limits,
                 tail=tail,
+                language=language,
             )
 
             # Conversation memory. With a checkpointer, LangGraph holds the real
@@ -658,9 +661,10 @@ class MirobodyAgent:
 
         except ModelRefusalError as e:
             # A refusal is the model's answer, not a failure of the service.
-            # `ModelRefusalMiddleware` (harness.standard_middleware) raises on
-            # one; the handler below would report an internal error and ask
-            # for a retry.
+            # The harness's own middleware answers one inside the graph; this
+            # is for a refusal raised past it (langchain's middleware in a
+            # stack it did not replace), which the handler below would report
+            # as an internal error.
             logger.info("the model declined to answer")
             yield {"type": TEXT, "text": refusal_text(e) or localize("model_declined", language or "en", module="chat")}
 
@@ -747,6 +751,7 @@ class MirobodyAgent:
                 file_list=file_list,
                 supports_file_block=supports_file_block,
                 supports_image=supports_image,
+                language=language,
             )
 
             token_counter = TokenUsageCallback()

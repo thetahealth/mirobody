@@ -215,19 +215,16 @@ def redirect(url: str, status_code: int = 302, request: Request | None = None, d
 
 #-----------------------------------------------------------------------------
 
-def _result_shape(result: Any) -> dict[str, object]:
+def _result_shape(result: Any, size_bytes: int) -> dict[str, object]:
     """What a JSON-RPC result LOOKS like: sizes, kinds and counts.
 
     Everything here is a number or a type name, which is the whole of what a
-    log line may carry about a payload. `size_bytes` answers "did it come
-    back empty"; `content_types` answers "was it text or a resource"; neither
-    answers "what did it say", and that is deliberate.
+    log line may carry about a payload. `size_bytes` is the response body's,
+    and answers "did it come back empty"; `content_types` answers "was it
+    text or a resource"; neither answers "what did it say", and that is
+    deliberate.
     """
-    try:
-        size = len(json.dumps(result, ensure_ascii=False, separators=(',', ':'), default=str))
-    except (TypeError, ValueError):
-        size = -1
-    shape: dict[str, object] = {"size_bytes": size, "result_type": type(result).__name__}
+    shape: dict[str, object] = {"size_bytes": size_bytes, "result_type": type(result).__name__}
     if isinstance(result, dict):
         content = result.get("content")
         if isinstance(content, list):
@@ -281,24 +278,6 @@ def jsonrpc_result(
     All four are injected only when ``result`` is a dict that does not already
     carry them, so a caller can always override.
     """
-    if not disable_log:
-        extra = _log_extra(request, mcp_method=method, request_id=id)
-
-        # The SHAPE of the result, never the result. This used to log its first
-        # hundred serialised characters, and for `tools/call` those are the
-        # person's readings: a health-data leak into the log on the one path
-        # the chat-side redaction did not cover, found by grepping a container
-        # after a real turn. A hundred characters is not a redaction; it is a
-        # smaller leak.
-        extra.update(_result_shape(result))
-        is_error = bool(isinstance(result, dict) and result.get("isError") is True)
-        if is_error:
-            logger.warning("mcp result", stacklevel=2, extra=extra)
-        else:
-            logger.info("mcp result", stacklevel=2, extra=extra)
-
-    #-----------------------------------------------------
-
     if isinstance(result, dict):
         stateless = protocol_version is None or protocol_version >= "2026-07-28"
         if result_type and stateless and "resultType" not in result:
@@ -323,12 +302,25 @@ def jsonrpc_result(
     if id is not None:
         content["id"] = id
 
+    encoded = json.dumps(content, ensure_ascii=False, separators=(',', ':')).encode("utf-8")
+    if not disable_log:
+        extra = _log_extra(request, mcp_method=method, request_id=id)
+
+        # The SHAPE of the result, never the result. This used to log its first
+        # hundred serialised characters, and for `tools/call` those are the
+        # person's readings: a health-data leak into the log on the one path
+        # the chat-side redaction did not cover, found by grepping a container
+        # after a real turn. A hundred characters is not a redaction; it is a
+        # smaller leak.
+        extra.update(_result_shape(result, len(encoded)))
+        is_error = bool(isinstance(result, dict) and result.get("isError") is True)
+        if is_error:
+            logger.warning("mcp result", stacklevel=2, extra=extra)
+        else:
+            logger.info("mcp result", stacklevel=2, extra=extra)
+
     return Response(
-        content     = json.dumps(
-            content,
-            ensure_ascii= False,
-            separators  = (',', ':')
-        ),
+        content     = encoded,
         status_code = 200,
         media_type  = "application/json; charset=utf-8"
     )

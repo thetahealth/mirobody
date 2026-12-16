@@ -119,29 +119,29 @@ class _CodeVerificationMixin:
         # Check the input.
         if not to_email or not isinstance(to_email, str):
             return "Invalid email address."
-        
+
         lower_email = to_email.strip().lower()
         if not lower_email or "@" not in lower_email:
             return "Invalid email address"
-        
+
         # Return straightly if it is a predefined email address.
         if hasattr(self, '_predefined_codes') and self._predefined_codes and lower_email in self._predefined_codes:
             return None if self._predefined_codes[lower_email] == code else "Invalid code"
-        
+
         if not code:
             return "Empty code."
-        
+
         for digit in code:
             if digit < '0' or digit > '9':
                 return "Invalid code."
-        
+
         #-------------------------------------------------
 
         if service and isinstance(service, str):
             lower_email_with_service = lower_email + ":" + service
         else:
             lower_email_with_service = lower_email
-        
+
         return await self._verify_code(lower_email_with_service, code)
 
 
@@ -191,11 +191,11 @@ class MandrillEmailValidator(_CodeVerificationMixin, AbstractEmailCodeValidator)
         # Check the input.
         if not to_email or not isinstance(to_email, str):
             return "Invalid email address."
-        
+
         lower_email = to_email.strip().lower()
         if not lower_email or "@" not in lower_email:
             return "Invalid email address."
-        
+
         # Return straightly if it is a predefined email address.
         if hasattr(self, '_predefined_codes') and self._predefined_codes and lower_email in self._predefined_codes:
             return None
@@ -293,9 +293,9 @@ class MandrillEmailValidator(_CodeVerificationMixin, AbstractEmailCodeValidator)
 
                 for key in to_be_deleted:
                     del self._codes[key]
-                    
+
             return None
-        
+
         status = result[0].get("status") if result else None
         reason = result[0].get("reject_reason") if result else None
         logger.warning("sign-in code not sent: provider=mandrill status=%s reason=%s",  # phi: ok a Mandrill stop code
@@ -306,7 +306,7 @@ class MandrillEmailValidator(_CodeVerificationMixin, AbstractEmailCodeValidator)
 
 class SMTPEmailValidator(_CodeVerificationMixin, AbstractEmailCodeValidator):
     """Email validator using direct SMTP connection (e.g., Aliyun DirectMail)."""
-    
+
     def __init__(
             self,
             smtp_host       : str,
@@ -379,11 +379,11 @@ class SMTPEmailValidator(_CodeVerificationMixin, AbstractEmailCodeValidator):
         # Check the input.
         if not to_email or not isinstance(to_email, str):
             return "Invalid email address."
-        
+
         lower_email = to_email.strip().lower()
         if not lower_email or "@" not in lower_email:
             return "Invalid email address."
-        
+
         # Return straightly if it is a predefined email address.
         if hasattr(self, '_predefined_codes') and self._predefined_codes and lower_email in self._predefined_codes:
             return None
@@ -414,7 +414,7 @@ class SMTPEmailValidator(_CodeVerificationMixin, AbstractEmailCodeValidator):
         #-------------------------------------------------
 
         code = str(secrets.randbelow(1000000)).zfill(6)
-        
+
         # Build the email
         msg = MIMEMultipart('alternative')
         msg['Subject'] = "Your Verification Code"
@@ -476,7 +476,7 @@ class SMTPEmailValidator(_CodeVerificationMixin, AbstractEmailCodeValidator):
 
             for key in to_be_deleted:
                 del self._codes[key]
-                    
+
         return None
 
 #-----------------------------------------------------------------------------
@@ -487,22 +487,22 @@ def create_email_validator(
     smtp_port       : int = 0,
     smtp_user       : str = "",
     smtp_pass       : str = "",
-    
+
     # Mandrill configuration (fallback)
     mandrill_api_key: str = "",
-    
+
     # Common configuration
     from_email      : str = "",
     from_name       : str = "",
     template        : str = "",
-    
+
     # Other options
     predefined_codes: dict[str, str] | None = None,
     ephemeral           : EphemeralStore | None = None
 ) -> AbstractEmailCodeValidator:
     """
     Factory function to create the appropriate email validator based on configuration.
-    
+
     Priority:
     1. Mandrill via its exact SMTP hostname, using smtp_pass as the API key
     2. SMTP configuration (if smtp_host, smtp_user, smtp_pass are provided)
@@ -523,7 +523,7 @@ def create_email_validator(
             predefined_codes= predefined_codes,
             ephemeral           = ephemeral
         )
-    
+
     # Priority 2: SMTP
     if smtp_host and smtp_user and smtp_pass and from_email:
         return SMTPEmailValidator(
@@ -536,7 +536,7 @@ def create_email_validator(
             predefined_codes= predefined_codes,
             ephemeral           = ephemeral
         )
-    
+
     # Priority 3: Mandrill (legacy, with explicit mandrill_api_key)
     if mandrill_api_key and from_email and template:
         return MandrillEmailValidator(
@@ -547,7 +547,7 @@ def create_email_validator(
             predefined_codes= predefined_codes,
             ephemeral           = ephemeral
         )
-    
+
     # Fallback: Dummy
     return DummyEmailCodeValidator(predefined_codes=predefined_codes)
 

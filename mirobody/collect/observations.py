@@ -445,10 +445,17 @@ def coding_for(row: dict[str, Any], aliases: dict[tuple[str, str], standardize.A
         )
     elif alias is None and row.get("method_text") == METHOD_WEARABLE:
         alias = catalog_alias(row["name_text"])
+    local_key = row["local_key"]
+    side = standardize.heading_side(row["name_text"], row.get("panel_text") or "")
+    if side and not local_key.endswith(f"|{side}"):
+        # A row written before `prepare` keyed the heading's side keeps the
+        # heading, so a recode splits its uncoded left and right eyes as a
+        # new upload of the page does.
+        local_key = f"{local_key}|{side}"
     return standardize.code(
         row["name_text"],
         name_key=row["name_key"],
-        local_key=row["local_key"],
+        local_key=local_key,
         value_kind=row["value_kind"],
         value_text=row["value_text"],
         unit_text=row["unit_text"],
@@ -581,6 +588,30 @@ SELECT 1 FROM th_observation o
    AND o.fingerprint = :fingerprint
  LIMIT 1
 """
+
+# A file's readings of one name at one time with no record id of their own:
+# the printed readings `REPEAT_RECORD_ID` numbered, any status.
+_SELECT_REPEATS = """
+SELECT value_text, COALESCE(unit_text, '') AS unit_text, local_key, COALESCE(source_record_id, '') AS record_id
+  FROM th_observation
+ WHERE user_id = :user_id AND source_ref = :source_ref AND name_key = :name_key
+   AND observed_start = :observed_start AND observed_end = :observed_end
+   AND COALESCE(member_of, 0) = COALESCE(:member_of, 0)
+   AND (source_record_id IS NULL OR source_record_id LIKE 'repeat:%')
+"""
+
+
+async def _stored_repeats(tx: db.Transaction, row: dict[str, Any]) -> dict[tuple[Any, ...], int]:
+    """The number each printed reading of `row`'s file, name and time took
+    when it was stored: 1 for the row with no record id."""
+    stored = await tx.execute(_SELECT_REPEATS, {c: row[c] for c in (
+        "user_id", "source_ref", "name_key", "observed_start", "observed_end", "member_of")})
+    numbers: dict[tuple[Any, ...], int] = {}
+    for r in stored or []:
+        tail = r["record_id"].removeprefix("repeat:")
+        numbers.setdefault((r["value_text"], r["unit_text"], r["local_key"]), int(tail) if tail.isdigit() else 1)
+    return numbers
+
 
 # The identity's chain when it is one row, final and never amended: the row
 # a repair may amend. Two or more rows mean someone changed it since.
@@ -781,9 +812,12 @@ async def ingest(
     payload: Any = None,
     now: datetime | None = None,
     on_conflict: str = ON_CONFLICT_SKIP,
+    stored_repeats: bool = False,
 ) -> Report:
     """Write a batch of drafts. See the module docstring for what one call
-    does. `payload` is the extraction's verbatim output when the batch came
+    does. With `stored_repeats`, a file's repeat numbers (`REPEAT_RECORD_ID`)
+    start from the ones already stored, not from this call: a migration
+    writes in batches, and its verification reads them again. `payload` is the extraction's verbatim output when the batch came
     from one (an LLM's JSON, a vendor's records); the drafts themselves are
     frozen when it is not given and `provenance.extractor` names one.
     `on_conflict` says what a row that already exists means, one of the
@@ -827,8 +861,11 @@ async def ingest(
                 if row_source.source_kind == SOURCE_FILE and row["source_record_id"] is None:
                     identity = (row["source_ref"], row["name_key"], row["observed_start"], row["observed_end"],
                                 row["member_of"])
-                    printed = repeats.setdefault(identity, {})
-                    n = printed.setdefault((row["value_text"], row["unit_text"], row["local_key"]), len(printed) + 1)
+                    if identity not in repeats:
+                        repeats[identity] = await _stored_repeats(tx, row) if stored_repeats else {}
+                    printed = repeats[identity]
+                    reading = (row["value_text"], row["unit_text"] or "", row["local_key"])
+                    n = printed.setdefault(reading, max(printed.values(), default=0) + 1)
                     if n > 1:
                         # Prepared again rather than patched: the record id
                         # is one of the fingerprint's fields.
@@ -956,9 +993,11 @@ SELECT file_key FROM th_files
 # writer never puts in a row (`observed_start`/`observed_end` sharing one
 # fallback instant, #301's `report_date._batch_fallback_now`), so this is
 # exactly `prepare`'s own identity minus `source_ref` -- the one field the
-# bug is in.
+# bug is in. The heading's side is part of that identity (`local_key`), read
+# from `panel_text` so a row written before the key carried it counts too.
 _SELECT_BATCH_ROWS = """
-SELECT id, name_key, value_text, COALESCE(unit_ucum, '') AS unit_ucum, observed_start, observed_end, source_ref
+SELECT id, name_key, name_text, panel_text, value_text, COALESCE(unit_ucum, '') AS unit_ucum,
+       observed_start, observed_end, source_ref
   FROM v_observation
  WHERE user_id = :user_id AND source_ref = ANY(:source_refs)
  ORDER BY id
@@ -972,8 +1011,8 @@ async def retract_batch_duplicates(user_id: str, batch_id: str) -> int:
     screenshots of a smart scale's weight card landed as three visible rows.
 
     Groups this batch's visible readings (`th_files.created_source_id ==
-    batch_id`) by `(name_key, value_text, unit_ucum, observed_start,
-    observed_end)`; a group touching more than one `source_ref` keeps its
+    batch_id`) by `(name_key, side, value_text, unit_ucum, observed_start,
+    observed_end)`, the side being the heading's (`轴长值 OS`); a group touching more than one `source_ref` keeps its
     earliest row (lowest id, the file whose extraction landed first) and
     retracts the rest, same as any other sweep here -- never deleted, each
     retraction a row that says which batch and which row it duplicates.
@@ -991,9 +1030,11 @@ async def retract_batch_duplicates(user_id: str, batch_id: str) -> int:
         if len(source_refs) < 2:
             return 0
         rows = await tx.execute(_SELECT_BATCH_ROWS, {"user_id": str(user_id), "source_refs": source_refs})
-        groups: dict[tuple[str, str, str, Any, Any], list[dict[str, Any]]] = {}
+        groups: dict[tuple[str, str, str, str, Any, Any], list[dict[str, Any]]] = {}
         for row in rows or []:
-            key = (row["name_key"], row["value_text"], row["unit_ucum"], row["observed_start"], row["observed_end"])
+            side = standardize.heading_side(row["name_text"], row["panel_text"] or "")
+            key = (row["name_key"], side, row["value_text"], row["unit_ucum"], row["observed_start"],
+                   row["observed_end"])
             groups.setdefault(key, []).append(row)
         duplicate_ids = [
             int(row["id"])
@@ -1586,7 +1627,8 @@ async def ingest_legacy(rows: list[dict[str, Any]], *, on_conflict: str = ON_CON
     for (uid, prov), indexed in groups.items():
         if uid not in zones:
             zones[uid] = await user_tz(uid)
-        report = await ingest(uid, [d for _, d in indexed], prov, user_tz=zones[uid], on_conflict=on_conflict)
+        report = await ingest(uid, [d for _, d in indexed], prov, user_tz=zones[uid], on_conflict=on_conflict,
+                              stored_repeats=True)
         total.inserted += report.inserted
         total.skipped += report.skipped
         total.differs += report.differs
@@ -1612,8 +1654,16 @@ async def legacy_present(rows: list[dict[str, Any]]) -> list[bool]:
             uid = str(r.get("user_id") or "")
             if uid not in zones:
                 zones[uid] = await user_tz(uid)
+            draft, source = legacy_draft(r), legacy_provenance(r)
             try:
-                row = prepare(legacy_draft(r), legacy_provenance(r), uid, zones[uid], now=now)
+                row = prepare(draft, source, uid, zones[uid], now=now)
+                if source.source_kind == SOURCE_FILE and row["source_record_id"] is None:
+                    # `K1` and `k1` at one time: the write numbered the second
+                    # `repeat:2`, so it is looked for under that number.
+                    n = (await _stored_repeats(tx, row)).get((row["value_text"], row["unit_text"] or "", row["local_key"]))
+                    if n and n > 1:
+                        row = prepare(replace(draft, source_record_id=REPEAT_RECORD_ID.format(n=n)), source, uid,
+                                      zones[uid], now=now)
             except Rejected:
                 continue
             present[ix] = bool(await tx.execute(_SELECT_EQUAL, row))

@@ -277,4 +277,3 @@ def test_a_biometers_composite_axial_length_is_the_eyes_wherever_printed(name, p
 def test_a_composite_axial_length_with_no_eye_named_asks_which():
     coding = _code("Comp. AL", "23.47", "mm", "")
     assert (coding.outcome, coding.reason) == (standardize.OUTCOME_NEEDS_INPUT, "side:unstated")
-
