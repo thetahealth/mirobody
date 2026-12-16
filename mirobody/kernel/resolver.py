@@ -247,8 +247,11 @@ def _system_side(system: str) -> tuple[str, str]:
 # has no answer of its own, while `Thyroglobulin Antibody-Ab` agrees with
 # itself (#322). `Anti` is a prefix, not a role tail: `Anti-dsDNA` and
 # `Anti-SSA` answer through their label as before.
-_ROLE_WORD = {"ag": "ag", "antigen": "ag", "ab": "ab", "antibody": "ab", "antibodies": "ab"}
-_COMPONENT_ROLE = re.compile(r"\b(ag|ab)\b", re.I)
+_ROLE_WORD = {
+    "ag": "ag", "antigen": "ag", "抗原": "ag",
+    "ab": "ab", "antibody": "ab", "antibodies": "ab", "抗体": "ab",
+}
+_COMPONENT_ROLE = {"ag": re.compile(r"\bag\b|antigen", re.I), "ab": re.compile(r"\bab\b|antibod", re.I)}
 
 # What a name that says `抗体`/`antibody` may land on: a COMPONENT that is an
 # antibody (`treponema pallidum ab`, `cow milk ab.ige`, `blood group antibody
@@ -448,12 +451,12 @@ class Resolution:
     #: fact in a field a caller can act on without parsing text.
     ambiguous: tuple[str, str] = ()
     #: Why there is no code, as a word a caller can branch on: ``category``
-    #: (ask for one test), ``condition`` (a symptom or diagnosis: code it with
-    #: `standardize_complaint`), ``ambiguous`` (a unit or the report's section
-    #: decides), ``uncoded`` (a real measurement LOINC has no code for),
-    #: ``timing`` (no code carries that draw), ``not_reading`` (no measurement
-    #: of the person), ``unit_conflict``, ``side`` (one code per side of the
-    #: body, and no side printed or none to move to). Empty on an answer and
+    #: (ask for one test), ``condition`` (code it with `standardize_complaint`),
+    #: ``ambiguous`` (a unit or the report's section decides), ``uncoded`` (a
+    #: real measurement LOINC has no code for), ``timing`` (no code carries
+    #: that draw), ``not_reading``, ``unit_conflict``, ``value_conflict`` (an
+    #: organism found against an allergen antibody), ``side`` (one code per
+    #: side, and no side printed or none to move to). Empty on an answer and
     #: on a plain miss; `unresolved_kind` names the miss ``unknown``.
     reason_kind: str = ""
     #: ``True`` when an alias row (`resolver_overrides.tsv`, `aliases_src/`,
@@ -646,7 +649,7 @@ class OfflineResolver:
             return None
         return self._alias_rows[self._alias_off[i]:self._alias_off[i + 1]]
 
-    def _candidate_keys(self, term: str) -> Iterator[str]:
+    def _candidate_keys(self, term: str) -> Iterator[tuple[str, bool]]:
         """The lookup keys to try, most-specific first, each once.
 
         The alias-table hop goes FIRST. A row in ``self._src`` is one person's
@@ -1442,6 +1445,13 @@ class OfflineResolver:
         stem, label, shape = self._find_seam(term)
         if not stem and not label:
             return Resolution(term=term)
+        # A half that is only a side word names no analyte: `left` alone
+        # resolves, so `Axial length (left)` was two analytes in one name and
+        # its unit then chose body height. The miss sends the name to
+        # `_on_side`, which reads `Axial length` on the left, as it reads
+        # `Axial length OS`.
+        if any(half and printed_side(half).side and not printed_side(half).rest.strip() for half in (stem, label)):
+            return Resolution(term=term)
 
         # A component suffix (`MB`, `BB`, an isoenzyme number, a bare digit
         # run) names a FRACTION of the stem's analyte, never a spelling of
@@ -1555,11 +1565,20 @@ class OfflineResolver:
         # half names the immunoassay's role and the answer is the other role:
         # `HBs-Ag` answered the surface ANTIBODY through `HBs`, `HBc-Ag` the
         # core antibody, `HCV-Ag` an RNA viral load (#322).
-        role = _ROLE_WORD.get((label if stem_hit else stem).strip().lower())
-        if shape == "hyphen" and not both_resolved and role:
+        # The bracket shape too: `甲型流感病毒(抗体)` answered the influenza A
+        # RNA code and `CMV(Ab)` a DNA load through the stem alone. A bracketed
+        # role is tried joined back to its name (`甲型流感病毒抗体`, 22096-2).
+        missing = (label if stem_hit else stem).strip()
+        role = _ROLE_WORD.get(missing.lower())
+        if shape == "bracket" and len(missing) == 2 and missing.isupper():
+            role = ""  # `阴离子间隙（AG）`: the anion gap's initials, not an antigen
+        if not both_resolved and role:
             hit = stem_hit or label_hit
-            roles = {m.lower() for m in _COMPONENT_ROLE.findall(self._component_of(hit.loinc))} if hit else set()
-            if hit is not None and role not in roles:
+            if hit is not None and not _COMPONENT_ROLE[role].search(self._component_of(hit.loinc)):
+                if shape == "bracket" and stem_hit is not None:
+                    joined = self._lookup(stem + label if not label.isascii() else f"{stem} {label}")
+                    if joined is not None and _COMPONENT_ROLE[role].search(self._component_of(joined.loinc)):
+                        return replace(joined, term=term)
                 return Resolution(term=term)
         chosen = stem_hit or label_hit
         if chosen is None:
@@ -2120,13 +2139,21 @@ def _settle_allergen(resolver: OfflineResolver, hit: Resolution, value: str | No
     if row < 0 or resolver._axis.field(row, _CLASS) != "ALLERGY":
         return hit
     if value and _ORGANISM_FOUND.search(value):
+        # No value in the reason: it becomes the evidence of a decision row
+        # shared by every reading with this name and unit, which erasing a
+        # person's record does not delete.
         return Resolution(
             term=hit.term,
             rejected_code=hit.loinc,
-            rejected_reason=f"{value!r} reports an organism found; {hit.loinc} is an allergen antibody",
+            rejected_reason=f"an organism reported found is not an allergen antibody result; {hit.loinc} is one",
+            reason_kind="value_conflict",
         )
     component = resolver._axis.field_raw(row, _COMPONENT)
-    if not unit or not _IGE_UNIT.fullmatch(unit) or _ig_class_component("e").search(component):
+    # The UCUM spelling a stored reading carries (`k[IU]/L`, `[IU]/mL`) must
+    # read as the printed one did (`kUA/L`), or recoding a stored row and
+    # reading the report again disagree under one decision id.
+    ucum_plain = (unit or "").replace("[", "").replace("]", "")
+    if not unit or not _IGE_UNIT.fullmatch(ucum_plain) or _ig_class_component("e").search(component):
         return hit
     ige = resolver._lookup(strip_report_marks(hit.term) or hit.term, ig="e")
     return replace(ige, term=hit.term, rejected_code=hit.loinc) if ige is not None else hit
@@ -2157,8 +2184,13 @@ def resolve_reading(name: str, value: str | None = None, unit: str | None = None
     found = _resolve_reading(resolver, name, value, unit, side)
     # A unit's sibling may be found in a SYSTEM sharing a specimen word, and
     # `Eye.left` shares one with `Eye.right`: the side is applied again after.
-    want = printed_side(name).side or side
-    return resolver._on_side(found.term, found, want, "") if want and found.loinc else found
+    stated = printed_side(name)
+    want = stated.side or side
+    # The name less its side words, as `resolve` passes it: a unit that broke
+    # a tie towards a sideless code (body height for `Axial length`) is
+    # checked against the code that name has on the stated side.
+    rest = stated.rest if stated.side else ""
+    return resolver._on_side(found.term, found, want, rest) if want and found.loinc else found
 
 
 def _resolve_reading(resolver: OfflineResolver, name: str, value: str | None, unit: str | None, side: str) -> Resolution:

@@ -172,6 +172,25 @@ class TestImmunoglobulinClass:
         assert found and "induced" not in found
 
 
+class TestBracketedRole:
+    """`CMV-Ab` already refused to answer through `CMV` alone (#322); the
+    bracket shape did not, so `甲型流感病毒(抗体)` answered the influenza A RNA
+    code and `CMV(Ab)` a DNA load."""
+
+    @pytest.mark.parametrize("name, expected", [
+        ("甲型流感病毒(抗体)", "22096-2"),   # the role joined back is a real name
+        ("甲型流感病毒抗体", "22096-2"),
+        ("CMV(Ab)", ""),                  # no code of that role: uncoded, not a DNA load
+        ("乙肝病毒(抗原)", ""),             # it answered the core ANTIBODY
+        ("HBsAg(抗原)", "5196-1"),          # the role agrees, so it still answers
+    ])
+    def test_a_bracketed_role_holds_the_answer_to_that_role(self, name, expected):
+        assert code(name, "阴性") == expected
+
+    def test_all_caps_initials_in_a_bracket_are_not_a_role(self):
+        assert code("阴离子间隙（AG）", "12", "mmol/L") == "10466-1"
+
+
 class TestAllergen:
     """A bare allergen names a food or a pollen; the index posts every test of
     it. Cell-response assays drawn as whole blood rode the everyday-specimen
@@ -207,6 +226,45 @@ class TestAllergen:
     def test_an_organism_found_is_not_an_allergen_antibody(self):
         hit = resolve_reading("白色念珠菌", "检出")
         assert hit.loinc == "" and hit.rejected_code
+        assert hit.reason_kind == "value_conflict"
+
+    def test_the_reason_never_carries_the_value(self):
+        # The reason becomes the evidence of a decision row every reading of
+        # this name and unit shares, and erasing a record leaves it in place.
+        hit = resolve_reading("白色念珠菌", "检出，样本标识 SYNTH-REVIEW-CANARY")
+        assert hit.rejected_code and "SYNTH-REVIEW-CANARY" not in hit.rejected_reason
+
+    @pytest.mark.parametrize("printed, stored", [("kUA/L", "k[IU]/L"), ("IU/mL", "[IU]/mL"), ("kIU/L", "k[IU]/L")])
+    def test_the_stored_ucum_spelling_answers_as_the_printed_one(self, printed, stored):
+        # A recode reads the stored unit; a re-upload the printed one. They
+        # share a decision id, so they must share the code.
+        assert normalize_unit(printed) == stored
+        assert code("牛奶", "1.2", stored) == code("牛奶", "1.2", printed)
+        assert component(code("牛奶", "1.2", stored)).endswith("ab.ige")
+
+
+class TestRefusalReason:
+    """The coder chose the reason by which fields a refusal carried. A name
+    LOINC has no code for (`HPV 81`) was asked about as ambiguous, and an
+    organism found against an allergen code was called a unit conflict
+    with no unit printed."""
+
+    @staticmethod
+    def coded(name, value, unit=""):
+        from mirobody import standardize
+
+        key = standardize.name_key(name)
+        return standardize.code(name, name_key=key, local_key=f"{key}|{unit}", value_kind="nominal",
+                                value_text=value, unit_text=unit, unit_ucum=unit, value_num=None)
+
+    def test_a_measurement_loinc_has_no_code_for_is_closed(self):
+        assert resolve_reading("HPV 81", "阴性").reason_kind == "uncoded"
+        found = self.coded("HPV 81", "阴性")
+        assert (found.outcome, found.reason) == ("refused", "engine:uncoded")
+
+    def test_a_value_against_the_code_is_not_a_unit_conflict(self):
+        found = self.coded("白色念珠菌", "检出")
+        assert (found.outcome, found.reason) == ("needs-input", "value:conflict")
 
 
 class TestValueKind:

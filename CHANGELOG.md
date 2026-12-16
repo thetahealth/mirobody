@@ -441,6 +441,34 @@
 
 ### Fixed
 
+- **Six coding answers the review of this release found wrong.** Four come
+  from this release's eye and rule-class work and never shipped:
+  - `Axial length (left)` read `left` as a second analyte, and the unit then
+    chose body height (8302-2), whose LOINC names include `Axial length`.
+    A half that is only a side word is no analyte now, so the name codes the
+    left eye's axial length (66067-0), as `Axial length OS` did.
+  - An alias confirmed on the right eye coded an `OU` column (both eyes, no
+    code) to the right eye; it now asks `side:unstated`, as a panel row does.
+    `K1 OS` under `角膜曲率值` found no panel row, because the panel lists
+    `K1`; the side the name states now reaches the panel as a heading's does.
+  - `白色念珠菌 检出` (an organism found, against an allergen IgE code) put the
+    printed value into the refusal's reason, which becomes the evidence of a
+    decision row every reading of that name and unit shares and which
+    erasing a record does not delete. The reason names the code only, and
+    the coder calls it `value:conflict` rather than `unit:conflict`.
+  - A stored `k[IU]/L` or `[IU]/mL` did not pass the IgE unit check the
+    printed `kUA/L` passed, so recoding a stored row and reading the report
+    again disagreed under one decision id. `HPV 81` (no LOINC code alone)
+    was asked about as `name:ambiguous`; it is refused as `engine:uncoded`.
+
+  One is older: `CMV-Ab` refused to answer through `CMV` alone (#322), but
+  the bracket shape did not, so `甲型流感病毒(抗体)` answered the influenza A
+  RNA code and `CMV(Ab)` a DNA load. A bracketed `Ab`, `Ag`, `抗体` or `抗原`
+  now holds the answer to that role, trying the role joined back to its name
+  (`甲型流感病毒抗体`, 22096-2) first. Two capitals that are initials
+  (`阴离子间隙（AG）`) are not a role. The 40,559-name answer snapshot is
+  unchanged. How to tell: `pytest -q mirobody/tests/test_laterality.py
+  mirobody/tests/test_rule_error_classes.py`.
 - **Three upload inputs were taken without complaint and handled wrongly.**
   A negative `limit` or `offset` on `GET /api/v1/data/uploaded-files` went
   into the SQL and answered 500 "Failed to get uploaded files."; it is now

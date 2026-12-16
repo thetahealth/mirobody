@@ -128,8 +128,8 @@ NFKC、统一大小写、拉丁词之间留一个空格、汉字旁不留空格�
 | 结果 | 记录了什么 |
 | --- | --- |
 | `coded` | 编码、所属序列、词表版本、规则，以及佐证（`name`、`property`、`scale`、`alias`） |
-| `needs-input` | `engine:no-match`、`name:ambiguous`、`side:unstated`、`unit:conflict`、`unit:missing`、`unit:unrecognized`、`scale:<类型>-vs-<量表>` |
-| `refused` | `engine:refused`（类别名称，或不是本人读数的名称）、`alias:not-standard`、笔记 |
+| `needs-input` | `engine:no-match`、`name:ambiguous`、`side:unstated`、`unit:conflict`、`value:conflict`（数值与编码矛盾：报告检出病原体，编码却是过敏原抗体）、`unit:missing`、`unit:unrecognized`、`scale:<类型>-vs-<量表>` |
+| `refused` | `engine:refused`（类别名称，或不是本人读数的名称）、`engine:uncoded`（LOINC 没有编码的真实检测，例如 `HPV 81`）、`alias:not-standard`、笔记 |
 
 `decision_id` 是折叠后的名称、单位、数值类型、词表版本和规则的哈希：折叠结果相同的读数共用一个决定，
 换新词表后的重新编码，就是在冻结的抽取结果上重放一遍 `code()`。

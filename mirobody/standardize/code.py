@@ -31,8 +31,8 @@ import hashlib
 from functools import lru_cache
 
 from mirobody.kernel import units
-from mirobody.kernel.lexical import heading_side
-from .fold import unit_key
+from mirobody.kernel.lexical import heading_side, printed_side
+from .fold import name_key as fold_name_key, unit_key
 from .outcome import (
     LOINC_SYSTEM,
     OUTCOME_CODED,
@@ -262,14 +262,31 @@ def code(
             if verdict.outcome == "switched" and verdict.code:
                 evidence = ("alias", "unit=switched", f"variant_of={loinc}", f"why={verdict.rejected_reason}")
                 loinc = verdict.code
+        if side:
+            from mirobody.kernel.resolver import get_resolver
+
+            if not get_resolver().side_variant(loinc, side):
+                # A confirmed alias names the analyte, not the eye: an `OU`
+                # row under the right eye's confirmed `眼轴长度` was coded
+                # to the right eye. Asked, as the panel branch below asks.
+                return Coding(
+                    OUTCOME_NEEDS_INPUT, local, did, rule, rel, reason="side:unstated",
+                    evidence=evidence + (f"rejected={loinc}", f"side={side}"),
+                )
         loinc, evidence = _on_side(loinc, side, evidence)
         return _coded(loinc, did, rule, rel, local, value_kind, value_num, unit_ucum, evidence, unit_text)
 
     from mirobody.kernel.resolver import get_resolver, resolve_reading
 
     scoped = panel_code(panel_text, name_key)
+    stated = printed_side(name_text)
+    if scoped is None and stated.side:
+        # `K1 OS` under `角膜曲率值`: the panel lists `K1`, and the side the
+        # name states is the one an `OS` heading would have lent it.
+        scoped = panel_code(panel_text, fold_name_key(stated.rest))
     if scoped is not None:
         panel, loinc = scoped
+        side = side or stated.side
         rule = f"{RULE_PANEL}:{panel}"
         did = decision_id(name_key, unit_part, value_kind, rel, rule, side)
         evidence = (f"panel={panel}",)
@@ -322,13 +339,20 @@ def code(
             OUTCOME_NEEDS_INPUT, local, did, RULE_ENGINE, rel, reason="side:unstated",
             evidence=evidence + (f"rejected={hit.rejected_code}", f"why={hit.rejected_reason}"),
         )
+    if hit.reason_kind == "uncoded":
+        # `HPV 81`: a real measurement LOINC has no code for. Nobody can pick
+        # one, so it is closed, not the open question `name:ambiguous` asks.
+        return Coding(OUTCOME_REFUSED, local, did, RULE_ENGINE, rel, reason="engine:uncoded",
+                      evidence=evidence + (f"why={hit.rejected_reason}",))
     if hit.rejected_code and not hit.loinc:
-        # The name reached a code and the printed unit contradicts every code
-        # of that analyte: one of the two was read wrong, and a person can say
-        # which. Not a refusal (that is a decision never to answer) and never
-        # the contradicted code.
+        # The name reached a code and the printed unit, or the value
+        # (`白色念珠菌 检出` is a swab finding, not an allergen IgE), contradicts
+        # it: one of the two was read wrong, and a person can say which. Not a
+        # refusal (that is a decision never to answer) and never the
+        # contradicted code.
+        reason = "value:conflict" if hit.reason_kind == "value_conflict" else "unit:conflict"
         return Coding(
-            OUTCOME_NEEDS_INPUT, local, did, RULE_ENGINE, rel, reason="unit:conflict",
+            OUTCOME_NEEDS_INPUT, local, did, RULE_ENGINE, rel, reason=reason,
             evidence=evidence + (f"rejected={hit.rejected_code}", f"why={hit.rejected_reason}"),
         )
     if hit.method == "refused" and hit.rejected_reason:
