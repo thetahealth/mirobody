@@ -57,6 +57,58 @@ def test_a_heading_lends_its_side_only_to_a_name_that_states_none():
     assert heading_side("血红蛋白", "入院记录：病程大约10天左右") == ""
 
 
+#: An exam's title that names both of a paired organ among other organs:
+#: `双肾` is the exam's scope, not a column of one side, so the liver under it
+#: is no side's.
+_EXAM = "体检肝胆胰脾双肾彩超检查"
+
+
+@pytest.mark.parametrize("name, heading, side", [
+    ("肝脏", _EXAM, ""),
+    ("胆囊", _EXAM, ""),
+    ("胰腺", _EXAM, ""),
+    ("脾脏", "肝胆胰脾双肾彩超", ""),
+    ("肾脏", _EXAM, SIDE_BOTH),
+    ("膀胱", "双肾输尿管膀胱彩超", ""),
+    ("腋窝淋巴结", "双乳腺彩超", ""),
+    ("乳腺结节", "双乳腺彩超", SIDE_BOTH),
+    ("股总动脉内中膜厚度", "双下肢动脉彩超", ""),
+    ("峡部厚度", "双侧甲状腺彩超", ""),
+    # A both-sides heading of its own still reaches every reading under it.
+    ("K1", "双眼", SIDE_BOTH),
+    ("K1", "左右眼", SIDE_BOTH),
+    ("K1", "角膜曲率值 OU", SIDE_BOTH),
+    ("Comp. AL", "轴长值 OU | 双", SIDE_BOTH),
+    ("Comp. AL", "双 轴长值", SIDE_BOTH),
+    ("颈总动脉内中膜厚度", "颈部血管彩超（双侧）", SIDE_BOTH),
+    # One side on an organ is a section of the report by side: 左肾 over 长径.
+    ("长径", "左肾", SIDE_LEFT),
+    ("长径", "右肾", SIDE_RIGHT),
+])
+def test_an_exam_title_lends_both_sides_only_to_the_organ_it_names(name, heading, side):
+    assert heading_side(name, heading) == side
+
+
+def test_an_exam_title_does_not_split_an_organ_it_does_not_name():
+    from mirobody.collect import observations
+
+    file = observations.Provenance("extracted", observations.SOURCE_FILE, "th_files:synthetic")
+    at = datetime(2026, 11, 1, tzinfo=UTC)
+
+    def prepared(name, panel):
+        draft = observations.Draft(name_text=name, value_text="形态大小正常", panel_text=panel, observed_start=at)
+        return observations.prepare(draft, file, "1", "UTC", now=at)
+
+    liver = prepared("肝脏", _EXAM)
+    assert liver["local_key"] == prepared("肝脏", "检查描述")["local_key"]
+    assert prepared("肾脏", _EXAM)["local_key"].endswith("|bilateral")
+    coded = [standardize.code("肝脏", name_key=liver["name_key"], local_key=liver["local_key"],
+                              value_kind=liver["value_kind"], value_text="形态大小正常", panel_text=panel)
+             for panel in (_EXAM, "检查描述")]
+    assert coded[0].series_id == coded[1].series_id
+    assert coded[0].decision_id == coded[1].decision_id
+
+
 def test_an_about_in_the_heading_leaves_an_unsided_decision_as_it_was():
     """`左右` read as the right side put `side=right` into a haemoglobin's
     decision id and `|right` onto its local series."""
@@ -234,6 +286,15 @@ def test_two_sides_with_one_value_stay_two_readings():
     assert not same_analyte("眼压(右)", "眼压(左)")
     # Unchanged where no side is printed.
     assert same_analyte("血红蛋白（HGB）", "HGB")
+
+
+def test_the_extraction_reads_a_heading_s_side_as_the_writer_does():
+    pytest.importorskip("dotenv", reason="table_indicators imports the [app] config stack")
+    from mirobody.collect.files.services.table_indicators import printed
+
+    assert printed({"original_indicator": "肝脏", "value": "正常", "panel": _EXAM}).side == ""
+    assert printed({"original_indicator": "肾脏", "value": "正常", "panel": _EXAM}).side == SIDE_BOTH
+    assert printed({"original_indicator": "Comp. AL", "value": "23.47", "panel": "轴长值 OS | 左"}).side == SIDE_LEFT
 
 
 def test_the_writer_keeps_an_uncoded_left_and_right_in_two_local_series():

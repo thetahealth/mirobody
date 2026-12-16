@@ -1442,7 +1442,7 @@ class Printed:
 def printed(row: dict) -> Printed:
     name = name_of(str(row.get("original_indicator", "")))
     return Printed(value_key(str(row.get("value", ""))),
-                   name.side or standardize.printed_side(str(row.get("panel") or "")).side,
+                   name.side or standardize.heading_side(name.text, str(row.get("panel") or "")),
                    normalize_unit(str(row.get("unit") or "").strip()) or "", name)
 
 
