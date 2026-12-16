@@ -110,22 +110,24 @@ alone; your three earlier years (above) and mom's do not, on purpose:
 prints glucose and cholesterol in mg/dL, the 2025-11 panel and the uploads in
 mmol/L. LOINC puts the unit in the identity (cholesterol is **2093-3** in
 mg/dL and 14647-2 in mmol/L), the two fold into one series through the molar
-mass, and every view answers that series in one unit: the drawer charts
-`198 mg/dL` as 5.12 mmol/L, and its source column says what the report
-printed. With every demo file in mmol/L, no demo walk-through ever showed a
-series in two units, and a chart that drew 212 mg/dL and 4.90 mmol/L as a fall
-from 212 to 4.9 shipped (thetahealth/mirobody#271). The DEVICE path converts
-before it stores: `standardize.convert_to_standard` turns `154.5 lb` into
-`70.08 kg`, and `examples/02_standardize_a_reading.py` prints that offline.
+mass, and every view answers that series in one unit: for a Chinese reader
+the drawer charts `198 mg/dL` as 5.12 mmol/L, and its source column says what
+the report printed. With every demo file in mmol/L, no demo walk-through ever
+showed a series in two units, and a chart that drew 212 mg/dL and 4.90 mmol/L
+as a fall from 212 to 4.9 shipped (thetahealth/mirobody#271). The DEVICE path
+converts before it stores: `standardize.convert_to_standard` turns `154.5 lb`
+into `70.08 kg`, and `examples/02_standardize_a_reading.py` prints that offline.
 
 ## `e2e/` — two labs, two units
 
 `units_us_lab_2025-03.csv` (mg/dL) and `units_cn_lab_2026-06.csv` (mmol/L)
 are the case from #271: one person's total cholesterol and LDL from two labs.
-Uploaded to one record they are one series each, read in mmol/L. The local
-e2e harness's `units` stage uploads both and checks the drawer's rows, the
-statistics and what the model reads; `scripts/e2e_docker.sh` checks the same
-on mom's seeded record without an upload.
+Uploaded to one record they are one series each, read in one unit: mmol/L
+for a Chinese reader, mg/dL for an English one, and mg/dL, the reference unit,
+for an MCP client whatever its language (#390). The local e2e harness's
+`units` stage uploads both and checks the drawer's rows, the statistics and
+what the model reads; `scripts/e2e_docker.sh` checks the same on mom's seeded
+record without an upload.
 
 Every file carries ONE collection date, because `resolve_report_date` gives a
 whole file a single date. A spreadsheet of seven mornings lands as one reading:
