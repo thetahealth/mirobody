@@ -469,6 +469,18 @@
   (`阴离子间隙（AG）`) are not a role. The 40,559-name answer snapshot is
   unchanged. How to tell: `pytest -q mirobody/tests/test_laterality.py
   mirobody/tests/test_rule_error_classes.py`.
+- **Two readings of one page were stored as one.** `same_reading`, which
+  folds two reads of one printed row into one stored row, compared the value
+  less its unit, so a blood `白细胞 5 10^9/L` and a urine `白细胞 5 /HPF`
+  under one table were one reading and the urine row was lost. Two units one
+  value cannot share now keep two readings; a unit only one row prints, or
+  `10^9/L` beside `10*9/L`, still folds. And a model's row was dropped
+  whenever the table rules had read a row of the same name, so a right eye's
+  table hid the left eye's prose under it; the name now stands for the
+  rules' row only on the same side. The rows of a document are read once
+  for this rather than once per pair, so 100 rows printed `Negative` take
+  about 3 ms rather than 155. How to tell: `pytest -q
+  mirobody/tests/test_extraction_regressions.py`.
 - **Three upload inputs were taken without complaint and handled wrongly.**
   A negative `limit` or `offset` on `GET /api/v1/data/uploaded-files` went
   into the SQL and answered 500 "Failed to get uploaded files."; it is now

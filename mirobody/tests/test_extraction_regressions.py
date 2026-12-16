@@ -297,6 +297,56 @@ def test_a_logs_same_value_on_two_dates_stays_two_readings():
     assert len(rows) == 4
 
 
+async def test_one_name_and_value_in_two_units_stays_two_readings(monkeypatch):
+    """A blood and a urine white cell count, both 5, both read by the table
+    rules: `same_reading` set the unit aside and stored the blood row only.
+    A unit one row leaves off still finds its twin."""
+    text = "\n".join([
+        "| 项目 | 结果 | 单位 |",
+        "|---|---|---|",
+        "| 白细胞 | 5 | 10^9/L |",
+        "| 尿常规 |   |   |",
+        "| 白细胞 | 5 | /HPF |",
+    ])
+    monkeypatch.setattr(IndicatorExtractor, "_llm_extract", AsyncMock(side_effect=AssertionError("no model")))
+
+    reading = await IndicatorExtractor.read_indicators(text)
+
+    assert sorted(r["unit"] for r in reading.rows) == ["/HPF", "10^9/L"]
+    assert len(IndicatorExtractor._deduplicate_indicators([_row("白细胞", "5", "10^9/L"), _row("白细胞", "5")])) == 1
+    assert len(IndicatorExtractor._deduplicate_indicators([_row("白细胞", "5", "10^9/L"),
+                                                           _row("白细胞", "5", "10*9/L")])) == 1
+
+
+async def test_a_table_for_one_eye_does_not_stand_for_the_other_eyes_prose(monkeypatch):
+    """The right eye in a table and the left eye in prose under it: the rules
+    read the table, and the model's left-eye row was dropped because the
+    rules had read a row of that name."""
+    text = "| 轴长值 OD |   |   |\n| 检查项目 | 结果 | 单位 |\n|---|---|---|\n| 眼轴长度 | 23.4 | mm |\n\n轴长值 OS\n眼轴长度 23.5 mm\n"
+    left = {"original_indicator": "眼轴长度", "value": "23.5", "unit": "mm", "panel": "轴长值 OS | 左"}
+    model = AsyncMock(return_value=ModelRead({"indicators": [left]}, 1, 0))
+    monkeypatch.setattr(IndicatorExtractor, "_llm_extract", model)
+
+    reading = await IndicatorExtractor.read_indicators(text)
+
+    model.assert_awaited_once()
+    assert sorted(r["value"] for r in reading.rows) == ["23.4", "23.5"]
+
+
+def test_a_documents_rows_are_read_once_not_once_per_pair(monkeypatch):
+    """100 names printed `Negative` are 4,950 pairs; each pair parsed both
+    rows' value, side and name again (29,700 side reads)."""
+    from mirobody import standardize
+
+    calls = []
+    real = standardize.printed_side
+    monkeypatch.setattr(standardize, "printed_side", lambda text: calls.append(text) or real(text))
+    rows = [_row(f"合成项目{i:03d}", "Negative") for i in range(100)]
+
+    assert len(IndicatorExtractor._deduplicate_indicators(rows)) == 100
+    assert len(calls) <= 2 * len(rows)
+
+
 async def test_the_table_rules_rows_pass_the_same_gate(monkeypatch):
     """The table rules read a scanner's `FR | 25 | Hz` as a laboratory row, so
     the gate is on what both readers found, not on the model's rows alone."""

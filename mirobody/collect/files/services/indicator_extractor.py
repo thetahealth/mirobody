@@ -25,17 +25,18 @@ from mirobody.collect.files.services.prompts.file_indicator_extract import (
 from mirobody.collect.files.services.report_date import manual_report_date, resolve_report_date
 from mirobody.collect.files.services.table_indicators import (
     EXTRACTOR as TABLE_EXTRACTOR,
+    Printed,
     is_tab_bar,
     is_unit,
     left_for_model,
+    printed,
     printed_flag,
-    same_reading,
+    same_printed,
     split_flag,
     status_of,
     table_indicators,
     unattributed,
     unattributed_tabs,
-    value_key,
     without_rows,
 )
 from mirobody.kernel.coerce import parse_date
@@ -393,10 +394,17 @@ class IndicatorExtractor:
         a name the vocabulary resolves to the same analyte (`血红蛋白` beside
         the rule's `血红蛋白（HGB）`): `same_reading`."""
         result = dict(llm_ret or {})
-        seen = {r["original_indicator"].strip().lower() for r in rows}
-        extra = [i for i in result.get("indicators") or []
-                 if str(i.get("original_indicator", "")).strip().lower() not in seen
-                 and not any(same_reading(i, r, misread=True) for r in rows)]
+        ruled = [(r["original_indicator"].strip().lower(), printed(r)) for r in rows]
+
+        def read_by_rules(row: dict) -> bool:
+            # The same name read by the rules is the same printed row unless
+            # the two state two sides: a right eye's table does not stand for
+            # the left eye's prose under it.
+            name, mine = str(row.get("original_indicator", "")).strip().lower(), printed(row)
+            return any((n == name and not (mine.side and theirs.side and mine.side != theirs.side))
+                       or same_printed(mine, theirs, misread=True) for n, theirs in ruled)
+
+        extra = [i for i in result.get("indicators") or [] if not read_by_rules(i)]
         result["indicators"] = rows + extra
         info = dict(result.get("content_info") or {})
         info["date_time"] = table_date or info.get("date_time", "")
@@ -474,25 +482,29 @@ class IndicatorExtractor:
         def dated(row: dict[str, Any]) -> str:
             return str(parse_date(str(row.get("date_time") or "")) or "")
 
-        groups: dict[str, list[int]] = {}
+        groups: dict[tuple, list[int]] = {}
         unique_indicators: list[dict[str, Any]] = []
+        facts: list[Printed] = []
         for indicator in indicators:
             name = str(indicator.get("original_indicator") or "").strip()
             value = str(indicator.get("value") or "").strip()
             if not name or not value or is_unit(split_flag(value, "")[0].strip()):
                 continue
             date = dated(indicator)
-            twins = groups.setdefault(value_key(value), [])
+            mine = printed(indicator)
+            twins = groups.setdefault(mine.value, [])
             twin = next((k for k in twins
                          if (not date or not dated(unique_indicators[k]) or date == dated(unique_indicators[k]))
-                         and same_reading(unique_indicators[k], indicator)), None)
+                         and same_printed(facts[k], mine)), None)
             if twin is None:
                 twins.append(len(unique_indicators))
                 unique_indicators.append(indicator)
+                facts.append(mine)
                 continue
             kept = unique_indicators[twin]
             if fullness(indicator) > fullness(kept):
                 kept, other = indicator, kept
+                facts[twin] = mine
             else:
                 other = indicator
             if not dated(kept) and dated(other):
