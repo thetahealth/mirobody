@@ -115,9 +115,11 @@
   exec mirobody mirobody recode` (`mirobody recode` in a source install)
   codes the stored readings with this release's vocabulary. Measured on a
   1.6.5 database holding six real reports and two 400-day Apple exports: the
-  first run recoded every row under the new release and changed the code of
-  two readings (`超声衰减` gained 81894-8), a second run changed nothing, and
-  no daily figure or row count moved.
+  first run recoded every row under the new release and moved no daily figure
+  or row count, and a second run changed nothing. A code changes only where
+  this release's vocabulary reaches the name: `超声衰减` gained 81894-8 in one
+  run; in another the model read that line as `脂肪衰减(dB/m)`, which stays
+  uncoded, and no reading's code changed.
 - **A file uploaded before this release may be missing readings: read it
   again.** The left eye of an eye report, every repeat measurement after the
   first and a urine 白细胞 printed after a blood 白细胞 were dropped as
