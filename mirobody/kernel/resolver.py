@@ -880,9 +880,11 @@ class OfflineResolver:
             and any(score == baseline_score for _row, score in exact_matches)
         ):
             return best_row
+        patient_only = baseline[4] == "^Patient"
         for r, score in exact_matches:
-            candidate = self._axis_row(r)
-            if baseline[4] == "^Patient" and candidate[4] != "^Patient":
+            # The one field this needs, read raw: decoding each candidate's
+            # seven fields was a quarter of a lookup's time.
+            if patient_only and axis.field_raw(r, _SYSTEM) != b"^Patient":
                 continue
             score += 0.5
             if score > best_score:

@@ -541,6 +541,13 @@
   the `mcp result` log's `size_bytes` is the response body's byte length,
   where it counted characters of a second encoding. How to tell: `pytest -q
   mirobody/tests/test_mcp_answers.py`.
+- **Device readings and lab names cost more CPU than they needed.**
+  `heading_side` read a device reading's name for a side although a device
+  reading has no heading, and the resolver decoded seven fields of every
+  candidate to compare one. On the review's micro-benchmark, 5,000 heart-rate
+  readings through `prepare` and `coding_for` take 100 ms rather than 169,
+  and 1,000 lab-name lookups 312 ms rather than 413; every answer is the
+  same, and the 40,559-name answer snapshot is unchanged.
 - **Three upload inputs were taken without complaint and handled wrongly.**
   A negative `limit` or `offset` on `GET /api/v1/data/uploaded-files` went
   into the SQL and answered 500 "Failed to get uploaded files."; it is now

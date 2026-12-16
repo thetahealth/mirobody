@@ -299,7 +299,7 @@ def main(argv: list[str] | None = None) -> int:
     langs = sorted(k.split(":", 1)[1] for k in stats if k.startswith("keys:") and k not in ("keys:en", "keys:dropped-df"))
     text = notice(release, len(kept), len(skipped), reasons, stats["keys"], langs)
     members["NOTICE"] = text.encode("utf-8")
-    members["VERSION"] = f"loinc-{release}+{args.date}-{content_digest(members)}\n".encode("utf-8")
+    members["VERSION"] = f"loinc-{release}+{args.date}-{content_digest(members)}\n".encode()
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with tarfile.open(args.out, "w:gz") as tf:
