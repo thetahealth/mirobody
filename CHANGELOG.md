@@ -560,6 +560,17 @@
   readings through `prepare` and `coding_for` take 100 ms rather than 169,
   and 1,000 lab-name lookups 312 ms rather than 413; every answer is the
   same, and the 40,559-name answer snapshot is unchanged.
+- **`scripts/e2e_docker.sh` failed three checks on a healthy stack.** Its
+  step 2b asked for mom's seeded total cholesterol with no language and
+  expected mmol/L. Since #390 the unit follows the reader, so that request
+  answers in mg/dL, and the step reported a broken unit on 1.6.5 and on this
+  release with nothing wrong. The step now asks twice: with no language it
+  expects mg/dL alone, and with `Accept-Language: zh-CN` it expects mmol/L
+  alone, the converted mg/dL panel keeping what it printed. What the model
+  reads over MCP must be in mg/dL alone, whatever its language.
+  `demo/README.md` said the same series reads in mmol/L for everyone; it now
+  names the reader. How to tell: `scripts/e2e_docker.sh` against a demo stack reports
+  no failure in step 2b.
 - **Three upload inputs were taken without complaint and handled wrongly.**
   A negative `limit` or `offset` on `GET /api/v1/data/uploaded-files` went
   into the SQL and answered 500 "Failed to get uploaded files."; it is now
