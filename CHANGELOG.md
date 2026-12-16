@@ -1,4 +1,4 @@
-## Unreleased
+## 1.6.6
 
 ### Breaking
 
@@ -106,6 +106,18 @@
 
 ### Upgrade notes
 
+- **No table changes; run `mirobody recode` once.** Upgrade a Docker install
+  with `git pull` and `./deploy.sh`, with the same `COMPOSE_PROFILES` it was
+  started with; it pulls `thetahealth4mirobody/mirobody:1.6.6`. A folder made
+  with `mirobody init` upgrades as the quick start says: `docker pull
+  thetahealth4mirobody/mirobody`, the same `init` again, `docker compose up
+  -d`. The schema replay at start changes no table. Then `docker compose
+  exec mirobody mirobody recode` (`mirobody recode` in a source install)
+  codes the stored readings with this release's vocabulary. Measured on a
+  1.6.5 database holding six real reports and two 400-day Apple exports: the
+  first run recoded every row under the new release and changed the code of
+  two readings (`超声衰减` gained 81894-8), a second run changed nothing, and
+  no daily figure or row count moved.
 - **A file uploaded before this release may be missing readings: read it
   again.** The left eye of an eye report, every repeat measurement after the
   first and a urine 白细胞 printed after a blood 白细胞 were dropped as
