@@ -431,8 +431,11 @@ async def get_data_distribution(
 @router.get("/api/v1/data/uploaded-files", response_model=StandardResponse | ErrorResponse)
 async def get_uploaded_files(
     target_user_id: str | None = Query(None, description="Target user ID - view files uploaded for which user"),
-    limit: int | None = Query(100, description="Maximum number of files to return"),
-    offset: int | None = Query(0, description="Pagination offset"),
+    # Bounded here because both go into the SQL as LIMIT/OFFSET, where a
+    # negative one is a DataError: `limit=-1` answered 500 "Failed to get
+    # uploaded files." (2026-12-15). The web client sends its page size.
+    limit: int = Query(100, ge=0, description="Maximum number of files to return"),
+    offset: int = Query(0, ge=0, description="Pagination offset"),
     current_user: str = Depends(verify_token),
 ):
     """

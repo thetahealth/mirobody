@@ -441,6 +441,20 @@
 
 ### Fixed
 
+- **Three upload inputs were taken without complaint and handled wrongly.**
+  A negative `limit` or `offset` on `GET /api/v1/data/uploaded-files` went
+  into the SQL and answered 500 "Failed to get uploaded files."; it is now
+  refused as a malformed parameter (422), as the indicator and export lists
+  already did. An upload-socket chunk that was not base64 (`%%%`) decoded to
+  nothing, because `b64decode` drops characters outside its alphabet, and the
+  file was reported "received successfully" at 0 bytes; it now gets
+  `upload_error` "Failed to decode file data". The web client sends plain
+  base64, so its uploads are unaffected, and an empty file's empty chunk is
+  still accepted. A name the model writes for an upload can hold a unit, and
+  `TSH检验结果_2.1mIU/L.txt` reached the agent's `/library`, which keeps one
+  path segment, as `L.txt`; a `/` or `\` in a generated name is now `-`.
+  Names already stored keep the name they have. How to tell: `pytest -q
+  mirobody/tests/test_upload_input_edges.py`.
 - **Six shapes of report line got a confident wrong code.** Each was a
   class, not a row, so each is closed by a rule:
   - *One HPV genotype per row.* A genotyping report prints `HPV26`,
