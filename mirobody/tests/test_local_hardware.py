@@ -162,6 +162,29 @@ def test_integrated_graphics_is_no_gpu():
     assert hardware.recommend(TIERS, machine)["fits"]["small"] == "cpu"
 
 
+def test_an_amd_gpu_on_linux_fits_the_sizes_to_the_cpu_container():
+    """No documented model service uses it there: the setup page opens the
+    CPU container, so a size suggested for the GPU would run on the CPU."""
+    machine = Machine("linux", 64, (Gpu("amd", "Radeon RX 7900 XTX", 24.0),))
+    assert hardware.recommend(TIERS, machine) == hardware.recommend(TIERS, Machine("linux", 64))
+    assert hardware.runs_on(machine) == "vulkan"  # deploy.sh still names the hand-started route
+
+
+def test_linux_runs_on_its_nvidia_gpu_beside_a_larger_amd_one():
+    machine = Machine("linux", 32, (Gpu("nvidia", "NVIDIA GeForce RTX 5060", 8.0),
+                                    Gpu("amd", "Radeon RX 7900 XTX", 24.0)))
+    assert hardware.runs_on(machine) == "cuda"
+    assert hardware.recommend(TIERS, machine) == hardware.recommend(TIERS, Machine("linux", 32, machine.gpus[:1]))
+
+
+@pytest.mark.parametrize("os_name", ["windows", "wsl"])
+def test_an_amd_gpu_counts_where_the_vulkan_build_runs(os_name):
+    amd = Machine(os_name, 64, (Gpu("amd", "AMD Radeon RX 7900 XTX", 24.0),))
+    nvidia = Machine(os_name, 64, (Gpu("nvidia", "NVIDIA GeForce RTX 4090", 24.0),))
+    assert hardware.runs_on(amd) == "vulkan"
+    assert hardware.recommend(TIERS, amd) == hardware.recommend(TIERS, nvidia)
+
+
 def test_an_unmeasured_figure_is_unknown_not_a_guess():
     machine = Machine("linux", 64, (Gpu("nvidia", "NVIDIA GeForce RTX 4090", 24.0),))
     assert hardware.fit({"id": "x", "agent": "y", "memory_gb": 8.0}, machine) == "unknown"
