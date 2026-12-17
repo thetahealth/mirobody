@@ -264,3 +264,51 @@ def test_an_old_socket_neither_ends_nor_times_out_the_tabs_new_upload(monkeypatc
     assert manager.active_connections["7_tab"] is new
     assert manager.upload_sessions["m1"]["status"] == "uploading"
     assert [m["type"] for m in new.sent] == ["connection_established", "upload_start_confirmed"]
+
+
+@pytest.mark.parametrize("held_at", ["file_progress", "file_received"])
+def test_a_tab_that_resends_its_last_chunk_after_reconnecting_starts_one_job(monkeypatch, held_at):
+    """The old socket's handler waited on a notice of the last chunk; the tab
+    reconnected and sent that chunk again. The new handler found the file
+    complete and started processing, and the old one, resuming, found it
+    complete too and started it a second time."""
+    from unittest.mock import AsyncMock
+
+    from mirobody.collect.files.file_upload_manager import WebSocketFileUploadManager
+
+    monkeypatch.setattr("mirobody.collect.files.services.upload_state.register", AsyncMock())
+    manager = WebSocketFileUploadManager()
+    manager.process_files_async = AsyncMock()
+    monkeypatch.setattr(file_router, "websocket_file_upload_manager", manager)
+    start = {"type": "upload_start", "messageId": "m1", "files": [{"filename": "a.txt"}]}
+    chunk = {"type": "upload_chunk", "messageId": "m1", "filename": "a.txt", "chunk": "YQ==",
+             "totalChunks": 1, "chunkIndex": 0}
+
+    async def run():
+        held, resume = asyncio.Event(), asyncio.Event()
+
+        class _Held(_Socket):
+            async def send_text(self, text):
+                await super().send_text(text)
+                if self.sent[-1]["type"] == held_at:
+                    held.set()
+                    await resume.wait()
+
+        old, new = _Held(), _Socket()
+
+        async def send(socket, message):
+            await file_router._handle(socket, "7_tab", "7", {}, json.dumps(message))
+
+        await manager.connect(old, "7_tab")
+        await send(old, start)
+        first = asyncio.create_task(send(old, chunk))
+        await held.wait()
+        await manager.connect(new, "7_tab")
+        await send(new, start)
+        await send(new, chunk)
+        resume.set()
+        await first
+        await send(new, {"type": "upload_end", "messageId": "m1"})
+
+    asyncio.run(run())
+    assert [c.args[1] for c in manager.process_files_async.call_args_list] == ["m1"]

@@ -213,6 +213,12 @@ were measured on.
 * **A tie between two specimens is broken by code order.** `稠度` and
   `能量含量` name no specimen and two codes tie at rank 0; the cut's added
   code changed which one comes first. Both answers are guesses.
+* **A side printed after a name's abbreviation takes its bracket with it.**
+  `Axial length (AL) OD` and `OD Axial length (AL)` leave `Axial length
+  (AL` once `printed_side` takes the side out, because the trailing `)` is
+  stripped with the side's delimiters; the name then splits into no
+  abbreviation and stays uncoded. It asks rather than guessing, and
+  `Axial length (AL)` under an `OD` heading codes the right eye.
 
 ## Structural work
 

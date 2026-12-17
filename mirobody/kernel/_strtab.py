@@ -81,6 +81,15 @@ class FieldTable(StringTable):
         base = row * self._width
         return tuple(StringTable.get(self, base + f) for f in range(upto))
 
+    def rows_with(self, rows: np.ndarray, field: int, needle: bytes) -> list[int]:
+        """Those of *rows* whose *field* equals *needle*. The lengths are
+        compared over the offsets first, so only rows of the right length
+        are sliced: a short key such as `hgb` posts 402 rows, and slicing
+        each one's field cost the resolver about 100 us a name."""
+        k = rows.astype("int64") * self._width + field
+        same = rows[(self._off[k + 1] - self._off[k]) == len(needle)]
+        return [int(r) for r in same if self.field_raw(int(r), field) == needle]
+
     def find_field(self, needle: bytes, order: np.ndarray, field: int) -> int:
         """Row whose *field* equals *needle*, or -1.
 

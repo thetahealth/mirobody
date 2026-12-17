@@ -60,7 +60,7 @@ from ._strtab import StringTable
 from .zh_fold import fold_to_hans
 from .lexical import (
     SIDE_LEFT, SIDE_RIGHT, SPECIMEN_SYSTEMS, antibody_class, fold_ocr_immunoglobulin, fold_plural, hpv_genotype,
-    index_fold, is_component_suffix, measure_stems, measure_synonyms, printed_side, says_antibody, split_camel,
+    index_fold, is_component_suffix, join_cjk_spaces, measure_stems, measure_synonyms, printed_side, says_antibody, split_camel,
     split_specimen_prefix, split_trailing_hyphen, split_timing, split_trailing_latin, split_trailing_parenthetical,
     split_trailing_space_acronym, says_testing, strip_report_marks, surface_variants, Timing,
 )
@@ -232,6 +232,9 @@ _OPPOSITE = {SIDE_LEFT: SIDE_RIGHT, SIDE_RIGHT: SIDE_LEFT}
 # that states no side is not refused on them, and a heading's side does not
 # move them.
 _UNPAIRED_SYSTEMS = ("Heart",)
+# What `_find_seam` leaves at the edge of a half: the stem of `Axial length -
+# AL` is `Axial length -`, of `Axial length, AL` `Axial length,`.
+_EDGE_MARKS = re.compile(r"^[\W_]+|[\W_]+$")
 
 
 def _system_side(system: str) -> tuple[str, str]:
@@ -254,10 +257,12 @@ _ROLE_WORD = {
 }
 _COMPONENT_ROLE = {"ag": re.compile(r"\bag\b|antigen", re.I), "ab": re.compile(r"\bab\b|antibod", re.I)}
 
-# A role word that is another name's initials in capitals, by the COMPONENT
-# of the name before its bracket: `阴离子间隙（AG）` is the anion gap. Only
-# these: every other all-caps bracket is read as the role it spells, as
-# `CMV(AB)` is `CMV(Ab)` and `HBs(AG)` is `HBs(Ag)`.
+# A role word that is another name's initials, by the COMPONENT of the name
+# before its bracket: `阴离子间隙（AG）` is the anion gap. Only these: every
+# other bracket is read as the role it spells, as `CMV(AB)` is `CMV(Ab)` and
+# `HBs(AG)` is `HBs(Ag)`. In any case: `name_key` casefolds, so
+# `阴离子间隙(Ag)` shares the decision of `阴离子间隙（AG）`, and asked where
+# that one answered the anion gap.
 _ROLE_LOOKALIKE = {"ag": re.compile(r"^anion gap\b")}
 
 # What a name that says `抗体`/`antibody` may land on: a COMPONENT that is an
@@ -307,8 +312,10 @@ def _ig_class_named(ig: str) -> re.Pattern[bytes]:
 # answered IgE with. `U/mL` is another unit there and stays out.
 _IGE_UCUM = frozenset({"[IU]/mL", "[IU]/L", "k[IU]/L", "kU/L"})
 # A spelling the unit engine does not read (`KIU/L`, `iu/ml`) is keyed by its
-# folded letters, so it is decided by them.
-_IGE_UNIT = re.compile(r"\s*(?:k?iu|ku?_?a?)\s*/\s*(?:ml|l)\s*", re.I)
+# letters as `unit_key` folds them, width and a trailing stop included, so it
+# is decided by them folded: matched as printed, `ＫＩＵ／Ｌ` answered cow milk
+# IgG under the id `KIU/L` had answered IgE with.
+_IGE_UNIT = re.compile(r"\s*(?:k?iu|ku?_?a?)\s*/\s*(?:ml|l)[\s:;,.。、]*", re.I)
 
 # A value that says whether an organism was found (`检出`, `未检出`, `可见生长`,
 # `not detected`): a culture's or a detection test's, which no serum
@@ -953,39 +960,84 @@ class OfflineResolver:
         row's seven fields, 1,000 lab-name lookups took 474 ms rather than
         320, and a Chinese name scanned a posting of 200 rows (`血红蛋白`,
         76 us) that no COMPONENT could match: three of the bundle's 65,841
-        COMPONENTs are not ASCII (Taï Forest ebolavirus), none with a side."""
+        COMPONENTs are not ASCII (Taï Forest ebolavirus), none with a side.
+
+        A name run into its own abbreviation is no COMPONENT and no alias
+        key, and is read by the half that answered it: `Axial length (AL)`
+        and `Axial length AL` reached body height through `Axial length`,
+        and were stored as 8302-2 under any heading."""
         if not hit.loinc:
             return hit
         key = index_fold(term)
         if not key.isascii():
             return hit
-        exact = key.encode("utf-8")
         found = self._row_for_code(hit.loinc)
-        if found < 0 or self._axis.field_raw(found, _COMPONENT) == exact:
-            return hit  # the name's own measurement; `_unstated_side` had it
-        posting = self._posting(key)
-        if posting is None:
+        if found < 0:
             return hit
-        sides: set[str] = set()
-        bases: set[str] = set()
-        for r in posting:
-            if self._axis.field_raw(int(r), _COMPONENT) != exact:
-                continue
-            base, side = _system_side(self._axis.field(int(r), _SYSTEM))
-            if side not in _OPPOSITE or base.startswith(_UNPAIRED_SYSTEMS):
-                return hit
-            sides.add(side)
-            bases.add(base)
-        # One structure, as the eye is for `axial length`: a bare `Function`
-        # is the COMPONENT of 16 sided codes on eight structures (optic
-        # nerve, macula, cones), and a side alone would not say which.
-        if sides != set(_OPPOSITE) or len(bases) != 1:
+        own = self._axis.field_raw(found, _COMPONENT)
+        if own == key.encode("utf-8"):
+            return hit  # the name's own measurement; `_unstated_side` had it
+        rows = self._component_rows(key)
+        if rows is not None:
+            paired = self._one_pair(rows)
+        else:
+            # A half is read as the name is, by its own folded key, not the
+            # alias keys `_exact_by_side` walks: those cost 30 to 400 us a
+            # half, and 1,000 `Hemoglobin (HGB)`-shaped lab names took 640
+            # ms rather than about 460. The stem of `Axial length - AL` is
+            # `Axial length -`, hence the edges.
+            halves = [(half, _EDGE_MARKS.sub("", index_fold(half))) for half in self._seam_halves(term)]
+            if any(half_key.encode("utf-8") == own for _half, half_key in halves):
+                return hit  # `Hemoglobin (HGB)`: one half names the answer itself
+            paired = any(
+                (half_rows := self._component_rows(half_key)) and self._one_pair(half_rows)
+                and self._answers(half, hit.loinc)
+                for half, half_key in halves
+            )
+        if not paired:
             return hit
         return Resolution(
             term=term, candidates=hit.candidates, method="refused", reason_kind="side",
             rejected_code=hit.loinc,
             rejected_reason=f"{term!r} names one measurement of the left and the right side; the side decides",
         )
+
+    def _component_rows(self, key: str) -> list[int] | None:
+        """The rows of index-folded `key`'s posting whose COMPONENT is `key`
+        itself; None when `key` posts nothing, so the name was answered
+        some other way than by its own key."""
+        posting = self._posting(key)
+        if posting is None:
+            return None
+        return self._axis.rows_with(posting, _COMPONENT, key.encode("utf-8"))
+
+    def _one_pair(self, rows: Iterable[int]) -> bool:
+        """Whether `rows`, the codes of one COMPONENT, are a left and a right
+        code of one structure and nothing else."""
+        sides: set[str] = set()
+        bases: set[str] = set()
+        for r in rows:
+            base, side = _system_side(self._axis.field(r, _SYSTEM))
+            if side not in _OPPOSITE or base.startswith(_UNPAIRED_SYSTEMS):
+                return False
+            sides.add(side)
+            bases.add(base)
+        # One structure, as the eye is for `axial length`: a bare `Function`
+        # is the COMPONENT of 16 sided codes on eight structures (optic
+        # nerve, macula, cones), and a side alone would not say which.
+        return sides == set(_OPPOSITE) and len(bases) == 1
+
+    def _seam_halves(self, term: str) -> tuple[str, ...]:
+        """The name and the abbreviation of a name run into its own
+        abbreviation (`_find_seam`), the name first; () for any other."""
+        stem, label, _shape = self._find_seam(term)
+        return tuple(half for half in (stem, label) if half)
+
+    def _answers(self, half: str, code: str) -> bool:
+        """Whether `half` of a seam name answers `code` on its own: the half
+        the name was answered by, not the other one."""
+        found = self._lookup(half)
+        return found is not None and found.loinc == code
 
     def _not_of_the_person(self, hit: Resolution) -> Resolution:
         """``hit``, or a refusal when its code is about somebody or something
@@ -1235,6 +1287,16 @@ class OfflineResolver:
             return found
         return {}
 
+    def _half_by_side(self, name: str, code: str) -> dict[str, set[int]]:
+        """`_exact_by_side` of the half of a seam name that answered `code`.
+        `Axial length (AL)` under `IOLMaster OD` is no COMPONENT, so it had
+        no right eye's code to move to, and kept body height."""
+        for half in self._seam_halves(name):
+            found = self._exact_by_side(half)
+            if set(found) - {""} and code and self._answers(half, code):
+                return found
+        return {}
+
     def _as_side(self, term: str, row: int, hit: Resolution) -> Resolution:
         code, _component, prop, scale, system, _method, lcn = self._axis_row(row)
         return Resolution(
@@ -1253,7 +1315,7 @@ class OfflineResolver:
         if hit.method == "refused" and hit.reason_kind != "side":
             return hit
         row = self._row_for_code(hit.loinc or hit.rejected_code)
-        by_side = self._exact_by_side(rest or term)
+        by_side = self._exact_by_side(rest or term) or self._half_by_side(rest or term, hit.loinc or hit.rejected_code)
         on_side = by_side.get(side, set())
         exact = next(iter(on_side)) if len(on_side) == 1 else -1
         if row < 0 and rest and rest != term:
@@ -1640,9 +1702,14 @@ class OfflineResolver:
         # RNA code and `CMV(Ab)` a DNA load through the stem alone. A bracketed
         # role is tried joined back to its name (`甲型流感病毒抗体`, 22096-2).
         missing = (label if stem_hit else stem).strip()
-        # Case and script set aside: `抗體` is `抗体`, `AB` is `Ab`.
-        role = _ROLE_WORD.get(fold_to_hans(missing).casefold())
-        if (role and shape == "bracket" and missing.isupper() and stem_hit is not None
+        # Folded as `name_key` folds the name a coding decision is shared
+        # under: script, case, width and the spaces of a Chinese word set
+        # aside. Without width and spacing, `CMV（ＡＢ）` answered a DNA load
+        # under the decision `CMV(AB)` asks about, and `HCV(抗 體)` an RNA
+        # load under the one `HCV(抗體)` answers with the antibody.
+        role_text = join_cjk_spaces(fold_to_hans(index_fold(missing)))
+        role = _ROLE_WORD.get(role_text)
+        if (role and shape == "bracket" and stem_hit is not None
                 and (lookalike := _ROLE_LOOKALIKE.get(role))
                 and lookalike.search(self._component_of(stem_hit.loinc))):
             role = ""
@@ -1650,7 +1717,7 @@ class OfflineResolver:
             hit = stem_hit or label_hit
             if hit is not None and not _COMPONENT_ROLE[role].search(self._component_of(hit.loinc)):
                 if shape == "bracket" and stem_hit is not None:
-                    label = fold_to_hans(label)
+                    label = role_text
                     joined = self._lookup(stem + label if not label.isascii() else f"{stem} {label}")
                     if joined is not None and _COMPONENT_ROLE[role].search(self._component_of(joined.loinc)):
                         return replace(joined, term=term)
@@ -2207,7 +2274,7 @@ def _ige_unit(unit: str) -> bool:
     from .units import normalize_unit
 
     ucum = normalize_unit(unit)
-    return ucum in _IGE_UCUM if ucum is not None else bool(_IGE_UNIT.fullmatch(unit))
+    return ucum in _IGE_UCUM if ucum is not None else bool(_IGE_UNIT.fullmatch(index_fold(unit)))
 
 
 def _settle_allergen(resolver: OfflineResolver, hit: Resolution, value: str | None, unit: str | None) -> Resolution:
@@ -2282,7 +2349,13 @@ def _resolve_reading(resolver: OfflineResolver, name: str, value: str | None, un
         if hit.ambiguous:
             arbitrated = _arbitrate_by_measurement(resolver, hit, value, unit)
             if arbitrated is not None:
-                return arbitrated
+                # `resolve` checked the side of a name it gave no code, and
+                # the unit then chose one: `Axial length (both)` 23.47 mm was
+                # two analytes until millimetres decided for body height.
+                # A side printed or in the heading is `resolve_reading`'s.
+                if side or printed_side(name).side:
+                    return arbitrated
+                return resolver._sided_elsewhere(arbitrated.term, arbitrated)
         return hit
     hit = _settle_allergen(resolver, hit, value, unit)
     if not hit.loinc:

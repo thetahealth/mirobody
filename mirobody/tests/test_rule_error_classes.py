@@ -193,6 +193,12 @@ class TestBracketedRole:
         assert code("阴离子间隙（AG）", "12", "mmol/L") == "10466-1"
         assert code("陰離子間隙（AG）", "12", "mmol/L") == "10466-1"
 
+    @pytest.mark.parametrize("name", ["阴离子间隙(Ag)", "阴离子间隙（ＡＧ）"])
+    def test_the_anion_gap_s_initials_are_not_a_role_in_any_case_or_width(self, name):
+        """`name_key` folds case and width, so these share the decision of
+        `阴离子间隙（AG）`, and the mixed case asked where that answered."""
+        assert code(name, "12", "mmol/L") == "10466-1"
+
     @pytest.mark.parametrize("standard, variant", [
         # Every all-caps pair was taken for initials: `CMV(AB)` answered the
         # DNA load 30246-3 and `HBs(AG)` the surface ANTIBODY 22322-2.
@@ -201,6 +207,14 @@ class TestBracketedRole:
         # Only the simplified role word was read: `抗體` answered the RNA codes.
         ("HCV(抗体)", "HCV(抗體)"),
         ("甲型流感病毒（抗体）", "甲型流感病毒（抗體）"),
+        # Width and the spaces of a Chinese word, which `name_key` folds
+        # away too, so both spellings share one coding decision: `CMV（ＡＢ）`
+        # answered the DNA load, `HBs（ＡＧ）` the surface antibody, and
+        # `抗 體` the RNA codes.
+        ("CMV(AB)", "CMV（ＡＢ）"),
+        ("HBs(AG)", "HBs（ＡＧ）"),
+        ("HCV(抗體)", "HCV(抗 體)"),
+        ("甲型流感病毒（抗體）", "甲型流感病毒（抗 體）"),
     ])
     def test_a_role_in_capitals_or_traditional_script_is_the_same_role(self, standard, variant):
         assert code(variant, "阴性") == code(standard, "阴性")
@@ -244,6 +258,15 @@ class TestAllergen:
         # Both normalize to one unit and so share one decision id; the
         # full-width one answered cow milk IgG (107746-0).
         assert code("牛奶", "1.2", unit) == code("牛奶", "1.2", unicodedata.normalize("NFKC", unit))
+        assert component(code("牛奶", "1.2", unit)).endswith("ab.ige")
+
+    @pytest.mark.parametrize("unit", ["ＫＩＵ／Ｌ", "ｉｕ／ｍｌ", "KIU/L."])
+    def test_an_ige_unit_the_engine_does_not_read_answers_as_its_folded_spelling(self, unit):
+        # Unread, the unit is keyed by its folded letters, so `ＫＩＵ／Ｌ` and
+        # `KIU/L` share one decision id; the fallback matched the letters as
+        # printed, and the full-width one answered cow milk IgG (107746-0).
+        folded = unicodedata.normalize("NFKC", unit).rstrip(".")
+        assert code("牛奶", "1.2", unit) == code("牛奶", "1.2", folded)
         assert component(code("牛奶", "1.2", unit)).endswith("ab.ige")
 
     def test_an_organism_found_is_not_an_allergen_antibody(self):

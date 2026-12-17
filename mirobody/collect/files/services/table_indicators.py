@@ -1253,11 +1253,15 @@ def _code_columns(rows: list[list[str]]) -> frozenset[int]:
     return frozenset(out)
 
 
+def _says(line: str, name: str) -> bool:
+    """Whether `line` prints `name` as a word: `K 4.1` is not in `Creatinine 64.1`."""
+    return name in line and re.search(r"(?<![A-Za-z0-9])" + re.escape(name) + r"(?![A-Za-z0-9])", line) is not None
+
+
 def _line_read(line: str, pairs: set[tuple[str, str]]) -> bool:
     """Whether a plain line (a text layer's copy of a row) holds only read readings."""
     found = [(n, v) for n, v in pairs
-             if n in line and v in line
-             and re.search(r"(?<![A-Za-z0-9])" + re.escape(n) + r"(?![A-Za-z0-9])", line)
+             if v in line and _says(line, n)
              and re.search(r"(?<![\d.])" + re.escape(v) + r"(?![\d.])", line)]
     if not found:
         return False
@@ -1301,9 +1305,31 @@ def _another_reading(line: str, heading: str, facts: list[Printed]) -> bool:
     twins = [f for f in facts if f.value in values]
     if not twins:
         return False
-    unit = next((normalize_unit(t) or "" for t in re.split(r"[\s:：]+", line) if t and is_unit(t)), "")
+    # The readings the line names, when it names any: a urine red cell
+    # count of 5 /HPF shares the urine line's unit and value, and made its
+    # `白细胞 5 /HPF` a copy of the blood count it never was. A line that
+    # names none (`WBC 6.27` for `白细胞计数`, `5.73↑`) is held to all.
+    twins = [f for f in twins if _says(line, f.name.text)] or twins
     own = standardize.printed_side(line).side
+    unit = _line_unit(line)
     return all(at_odds(own or standardize.heading_side(f.name.text, heading), unit, f.side, f.unit) for f in twins)
+
+
+def _line_unit(line: str) -> str:
+    """The first unit a plain line prints, as `normalize_unit` reads it:
+    standing alone (`5 /HPF`), behind a flag (`5 /HPF↑`) or glued to its
+    number (`5/HPF`). Only the first spelling was read, so the other two
+    printed no unit and were cut as copies of a blood count of 5."""
+    for token in re.split(r"[\s:：]+", line):
+        head = split_flag(token, "")[0] if token else ""
+        if not head:
+            continue
+        if is_unit(head):
+            return normalize_unit(head) or ""
+        parsed = standardize.parse_value(head, "")
+        if parsed.value_kind == "quantity" and parsed.unit_ucum:
+            return parsed.unit_ucum
+    return ""
 
 
 def without_rows(text: str, readings: list[dict[str, str]]) -> str:

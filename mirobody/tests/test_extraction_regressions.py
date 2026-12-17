@@ -365,6 +365,44 @@ async def test_a_urine_count_in_prose_beside_a_blood_count_in_a_table_stays(monk
     assert sorted((r["value"], r["unit"]) for r in reading.rows) == sorted([("5", "10^9/L"), (value, "/HPF")])
 
 
+@pytest.mark.parametrize("red, prose", [
+    # The urine red cell count shares the line's unit and, at 5, its value:
+    # it made the white cell line a copy of a row the line does not name.
+    ("5", "白细胞 5 /HPF"),
+    # A unit glued to its number, or behind a flag, was no unit at all.
+    ("4", "白细胞 5/HPF"),
+    ("4", "白细胞 5 /HPF↑"),
+])
+async def test_a_urine_count_in_prose_is_held_to_the_rows_it_names(monkeypatch, red, prose):
+    text = (f"| 血常规 |   |   |\n| 检查项目 | 结果 | 单位 |\n|---|---|---|\n| 白细胞 | 5 | 10^9/L |\n"
+            f"| 尿常规 |   |   |\n| 红细胞 | {red} | /HPF |\n\n尿常规\n{prose}\n")
+    urine = {"original_indicator": "白细胞", "value": "5", "unit": "/HPF", "panel": "尿常规"}
+    model = AsyncMock(return_value=ModelRead({"indicators": [urine]}, 1, 0))
+    monkeypatch.setattr(IndicatorExtractor, "_llm_extract", model)
+
+    reading = await IndicatorExtractor.read_indicators(text)
+
+    model.assert_awaited_once()
+    assert ("白细胞", "5", "/HPF") in [(r["original_indicator"], r["value"], r["unit"]) for r in reading.rows]
+
+
+@pytest.mark.parametrize("copy", [
+    # A copy that names its row is still one when another row shares its
+    # value and unit.
+    "白细胞 5 /HPF\n红细胞 5 /HPF",
+    # A copy with its unit glued on.
+    "白细胞 5/HPF",
+])
+async def test_a_urine_copy_with_a_glued_unit_or_a_twin_is_still_a_copy(monkeypatch, copy):
+    text = (f"| 尿常规 |   |   |\n| 检查项目 | 结果 | 单位 |\n|---|---|---|\n| 白细胞 | 5 | /HPF |\n"
+            f"| 红细胞 | 5 | /HPF |\n\n{copy}\n")
+    monkeypatch.setattr(IndicatorExtractor, "_llm_extract", AsyncMock(side_effect=AssertionError("no model")))
+
+    reading = await IndicatorExtractor.read_indicators(text)
+
+    assert sorted((r["original_indicator"], r["unit"]) for r in reading.rows) == [("白细胞", "/HPF"), ("红细胞", "/HPF")]
+
+
 @pytest.mark.parametrize("copy", [
     # A text pass's copy of the row under no other side: one reading.
     "轴长值 OD\n眼轴长度 23.4 mm",
