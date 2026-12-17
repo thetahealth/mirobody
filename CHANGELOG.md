@@ -542,7 +542,16 @@
   two analytes by name until millimetres choose body height, after the side
   was checked; the side is checked again on what the unit chose. Of 43,419
   names under each side, the 158 whose answer moved are such names, each
-  now answering as its name without the abbreviation does. How to tell:
+  now answering as its name without the abbreviation does. A side printed
+  beside the abbreviation was not read either: `printed_side` trimmed the
+  side's delimiters, a bracket among them, so `Axial length (AL) OD` and
+  `OD Axial length (AL)` left `Axial length (AL`, and `Axial length AL OD`,
+  answering nothing whole, had no code to read its half by; both were asked
+  where the heading's OD was coded. The bracket the name closed is kept,
+  and the half is read by what the name less its side answers. Of 20,518
+  names that print a side, only those of this shape moved, from asked to
+  the code the name without its abbreviation has on that side; no name of
+  the answer snapshot moved. How to tell:
   `mirobody resolve "Axial length"` answers that the side decides, and
   `pytest -q mirobody/tests/test_laterality.py` passes.
 - **Two readings of one page were stored as one.** `same_reading`, which
@@ -564,7 +573,11 @@
   it names any: a urine red cell count of 5 /HPF shares the urine
   `白细胞 5 /HPF` line's value and unit, and made it a copy of the blood
   count. And `5/HPF` or `5 /HPF↑` printed no unit as the line was read, so
-  the line was cut beside a blood count of 5. The rows of a document, and their dates, are read
+  the line was cut beside a blood count of 5; so did a unit closing a
+  sentence or carrying a bracketed flag (`5 /HPF。`, `5 /HPF，建议复查`,
+  `5 /HPF（高）`, `5 10^9/L。`, `10^9/L(H)`). Sentence marks now end a unit,
+  and the number before a unit is read with it, so a punctuated line reads
+  the unit the same line reads without it. The rows of a document, and their dates, are read
   once for this rather than once per pair, so 100 rows printed `Negative`
   take about 3 ms rather than 155, and 100 rows of one value on one date
   4 ms rather than 45. How to tell: `pytest -q

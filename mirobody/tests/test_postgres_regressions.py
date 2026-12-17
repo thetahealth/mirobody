@@ -1254,6 +1254,23 @@ async def test_an_axial_length_with_its_abbreviation_is_stored_by_its_side(datab
         ("64742-0", "coded"), ("66067-0", "coded"), (None, "needs-input"), (None, "needs-input")]
 
 
+async def test_a_side_printed_beside_an_abbreviation_is_stored_as_that_side(database):
+    """`Axial length (AL) OD` and `OD Axial length (AL)` were stored to be
+    asked about, where the heading's OD was coded: the name less its side
+    was `Axial length (AL`."""
+    from mirobody.collect import observations
+
+    names = ["Axial length (AL) OD", "OD Axial length (AL)", "Axial length (AL) OS", "Axial length (AL) OU"]
+    for i, name in enumerate(names):
+        draft = observations.Draft(name_text=name, value_text="23.47", unit_text="mm",
+                                   observed_start=datetime(2026, 3, 1, tzinfo=UTC))
+        file = observations.Provenance("lab-report", observations.SOURCE_FILE, f"th_files:synthetic-axial-side-{i}")
+        assert (await observations.ingest("1", [draft], file, user_tz="UTC")).inserted == 1
+    rows = await database("SELECT code, outcome FROM v_observation ORDER BY id", log_sql=False)
+    assert [(r["code"], r["outcome"]) for r in rows] == [
+        ("64742-0", "coded"), ("64742-0", "coded"), ("66067-0", "coded"), (None, "needs-input")]
+
+
 async def test_a_migration_numbers_a_files_repeats_alike_in_any_batching(database, monkeypatch):
     """`K1` and `k1` of one file at one time fold to one name: one call wrote
     the second as `repeat:2` and verification looked for it unnumbered, so a

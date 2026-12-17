@@ -12,9 +12,9 @@ long-lived venv:
 
 | install | packages | tests |
 | --- | --- | --- |
-| `'.[test]'` | 20 | 3231 passed, 393 skipped, 16 xfailed |
-| `'.[test,parse]'` | 69 | 3482 passed, 373 skipped, 16 xfailed |
-| `'.[test,app]'` | 147 | 4364 passed, 218 skipped, 16 xfailed |
+| `'.[test]'` | 20 | 3247 passed, 394 skipped, 16 xfailed |
+| `'.[test,parse]'` | 69 | 3498 passed, 374 skipped, 16 xfailed |
+| `'.[test,app]'` | 147 | 4391 passed, 219 skipped, 16 xfailed |
 
 The extras change less of what a clone can run than the package counts
 suggest. A hundred and six public modules are kept in `mirobody/tests`,
@@ -29,9 +29,9 @@ image downscaling (7), Apple medication orders (5), configuration precedence
 (5), a host model server's key (5), the absence semantics (4), a model that
 answers nothing (4), the value-range filter (4), the last-N-days window (3),
 a reading's side of the body (2) and four single cases make up the rest.
-`[app]` adds 882 more, the ones that need FastAPI, the MCP SDK or a YAML
+`[app]` adds 893 more, the ones that need FastAPI, the MCP SDK or a YAML
 reader and skip without them
-(`pytest.importorskip`): the extraction (268), security-gate (90), collection
+(`pytest.importorskip`): the extraction (279), security-gate (90), collection
 (76) and plugin-directory (22) regressions, the OAuth token grants (77), a
 finding's printed fields (43) and its word-for-word check (14), the private
 upstream methods the agent overrides (24), the prompt-cache breakpoints (19),
@@ -47,7 +47,7 @@ model server's key (5), a model that declines (5), the citation endpoint (4),
 the machine's size suggestion (4), an upload while the model loads (4), the
 calculator saying why it has nothing to compute (3), every setup size being a
 preset section (2), the chat turn's citation repair (1) and the MCP tools'
-reference unit (1). The 218 database cases (205 PostgreSQL regressions, 12
+reference unit (1). The 219 database cases (206 PostgreSQL regressions, 12
 Apple transport election, one Apple daily-figure catalogue) skip on every
 install until `MIROBODY_TEST_POSTGRES_DSN` names a database (see below); CI
 supplies one.
@@ -60,9 +60,9 @@ needs, which is what the package counts are for.
 
 <sub>Measured 2026-12-17 for 1.6.6 on a clone-shaped tree, each install in a
 fresh venv: packages are `uv pip freeze` lines, tests `pytest -q mirobody/tests`
-(4598 collected with `[app]`; plain `pytest -q`, which also collects the
-published modules under `tests/`, finds 5121: 4887 passed, 218 skipped,
-16 xfailed; with a database DSN 5105 pass and none skip on a machine that has
+(4626 collected with `[app]`; plain `pytest -q`, which also collects the
+published modules under `tests/`, finds 5149: 4914 passed, 219 skipped,
+16 xfailed; with a database DSN 5133 pass and none skip on a machine that has
 the local Python image, which the three Python-analysis execution cases below
 need). The table counts `mirobody/tests` only; the published Python-analysis
 checks below live in `tests/`. `pytest` in a checkout with the remaining

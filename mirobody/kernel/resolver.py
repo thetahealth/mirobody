@@ -1321,6 +1321,13 @@ class OfflineResolver:
         if row < 0 and rest and rest != term:
             found = self._resolve_name(rest)
             row = self._row_for_code(found.loinc or found.rejected_code)
+            if exact < 0 and not by_side:
+                # The half is read by what `rest` answered, as it is by the
+                # name's own answer above: `Axial length (AL) OD` answered
+                # nothing whole, so had no code to read `Axial length` by,
+                # and was asked where `Axial length OD` is the right eye's.
+                on_side = self._half_by_side(rest, found.loinc or found.rejected_code).get(side, set())
+                exact = next(iter(on_side)) if len(on_side) == 1 else -1
             if row < 0:
                 return self._as_side(term, exact, found) if exact >= 0 else hit
             sides = self._side_rows(row)
