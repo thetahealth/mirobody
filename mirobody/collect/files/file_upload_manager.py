@@ -71,8 +71,18 @@ class WebSocketFileUploadManager:
             connection_id: Unique connection identifier (format: user_id_trace_id)
         """
         await websocket.accept()
+        replaced = self.active_connections.get(connection_id)
         self.active_connections[connection_id] = websocket
         logger.info("upload socket connected: connection_id=%s", connection_id)
+        if replaced is not None and replaced is not websocket:
+            # A tab that reconnects under its id takes the connection over.
+            # Left open, the old socket's late `upload_end` failed the new
+            # socket's upload and its timeout notice was sent to the new one.
+            try:
+                await replaced.close(code=1000, reason="Replaced by a new connection")
+            except Exception as e:
+                logger.debug("replaced upload socket not closed: connection_id=%s error_type=%s", connection_id,
+                             type(e).__name__)
 
         # Send connection success message (include connection_id so frontend knows it)
         await self.send_message(
@@ -101,12 +111,18 @@ class WebSocketFileUploadManager:
                 count += 1
         return count
 
+    def is_current(self, connection_id: str, websocket: WebSocket) -> bool:
+        """Whether `websocket` is still the socket `connection_id` is
+        registered to: a tab that reconnects under its id replaces it, and
+        what the old socket still reads or times out on is not the new one's."""
+        return self.active_connections.get(connection_id) is websocket
+
     async def disconnect(self, connection_id: str, websocket: WebSocket | None = None):
         """Disconnect WebSocket connection. Given `websocket`, only while it is
         still the one registered: a tab that reconnects under its connection
         id replaces the old socket, and the old socket's exit cleared the new
         one's mapping and its upload in flight."""
-        if websocket is not None and self.active_connections.get(connection_id) is not websocket:
+        if websocket is not None and not self.is_current(connection_id, websocket):
             return
         if connection_id in self.active_connections:
             del self.active_connections[connection_id]
@@ -221,6 +237,18 @@ class WebSocketFileUploadManager:
                         },
                     )
                     return False
+
+            # A file is received, and the batch counted complete, by its name:
+            # two files declared `a.txt` were stored as one (the first), and
+            # with no name declared any chunk completed the batch.
+            names = [str(f.get("filename") or "") for f in files_info]
+            if not names or "" in names or len(set(names)) != len(names):
+                await self.send_message(
+                    connection_id,
+                    {"type": "upload_error", "messageId": message_id, "status": "failed",
+                     "message": "Declare each file once, by a name of its own"},
+                )
+                return False
 
             # The gate `POST /files/upload` applies, before a byte is taken:
             # this path had none, so a legacy .xls was stored, read as
@@ -345,6 +373,34 @@ class WebSocketFileUploadManager:
 
             session = self.upload_sessions[message_id]
 
+            # What a chunk may still change. Processing took the files with
+            # the chunk that completed them, so a late chunk changes nothing:
+            # a bad one after the good one failed an upload being processed.
+            # A failed upload stays failed until the client starts it again:
+            # a good chunk after a bad one sent the file to processing, and
+            # the end still told the client the upload failed.
+            if session.get("processing_started"):
+                logger.info("upload chunk after processing started ignored: message_id=%s", message_id)
+                return False
+            if session.get("status") == "failed":
+                await self.send_message(
+                    connection_id,
+                    {"type": "upload_error", "messageId": message_id, "filename": filename, "status": "failed",
+                     "message": "Upload failed, start it again"},
+                )
+                return False
+            declared = {f.get("filename") for f in session.get("files") or []}
+            if filename not in declared:
+                # `b.txt` under a start that declared `a.txt` was processed
+                # in its place and the upload reported complete.
+                session["status"] = "failed"
+                await self.send_message(
+                    connection_id,
+                    {"type": "upload_error", "messageId": message_id, "filename": filename, "status": "failed",
+                     "message": "File not declared at upload start"},
+                )
+                return False
+
             # Decode file data
             import base64
 
@@ -455,9 +511,8 @@ class WebSocketFileUploadManager:
             # to arrive: checking the arrived ones started processing after the
             # first file of a batch and again after the last, so each file was
             # filed and extracted twice. Once per session.
-            declared = {f.get("filename") for f in session.get("files") or [] if f.get("filename")}
             received = {f["filename"] for f in session["uploaded_files"] if f["content"] is not None}
-            if len(received) >= len(declared) and not session.get("processing_started"):
+            if received == declared:
                 session["processing_started"] = True
                 await self.start_file_processing(connection_id, message_id)
 

@@ -274,7 +274,12 @@ def _connection_id(user_id: str, claimed: str | None) -> str:
 
 async def _handle(websocket: WebSocket, connection_id: str, user_id: str, ctx: dict, text: str) -> None:
     """One message from the client. The manager's handlers report their own
-    failures to the client and do not raise."""
+    failures to the client and do not raise. A socket another took its
+    connection from is not heard: its `upload_end` for the same messageId
+    failed the new socket's upload."""
+    if not websocket_file_upload_manager.is_current(connection_id, websocket):
+        logger.info("upload socket replaced, message ignored: connection_id=%s", connection_id)
+        return
     try:
         message = json.loads(text)
     except json.JSONDecodeError:
@@ -306,7 +311,15 @@ async def _handle(websocket: WebSocket, connection_id: str, user_id: str, ctx: d
 async def _closed_for_quiet(websocket: WebSocket, connection_id: str, user_id: str, quiet_seconds: float) -> bool:
     """Whether a socket quiet for `quiet_seconds` has reached its limit, which
     is longer while one of its uploads is in flight. If it has, the client is
-    told why and the socket is closed."""
+    told why and the socket is closed. A socket another took its connection
+    from is closed at once, and tells no one: its notice went to the new one."""
+    if not websocket_file_upload_manager.is_current(connection_id, websocket):
+        try:
+            if websocket.client_state == WebSocketState.CONNECTED:
+                await websocket.close(code=1000, reason="Replaced by a new connection")
+        except Exception as e:
+            logger.debug("replaced upload socket not closed: user_id=%s error_type=%s", user_id, type(e).__name__)
+        return True
     uploading = websocket_file_upload_manager.has_active_uploads(connection_id)
     limit = WEBSOCKET_UPLOAD_TIMEOUT if uploading else WEBSOCKET_IDLE_TIMEOUT
     if quiet_seconds < limit:
@@ -378,6 +391,8 @@ async def websocket_upload_health_report(
                     if await _closed_for_quiet(websocket, connection_id, user_id, quiet_seconds):
                         break
                     continue
+                if not websocket_file_upload_manager.is_current(connection_id, websocket):
+                    break
                 last_heard = datetime.now()
                 await _handle(websocket, connection_id, user_id, ctx, text)
         except WebSocketDisconnect:

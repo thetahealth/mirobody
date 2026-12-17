@@ -589,27 +589,48 @@ SELECT 1 FROM th_observation o
  LIMIT 1
 """
 
-# A file's readings of one name at one time with no record id of their own:
-# the printed readings `REPEAT_RECORD_ID` numbered, any status.
+# The readings of a person's files with no record id of their own: the
+# printed readings `REPEAT_RECORD_ID` numbered, any status.
 _SELECT_REPEATS = """
-SELECT value_text, COALESCE(unit_text, '') AS unit_text, local_key, COALESCE(source_record_id, '') AS record_id
+SELECT source_ref, name_key, observed_start, observed_end, member_of, name_text,
+       COALESCE(source_record_id, '') AS record_id
   FROM th_observation
- WHERE user_id = :user_id AND source_ref = :source_ref AND name_key = :name_key
-   AND observed_start = :observed_start AND observed_end = :observed_end
-   AND COALESCE(member_of, 0) = COALESCE(:member_of, 0)
+ WHERE user_id = :user_id AND source_ref = ANY(:source_refs)
    AND (source_record_id IS NULL OR source_record_id LIKE 'repeat:%')
 """
 
+RepeatNumbers = dict[tuple[Any, ...], dict[Any, int]]
 
-async def _stored_repeats(tx: db.Transaction, row: dict[str, Any]) -> dict[tuple[Any, ...], int]:
-    """The number each printed reading of `row`'s file, name and time took
-    when it was stored: 1 for the row with no record id."""
-    stored = await tx.execute(_SELECT_REPEATS, {c: row[c] for c in (
-        "user_id", "source_ref", "name_key", "observed_start", "observed_end", "member_of")})
-    numbers: dict[tuple[Any, ...], int] = {}
+
+def _repeat_identity(row: dict[str, Any]) -> tuple[Any, ...]:
+    """The file, name and time whose printed readings share one numbering."""
+    return (row["source_ref"], row["name_key"], row["observed_start"], row["observed_end"], row["member_of"] or 0)
+
+
+def _repeat_number(numbers: RepeatNumbers, row: dict[str, Any], *, by_name: bool) -> int:
+    """`row`'s number among its file's readings of one name at one time: the
+    one its printed reading already holds, else the next free one. A
+    migration tells them apart by the printed name alone, because that and
+    the time were `th_series_data`'s key: a later run that can read the
+    comment again (the unit, the range) meets the row an earlier run wrote
+    without them, and amends it or counts it `differs`, instead of storing
+    it a second time as `repeat:2`. A document's are told apart by value,
+    unit and side, so a summary page's copy of a row takes its number."""
+    printed = numbers.setdefault(_repeat_identity(row), {})
+    reading = row["name_text"] if by_name else (row["value_text"], row["unit_text"] or "", row["local_key"])
+    return printed.setdefault(reading, max(printed.values(), default=0) + 1)
+
+
+async def _stored_repeats(tx: db.Transaction, user_id: str, source_refs: set[str]) -> RepeatNumbers:
+    """The number each printed name of these files took when it was stored,
+    1 for the row with no record id: one query for a batch, not one a row."""
+    if not source_refs:
+        return {}
+    stored = await tx.execute(_SELECT_REPEATS, {"user_id": user_id, "source_refs": sorted(source_refs)})
+    numbers: RepeatNumbers = {}
     for r in stored or []:
         tail = r["record_id"].removeprefix("repeat:")
-        numbers.setdefault((r["value_text"], r["unit_text"], r["local_key"]), int(tail) if tail.isdigit() else 1)
+        numbers.setdefault(_repeat_identity(r), {}).setdefault(r["name_text"], int(tail) if tail.isdigit() else 1)
     return numbers
 
 
@@ -816,8 +837,9 @@ async def ingest(
 ) -> Report:
     """Write a batch of drafts. See the module docstring for what one call
     does. With `stored_repeats`, a file's repeat numbers (`REPEAT_RECORD_ID`)
-    start from the ones already stored, not from this call: a migration
-    writes in batches, and its verification reads them again. `payload` is the extraction's verbatim output when the batch came
+    go by printed name and start from the ones already stored, not from this
+    call (`_repeat_number`): a migration writes in batches, and its
+    verification reads them again. `payload` is the extraction's verbatim output when the batch came
     from one (an LLM's JSON, a vendor's records); the drafts themselves are
     frozen when it is not given and `provenance.extractor` names one.
     `on_conflict` says what a row that already exists means, one of the
@@ -854,18 +876,14 @@ async def ingest(
 
         aliases = await _load_aliases(tx, str(user_id))
         ranges = await value_ranges() if any(p.source_class == series.SOURCE_MANUAL for p in sources) else None
-        repeats: dict[tuple[Any, ...], dict[tuple[Any, ...], int]] = {}
+        repeats: RepeatNumbers = {}
+        if stored_repeats:
+            repeats = await _stored_repeats(tx, str(user_id), {s.source_ref for s in sources if s.source_kind == SOURCE_FILE})
         for ix, (draft, row_source) in enumerate(zip(drafts, sources, strict=True)):
             try:
                 row = prepare(draft, row_source, str(user_id), user_tz, now=now)
                 if row_source.source_kind == SOURCE_FILE and row["source_record_id"] is None:
-                    identity = (row["source_ref"], row["name_key"], row["observed_start"], row["observed_end"],
-                                row["member_of"])
-                    if identity not in repeats:
-                        repeats[identity] = await _stored_repeats(tx, row) if stored_repeats else {}
-                    printed = repeats[identity]
-                    reading = (row["value_text"], row["unit_text"] or "", row["local_key"])
-                    n = printed.setdefault(reading, max(printed.values(), default=0) + 1)
+                    n = _repeat_number(repeats, row, by_name=stored_repeats)
                     if n > 1:
                         # Prepared again rather than patched: the record id
                         # is one of the fingerprint's fields.
@@ -1649,23 +1667,30 @@ async def legacy_present(rows: list[dict[str, Any]]) -> list[bool]:
     present = [False] * len(rows)
     zones: dict[str, str] = {}
     now = datetime.now(tz=zone_for("UTC"))
+    prepared: list[tuple[int, str, Draft, Provenance, dict[str, Any]]] = []
+    files: dict[str, set[str]] = {}
+    for ix, r in enumerate(rows):
+        uid = str(r.get("user_id") or "")
+        if uid not in zones:
+            zones[uid] = await user_tz(uid)
+        draft, source = legacy_draft(r), legacy_provenance(r)
+        try:
+            row = prepare(draft, source, uid, zones[uid], now=now)
+        except Rejected:
+            continue
+        prepared.append((ix, uid, draft, source, row))
+        if source.source_kind == SOURCE_FILE and row["source_record_id"] is None:
+            files.setdefault(uid, set()).add(source.source_ref)
     async with db.transaction() as tx:
-        for ix, r in enumerate(rows):
-            uid = str(r.get("user_id") or "")
-            if uid not in zones:
-                zones[uid] = await user_tz(uid)
-            draft, source = legacy_draft(r), legacy_provenance(r)
-            try:
-                row = prepare(draft, source, uid, zones[uid], now=now)
-                if source.source_kind == SOURCE_FILE and row["source_record_id"] is None:
-                    # `K1` and `k1` at one time: the write numbered the second
-                    # `repeat:2`, so it is looked for under that number.
-                    n = (await _stored_repeats(tx, row)).get((row["value_text"], row["unit_text"] or "", row["local_key"]))
-                    if n and n > 1:
-                        row = prepare(replace(draft, source_record_id=REPEAT_RECORD_ID.format(n=n)), source, uid,
-                                      zones[uid], now=now)
-            except Rejected:
-                continue
+        stored = {uid: await _stored_repeats(tx, uid, refs) for uid, refs in files.items()}
+        for ix, uid, draft, source, row in prepared:
+            if source.source_kind == SOURCE_FILE and row["source_record_id"] is None:
+                # `K1` and `k1` at one time: the write numbered the second
+                # `repeat:2`, so it is looked for under that number.
+                n = stored[uid].get(_repeat_identity(row), {}).get(row["name_text"])
+                if n and n > 1:
+                    row = prepare(replace(draft, source_record_id=REPEAT_RECORD_ID.format(n=n)), source, uid,
+                                  zones[uid], now=now)
             present[ix] = bool(await tx.execute(_SELECT_EQUAL, row))
     return present
 

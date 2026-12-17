@@ -597,13 +597,23 @@ def heading_side(name: str, heading: str) -> str:
     return side
 
 
+#: Of `_CJK_MARKER`, the words that are the organ: `双眼` is both eyes, where
+#: `双侧` is "both sides of" the organ after it.
+_CJK_WHOLE_ORGAN = "眼耳"
+
+
 def _both_reach(heading: str, start: int, end: int, name: str) -> bool:
     """Whether the both-sides word at `heading[start:end]` reaches `name`.
-    A word of its own (`OU`, `（双侧）`, a heading `双眼`) reaches every
-    reading; one fused to an organ (`双肾`, `双侧甲状腺`) reaches the name
-    that organ is in."""
+    A word of its own (`OU`, `（双侧）`) or both eyes or ears (`双眼`,
+    `双眼生物测量`: an eye exam's `K1` and `Comp. AL` name no eye) reaches
+    every reading; one fused to another organ (`双肾`, `双侧甲状腺`) reaches
+    the name that organ is in. `双眼角膜曲率值` read its `眼` as the `侧` of
+    `双侧`, looked for `角` in `K1` and lent no side, so a one-eye alias
+    coded a reading of both eyes."""
     organ = heading[end:end + 1]
     if heading[start:end] not in ("左右", "双", "雙", "両") or not organ or organ not in _CJK_BODY:
+        return True
+    if organ in _CJK_WHOLE_ORGAN:
         return True
     if organ in _CJK_MARKER:
         organ = heading[end + 1:end + 2]

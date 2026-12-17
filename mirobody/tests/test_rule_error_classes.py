@@ -10,6 +10,8 @@ shapes reports print.
 
 from __future__ import annotations
 
+import unicodedata
+
 import pytest
 
 from mirobody.kernel.lexical import antibody_class, fold_ocr_immunoglobulin, hpv_genotype, says_antibody
@@ -189,6 +191,20 @@ class TestBracketedRole:
 
     def test_all_caps_initials_in_a_bracket_are_not_a_role(self):
         assert code("阴离子间隙（AG）", "12", "mmol/L") == "10466-1"
+        assert code("陰離子間隙（AG）", "12", "mmol/L") == "10466-1"
+
+    @pytest.mark.parametrize("standard, variant", [
+        # Every all-caps pair was taken for initials: `CMV(AB)` answered the
+        # DNA load 30246-3 and `HBs(AG)` the surface ANTIBODY 22322-2.
+        ("CMV(Ab)", "CMV(AB)"),
+        ("HBs(Ag)", "HBs(AG)"),
+        # Only the simplified role word was read: `抗體` answered the RNA codes.
+        ("HCV(抗体)", "HCV(抗體)"),
+        ("甲型流感病毒（抗体）", "甲型流感病毒（抗體）"),
+    ])
+    def test_a_role_in_capitals_or_traditional_script_is_the_same_role(self, standard, variant):
+        assert code(variant, "阴性") == code(standard, "阴性")
+        assert code(variant, "阴性") not in {"30246-3", "22322-2", "11259-9", "34487-9"}
 
 
 class TestAllergen:
@@ -223,6 +239,13 @@ class TestAllergen:
     def test_a_food_igg_unit_keeps_igg(self):
         assert component(code("牛奶", "12", "U/mL")).endswith("ab.igg")
 
+    @pytest.mark.parametrize("unit", ["ｋＵＡ／Ｌ", "ｋＵ／Ｌ", "ＩＵ／ｍＬ"])
+    def test_a_full_width_ige_unit_answers_as_its_ascii_spelling(self, unit):
+        # Both normalize to one unit and so share one decision id; the
+        # full-width one answered cow milk IgG (107746-0).
+        assert code("牛奶", "1.2", unit) == code("牛奶", "1.2", unicodedata.normalize("NFKC", unit))
+        assert component(code("牛奶", "1.2", unit)).endswith("ab.ige")
+
     def test_an_organism_found_is_not_an_allergen_antibody(self):
         hit = resolve_reading("白色念珠菌", "检出")
         assert hit.loinc == "" and hit.rejected_code
@@ -233,6 +256,15 @@ class TestAllergen:
         # this name and unit shares, and erasing a record leaves it in place.
         hit = resolve_reading("白色念珠菌", "检出，样本标识 SYNTH-REVIEW-CANARY")
         assert hit.rejected_code and "SYNTH-REVIEW-CANARY" not in hit.rejected_reason
+
+    @pytest.mark.parametrize("value", ["检出", "未检出", "not detected", "可见生长"])
+    def test_the_reason_states_no_finding_either_way(self, value):
+        # One decision row explains every reading of the name; it said an
+        # organism was `reported found` for a `未检出` too.
+        hit = resolve_reading("白色念珠菌", value)
+        assert hit.rejected_code and hit.reason_kind == "value_conflict"
+        assert hit.rejected_reason == resolve_reading("白色念珠菌", "检出").rejected_reason
+        assert "found" not in hit.rejected_reason and "detected" not in hit.rejected_reason
 
     @pytest.mark.parametrize("printed, stored", [("kUA/L", "k[IU]/L"), ("IU/mL", "[IU]/mL"), ("kIU/L", "k[IU]/L")])
     def test_the_stored_ucum_spelling_answers_as_the_printed_one(self, printed, stored):

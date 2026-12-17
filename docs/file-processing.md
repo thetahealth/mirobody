@@ -129,6 +129,21 @@ died, a restart for instance; the files list reports it `failed`, "processing
 stopped before it finished", and it can be reprocessed (see
 [Reprocessing a File](#reprocessing-a-file)).
 
+What the server holds the client to:
+
+- `upload_start` declares every file once, by a name of its own; a start
+  that declares none, a blank name or one name twice is refused. Files are
+  received and the upload counted complete by name, and processing starts
+  once every declared name has arrived whole.
+- A chunk for a name the start did not declare fails the upload.
+- A failed upload (a chunk that is not base64, an index outside its count,
+  an undeclared name) stays failed: further chunks are refused, and its
+  `upload_end` answers `error`. Start it again with `upload_start`.
+- Once processing has taken the files, a late chunk changes nothing, and
+  `upload_end` answers `completed`.
+- A tab that reconnects under its `connectionId` takes the connection over:
+  the old socket is closed, and nothing it still sends reaches the upload.
+
 An upload can be cancelled until its files are filed: `POST
 /api/v1/data/delete-files` with its `message_id` and no `file_keys`. Nothing
 of it is filed, its stored objects are deleted, and the socket that sent it
@@ -164,7 +179,7 @@ Client sends:
 | sessionId | string | ✅ | Session ID |
 | query | string | ❌ | User notes or query text |
 | query_user_id | string | ❌ | Target user ID for proxy uploads |
-| files | array | ✅ | Array of file metadata |
+| files | array | ✅ | Array of file metadata, one entry per file, each with a `filename` no other entry has |
 
 Server response:
 ```json

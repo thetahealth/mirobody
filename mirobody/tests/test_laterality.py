@@ -76,6 +76,12 @@ _EXAM = "体检肝胆胰脾双肾彩超检查"
     ("峡部厚度", "双侧甲状腺彩超", ""),
     # A both-sides heading of its own still reaches every reading under it.
     ("K1", "双眼", SIDE_BOTH),
+    # `双眼` is the organ, both eyes, not the `双侧` of an organ after it:
+    # these read `角`, `生` and `测` as the organ and lent no side to `K1`.
+    ("K1", "双眼角膜曲率值", SIDE_BOTH),
+    ("Comp. AL", "双眼生物测量", SIDE_BOTH),
+    ("K1", "双眼测量", SIDE_BOTH),
+    ("纯音听阈", "双耳听力检查", SIDE_BOTH),
     ("K1", "左右眼", SIDE_BOTH),
     ("K1", "角膜曲率值 OU", SIDE_BOTH),
     ("Comp. AL", "轴长值 OU | 双", SIDE_BOTH),
@@ -258,6 +264,53 @@ def test_an_alias_confirmed_on_one_eye_does_not_take_both_eyes():
     alias = standardize.Alias("user", standardize.LOINC_SYSTEM, "64742-0")
     both = _code("眼轴长度", "mm", "轴长值 OU | 双眼", alias=alias)
     assert (both.outcome, both.reason, both.code) == (standardize.OUTCOME_NEEDS_INPUT, "side:unstated", None)
+
+
+@pytest.mark.parametrize("panel", ["双眼角膜曲率值", "双眼生物测量", "双眼测量", "双眼"])
+def test_a_one_eye_alias_does_not_code_a_reading_under_a_both_eyes_title(panel):
+    alias = standardize.Alias("user", standardize.LOINC_SYSTEM, "28994-2")
+    coded = _code("K1", "D", panel, alias=alias)
+    assert (coded.outcome, coded.reason, coded.code) == (standardize.OUTCOME_NEEDS_INPUT, "side:unstated", None)
+
+
+def test_a_both_eyes_heading_asks_rather_than_answering_body_height():
+    """`Axial length` has a code for each eye and none for both; under
+    `IOLMaster OU` the sideless answer, Body height (8302-2), stood."""
+    from mirobody.kernel.resolver import resolve_reading
+
+    both = resolve_reading("Axial length", "23.47", "mm", side=SIDE_BOTH)
+    assert (both.loinc, both.reason_kind) == ("", "side")
+    coded = _code("Axial length", "mm", "IOLMaster OU")
+    assert (coded.outcome, coded.reason, coded.code) == (standardize.OUTCOME_NEEDS_INPUT, "side:unstated", None)
+    assert [_code("Axial length", "mm", f"IOLMaster {s}").code for s in ("OD", "OS")] == ["64742-0", "66067-0"]
+    # A measurement with no sides keeps its sideless code under any heading.
+    assert resolve_reading("Glucose", "5.1", "mmol/L", side=SIDE_BOTH).loinc == resolve_reading("Glucose", "5.1", "mmol/L").loinc
+
+
+@pytest.mark.parametrize("name", ["Axial length", "AXIAL LENGTH", "ＡＸＩＡＬ　ＬＥＮＧＴＨ"])
+def test_a_name_coded_only_per_side_asks_with_no_side_anywhere(name):
+    """The two eyes' codes are the only ones whose COMPONENT is `Axial
+    length`, and LOINC lists it among Body height's related names: with no
+    OD or OS printed and no heading, `Axial length 23.47 mm` was body height
+    (8302-2), as `眼轴长度` was the right eye before it asked."""
+    from mirobody.kernel.resolver import resolve, resolve_reading, unresolved_kind
+
+    for found in (resolve(name), resolve_reading(name, "23.47", "mm")):
+        assert (found.loinc, unresolved_kind(found), found.rejected_code) == ("", "side", "8302-2")
+    coded = _code(name, "mm")
+    assert (coded.outcome, coded.reason, coded.code) == (standardize.OUTCOME_NEEDS_INPUT, "side:unstated", None)
+    assert [_code(name, "mm", f"IOLMaster {s}").code for s in ("OD", "OS")] == ["64742-0", "66067-0"]
+
+
+def test_only_a_name_of_one_paired_structure_asks_for_its_side():
+    from mirobody.kernel.resolver import resolve, resolve_reading, unresolved_kind
+
+    # Body height's own name keeps body height.
+    assert resolve_reading("Body height", "170", "cm").loinc == "8302-2"
+    # `Function` is the COMPONENT of sided codes on eight structures (optic
+    # nerve, macula, cones): a side alone would not say which, so the name
+    # is not asked about its side.
+    assert unresolved_kind(resolve("Function")) != "side"
 
 
 def test_a_side_in_the_name_reaches_the_panel_as_a_heading_side_does():
