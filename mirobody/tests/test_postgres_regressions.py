@@ -1184,6 +1184,38 @@ async def test_a_batch_sweep_keeps_the_other_eye(database):
         ("64742-0", "th_files:synthetic-eyes-0"), ("66067-0", "th_files:synthetic-eyes-0")]
 
 
+async def test_a_right_eye_alias_does_not_recode_a_reading_of_both_eyes(database):
+    """`Comp. AL` under `双眼生物测量` asked which eye; once a person
+    confirmed `Comp. AL` as the right eye's 64742-0, recode moved it there,
+    because the title's `眼` was read as `双侧`'s `侧` and lent no side."""
+    from mirobody.collect import observations
+
+    draft = observations.Draft(name_text="Comp. AL", value_text="23.47", unit_text="mm",
+                               observed_start=datetime(2026, 3, 1, tzinfo=UTC), panel_text="双眼生物测量")
+    file = observations.Provenance("lab-report", observations.SOURCE_FILE, "th_files:synthetic-both-eyes")
+    assert (await observations.ingest("1", [draft], file, user_tz="UTC")).inserted == 1
+    query = "SELECT name_key, unit_ucum, code, outcome FROM v_observation"
+    [before] = await database(query, log_sql=False)
+    await observations.confirm_alias("1", before["name_key"], before["unit_ucum"], "64742-0", confirmed_by="1")
+    [after] = await database(query, log_sql=False)
+    assert (before["outcome"], after["outcome"], after["code"]) == ("needs-input", "needs-input", None)
+
+
+async def test_two_spellings_of_one_ige_unit_store_one_code_under_their_one_decision(database):
+    """`kUA/L` and `ｋＵＡ／Ｌ` both store `k[IU]/L` and share a decision id;
+    the full-width one coded cow milk IgG, so two files' readings of one
+    test held two codes and one decision row said why for only one."""
+    from mirobody.collect import observations
+
+    for i, unit in enumerate(["kUA/L", "ｋＵＡ／Ｌ"]):
+        draft = observations.Draft(name_text="牛奶", value_text="1.2", unit_text=unit,
+                                   observed_start=datetime(2026, 3, 1, tzinfo=UTC))
+        file = observations.Provenance("lab-report", observations.SOURCE_FILE, f"th_files:synthetic-unit-{i}")
+        assert (await observations.ingest("1", [draft], file, user_tz="UTC")).inserted == 1
+    rows = await database("SELECT code, decision_id FROM th_coding_current ORDER BY observation_id", log_sql=False)
+    assert len(rows) == 2 and rows[0] == rows[1] and rows[0]["code"] == "7258-7"
+
+
 async def test_a_migration_numbers_a_files_repeats_alike_in_any_batching(database, monkeypatch):
     """`K1` and `k1` of one file at one time fold to one name: one call wrote
     the second as `repeat:2` and verification looked for it unnumbered, so a
@@ -1209,6 +1241,65 @@ async def test_a_migration_numbers_a_files_repeats_alike_in_any_batching(databas
     assert await observations.legacy_present(apart) == [True, True]
     again = await observations.ingest_legacy(apart[::-1], on_conflict=observations.ON_CONFLICT_VERIFY)
     assert (again.inserted, again.skipped, again.differs) == (0, 2, 0)
+
+
+async def test_a_migration_reads_a_files_stored_numbers_once_a_batch(database, monkeypatch):
+    """100 names of one file: the write asked the database for stored repeat
+    numbers once a row, and verification once a row again."""
+    from mirobody.collect import observations
+    from mirobody.kernel.infra import db
+
+    monkeypatch.setattr(observations, "user_tz", AsyncMock(return_value="UTC"))
+    execute, asked = db.Transaction.execute, []
+
+    async def counted(self, query, params=None):
+        asked.append(query == observations._SELECT_REPEATS)
+        return await execute(self, query, params)
+
+    monkeypatch.setattr(db.Transaction, "execute", counted)
+    at = datetime(2026, 1, 1, tzinfo=UTC)
+    rows = [{"user_id": "1", "source_table": "th_files", "source_table_id": "synthetic-many", "indicator": f"Synthetic {i}",
+             "start_time": at, "end_time": at, "value": "10"} for i in range(100)]
+    assert (await observations.ingest_legacy(rows, on_conflict=observations.ON_CONFLICT_VERIFY)).inserted == 100
+    assert sum(asked) == 1
+    asked.clear()
+    assert all(await observations.legacy_present(rows))
+    assert sum(asked) == 1
+
+
+@pytest.mark.parametrize("repair", [False, True])
+async def test_a_migration_rerun_that_reads_a_unit_again_amends_the_row_not_a_second_reading(database, monkeypatch, repair):
+    """An early run could not decrypt a file row's comment and wrote it with
+    no unit. A later run that reads `mg/dL` from it numbered the row by
+    value, unit and side, found no stored `(90, mg/dL)`, and wrote it as
+    `repeat:2`: two visible glucose readings and the retired table dropped.
+    It is the same row of `th_series_data` (one name, one time), so it is
+    `differs` and stays, or under `repair` amends the one written before."""
+    from mirobody.collect import migrate_observations, observations
+
+    monkeypatch.setattr(observations, "user_tz", AsyncMock(return_value="UTC"))
+    at = datetime(2026, 3, 1, tzinfo=UTC)
+    first = {"user_id": "1", "source_table": "th_files", "source_table_id": "synthetic-legacy", "indicator": "Glucose",
+             "start_time": at, "end_time": at, "value": "90", "comment": migrate_observations.MIGRATED_NOTE}
+    assert (await observations.ingest_legacy([first], on_conflict=observations.ON_CONFLICT_VERIFY)).inserted == 1
+    await database(f"""CREATE TABLE {migrate_observations.RETIRED} (
+        id int PRIMARY KEY, user_id text, indicator text, value text, start_time timestamp, end_time timestamp,
+        source text, source_table text, source_table_id text, task_id text, comment text, fhir_mapping_info jsonb,
+        source_class text, deleted int DEFAULT 0, UNIQUE (user_id, indicator, start_time, end_time))""")
+    await database(f"""INSERT INTO {migrate_observations.RETIRED}
+        (id, user_id, indicator, value, start_time, end_time, source_table, source_table_id, comment)
+        VALUES (1, '1', 'Glucose', '90', :t, :t, 'th_files', 'synthetic-legacy', '{{"unit": "mg/dL"}}')""",
+                   {"t": at.replace(tzinfo=None)})
+
+    result = await migrate_observations.migrate(repair=repair)
+    rows = await database("SELECT source_record_id, amends, unit_text FROM v_observation", log_sql=False)
+    assert len(rows) == 1 and rows[0]["source_record_id"] is None
+    if repair:
+        assert (result["written"], result["differs"], result["dropped"]) == (1, 0, True)
+        assert rows[0]["amends"] is not None and rows[0]["unit_text"] == "mg/dL"
+    else:
+        assert (result["written"], result["differs"], result["dropped"]) == (0, 1, False)
+        assert rows[0]["unit_text"] == ""
 
 
 async def test_an_ecg_pages_abbreviations_are_coded_and_stay_coded_on_recode(database, monkeypatch):

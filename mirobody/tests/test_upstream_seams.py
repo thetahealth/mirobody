@@ -63,27 +63,55 @@ def _seams() -> list[tuple[str, Callable, Callable]]:
     return found
 
 
+def _binds(signature: inspect.Signature, args: range, kwargs: dict[str, int], *, partial: bool) -> bool:
+    try:
+        (signature.bind_partial if partial else signature.bind)(*args, **kwargs)
+    except TypeError:
+        return False
+    return True
+
+
 def refused(ours: Callable, theirs: Callable) -> list[str]:
     """The upstream parameters `ours` cannot receive, in each way upstream's
     signature lets a caller pass them: by position (with the ones before it)
-    and by keyword, each tried with `Signature.bind_partial`. Counting a
-    `**kwargs` as a place for an extra positional, the check passed an
-    override that a positional call then refused."""
+    and by keyword. Each way is tried alone (`Signature.bind_partial`) and
+    in every complete call upstream allows, the parameters before a prefix
+    by position and every other required one by keyword (`Signature.bind`);
+    one of those must bind. Counting a `**kwargs` as a place for an extra
+    positional, the check passed an override that a positional call then
+    refused; tried alone, `ours(self, renamed, **kwargs)` over
+    `theirs(self, backend)` took `backend=` into `**kwargs`, and the call
+    then failed for want of `renamed`."""
     mine = inspect.signature(ours)
     params = [p for p in inspect.signature(theirs).parameters.values()
               if p.kind not in (inspect.Parameter.VAR_POSITIONAL, inspect.Parameter.VAR_KEYWORD)]
+    positional = sum(p.kind in _POSITIONAL for p in params)
+    required = [i for i, p in enumerate(params) if p.default is inspect.Parameter.empty]
+
+    def complete(index: int, by_position: bool) -> list[tuple[range, dict[str, int]]]:
+        prefixes = range(index + 1, positional + 1) if by_position else range(min(index, positional) + 1)
+        calls = []
+        for n in prefixes:
+            rest = [j for j in required if j >= n and j != index]
+            if any(params[j].kind is inspect.Parameter.POSITIONAL_ONLY for j in rest):
+                continue
+            named = {params[j].name: j for j in rest}
+            calls.append((range(n), named if by_position else {params[index].name: index, **named}))
+        return calls
+
     missing = []
     for index, param in enumerate(params):
-        calls = []
+        ways = []
         if param.kind in _POSITIONAL:
-            calls.append((range(index + 1), {}))
-        if param.kind is not inspect.Parameter.POSITIONAL_ONLY:
+            ways.append(((range(index + 1), {}), complete(index, True)))
+        # A method's receiver is bound, never passed by keyword.
+        receiver = index == 0 and param.name in ("self", "cls")
+        if param.kind is not inspect.Parameter.POSITIONAL_ONLY and not receiver:
             before = sum(p.kind is inspect.Parameter.POSITIONAL_ONLY for p in params[:index])
-            calls.append((range(before), {param.name: index}))
-        for args, kwargs in calls:
-            try:
-                mine.bind_partial(*args, **kwargs)
-            except TypeError:
+            ways.append(((range(before), {param.name: index}), complete(index, False)))
+        for (args, kwargs), calls in ways:
+            if not _binds(mine, args, kwargs, partial=True) or not any(
+                    _binds(mine, a, k, partial=False) for a, k in calls):
                 missing.append(param.name)
                 break
     return missing
@@ -124,6 +152,19 @@ def test_the_check_refuses_the_signature_that_broke():
     # by position only; a bare `**kwargs` takes them by keyword only.
     assert refused(renamed_positional, upstream) == ["backend", "messages", "session_id"]
     assert refused(keywords_only, upstream) == ["backend", "messages", "session_id"]
+
+
+def test_the_check_refuses_a_required_parameter_upstream_never_passes():
+    """`backend=` fits the `**kwargs`, and the call then lacks `renamed`."""
+
+    def upstream(self, backend): ...
+    def renamed_required(self, renamed, **kwargs): ...
+    def renamed_optional(self, renamed=None, **kwargs): ...
+
+    with pytest.raises(TypeError):
+        renamed_required(None, backend=1)
+    assert refused(renamed_required, upstream) == ["backend"]
+    assert refused(renamed_optional, upstream) == []
 
 
 #: Private upstream names imported by name. An import at module top fails

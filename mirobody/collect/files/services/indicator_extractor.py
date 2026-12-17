@@ -26,6 +26,7 @@ from mirobody.collect.files.services.report_date import manual_report_date, reso
 from mirobody.collect.files.services.table_indicators import (
     EXTRACTOR as TABLE_EXTRACTOR,
     Printed,
+    at_odds,
     is_tab_bar,
     is_unit,
     left_for_model,
@@ -398,10 +399,11 @@ class IndicatorExtractor:
 
         def read_by_rules(row: dict) -> bool:
             # The same name read by the rules is the same printed row unless
-            # the two state two sides: a right eye's table does not stand for
-            # the left eye's prose under it.
+            # the two state two sides or two units (`at_odds`): a right eye's
+            # table does not stand for the left eye's prose under it, nor a
+            # blood count's `白细胞 | 5 | 10^9/L` for the urine's `白细胞 6 /HPF`.
             name, mine = str(row.get("original_indicator", "")).strip().lower(), printed(row)
-            return any((n == name and not (mine.side and theirs.side and mine.side != theirs.side))
+            return any((n == name and not at_odds(mine.side, mine.unit, theirs.side, theirs.unit))
                        or same_printed(mine, theirs, misread=True) for n, theirs in ruled)
 
         extra = [i for i in result.get("indicators") or [] if not read_by_rules(i)]
@@ -485,6 +487,9 @@ class IndicatorExtractor:
         groups: dict[tuple, list[int]] = {}
         unique_indicators: list[dict[str, Any]] = []
         facts: list[Printed] = []
+        # Each kept row's date, parsed once: read afresh for every twin, 100
+        # rows of one value on one date parsed it 10,000 times (45 ms).
+        dates: list[str] = []
         for indicator in indicators:
             name = str(indicator.get("original_indicator") or "").strip()
             value = str(indicator.get("value") or "").strip()
@@ -494,21 +499,25 @@ class IndicatorExtractor:
             mine = printed(indicator)
             twins = groups.setdefault(mine.value, [])
             twin = next((k for k in twins
-                         if (not date or not dated(unique_indicators[k]) or date == dated(unique_indicators[k]))
+                         if (not date or not dates[k] or date == dates[k])
                          and same_printed(facts[k], mine)), None)
             if twin is None:
                 twins.append(len(unique_indicators))
                 unique_indicators.append(indicator)
                 facts.append(mine)
+                dates.append(date)
                 continue
             kept = unique_indicators[twin]
+            kept_date, other_date = dates[twin], date
             if fullness(indicator) > fullness(kept):
                 kept, other = indicator, kept
                 facts[twin] = mine
+                kept_date, other_date = date, dates[twin]
             else:
                 other = indicator
-            if not dated(kept) and dated(other):
+            if not kept_date and other_date:
                 kept = {**kept, "date_time": other.get("date_time")}
             unique_indicators[twin] = kept
+            dates[twin] = kept_date or other_date
 
         return unique_indicators

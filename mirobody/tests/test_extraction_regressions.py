@@ -333,6 +333,62 @@ async def test_a_table_for_one_eye_does_not_stand_for_the_other_eyes_prose(monke
     assert sorted(r["value"] for r in reading.rows) == ["23.4", "23.5"]
 
 
+@pytest.mark.parametrize("prose", ["眼轴长度 23.4 mm", "眼轴长度：23.4 mm"])
+async def test_the_other_eyes_prose_with_the_same_value_reaches_the_model(monkeypatch, prose):
+    """Both eyes 23.4 mm, the right in a table and the left in prose under
+    `轴长值 OS`: the cut took the prose for a copy of the table's row by
+    name and value, so the model was never asked and the left eye was lost."""
+    text = f"| 轴长值 OD |   |   |\n| 检查项目 | 结果 | 单位 |\n|---|---|---|\n| 眼轴长度 | 23.4 | mm |\n\n轴长值 OS\n{prose}\n"
+    left = {"original_indicator": "眼轴长度", "value": "23.4", "unit": "mm", "panel": "轴长值 OS"}
+    model = AsyncMock(return_value=ModelRead({"indicators": [left]}, 1, 0))
+    monkeypatch.setattr(IndicatorExtractor, "_llm_extract", model)
+
+    reading = await IndicatorExtractor.read_indicators(text)
+
+    model.assert_awaited_once()
+    assert sorted(r["panel"] for r in reading.rows) == ["轴长值 OD", "轴长值 OS"]
+
+
+@pytest.mark.parametrize("value", ["5", "6"])
+async def test_a_urine_count_in_prose_beside_a_blood_count_in_a_table_stays(monkeypatch, value):
+    """`白细胞 | 5 | 10^9/L` in a table, the urine's `白细胞 5 /HPF` in prose:
+    at 5 the cut took the prose for the table row's copy; at 6 the model
+    read it, and the merge dropped it because the rules had read that name."""
+    text = f"| 血常规 |   |   |\n| 检查项目 | 结果 | 单位 |\n|---|---|---|\n| 白细胞 | 5 | 10^9/L |\n\n尿常规\n白细胞 {value} /HPF\n"
+    urine = {"original_indicator": "白细胞", "value": value, "unit": "/HPF", "panel": "尿常规"}
+    model = AsyncMock(return_value=ModelRead({"indicators": [urine]}, 1, 0))
+    monkeypatch.setattr(IndicatorExtractor, "_llm_extract", model)
+
+    reading = await IndicatorExtractor.read_indicators(text)
+
+    model.assert_awaited_once()
+    assert sorted((r["value"], r["unit"]) for r in reading.rows) == sorted([("5", "10^9/L"), (value, "/HPF")])
+
+
+@pytest.mark.parametrize("copy", [
+    # A text pass's copy of the row under no other side: one reading.
+    "轴长值 OD\n眼轴长度 23.4 mm",
+    # A unit only one of them prints: nothing shows two readings.
+    "眼轴长度 23.4",
+])
+async def test_prose_that_states_no_other_side_or_unit_is_still_a_copy(monkeypatch, copy):
+    text = f"| 轴长值 OD |   |   |\n| 检查项目 | 结果 | 单位 |\n|---|---|---|\n| 眼轴长度 | 23.4 | mm |\n\n{copy}\n"
+    monkeypatch.setattr(IndicatorExtractor, "_llm_extract", AsyncMock(side_effect=AssertionError("no model")))
+
+    reading = await IndicatorExtractor.read_indicators(text)
+
+    assert [(r["value"], r["unit"]) for r in reading.rows] == [("23.4", "mm")]
+
+
+def test_a_model_row_of_a_ruled_name_is_dropped_only_when_side_and_unit_agree():
+    ruled = [{"original_indicator": "白细胞", "value": "5", "unit": "10^9/L", "panel": "血常规"}]
+    merged = IndicatorExtractor._merge_rule_rows(ruled, "", {"indicators": [
+        {"original_indicator": "白细胞", "value": "5.0", "unit": "", "panel": ""},
+        {"original_indicator": "白细胞", "value": "6", "unit": "/HPF", "panel": "尿常规"},
+    ]})
+    assert [(r["value"], r["unit"]) for r in merged["indicators"]] == [("5", "10^9/L"), ("6", "/HPF")]
+
+
 def test_a_documents_rows_are_read_once_not_once_per_pair(monkeypatch):
     """100 names printed `Negative` are 4,950 pairs; each pair parsed both
     rows' value, side and name again (29,700 side reads)."""
@@ -345,6 +401,26 @@ def test_a_documents_rows_are_read_once_not_once_per_pair(monkeypatch):
 
     assert len(IndicatorExtractor._deduplicate_indicators(rows)) == 100
     assert len(calls) <= 2 * len(rows)
+
+
+def test_a_documents_dates_are_parsed_once_not_once_per_pair(monkeypatch):
+    """The same 100 rows on one date: each pair parsed the kept row's date
+    again, 10,000 parses."""
+    from mirobody.collect.files.services import indicator_extractor
+
+    calls = []
+    real = indicator_extractor.parse_date
+    monkeypatch.setattr(indicator_extractor, "parse_date", lambda text: calls.append(text) or real(text))
+    rows = [{**_row(f"合成项目{i:03d}", "Negative"), "date_time": "2026-01-01"} for i in range(100)]
+
+    assert len(IndicatorExtractor._deduplicate_indicators(rows)) == 100
+    assert len(calls) == len(rows)
+    # A row with no date still takes its twin's, and the date it took is
+    # the one a later twin is compared with.
+    undated, dated, later = _row("体重指数BMI", "22.1"), {**_row("BMI", "22.1"), "date_time": "2026-01-01"}, \
+        {**_row("体重指数", "22.1"), "date_time": "2026-02-01"}
+    kept = IndicatorExtractor._deduplicate_indicators([undated, dated, later])
+    assert [r.get("date_time") for r in kept] == ["2026-01-01", "2026-02-01"]
 
 
 async def test_the_table_rules_rows_pass_the_same_gate(monkeypatch):

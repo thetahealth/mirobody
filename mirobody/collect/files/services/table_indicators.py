@@ -1289,13 +1289,33 @@ def _copied(line: str, rows: list[str]) -> bool:
     return any(all(w in joined for w in words) for joined in rows)
 
 
+def _another_reading(line: str, heading: str, facts: list[Printed]) -> bool:
+    """Whether a plain line that repeats a read row's name and value states a
+    side or a unit that no read reading of that value has (`at_odds`): the
+    left eye's `眼轴长度 23.4 mm` under `轴长值 OS`, beside the right eye's
+    table, or a urine `白细胞 5 /HPF` beside the blood count's `5 | 10^9/L`.
+    Cut as a copy, it never reached the model. The side is the line's own
+    or the one the heading above it lends; a line with neither states none
+    and is still a copy."""
+    values = {value_key(t) for t in _NUMBER_TOKEN.findall(_NOT_RESULT.sub(" ", line))}
+    twins = [f for f in facts if f.value in values]
+    if not twins:
+        return False
+    unit = next((normalize_unit(t) or "" for t in re.split(r"[\s:：]+", line) if t and is_unit(t)), "")
+    own = standardize.printed_side(line).side
+    return all(at_odds(own or standardize.heading_side(f.name.text, heading), unit, f.side, f.unit) for f in twins)
+
+
 def without_rows(text: str, readings: list[dict[str, str]]) -> str:
     """`text` less every table row and line whose results the rules read: what
     a model still has to read. A row with another result in it (the unread
     half of a side-by-side panel) stays whole, and a name is matched as a
     word, so `K 4.1` does not take `Creatinine 64.1` with it. A line that only
-    repeats a row the rules read (`_copied`) goes with the row."""
+    repeats a row the rules read (`_copied`) goes with the row, unless it
+    states another side or unit than the readings it repeats
+    (`_another_reading`)."""
     pairs = {(r["original_indicator"], r["value"]) for r in readings}
+    facts: list[Printed] | None = None
     copied: list[list[str]] = []
     headings: set[str] = set()
 
@@ -1335,13 +1355,21 @@ def without_rows(text: str, readings: list[dict[str, str]]) -> str:
     # pass copies each row, that cost 0.46 s of `without_rows`' 1.4 s.
     folded = ["\x00".join(_fold(c) for c in cells) for cells in copied]
     kept = []
+    heading = ""
     for line, cells in lines:
+        if not _NUMBER_TOKEN.search(_NOT_RESULT.sub(" ", line)) and re.search(r"\w", line):
+            # The last line with no result in it: a section's heading, or a
+            # table's title or header row, whose side a copy below it takes.
+            heading = " ".join(cells) if cells is not None else line
         if cells is not None and _row_read(cells, pairs):
             continue
         if cells is None and (_line_read(line, pairs) or _copied(line, folded) or _fold(line) in headings):
             # `_fold(line) in headings`: a column's header word on a line of
             # its own, a text pass reading the table a column at a time.
-            continue
+            if facts is None:
+                facts = [printed(r) for r in readings]
+            if not _another_reading(line, heading, facts):
+                continue
         kept.append(line)
     return "\n".join(kept)
 
@@ -1446,13 +1474,22 @@ def printed(row: dict) -> Printed:
                    normalize_unit(str(row.get("unit") or "").strip()) or "", name)
 
 
+def at_odds(side_a: str, unit_a: str, side_b: str, unit_b: str) -> bool:
+    """Whether two printings state two sides, or two units no factor of 1
+    joins: then they are two readings whatever name and value they share
+    (a right eye's 23.4 mm and the left's, a blood count's 5 × 10⁹/L and a
+    urine sediment's 5 /HPF). Only a side or unit both state counts, so a
+    row and its copy that left the unit off are still one. The one rule
+    for cutting the text the model reads (`without_rows`), for merging its
+    rows with the rules' (`_merge_rule_rows`) and for `same_printed`."""
+    if side_a and side_b and side_a != side_b:
+        return True
+    return bool(unit_a and unit_b and unit_a != unit_b and conversion_factor(unit_a, unit_b) != 1)
+
+
 def same_printed(a: Printed, b: Printed, *, misread: bool = False) -> bool:
     """`same_reading` on rows already read by `printed`."""
-    if a.value != b.value:
-        return False
-    if a.side and b.side and a.side != b.side:
-        return False
-    if a.unit and b.unit and a.unit != b.unit and conversion_factor(a.unit, b.unit) != 1:
+    if a.value != b.value or at_odds(a.side, a.unit, b.side, b.unit):
         return False
     return _same_name(a.name, b.name, misread=misread)
 
@@ -1519,6 +1556,6 @@ def _series_of_name(name: str) -> str:
 
 
 __all__ = [
-    "EXTRACTOR", "Printed", "left_for_model", "printed", "same_analyte", "same_printed", "same_reading", "status_of",
+    "EXTRACTOR", "Printed", "at_odds", "left_for_model", "printed", "same_analyte", "same_printed", "same_reading", "status_of",
     "table_indicators", "value_key", "without_rows",
 ]

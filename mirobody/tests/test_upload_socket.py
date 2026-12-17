@@ -40,6 +40,9 @@ class _Socket:
         self.client_state = WebSocketState.CONNECTED
         self.sent, self.closed = [], []
 
+    async def accept(self):
+        pass
+
     async def receive_text(self):
         item = self.incoming.pop(0) if self.incoming else WebSocketDisconnect()
         if isinstance(item, BaseException):
@@ -62,6 +65,9 @@ class _Manager:
 
     async def disconnect(self, connection_id, websocket=None):
         self.calls.append(("disconnect", connection_id))
+
+    def is_current(self, connection_id, websocket):
+        return True
 
     async def _upload(self, step, connection_id, message):
         if message.get("fails"):
@@ -225,3 +231,36 @@ def test_an_old_sockets_exit_leaves_the_tabs_new_socket_and_its_upload():
 
     asyncio.run(manager.disconnect("7_tab", new))
     assert "7_tab" not in manager.active_connections and not manager.upload_sessions
+
+
+@pytest.mark.parametrize("event", ["end", "timeout"])
+def test_an_old_socket_neither_ends_nor_times_out_the_tabs_new_upload(monkeypatch, event):
+    """The old socket of a reconnected tab was left open and still heard: its
+    late `upload_end` for the same messageId failed the new socket's upload,
+    and its timeout notice was sent to the new socket. It is closed when the
+    new one connects, and what it still reads changes nothing."""
+    from unittest.mock import AsyncMock
+
+    from mirobody.collect.files.file_upload_manager import WebSocketFileUploadManager
+
+    monkeypatch.setattr("mirobody.collect.files.services.upload_state.register", AsyncMock())
+    manager = WebSocketFileUploadManager()
+    monkeypatch.setattr(file_router, "websocket_file_upload_manager", manager)
+    old, new = _Socket(), _Socket()
+    start = {"type": "upload_start", "messageId": "m1", "files": [{"filename": "a.txt"}]}
+
+    async def run():
+        await manager.connect(old, "7_tab")
+        await manager.connect(new, "7_tab")
+        await file_router._handle(new, "7_tab", "7", {}, json.dumps(start))
+        if event == "end":
+            await file_router._handle(old, "7_tab", "7", {}, json.dumps({"type": "upload_end", "messageId": "m1"}))
+        else:
+            assert await file_router._closed_for_quiet(old, "7_tab", "7", 10 ** 6)
+        await manager.disconnect("7_tab", old)
+
+    asyncio.run(run())
+    assert old.closed and old.closed[0] == (1000, "Replaced by a new connection")
+    assert manager.active_connections["7_tab"] is new
+    assert manager.upload_sessions["m1"]["status"] == "uploading"
+    assert [m["type"] for m in new.sent] == ["connection_established", "upload_start_confirmed"]

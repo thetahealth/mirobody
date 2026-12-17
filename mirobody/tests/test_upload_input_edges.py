@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import importlib
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -70,6 +71,7 @@ def test_the_pages_the_web_client_asks_for_are_unchanged(monkeypatch, query, lim
 def _manager():
     manager = WebSocketFileUploadManager()
     manager.upload_sessions["m1"] = {"user_id": "1", "connection_id": "1_tab", "status": "uploading",
+                                     "files": [{"filename": "a.txt"}, {"filename": "empty.txt"}],
                                      "uploaded_files": []}
     sent = []
 
@@ -113,6 +115,56 @@ def test_an_upload_whose_chunk_failed_does_not_end_completed():
     assert (sent[-1]["type"], sent[-1]["status"], sent[-1]["message"]) == (
         "upload_end_response", "error", "File upload incomplete")
     assert manager.upload_sessions["m1"]["status"] == "failed"
+
+
+def _upload(monkeypatch, declared, chunks):
+    """Start an upload declaring `declared`, send `chunks` (filename, base64),
+    end it: (whether start was accepted, each chunk's answer, the end's,
+    the file names each processing job got)."""
+    monkeypatch.setattr("mirobody.collect.files.services.upload_state.register", AsyncMock())
+    manager = WebSocketFileUploadManager()
+    manager.send_message = AsyncMock()
+    manager.process_files_async = AsyncMock()
+
+    async def run():
+        start = {"type": "upload_start", "messageId": "m", "files": [{"filename": n} for n in declared],
+                 "_real_user_id": "1"}
+        if not await manager.handle_upload_start("1_tab", start):
+            return False, [], None
+        answers = [await manager.handle_file_chunk("1_tab", {
+            "messageId": "m", "filename": name, "chunk": chunk, "chunkIndex": 0, "totalChunks": 1,
+            "_real_user_id": "1"}) for name, chunk in chunks]
+        return True, answers, await manager.handle_upload_end("1_tab", {"messageId": "m", "_real_user_id": "1"})
+
+    started, answers, ended = asyncio.run(run())
+    jobs = [[f["filename"] for f in call.args[2]] for call in manager.process_files_async.call_args_list]
+    return started, answers, ended, jobs
+
+
+@pytest.mark.parametrize("chunks, answers", [
+    # A good chunk after a bad one: the file went to processing and the
+    # end still answered `error`. A failed upload is started again.
+    ([("a.txt", "%%%"), ("a.txt", "YQ==")], [False, False]),
+    # A bad chunk after the good one failed an upload being processed.
+    ([("a.txt", "YQ=="), ("a.txt", "%%%")], [True, False]),
+])
+def test_an_upload_is_processed_exactly_when_its_end_says_completed(monkeypatch, chunks, answers):
+    started, got, ended, jobs = _upload(monkeypatch, ["a.txt"], chunks)
+    assert started and got == answers
+    assert ended == bool(jobs)
+    assert jobs in ([], [["a.txt"]])
+
+
+def test_a_file_not_declared_is_refused_not_processed_in_place_of_one_that_was(monkeypatch):
+    started, got, ended, jobs = _upload(monkeypatch, ["a.txt"], [("b.txt", "YQ==")])
+    assert (started, got, ended, jobs) == (True, [False], False, [])
+
+
+@pytest.mark.parametrize("declared", [["a.txt", "a.txt"], [], [""]])
+def test_each_file_is_declared_once_by_a_name_of_its_own(monkeypatch, declared):
+    # Two files declared `a.txt`: the second's bytes were taken as the
+    # first's chunk and only the first was processed.
+    assert _upload(monkeypatch, declared, [("a.txt", "YQ=="), ("a.txt", "Yg==")])[0] is False
 
 
 def test_the_end_of_an_upload_leaves_its_processing_status_alone():

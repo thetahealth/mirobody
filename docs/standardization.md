@@ -210,7 +210,7 @@ Every reading ends with one outcome, written to `th_coding_current`,
 | Outcome | Reasons |
 | --- | --- |
 | `coded` | the code, its series, the vocabulary release, the rule, and the evidence (`name`, `property`, `scale`, `alias`) |
-| `needs-input` | `engine:no-match`, `name:ambiguous`, `side:unstated`, `unit:conflict`, `value:conflict` (the value contradicts the code: an organism reported found against an allergen antibody), `unit:missing`, `unit:unrecognized`, `scale:<kind>-vs-<scale>` |
+| `needs-input` | `engine:no-match`, `name:ambiguous`, `side:unstated`, `unit:conflict`, `value:conflict` (the value contradicts the code: a culture or detection result against an allergen antibody), `unit:missing`, `unit:unrecognized`, `scale:<kind>-vs-<scale>` |
 | `refused` | `engine:refused` (a category, or a name that is not a reading of the person), `engine:uncoded` (a real measurement LOINC has no code for, such as `HPV 81`), `alias:not-standard`, a note |
 
 The `decision_id` is a hash of the folded name, the unit, the value kind, the

@@ -204,9 +204,6 @@ were measured on.
   scans, so it waits for a way to tell a device's scan rows from its
   result. `K1`, `K2`, `ΔD`/`ΔK` (under an eye biometry heading) and
   `Comp. AL` are coded since the fix.
-* **`Axial length` alone is body height** (8302-2): LOINC lists it among
-  that code's related names. A side moves it to the eye; with no side it
-  stays the person-level answer the patient guard in `_pick` protects.
 * **A bare organ guesses its measure.** `左肾` answers one of the left
   kidney's ultrasound measures (11826-5 now, 15286-8 before the cut added
   more of them). An organ is not a measurement and should abstain.

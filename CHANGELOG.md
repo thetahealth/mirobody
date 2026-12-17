@@ -480,24 +480,54 @@
     code) to the right eye; it now asks `side:unstated`, as a panel row does.
     `K1 OS` under `角膜曲率值` found no panel row, because the panel lists
     `K1`; the side the name states now reaches the panel as a heading's does.
+    A title that names both eyes in Chinese was read past: in
+    `双眼角膜曲率值` and `双眼生物测量` the `眼` was taken for a marker and
+    `角` or `生` for the organ, so the title lent no side and the alias
+    still coded the right eye; `眼` and `耳` after `双` are the organ now.
+    And `Axial length` under `IOLMaster OU`, a name LOINC codes only per
+    eye, kept the sideless answer its unit picked, body height (8302-2);
+    it now asks `side:unstated`, while `OD` and `OS` still answer their eye.
   - `白色念珠菌 检出` (an organism found, against an allergen IgE code) put the
     printed value into the refusal's reason, which becomes the evidence of a
     decision row every reading of that name and unit shares and which
     erasing a record does not delete. The reason names the code only, and
-    the coder calls it `value:conflict` rather than `unit:conflict`.
+    the coder calls it `value:conflict` rather than `unit:conflict`. It
+    states no finding either way: it said "an organism reported found" for
+    `未检出` and `not detected` too, and now says "a culture or detection
+    result".
   - A stored `k[IU]/L` or `[IU]/mL` did not pass the IgE unit check the
     printed `kUA/L` passed, so recoding a stored row and reading the report
-    again disagreed under one decision id. `HPV 81` (no LOINC code alone)
-    was asked about as `name:ambiguous`; it is refused as `engine:uncoded`.
+    again disagreed under one decision id. The check now compares the unit
+    as `normalize_unit` writes it, the form the decision id is keyed by:
+    a full-width `ｋＵＡ／Ｌ` answered cow milk IgG (107746-0) where `kUA/L`
+    answered IgE (7258-7), both under one id. `U/mL` stays out. `HPV 81` (no
+    LOINC code alone) was asked about as `name:ambiguous`; it is refused as
+    `engine:uncoded`.
 
   One is older: `CMV-Ab` refused to answer through `CMV` alone (#322), but
   the bracket shape did not, so `甲型流感病毒(抗体)` answered the influenza A
   RNA code and `CMV(Ab)` a DNA load. A bracketed `Ab`, `Ag`, `抗体` or `抗原`
-  now holds the answer to that role, trying the role joined back to its name
-  (`甲型流感病毒抗体`, 22096-2) first. Two capitals that are initials
-  (`阴离子间隙（AG）`) are not a role. The 40,559-name answer snapshot is
+  now holds the answer to that role, in any case and either script, trying
+  the role joined back to its name (`甲型流感病毒抗体`, 22096-2) first. Every
+  pair of capitals was first read as initials, so `CMV(AB)` still answered
+  a DNA load (30246-3) and `HBs(AG)` the surface antibody (22322-2), and
+  `HCV(抗體)` answered an RNA code; only `AG` after the anion gap
+  (`阴离子间隙（AG）`) is initials now. The 40,559-name answer snapshot is
   unchanged. How to tell: `pytest -q mirobody/tests/test_laterality.py
   mirobody/tests/test_rule_error_classes.py`.
+- **An eye's axial length printed with no side joined the height series.**
+  LOINC lists `Axial length` among body height's related names, and the
+  only codes whose COMPONENT it is are the right eye's (64742-0) and the
+  left eye's (66067-0). With no OD or OS in the name or its heading,
+  `Axial length 23.47 mm` answered body height (8302-2), in 1.6.5 as well.
+  A name that is exactly the COMPONENT of a measurement LOINC codes only
+  for the left and the right of one structure now asks `side:unstated`
+  when its words reached another code, as `眼轴长度` asks. Of the 250
+  such COMPONENTs, `Axial length` was the only one that answered another
+  code; `Function`, the COMPONENT of sided codes on eight structures, is
+  left alone, since a side would not say which. How to tell: `mirobody
+  resolve "Axial length"` answers that the side decides, and `pytest -q
+  mirobody/tests/test_laterality.py` passes.
 - **Two readings of one page were stored as one.** `same_reading`, which
   folds two reads of one printed row into one stored row, compared the value
   less its unit, so a blood `白细胞 5 10^9/L` and a urine `白细胞 5 /HPF`
@@ -506,9 +536,17 @@
   `10^9/L` beside `10*9/L`, still folds. And a model's row was dropped
   whenever the table rules had read a row of the same name, so a right eye's
   table hid the left eye's prose under it; the name now stands for the
-  rules' row only on the same side. The rows of a document are read once
-  for this rather than once per pair, so 100 rows printed `Negative` take
-  about 3 ms rather than 155. How to tell: `pytest -q
+  rules' row only on the same side and in a unit one value can share. The
+  text the model is sent had the same blind spot one step earlier: a prose
+  line whose name and value a table row had read was cut as that row's
+  copy, so the left eye's `23.4 mm` under a right-eye table of `23.4 mm`, or
+  a urine `白细胞 5` beside a blood `白细胞 5`, never reached the model. Such
+  a line is kept now unless its side, its own or its heading's, and its
+  unit agree with the row's; a copy under the same side, and a line that
+  prints no unit, are still cut. The rows of a document, and their dates, are read
+  once for this rather than once per pair, so 100 rows printed `Negative`
+  take about 3 ms rather than 155, and 100 rows of one value on one date
+  4 ms rather than 45. How to tell: `pytest -q
   mirobody/tests/test_extraction_regressions.py`.
 - **Three paths through stored rows lost a side or a reading.** All three
   follow from this release's per-eye identity (#449):
@@ -522,9 +560,15 @@
     time (`K1` and `k1`) `repeat:2` within one call, and
     `migrate-observations --verify-only` looked for it unnumbered and called
     it missing; written one row per batch, the second met the first's
-    identity and was counted `differs`. A migration's numbers now start
-    from the ones already stored, and verification reads them the same way.
-    A file upload still numbers within its own call.
+    identity and was counted `differs`. A migration now numbers a file's
+    readings by the name they were printed under: a name already stored
+    keeps its number, and only a second name that folds onto it takes the
+    next. Numbered by value instead, a rerun that read again the unit an
+    early migration had left off stored a second reading `repeat:2` beside
+    the unitless one, where it had amended it. Verification reads the
+    numbers the same way, and both fetch them with one query per batch
+    rather than one per row. A file upload still numbers within its own
+    call.
   - A row written before the side was keyed kept its heading, but a recode
     left both eyes' uncoded readings in one local series while a new upload
     split them. The coder now reads the heading's side for the local series
@@ -544,7 +588,18 @@
   processing reports. A tab that reconnects under its connection id replaces
   the old socket, and the old socket's exit then removed the new socket and
   its upload in flight; a socket now leaves only if it is still the one
-  registered. How to tell: `pytest -q mirobody/tests/test_upload_socket.py
+  registered. An upload is now processed exactly when its `upload_end`
+  will say completed. A good chunk after a refused one sent the file to
+  processing while the end said the upload failed, and a bad chunk after
+  the last good one failed an upload already being processed; a failed
+  upload now refuses further chunks ("Upload failed, start it again"), and
+  a chunk after processing began changes nothing. Arrival was counted, not
+  matched: `b.txt` under a start that declared `a.txt` was processed in its
+  place, and of two files declared `a.txt` one was stored. A chunk for an
+  undeclared file is refused, and `upload_start` refuses two entries with
+  one name or an entry with none. A replaced socket is closed, and what it
+  still sends, or its quiet timeout, no longer reaches the tab's new
+  upload. How to tell: `pytest -q mirobody/tests/test_upload_socket.py
   mirobody/tests/test_upload_input_edges.py`.
 - **Garmin could not be linked by sending back what the provider list said.**
   `GET /user/providers` gives Garmin's `auth_type` as `oauth1`; `POST
@@ -576,7 +631,9 @@
   candidate to compare one. On the review's micro-benchmark, 5,000 heart-rate
   readings through `prepare` and `coding_for` take 100 ms rather than 169,
   and 1,000 lab-name lookups 312 ms rather than 413; every answer is the
-  same, and the 40,559-name answer snapshot is unchanged.
+  same, and the 40,559-name answer snapshot is unchanged. The check for a
+  name coded only per side (below) gives 10 ms of that back on English
+  names and none on Chinese ones.
 - **`scripts/e2e_docker.sh` failed three checks on a healthy stack.** Its
   step 2b asked for mom's seeded total cholesterol with no language and
   expected mmol/L. Since #390 the unit follows the reader, so that request

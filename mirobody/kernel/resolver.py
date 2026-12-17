@@ -57,6 +57,7 @@ from .bundle import (
     read_members,
 )
 from ._strtab import StringTable
+from .zh_fold import fold_to_hans
 from .lexical import (
     SIDE_LEFT, SIDE_RIGHT, SPECIMEN_SYSTEMS, antibody_class, fold_ocr_immunoglobulin, fold_plural, hpv_genotype,
     index_fold, is_component_suffix, measure_stems, measure_synonyms, printed_side, says_antibody, split_camel,
@@ -253,6 +254,12 @@ _ROLE_WORD = {
 }
 _COMPONENT_ROLE = {"ag": re.compile(r"\bag\b|antigen", re.I), "ab": re.compile(r"\bab\b|antibod", re.I)}
 
+# A role word that is another name's initials in capitals, by the COMPONENT
+# of the name before its bracket: `阴离子间隙（AG）` is the anion gap. Only
+# these: every other all-caps bracket is read as the role it spells, as
+# `CMV(AB)` is `CMV(Ab)` and `HBs(AG)` is `HBs(Ag)`.
+_ROLE_LOOKALIKE = {"ag": re.compile(r"^anion gap\b")}
+
 # What a name that says `抗体`/`antibody` may land on: a COMPONENT that is an
 # antibody (`treponema pallidum ab`, `cow milk ab.ige`, `blood group antibody
 # screen`). 130 rows of the LOINC-derived zh aliases drop the word from their
@@ -294,11 +301,18 @@ def _ig_class_named(ig: str) -> re.Pattern[bytes]:
 
 # The units an allergen-specific IgE is printed in: IU/mL, kIU/L, kU/L and
 # the ImmunoCAP kUA/L, all one scale (the WHO IgE standard). A food IgG
-# (`食物不耐受`) prints U/mL or mg/L, never these.
+# (`食物不耐受`) prints U/mL or mg/L, never these. Compared as `normalize_unit`
+# writes them, because that is the unit a decision id is keyed by: matched
+# as printed, `ｋＵＡ／Ｌ` answered cow milk IgG under the id `kUA/L` had
+# answered IgE with. `U/mL` is another unit there and stays out.
+_IGE_UCUM = frozenset({"[IU]/mL", "[IU]/L", "k[IU]/L", "kU/L"})
+# A spelling the unit engine does not read (`KIU/L`, `iu/ml`) is keyed by its
+# folded letters, so it is decided by them.
 _IGE_UNIT = re.compile(r"\s*(?:k?iu|ku?_?a?)\s*/\s*(?:ml|l)\s*", re.I)
 
-# A value that reports an organism FOUND (`检出`, `可见生长`), which no
-# serum antibody test prints.
+# A value that says whether an organism was found (`检出`, `未检出`, `可见生长`,
+# `not detected`): a culture's or a detection test's, which no serum
+# antibody test prints.
 _ORGANISM_FOUND = re.compile(r"检出|檢出|生长|生長|^\s*(?:not\s+)?detected\b|growth", re.I)
 
 # Which of a genotype's codes a bare `HPV52` answers when no curated row
@@ -920,8 +934,58 @@ class OfflineResolver:
         hit = self._not_of_the_person(self._resolve_with_class(term))
         want = stated.side or side
         if not want:
-            return hit
+            return self._sided_elsewhere(term, hit)
         return self._not_of_the_person(self._on_side(term, hit, want, stated.rest if stated.side else ""))
+
+    def _sided_elsewhere(self, term: str, hit: Resolution) -> Resolution:
+        """`hit`, or a refusal when no side is stated and `term` is the
+        COMPONENT of a measurement LOINC codes only per side while `hit` is
+        some other code. `Axial length` has the right eye's code (64742-0)
+        and the left eye's (66067-0) and none for both, and LOINC lists it
+        among Body height's related names, so `Axial length 23.47 mm` with
+        no OD or OS answered body height (8302-2). `_unstated_side` asks for
+        the side when the answer is one eye's code; this is the same
+        question when the answer came another way.
+
+        Every name with no side printed comes through here, so the checks
+        run cheapest first, on the name as printed, folded. Through
+        `_exact_by_side`, which walks the candidate keys and decodes each
+        row's seven fields, 1,000 lab-name lookups took 474 ms rather than
+        320, and a Chinese name scanned a posting of 200 rows (`血红蛋白`,
+        76 us) that no COMPONENT could match: three of the bundle's 65,841
+        COMPONENTs are not ASCII (Taï Forest ebolavirus), none with a side."""
+        if not hit.loinc:
+            return hit
+        key = index_fold(term)
+        if not key.isascii():
+            return hit
+        exact = key.encode("utf-8")
+        found = self._row_for_code(hit.loinc)
+        if found < 0 or self._axis.field_raw(found, _COMPONENT) == exact:
+            return hit  # the name's own measurement; `_unstated_side` had it
+        posting = self._posting(key)
+        if posting is None:
+            return hit
+        sides: set[str] = set()
+        bases: set[str] = set()
+        for r in posting:
+            if self._axis.field_raw(int(r), _COMPONENT) != exact:
+                continue
+            base, side = _system_side(self._axis.field(int(r), _SYSTEM))
+            if side not in _OPPOSITE or base.startswith(_UNPAIRED_SYSTEMS):
+                return hit
+            sides.add(side)
+            bases.add(base)
+        # One structure, as the eye is for `axial length`: a bare `Function`
+        # is the COMPONENT of 16 sided codes on eight structures (optic
+        # nerve, macula, cones), and a side alone would not say which.
+        if sides != set(_OPPOSITE) or len(bases) != 1:
+            return hit
+        return Resolution(
+            term=term, candidates=hit.candidates, method="refused", reason_kind="side",
+            rejected_code=hit.loinc,
+            rejected_reason=f"{term!r} names one measurement of the left and the right side; the side decides",
+        )
 
     def _not_of_the_person(self, hit: Resolution) -> Resolution:
         """``hit``, or a refusal when its code is about somebody or something
@@ -1153,24 +1217,23 @@ class OfflineResolver:
             return self._axis_row(sides[side])[0]
         return loinc if set(sides) <= {""} else ""
 
-    def _exact_on_side(self, name: str, side: str) -> int:
-        """The one row on `side` whose COMPONENT is the alias key `name`
-        finds, or -1. A stated side is evidence the rank cannot weigh:
-        LOINC lists `Axial length` among Body height's related names, and the
-        patient-level guard in `_pick` keeps that answer over the eye's
-        (64742-0) whatever side is printed."""
+    def _exact_by_side(self, name: str) -> dict[str, set[int]]:
+        """The rows whose COMPONENT is the first alias key `name` finds,
+        by the side their SYSTEM states ("" for none). A stated side is
+        evidence the rank cannot weigh: LOINC lists `Axial length` among
+        Body height's related names, and the patient-level guard in `_pick`
+        keeps that answer over the eye's (64742-0) whatever side is printed."""
         for key, _curated in self._candidate_keys(name):
             rows = self._posting(key)
             if rows is None or not len(rows):
                 continue
             exact = key.encode("utf-8")
-            found = {
-                int(r) for r in rows
-                if self._axis.field_raw(int(r), _COMPONENT) == exact
-                and _system_side(self._axis_row(int(r))[4])[1] == side
-            }
-            return found.pop() if len(found) == 1 else -1
-        return -1
+            found: dict[str, set[int]] = {}
+            for r in rows:
+                if self._axis.field_raw(int(r), _COMPONENT) == exact:
+                    found.setdefault(_system_side(self._axis_row(int(r))[4])[1], set()).add(int(r))
+            return found
+        return {}
 
     def _as_side(self, term: str, row: int, hit: Resolution) -> Resolution:
         code, _component, prop, scale, system, _method, lcn = self._axis_row(row)
@@ -1190,7 +1253,9 @@ class OfflineResolver:
         if hit.method == "refused" and hit.reason_kind != "side":
             return hit
         row = self._row_for_code(hit.loinc or hit.rejected_code)
-        exact = self._exact_on_side(rest or term, side)
+        by_side = self._exact_by_side(rest or term)
+        on_side = by_side.get(side, set())
+        exact = next(iter(on_side)) if len(on_side) == 1 else -1
         if row < 0 and rest and rest != term:
             found = self._resolve_name(rest)
             row = self._row_for_code(found.loinc or found.rejected_code)
@@ -1212,7 +1277,11 @@ class OfflineResolver:
             return self._as_side(term, sides[side], hit) if self._axis_row(sides[side])[0] != hit.loinc else hit
         if exact >= 0:
             return self._as_side(term, exact, hit)
-        if hit.loinc and not own and set(sides) <= {""}:
+        if hit.loinc and not own and set(sides) <= {""} and not set(by_side) - {"", side}:
+            # A sideless code answers unless the name is a measurement LOINC
+            # codes only per side: `Axial length` under `IOLMaster OU` has
+            # the right eye's and the left eye's and no code for both, and
+            # kept the sideless answer, Body height (8302-2). It is asked.
             return hit
         if hit.loinc and _base.startswith(_UNPAIRED_SYSTEMS):
             # A heading's side does not move a heart reading: `EF` under a
@@ -1571,13 +1640,17 @@ class OfflineResolver:
         # RNA code and `CMV(Ab)` a DNA load through the stem alone. A bracketed
         # role is tried joined back to its name (`甲型流感病毒抗体`, 22096-2).
         missing = (label if stem_hit else stem).strip()
-        role = _ROLE_WORD.get(missing.lower())
-        if shape == "bracket" and len(missing) == 2 and missing.isupper():
-            role = ""  # `阴离子间隙（AG）`: the anion gap's initials, not an antigen
+        # Case and script set aside: `抗體` is `抗体`, `AB` is `Ab`.
+        role = _ROLE_WORD.get(fold_to_hans(missing).casefold())
+        if (role and shape == "bracket" and missing.isupper() and stem_hit is not None
+                and (lookalike := _ROLE_LOOKALIKE.get(role))
+                and lookalike.search(self._component_of(stem_hit.loinc))):
+            role = ""
         if not both_resolved and role:
             hit = stem_hit or label_hit
             if hit is not None and not _COMPONENT_ROLE[role].search(self._component_of(hit.loinc)):
                 if shape == "bracket" and stem_hit is not None:
+                    label = fold_to_hans(label)
                     joined = self._lookup(stem + label if not label.isascii() else f"{stem} {label}")
                     if joined is not None and _COMPONENT_ROLE[role].search(self._component_of(joined.loinc)):
                         return replace(joined, term=term)
@@ -2127,6 +2200,16 @@ def _arbitrate_by_measurement(resolver: OfflineResolver, hit: Resolution, value:
     )
 
 
+def _ige_unit(unit: str) -> bool:
+    """Whether `unit` is one an allergen IgE is printed in: by its UCUM
+    form when the unit engine reads it, so the stored `k[IU]/L`, the printed
+    `kUA/L` and a full-width `ｋＵＡ／Ｌ` agree, as they share a decision id."""
+    from .units import normalize_unit
+
+    ucum = normalize_unit(unit)
+    return ucum in _IGE_UCUM if ucum is not None else bool(_IGE_UNIT.fullmatch(unit))
+
+
 def _settle_allergen(resolver: OfflineResolver, hit: Resolution, value: str | None, unit: str | None) -> Resolution:
     """The allergen code the measurement says the name meant.
 
@@ -2134,28 +2217,26 @@ def _settle_allergen(resolver: OfflineResolver, hit: Resolution, value: str | No
     index posts every test of it: IgE, IgG, IgG4, a ratio. The name alone
     picks by commonness, which favours the newer serum-or-plasma IgG codes;
     an IgE unit says which test was run, so `牛奶 0.5 kU/L` answers cow milk
-    IgE. And an organism reported FOUND (`白色念珠菌 检出`, a vaginal swab)
-    is not a serum antibody at all: no code rather than a Candida IgE.
+    IgE. And a culture or detection result (`白色念珠菌 检出`, a vaginal
+    swab, or `未检出`) is not a serum antibody at all: no code rather than a
+    Candida IgE.
     """
     row = resolver._row_for_code(hit.loinc)
     if row < 0 or resolver._axis.field(row, _CLASS) != "ALLERGY":
         return hit
     if value and _ORGANISM_FOUND.search(value):
-        # No value in the reason: it becomes the evidence of a decision row
-        # shared by every reading with this name and unit, which erasing a
-        # person's record does not delete.
+        # No value in the reason, and no finding either: it becomes the
+        # evidence of a decision row shared by every reading with this name
+        # and unit, which erasing a person's record does not delete. It said
+        # `reported found` for `未检出` too.
         return Resolution(
             term=hit.term,
             rejected_code=hit.loinc,
-            rejected_reason=f"an organism reported found is not an allergen antibody result; {hit.loinc} is one",
+            rejected_reason=f"a culture or detection result is not an allergen antibody result; {hit.loinc} is one",
             reason_kind="value_conflict",
         )
     component = resolver._axis.field_raw(row, _COMPONENT)
-    # The UCUM spelling a stored reading carries (`k[IU]/L`, `[IU]/mL`) must
-    # read as the printed one did (`kUA/L`), or recoding a stored row and
-    # reading the report again disagree under one decision id.
-    ucum_plain = (unit or "").replace("[", "").replace("]", "")
-    if not unit or not _IGE_UNIT.fullmatch(ucum_plain) or _ig_class_component("e").search(component):
+    if not unit or not _ige_unit(unit) or _ig_class_component("e").search(component):
         return hit
     ige = resolver._lookup(strip_report_marks(hit.term) or hit.term, ig="e")
     return replace(ige, term=hit.term, rejected_code=hit.loinc) if ige is not None else hit
