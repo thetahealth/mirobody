@@ -30,6 +30,16 @@ from mirobody.kernel.lexical import SIDE_BOTH, SIDE_LEFT, SIDE_RIGHT, heading_si
     ("乳腺左侧", SIDE_LEFT, "乳腺"),
     ("左右眼", SIDE_BOTH, ""),
     ("双眼", SIDE_BOTH, ""),
+    # The abbreviation's bracket stays: the side's delimiters are trimmed,
+    # and a bracket is one, so `Axial length (AL) OD` left `Axial length (AL`.
+    ("Axial length (AL) OD", SIDE_RIGHT, "Axial length (AL)"),
+    ("OD Axial length (AL)", SIDE_RIGHT, "Axial length (AL)"),
+    ("Axial length [AL] OS", SIDE_LEFT, "Axial length [AL]"),
+    ("眼压(IOP) 右", SIDE_RIGHT, "眼压(IOP)"),
+    ("眼压(IOP)右", SIDE_RIGHT, "眼压(IOP)"),
+    # A side in the brackets takes them with it; an unclosed one stays so.
+    ("Axial length (OD)", SIDE_RIGHT, "Axial length"),
+    ("Axial length (AL OD", SIDE_RIGHT, "Axial length (AL"),
 ])
 def test_a_printed_side_is_read_and_taken_off_the_name(text, side, rest):
     found = printed_side(text)
@@ -318,6 +328,33 @@ def test_a_name_with_its_abbreviation_is_read_as_the_name_for_its_side(name):
         coded = _code(name, "mm", panel)
         assert (coded.outcome, coded.reason, coded.code) == (standardize.OUTCOME_NEEDS_INPUT, "side:unstated", None)
     assert [_code(name, "mm", f"IOLMaster {s}").code for s in ("OD", "OS")] == ["64742-0", "66067-0"]
+
+
+@pytest.mark.parametrize("name, code", [
+    ("Axial length (AL) OD", "64742-0"),
+    ("OD Axial length (AL)", "64742-0"),
+    ("Axial length OD (AL)", "64742-0"),
+    ("Axial length (AL) OS", "66067-0"),
+    ("Axial length（AL）OS", "66067-0"),
+    ("Axial length AL OD", "64742-0"),
+    ("Axial length - AL OS", "66067-0"),
+    ("右眼 Axial length (AL)", "64742-0"),
+])
+def test_a_side_printed_beside_a_name_s_abbreviation_codes_that_side(name, code):
+    """`Axial length (AL)` under an OD heading was the right eye's, and the
+    same name with OD printed beside it was asked: the name less its side
+    was `Axial length (AL`, and `Axial length AL`, whole, answered nothing
+    to read its half by."""
+    from mirobody.kernel.resolver import resolve, resolve_reading
+
+    assert resolve(name).loinc == resolve_reading(name, "23.47", "mm").loinc == code
+    assert _code(name, "mm").code == code
+
+
+def test_both_eyes_printed_beside_an_abbreviation_still_ask():
+    coded = _code("Axial length (AL) OU", "mm")
+    assert (coded.outcome, coded.code) == (standardize.OUTCOME_NEEDS_INPUT, None)
+    assert coded.reason == _code("Axial length OU", "mm").reason
 
 
 def test_a_name_whose_half_names_its_answer_keeps_it():

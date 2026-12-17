@@ -1317,18 +1317,31 @@ def _another_reading(line: str, heading: str, facts: list[Printed]) -> bool:
 
 def _line_unit(line: str) -> str:
     """The first unit a plain line prints, as `normalize_unit` reads it:
-    standing alone (`5 /HPF`), behind a flag (`5 /HPF↑`) or glued to its
-    number (`5/HPF`). Only the first spelling was read, so the other two
-    printed no unit and were cut as copies of a blood count of 5."""
-    for token in re.split(r"[\s:：]+", line):
-        head = split_flag(token, "")[0] if token else ""
+    standing alone (`5 /HPF`), behind a flag (`5 /HPF↑`), glued to its
+    number (`5/HPF`) or closing a sentence (`5 /HPF。`, `5 /HPF，建议复查`,
+    `5 /HPF（高）`). A line whose unit was not read printed none, and was
+    cut as a copy of a blood count of 5.
+
+    A sentence mark ends a unit; an ASCII comma only at a token's end, as
+    `mL/min/1,73m2` holds one."""
+    number = ""
+    for token in re.split(r"[\s:：，。；;、！？（）]+", line):
+        head = split_flag(token, "")[0].rstrip(".,") if token else ""
         if not head:
             continue
-        if is_unit(head):
-            return normalize_unit(head) or ""
-        parsed = standardize.parse_value(head, "")
-        if parsed.value_kind == "quantity" and parsed.unit_ucum:
-            return parsed.unit_ucum
+        # A flag in brackets may be glued on (`10^9/L(H)`); `mg/(kg·d)` cut
+        # there is `mg/`, no unit.
+        for unit in dict.fromkeys((head, head.split("(", 1)[0])):
+            if unit and is_unit(unit):
+                return normalize_unit(unit) or ""
+        # Alone, then behind the number before it: `/HPF。` alone is no
+        # unit, and the value parser, which knows where a unit ends, reads
+        # `5 /HPF。` as five per high-power field.
+        for text in (head, f"{number} {head}" if number else ""):
+            parsed = standardize.parse_value(text, "") if text else None
+            if parsed is not None and parsed.value_kind == "quantity" and parsed.unit_ucum:
+                return parsed.unit_ucum
+        number = head if _NUMBER.fullmatch(head) else ""
     return ""
 
 

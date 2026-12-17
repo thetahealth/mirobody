@@ -554,7 +554,28 @@ def printed_side(text: str) -> Side:
         rest = before + " " + after
     rest = re.sub(rf"(^[{_DELIMIT}]+|[{_DELIMIT}]+$)", "", re.sub(r"\s+", " ", rest)).strip()
     rest = re.sub(r"[（(]\s*[)）]", "", rest).strip()
-    return Side(found[0][2], rest)
+    return Side(found[0][2], _rebalanced(rest, text))
+
+
+#: A bracket's two ends, each width either way round: `（AL)` is printed.
+_BRACKETS = (("(（", ")）"), ("[【", "]】"))
+
+
+def _rebalanced(rest: str, text: str) -> str:
+    """`rest` with the bracket its edges cut off given back, when `text`
+    closed it. The edges are delimiters, and a bracket is one: `Axial
+    length (AL) OD` left `Axial length (AL`, which no name is, and was
+    asked about where `Axial length (AL)` under an OD heading was coded."""
+    for opens, closes in _BRACKETS:
+        unclosed = sum(rest.count(c) for c in opens) - sum(rest.count(c) for c in closes)
+        if unclosed > 0 and sum(text.count(c) for c in closes) >= sum(text.count(c) for c in opens):
+            # The width the name opened with: `（AL` closes with `）`.
+            last = max(rest.rfind(c) for c in opens)
+            rest += closes[opens.index(rest[last])] * unclosed
+        elif unclosed < 0 and sum(text.count(c) for c in opens) >= sum(text.count(c) for c in closes):
+            first = min(i for i in (rest.find(c) for c in closes) if i >= 0)
+            rest = opens[closes.index(rest[first])] * -unclosed + rest
+    return rest
 
 
 def _side_spans(text: str) -> list[tuple[int, int, str]]:
