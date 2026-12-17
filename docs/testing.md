@@ -13,15 +13,15 @@ long-lived venv:
 | install | packages | tests |
 | --- | --- | --- |
 | `'.[test]'` | 20 | 3217 passed, 389 skipped, 16 xfailed |
-| `'.[test,parse]'` | 69 | 3464 passed, 369 skipped, 16 xfailed |
-| `'.[test,app]'` | 147 | 4339 passed, 214 skipped, 16 xfailed |
+| `'.[test,parse]'` | 69 | 3468 passed, 369 skipped, 16 xfailed |
+| `'.[test,app]'` | 147 | 4343 passed, 214 skipped, 16 xfailed |
 
 The extras change less of what a clone can run than the package counts
 suggest. A hundred and six public modules are kept in `mirobody/tests`,
 described below, and most need no extra, so every install runs them in a
-clone. `[parse]` adds 247 tests, most of them the capability probes (48),
+clone. `[parse]` adds 251 tests, most of them the capability probes (48),
 which import the parser's dependencies, the benchmark jury (42), the machine's
-size suggestion (26), which imports the configuration package, the
+size suggestion (30), which imports the configuration package, the
 scanned-page OCR routing (24), which builds PDFs, the profile refresh (22),
 which imports the model client's, and the local model's readiness checks
 (18); the medication row ids (9), sub-day bounds (8), the answer gate (7),
@@ -60,9 +60,9 @@ needs, which is what the package counts are for.
 
 <sub>Measured 2026-12-17 for 1.6.6 on a clone-shaped tree, each install in a
 fresh venv: packages are `uv pip freeze` lines, tests `pytest -q mirobody/tests`
-(4569 collected with `[app]`; plain `pytest -q`, which also collects the
-published modules under `tests/`, finds 5092: 4862 passed, 214 skipped,
-16 xfailed; with a database DSN 5076 pass and none skip on a machine that has
+(4573 collected with `[app]`; plain `pytest -q`, which also collects the
+published modules under `tests/`, finds 5096: 4866 passed, 214 skipped,
+16 xfailed; with a database DSN 5080 pass and none skip on a machine that has
 the local Python image, which the three Python-analysis execution cases below
 need). The table counts `mirobody/tests` only; the published Python-analysis
 checks below live in `tests/`. `pytest` in a checkout with the remaining
