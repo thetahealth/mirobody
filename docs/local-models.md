@@ -61,7 +61,9 @@ has: an Apple-silicon Mac's memory, NVIDIA and AMD GPUs with their memory,
 and the system memory. It prints `This machine: …` and the setup page marks
 the size that suits it: the largest that runs entirely on the GPU (or on the
 Mac), else the largest that runs with some of its experts in system memory,
-else the smallest. Medium and Large are mixtures of experts that work only
+else the smallest. An AMD GPU on Linux is named but not counted: the
+Compose service there uses NVIDIA GPUs only, so the sizes are fitted to the
+CPU container. Medium and Large are mixtures of experts that work only
 about 2.5B and 3B parameters per token, so when the GPU is too small,
 llama.cpp keeps some expert weights in system memory and runs them on the
 CPU: the answers are the same, slower. To see what it finds without
