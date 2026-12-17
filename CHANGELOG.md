@@ -500,7 +500,10 @@
     again disagreed under one decision id. The check now compares the unit
     as `normalize_unit` writes it, the form the decision id is keyed by:
     a full-width `ｋＵＡ／Ｌ` answered cow milk IgG (107746-0) where `kUA/L`
-    answered IgE (7258-7), both under one id. `U/mL` stays out. `HPV 81` (no
+    answered IgE (7258-7), both under one id. A unit the engine does not
+    read (`KIU/L`, `iu/ml`) is keyed by its folded letters, and is now
+    matched folded too: `ＫＩＵ／Ｌ` answered IgG where `KIU/L` answered IgE,
+    under one id. `U/mL` stays out. `HPV 81` (no
     LOINC code alone) was asked about as `name:ambiguous`; it is refused as
     `engine:uncoded`.
 
@@ -512,7 +515,13 @@
   pair of capitals was first read as initials, so `CMV(AB)` still answered
   a DNA load (30246-3) and `HBs(AG)` the surface antibody (22322-2), and
   `HCV(抗體)` answered an RNA code; only `AG` after the anion gap
-  (`阴离子间隙（AG）`) is initials now. The 40,559-name answer snapshot is
+  (`阴离子间隙（AG）`) is initials now, in any case. The role word is folded
+  as the name a decision is shared under is (`name_key`), width and the
+  spaces of a Chinese word included: `CMV（ＡＢ）` answered the DNA load,
+  `HBs（ＡＧ）` the surface antibody and `HCV(抗 體)` the RNA code, each under
+  the decision its plain spelling asked about or answered otherwise, so
+  which answer a record held depended on which file came first; and
+  `阴离子间隙(Ag)` asked where `阴离子间隙（AG）` answered. The 40,559-name answer snapshot is
   unchanged. How to tell: `pytest -q mirobody/tests/test_laterality.py
   mirobody/tests/test_rule_error_classes.py`.
 - **An eye's axial length printed with no side joined the height series.**
@@ -525,9 +534,17 @@
   when its words reached another code, as `眼轴长度` asks. Of the 250
   such COMPONENTs, `Axial length` was the only one that answered another
   code; `Function`, the COMPONENT of sided codes on eight structures, is
-  left alone, since a side would not say which. How to tell: `mirobody
-  resolve "Axial length"` answers that the side decides, and `pytest -q
-  mirobody/tests/test_laterality.py` passes.
+  left alone, since a side would not say which. A name run into its own
+  abbreviation is read by the half that answered it: `Axial length (AL)`,
+  `Axial length AL` and `Axial length - AL` are no COMPONENT, so neither
+  this check nor a heading's OD or OS reached them, and 23.47 mm was stored
+  as body height, 0.02347 m, under any heading. And `Axial length (both)` is
+  two analytes by name until millimetres choose body height, after the side
+  was checked; the side is checked again on what the unit chose. Of 43,419
+  names under each side, the 158 whose answer moved are such names, each
+  now answering as its name without the abbreviation does. How to tell:
+  `mirobody resolve "Axial length"` answers that the side decides, and
+  `pytest -q mirobody/tests/test_laterality.py` passes.
 - **Two readings of one page were stored as one.** `same_reading`, which
   folds two reads of one printed row into one stored row, compared the value
   less its unit, so a blood `白细胞 5 10^9/L` and a urine `白细胞 5 /HPF`
@@ -543,7 +560,11 @@
   a urine `白细胞 5` beside a blood `白细胞 5`, never reached the model. Such
   a line is kept now unless its side, its own or its heading's, and its
   unit agree with the row's; a copy under the same side, and a line that
-  prints no unit, are still cut. The rows of a document, and their dates, are read
+  prints no unit, are still cut. A line is held to the rows it names, when
+  it names any: a urine red cell count of 5 /HPF shares the urine
+  `白细胞 5 /HPF` line's value and unit, and made it a copy of the blood
+  count. And `5/HPF` or `5 /HPF↑` printed no unit as the line was read, so
+  the line was cut beside a blood count of 5. The rows of a document, and their dates, are read
   once for this rather than once per pair, so 100 rows printed `Negative`
   take about 3 ms rather than 155, and 100 rows of one value on one date
   4 ms rather than 45. How to tell: `pytest -q
@@ -599,7 +620,11 @@
   undeclared file is refused, and `upload_start` refuses two entries with
   one name or an entry with none. A replaced socket is closed, and what it
   still sends, or its quiet timeout, no longer reaches the tab's new
-  upload. How to tell: `pytest -q mirobody/tests/test_upload_socket.py
+  upload. Moving the check for a started upload ahead of the progress and
+  received notices let a tab that reconnected while the old socket's
+  handler waited on one, and sent its last chunk again, start processing
+  twice, once from each handler; the check is made again with no wait
+  between it and the start. How to tell: `pytest -q mirobody/tests/test_upload_socket.py
   mirobody/tests/test_upload_input_edges.py`.
 - **Garmin could not be linked by sending back what the provider list said.**
   `GET /user/providers` gives Garmin's `auth_type` as `oauth1`; `POST
@@ -633,7 +658,8 @@
   and 1,000 lab-name lookups 312 ms rather than 413; every answer is the
   same, and the 40,559-name answer snapshot is unchanged. The check for a
   name coded only per side (below) gives 10 ms of that back on English
-  names and none on Chinese ones.
+  names and none on Chinese ones; 1,000 English names run into their
+  abbreviation (`Hemoglobin (HGB)`) take 490 ms rather than 467.
 - **`scripts/e2e_docker.sh` failed three checks on a healthy stack.** Its
   step 2b asked for mom's seeded total cholesterol with no language and
   expected mmol/L. Since #390 the unit follows the reader, so that request

@@ -143,6 +143,8 @@ What the server holds the client to:
   `upload_end` answers `completed`.
 - A tab that reconnects under its `connectionId` takes the connection over:
   the old socket is closed, and nothing it still sends reaches the upload.
+  Its last chunk sent again on the new socket, while the old socket's
+  handler was still at work on it, does not start processing twice.
 
 An upload can be cancelled until its files are filed: `POST
 /api/v1/data/delete-files` with its `message_id` and no `file_keys`. Nothing

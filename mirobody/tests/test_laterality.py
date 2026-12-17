@@ -302,6 +302,30 @@ def test_a_name_coded_only_per_side_asks_with_no_side_anywhere(name):
     assert [_code(name, "mm", f"IOLMaster {s}").code for s in ("OD", "OS")] == ["64742-0", "66067-0"]
 
 
+@pytest.mark.parametrize("name", ["Axial length (AL)", "Axial length AL", "Axial length - AL", "Axial length (both)"])
+def test_a_name_with_its_abbreviation_is_read_as_the_name_for_its_side(name):
+    """`Axial length (AL)` was answered by its stem, body height, and the
+    side checks looked the whole string up as a COMPONENT and found none:
+    23.47 mm was stored as 8302-2, 0.02347 m, under OD, OS, OU or nothing.
+    `Axial length (both)` was two analytes until the unit chose body height,
+    after the side had been checked."""
+    from mirobody.kernel.resolver import resolve_reading, unresolved_kind
+
+    for side in ("", SIDE_BOTH):
+        found = resolve_reading(name, "23.47", "mm", side=side)
+        assert (found.loinc, unresolved_kind(found)) == ("", "side")
+    for panel in ("", "IOLMaster OU"):
+        coded = _code(name, "mm", panel)
+        assert (coded.outcome, coded.reason, coded.code) == (standardize.OUTCOME_NEEDS_INPUT, "side:unstated", None)
+    assert [_code(name, "mm", f"IOLMaster {s}").code for s in ("OD", "OS")] == ["64742-0", "66067-0"]
+
+
+def test_a_name_whose_half_names_its_answer_keeps_it():
+    from mirobody.kernel.resolver import resolve_reading
+
+    assert resolve_reading("Hemoglobin (HGB)", "14", "g/dL").loinc == resolve_reading("Hemoglobin", "14", "g/dL").loinc
+
+
 def test_only_a_name_of_one_paired_structure_asks_for_its_side():
     from mirobody.kernel.resolver import resolve, resolve_reading, unresolved_kind
 

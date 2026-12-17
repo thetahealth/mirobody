@@ -1216,6 +1216,44 @@ async def test_two_spellings_of_one_ige_unit_store_one_code_under_their_one_deci
     assert len(rows) == 2 and rows[0] == rows[1] and rows[0]["code"] == "7258-7"
 
 
+@pytest.mark.parametrize("printings", [
+    (("CMV(AB)", "阴性", ""), ("CMV（ＡＢ）", "阴性", "")),
+    (("HCV(抗體)", "阴性", ""), ("HCV(抗 體)", "阴性", "")),
+    (("牛奶", "1.2", "KIU/L"), ("牛奶", "1.2", "ＫＩＵ／Ｌ")),
+])
+async def test_spellings_that_share_a_decision_store_one_answer(database, printings):
+    """Each pair folds to one name and unit key, so one decision row: the
+    second spelling (full-width, or `抗 體` with a space) answered a DNA or
+    RNA load, or cow milk IgG, where the first asked or answered otherwise,
+    and which one a person's record held depended on which file came first."""
+    from mirobody.collect import observations
+
+    for i, (name, value, unit) in enumerate(printings):
+        draft = observations.Draft(name_text=name, value_text=value, unit_text=unit,
+                                   observed_start=datetime(2026, 3, 1, tzinfo=UTC))
+        file = observations.Provenance("lab-report", observations.SOURCE_FILE, f"th_files:synthetic-fold-{i}")
+        assert (await observations.ingest("1", [draft], file, user_tz="UTC")).inserted == 1
+    rows = await database("SELECT outcome, code, decision_id FROM v_observation ORDER BY id", log_sql=False)
+    decisions = await database("SELECT decision_id FROM th_coding_decision", log_sql=False)
+    assert len(rows) == 2 and rows[0] == rows[1] and len(decisions) == 1
+
+
+async def test_an_axial_length_with_its_abbreviation_is_stored_by_its_side(database):
+    """`Axial length (AL)` 23.47 mm was stored as body height, 0.02347 m,
+    under OD, OS, OU or no heading."""
+    from mirobody.collect import observations
+
+    panels = ["IOLMaster OD", "IOLMaster OS", "IOLMaster OU", ""]
+    for i, panel in enumerate(panels):
+        draft = observations.Draft(name_text="Axial length (AL)", value_text="23.47", unit_text="mm",
+                                   panel_text=panel, observed_start=datetime(2026, 3, 1, tzinfo=UTC))
+        file = observations.Provenance("lab-report", observations.SOURCE_FILE, f"th_files:synthetic-axial-{i}")
+        assert (await observations.ingest("1", [draft], file, user_tz="UTC")).inserted == 1
+    rows = await database("SELECT code, outcome FROM v_observation ORDER BY id", log_sql=False)
+    assert [(r["code"], r["outcome"]) for r in rows] == [
+        ("64742-0", "coded"), ("66067-0", "coded"), (None, "needs-input"), (None, "needs-input")]
+
+
 async def test_a_migration_numbers_a_files_repeats_alike_in_any_batching(database, monkeypatch):
     """`K1` and `k1` of one file at one time fold to one name: one call wrote
     the second as `repeat:2` and verification looked for it unnumbered, so a

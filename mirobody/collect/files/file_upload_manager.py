@@ -512,7 +512,15 @@ class WebSocketFileUploadManager:
             # first file of a batch and again after the last, so each file was
             # filed and extracted twice. Once per session.
             received = {f["filename"] for f in session["uploaded_files"] if f["content"] is not None}
-            if received == declared:
+            # Checked again here, after the last await and with none before
+            # the flag is set: the check at the top ran before the progress
+            # and received notices. A tab that reconnected while the old
+            # socket's handler waited on either one resent the last chunk,
+            # the new handler started processing, and the old one, resuming,
+            # started it a second time. A start after a failure is a new
+            # session under the same messageId, not this one's to process.
+            if (received == declared and self.upload_sessions.get(message_id) is session
+                    and not session.get("processing_started") and session.get("status") != "failed"):
                 session["processing_started"] = True
                 await self.start_file_processing(connection_id, message_id)
 
