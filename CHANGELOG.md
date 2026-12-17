@@ -1,18 +1,3 @@
-## Unreleased
-
-### Fixed
-
-- **An AMD GPU on Linux no longer suggests a size the page then runs on the
-  CPU.** `local.machine` counted the GPU, so the setup page could badge
-  Large as "Suits this computer" and say it runs entirely on the GPU, while
-  "Start the model service" opened the CPU container: on Linux the Compose
-  service uses NVIDIA GPUs only, and docs/local-models.md has no other route
-  there. The sizes are now fitted to the CPU on such a machine, and Linux with
-  an NVIDIA GPU beside a larger AMD one runs on CUDA rather than opening the
-  CPU tab. `describe` still names the AMD GPU and deploy.sh still says a
-  Vulkan llama-server started by hand would use it. Windows and WSL are
-  unchanged: llama.cpp's Vulkan build uses any vendor's GPU there.
-
 ## 1.6.6
 
 ### Breaking
@@ -1050,6 +1035,16 @@
   `MIROBODY_TEST_POSTGRES_DSN` set, `pytest -q
   mirobody/tests/test_postgres_regressions.py -k deleted_while` passes, and
   fails when the guard is taken out.
+- **An AMD GPU on Linux no longer suggests a size the page then runs on the
+  CPU.** `local.machine` counted the GPU, so the setup page could badge
+  Large as "Suits this computer" and say it runs entirely on the GPU, while
+  "Start the model service" opened the CPU container: on Linux the Compose
+  service uses NVIDIA GPUs only, and docs/local-models.md has no other route
+  there. The sizes are now fitted to the CPU on such a machine, and Linux with
+  an NVIDIA GPU beside a larger AMD one runs on CUDA rather than opening the
+  CPU tab. `describe` still names the AMD GPU and deploy.sh still says a
+  Vulkan llama-server started by hand would use it. Windows and WSL are
+  unchanged: llama.cpp's Vulkan build uses any vendor's GPU there.
 
 ## 1.6.5
 
