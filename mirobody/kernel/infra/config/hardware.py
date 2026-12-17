@@ -285,14 +285,24 @@ def _need(tier: dict[str, Any], name: str) -> float | None:
         return None
 
 
-def gpu_memory(machine: Machine) -> tuple[str, float]:
+def _offered(machine: Machine, gpu: Gpu) -> bool:
+    """Whether a model service docs/local-models.md starts uses this GPU. On
+    Linux that is the Compose `local` profile, which is CUDA alone; on
+    Windows, and so under WSL, llama.cpp's Vulkan build takes any vendor's.
+    An AMD GPU on Linux is used only by a llama-server started by hand."""
+    return machine.os != "linux" or gpu.vendor == "nvidia"
+
+
+def gpu_memory(machine: Machine, offered: bool = True) -> tuple[str, float]:
     """The vendor whose GPUs have the most memory, and that memory less what
     each keeps for itself. llama.cpp splits one model across GPUs of one
-    backend, not across CUDA and Vulkan at once."""
+    backend, not across CUDA and Vulkan at once. Only the GPUs a documented
+    model service uses count (`_offered`), unless `offered` is False."""
     by_vendor: dict[str, float] = {}
     for gpu in machine.gpus:
-        if not gpu.shared and gpu.memory_gb >= MIN_GPU_GB:
-            by_vendor[gpu.vendor] = by_vendor.get(gpu.vendor, 0.0) + gpu.memory_gb - GPU_SPARE_GB
+        if gpu.shared or gpu.memory_gb < MIN_GPU_GB or (offered and not _offered(machine, gpu)):
+            continue
+        by_vendor[gpu.vendor] = by_vendor.get(gpu.vendor, 0.0) + gpu.memory_gb - GPU_SPARE_GB
     if not by_vendor:
         return "", 0.0
     vendor = max(by_vendor, key=lambda v: by_vendor[v])
@@ -312,6 +322,10 @@ def fit(tier: dict[str, Any], machine: Machine) -> str:
     The figures are the tier's in LOCAL_SETUP (config.llm.yaml): memory_gb on
     an Apple-silicon Mac; gpu_gb and ram_gb with a GPU; experts_gb, the part of
     gpu_gb that is expert weights; cpu_gb with no GPU.
+
+    A GPU no documented model service uses, an AMD GPU on Linux, counts as
+    none: there the setup page and deploy.sh offer the CPU container, and a
+    size suggested for the GPU would run on the CPU.
     """
     if any(g.shared for g in machine.gpus):
         need = _need(tier, "memory_gb")
@@ -352,10 +366,13 @@ def recommend(tiers: list[dict[str, Any]], machine: Machine) -> dict[str, Any]:
 
 def runs_on(machine: Machine) -> str:
     """Where llama.cpp would run the models: metal, cuda, vulkan (AMD and
-    Intel), or cpu."""
+    Intel), or cpu. A GPU a documented model service uses comes first, so
+    Linux with an NVIDIA and a larger AMD GPU runs on CUDA. Linux with an AMD
+    GPU alone says vulkan, for deploy.sh's line about a llama-server started
+    by hand; the setup page opens the CPU container there, as `fit` does."""
     if any(g.shared and g.vendor == "apple" for g in machine.gpus):
         return "metal"
-    vendor, _ = gpu_memory(machine)
+    vendor = gpu_memory(machine)[0] or gpu_memory(machine, offered=False)[0]
     return {"nvidia": "cuda", "amd": "vulkan", "intel": "vulkan"}.get(vendor, "cpu")
 
 
