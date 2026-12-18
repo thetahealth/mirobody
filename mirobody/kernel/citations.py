@@ -74,7 +74,11 @@ _NOT_VALUES = re.compile(
 #: Bounded by ASCII letters and digits only: CJK is `\w` to Python, so with `\w`
 #: bounds "体重65.2kg" read nothing and "65.2kg" read 65. Ids stay out ("r3",
 #: "CYP2C19", "HbA1c"), and so do English ordinals ("3rd").
-_NUMBER = re.compile(r"(?<![A-Za-z0-9_.])[-+−]?\d+(?:[.,]\d+)?(?!\d|(?:st|nd|rd|th)\b)")
+_NUMBER = re.compile(
+    r"(?<![A-Za-z0-9_.])[-+−]?"
+    r"(?:(?:[1-9]\d{0,2}(?:,\d{3})+|[1-9]\d?(?:,\d{2})+,\d{3})(?:\.\d+)?|\d+(?:[.,]\d+)?)"
+    r"(?!\d|(?:st|nd|rd|th)\b)"
+)
 #: Typographic hyphens a model writes in dates ("2025‑11"), read as "-".
 _HYPHENS = str.maketrans({"\u2010": "-", "\u2011": "-", "\u2012": "-"})
 #: A range printed with two hyphens ("18.5--23.9"): its upper bound is not negative.
@@ -279,8 +283,15 @@ def numbers(text: str) -> list[float]:
     for token in _NUMBER.findall(blanked):
         token = token.replace("−", "-").lstrip("+")
         if "," in token:
-            whole, _, frac = token.partition(",")
-            token = f"{whole}{frac}" if len(frac) == 3 else f"{whole}.{frac}"
+            if "." in token or token.count(",") > 1:
+                token = token.replace(",", "")
+            else:
+                whole, _, frac = token.partition(",")
+                digits = whole.lstrip("-")
+                if len(digits) <= 3 and not digits.startswith("0") and len(frac) == 3:
+                    token = f"{whole}{frac}"
+                else:
+                    token = f"{whole}.{frac}"
         out.append(float(token))
     return out
 

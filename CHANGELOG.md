@@ -21,6 +21,24 @@
   `mirobody/tests/test_gemini_tool_schemas.py` checks the request without a
   key.
 
+- **The answer check misread a number with more than one comma, or with a
+  comma and a point (#474).** `kernel.citations.numbers` took one comma per
+  number, so `1,250,000` was 1250 and 0, the lakh grouping `2,50,000` was
+  2.5 and 0, and `1,250.5` was 1250 without its fraction; `check` reported a
+  correctly cited `1,250,000` as two unsupported numbers, 1250 and 0. Where
+  no grouping is possible it read three digits after a comma as thousands
+  (`0,125` as 125, `1234,567` as 1234567, `032,911` as 32911), so a decimal
+  comma cited right was unsupported too. It now reads a comma by the rule
+  `units.numerals` gives the value parser, still without importing it: the
+  module stays stdlib-only for the benchmark and the training judge. On
+  80,000 random comma-bearing numbers that have one reading, the two
+  disagreed on 6,207 before and now disagree only on the 258 with a
+  year-shaped run of digits, which the check leaves out on purpose. How to
+  tell: `citations.numbers("1,250,000")` is `[1250000.0]` (it was
+  `[1250.0, 0.0]`), and the five strict xfails in
+  `mirobody/tests/test_printed_commas.py` that tracked the difference are
+  gone. Contributed by @arun-khatua (#474).
+
 ## 1.6.6
 
 ### Breaking
