@@ -288,7 +288,7 @@ def numbers(text: str) -> list[float]:
             else:
                 whole, _, frac = token.partition(",")
                 digits = whole.lstrip("-")
-                if 1 <= len(digits) <= 3 and digits != "0" and len(frac) == 3:
+                if len(digits) <= 3 and not digits.startswith("0") and len(frac) == 3:
                     token = f"{whole}{frac}"
                 else:
                     token = f"{whole}.{frac}"

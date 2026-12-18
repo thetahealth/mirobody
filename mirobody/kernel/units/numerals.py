@@ -7,9 +7,8 @@ mark and stored the platelet count as 250, while the check of a value against
 the document's text read `250,000` as thousands and found it printed, so the
 wrong number was also marked as matching the report. The value parser
 (`normalize`, `standardize.parse`) and that check read commas through this
-module now. `kernel.citations` keeps a stdlib-only copy of the single-comma
-cases by design; `mirobody/tests/test_printed_commas.py` holds it to this
-rule.
+module now. `kernel.citations` keeps a stdlib-only copy of the rule by
+design; `mirobody/tests/test_printed_commas.py` holds it to this rule.
 
 The rule, by the shape of the digits:
 

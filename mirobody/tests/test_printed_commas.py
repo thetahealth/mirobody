@@ -7,8 +7,7 @@ The save path (stored number and evidence verdict together) is covered in
 `test_extraction_regressions.py`, which needs the application extras.
 
 `kernel.citations` cannot import the rule (`test_the_module_is_stdlib_only`)
-and carries its own copy; where that copy still reads differently, the case
-is a strict xfail, so a fix there turns it green here.
+and carries its own copy, which this suite holds to the same readings.
 """
 
 from __future__ import annotations
@@ -30,6 +29,7 @@ READINGS = [
     ("1,25", "1.25"),               # a European decimal comma
     ("5,6", "5.6"),
     ("0,125", "0.125"),             # a grouping never starts with 0
+    ("032,911", "032.911"),
     ("1234,567", "1234.567"),       # nor has four digits before its comma
     ("1,2345", "1.2345"),
     ("72,66,65", None),             # a list
@@ -50,7 +50,6 @@ def test_the_value_parser_stores_the_reading(printed, reading):
     assert standardize.parse_value(printed, "/uL").value_num == float(reading)
 
 
-#: Where `citations.numbers` (stdlib-only, its own copy) still differs.
 @pytest.mark.parametrize("printed,reading", [
     (p, r) for p, r in READINGS if r is not None
 ])
