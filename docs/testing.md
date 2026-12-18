@@ -12,12 +12,12 @@ long-lived venv:
 
 | install | packages | tests |
 | --- | --- | --- |
-| `'.[test]'` | 20 | 3247 passed, 394 skipped, 16 xfailed |
-| `'.[test,parse]'` | 69 | 3498 passed, 374 skipped, 16 xfailed |
-| `'.[test,app]'` | 147 | 4391 passed, 219 skipped, 16 xfailed |
+| `'.[test]'` | 20 | 3247 passed, 395 skipped, 16 xfailed |
+| `'.[test,parse]'` | 69 | 3498 passed, 375 skipped, 16 xfailed |
+| `'.[test,app]'` | 147 | 4410 passed, 219 skipped, 16 xfailed |
 
 The extras change less of what a clone can run than the package counts
-suggest. A hundred and six public modules are kept in `mirobody/tests`,
+suggest. A hundred and seven public modules are kept in `mirobody/tests`,
 described below, and most need no extra, so every install runs them in a
 clone. `[parse]` adds 251 tests, most of them the capability probes (48),
 which import the parser's dependencies, the benchmark jury (42), the machine's
@@ -29,12 +29,13 @@ image downscaling (7), Apple medication orders (5), configuration precedence
 (5), a host model server's key (5), the absence semantics (4), a model that
 answers nothing (4), the value-range filter (4), the last-N-days window (3),
 a reading's side of the body (2) and four single cases make up the rest.
-`[app]` adds 893 more, the ones that need FastAPI, the MCP SDK or a YAML
-reader and skip without them
+`[app]` adds 912 more, the ones that need FastAPI, the MCP SDK, a YAML
+reader or the agent framework and skip without them
 (`pytest.importorskip`): the extraction (279), security-gate (90), collection
 (76) and plugin-directory (22) regressions, the OAuth token grants (77), a
 finding's printed fields (43) and its word-for-word check (14), the private
 upstream methods the agent overrides (24), the prompt-cache breakpoints (19),
+the tool schemas a Gemini model is sent (19),
 the upload inputs refused at the edge (25), a journal's complaints (18), the
 upload socket (20), a file that leaves no reading (15), the routers' envelope
 statuses (14), the setup page's load order (14), the MCP answers (12), a
@@ -58,11 +59,12 @@ below, and five comma shapes the answer check still reads its own way
 (`test_printed_commas.py`). What the extras still decide is what the SERVER
 needs, which is what the package counts are for.
 
-<sub>Measured 2026-12-17 for 1.6.6 on a clone-shaped tree, each install in a
-fresh venv: packages are `uv pip freeze` lines, tests `pytest -q mirobody/tests`
-(4626 collected with `[app]`; plain `pytest -q`, which also collects the
-published modules under `tests/`, finds 5149: 4914 passed, 219 skipped,
-16 xfailed; with a database DSN 5133 pass and none skip on a machine that has
+<sub>Measured 2026-12-18, 1.6.6 with the fix for #475, on a clone-shaped
+tree, each install in a fresh venv: packages are `uv pip freeze` lines, tests
+`pytest -q mirobody/tests`
+(4645 collected with `[app]`; plain `pytest -q`, which also collects the
+published modules under `tests/`, finds 5168: 4933 passed, 219 skipped,
+16 xfailed; with a database DSN 5152 pass and none skip on a machine that has
 the local Python image, which the three Python-analysis execution cases below
 need). The table counts `mirobody/tests` only; the published Python-analysis
 checks below live in `tests/`. `pytest` in a checkout with the remaining
