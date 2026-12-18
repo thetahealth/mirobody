@@ -15,7 +15,8 @@ Families, chosen by `llm_type`:
 
 * `openai` / `openrouter`: any OpenAI-compatible endpoint (base_url +
   api_key), built on `ReasoningChatOpenAI` so DashScope/DeepSeek
-  `reasoning_content` and OpenRouter reasoning details survive the tool loop;
+  `reasoning_content` and OpenRouter reasoning details survive the tool loop,
+  and a Gemini model gets tool schemas it accepts (`gemini_tools`);
   `auth_type: azure_wif`
   swaps the key for an Entra bearer-token provider.
 * `google_anthropic_vertex`: Claude on Vertex through `init_chat_model`; the
@@ -281,6 +282,85 @@ def _openai_thinking_kwargs(entry: dict, model_name: str, base_url: str, effort:
     return {}
 
 
+# --- tool schemas a Gemini model accepts over an OpenAI-compatible endpoint ----------------
+
+#: The keywords whose value is a schema, a list of schemas, or a map of name to
+#: schema. Only these are walked: `default`, `enum` and `examples` hold data,
+#: and data goes out as written even when it looks like a schema.
+_SUBSCHEMA_KEYS = ("items", "additionalProperties", "not", "contains")
+_SUBSCHEMA_LIST_KEYS = ("anyOf", "oneOf", "allOf", "prefixItems")
+_SUBSCHEMA_MAP_KEYS = ("properties", "patternProperties", "$defs", "definitions")
+
+
+def _is_null_schema(schema: Any) -> bool:
+    return isinstance(schema, dict) and schema.get("type") == "null"
+
+
+def _gemini_nullable(schema: Any) -> Any:
+    """``schema`` with every ``anyOf`` that lists ``{"type": "null"}`` written
+    as ``nullable: true`` instead; a single remaining member is merged into its
+    parent, so the parameter has the ``type`` Gemini 4 asks for. Returns a new
+    structure; the bound tool's own schema is not changed.
+    """
+    if not isinstance(schema, dict):
+        return schema
+    out = dict(schema)
+    for key in _SUBSCHEMA_KEYS:
+        if isinstance(out.get(key), dict):
+            out[key] = _gemini_nullable(out[key])
+        elif isinstance(out.get(key), list):  # `items` in its old tuple form
+            out[key] = [_gemini_nullable(item) for item in out[key]]
+    for key in _SUBSCHEMA_LIST_KEYS:
+        if isinstance(out.get(key), list):
+            out[key] = [_gemini_nullable(item) for item in out[key]]
+    for key in _SUBSCHEMA_MAP_KEYS:
+        if isinstance(out.get(key), dict):
+            out[key] = {name: _gemini_nullable(item) for name, item in out[key].items()}
+    members = out.get("anyOf")
+    if not isinstance(members, list) or not any(_is_null_schema(m) for m in members):
+        return out
+    rest = [m for m in members if not _is_null_schema(m)]
+    if not rest:
+        return out
+    del out["anyOf"]
+    if len(rest) == 1 and isinstance(rest[0], dict):
+        # The parent's own keys (the field's description and default) win.
+        out = {**rest[0], **out}
+    else:
+        out["anyOf"] = rest
+    out["nullable"] = True
+    return out
+
+
+def gemini_tools(tools: list) -> list:
+    """Tool definitions with their parameter schemas in the shape Gemini 4
+    accepts over an OpenAI-compatible endpoint (#475).
+
+    Pydantic writes an ``Optional[str]`` parameter as ``anyOf: [{type:
+    string}, {type: null}]`` with no ``type`` of its own; deepagents 0.7.49's
+    ``glob`` and ``grep`` have four (``path`` on both, ``grep.glob``,
+    ``grep.max_count``). Probed on 2026-12-18 through an OpenAI-compatible
+    gateway, gemini-4-argon, -neon and -hydrogen refused any request whose tool
+    schemas held such an ``anyOf`` (at a parameter or inside ``items``) with
+    "schema didn't specify the schema type field", or with only a bare ``400
+    openai_error`` when streaming, which is how the agent calls. The same
+    parameter as ``type: string`` + ``nullable: true`` was accepted by all
+    three and by gemini-3.8-flash, and an ``anyOf`` with no null member was
+    accepted as it is. langchain-google-genai applies the same rewrite on the
+    native path. Both wire shapes are handled: Chat Completions nests the
+    schema under ``function``, the Responses API does not.
+    """
+    out = []
+    for tool in tools:
+        if isinstance(tool, dict) and isinstance(tool.get("function"), dict) and "parameters" in tool["function"]:
+            function = tool["function"]
+            tool = {**tool, "function": {**function, "parameters": _gemini_nullable(function["parameters"])}}
+        elif isinstance(tool, dict) and "parameters" in tool:
+            tool = {**tool, "parameters": _gemini_nullable(tool["parameters"])}
+        out.append(tool)
+    return out
+
+
 # --- the OpenAI-compatible class that keeps reasoning_content ------------------------------
 
 def _reasoning_text(message: Any) -> str | None:
@@ -350,7 +430,8 @@ def reasoning_chat_openai() -> type:
     from the streaming delta and the non-stream message, where
     `messages.message_reasoning` finds it, and sends it back within a turn
     (`resend_reasoning`). OpenRouter's signed/encrypted reasoning details stay
-    intact; only their text or summary is exposed. Built lazily so
+    intact; only their text or summary is exposed. When the model is a
+    Gemini, the tool schemas go out through `gemini_tools`. Built lazily so
     langchain-openai is imported only when a client is.
     """
     global _REASONING_CHAT_OPENAI
@@ -367,6 +448,11 @@ def reasoning_chat_openai() -> type:
                     self._reasoning_all_turns or urlparse(str(self.openai_api_base or "")).hostname == "api.deepseek.com"
                 )
                 resend_reasoning(self._convert_input(input_).to_messages(), payload.get("messages"), all_turns=all_turns)
+                # Keyed on the model name, not on `thinking_dialect`: that
+                # returns "openrouter" for an OpenRouter-routed Gemini before
+                # it looks at the model.
+                if payload.get("tools") and "gemini" in str(self.model_name or "").lower():
+                    payload["tools"] = gemini_tools(payload["tools"])
                 return payload
 
             def _convert_chunk_to_generation_chunk(self, chunk, default_chunk_class, base_generation_info):

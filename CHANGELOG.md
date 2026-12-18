@@ -1,3 +1,26 @@
+## Unreleased
+
+### Fixed
+
+- **The agent runs on Gemini 4 over an OpenAI-compatible endpoint (#475).** With an
+  `llm_type: openai` or `openrouter` entry whose model is a Gemini 4 model,
+  every agent request failed before the model answered. deepagents' `glob`
+  and `grep` write their optional parameters as `anyOf: [{type: string},
+  {type: null}]`, with no `type` of their own, and gemini-4-argon, -neon and
+  -hydrogen refuse that ("schema didn't specify the schema type field"); a
+  streamed request, which is what the agent sends, showed only `400
+  openai_error`, and once a 120 s stall. When the model's name contains
+  `gemini`, `ReasoningChatOpenAI` now sends such a parameter as its type plus
+  `nullable: true`, the shape langchain-google-genai already sends on the
+  native path, also where the null member is inside `items` or a nested
+  property. Other models get the schemas as before, and the tools bound to
+  the model are not changed. How to tell: the entry streams a tool call
+  through the agent's whole tool set (checked on all three models and
+  gemini-3.8-flash through one OpenAI-compatible gateway; OpenRouter and
+  Google's own compatibility endpoint were not reached), and
+  `mirobody/tests/test_gemini_tool_schemas.py` checks the request without a
+  key.
+
 ## 1.6.6
 
 ### Breaking
