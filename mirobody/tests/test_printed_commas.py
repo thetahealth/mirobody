@@ -51,19 +51,8 @@ def test_the_value_parser_stores_the_reading(printed, reading):
 
 
 #: Where `citations.numbers` (stdlib-only, its own copy) still differs.
-_CITATIONS_DIFFER = {
-    "1,250,000": "reads one comma per number: 1250 and 0",
-    "2,50,000": "reads one comma per number: 2.5 and 0",
-    "1,250.5": "reads 1250 and drops the fraction",
-    "0,125": "reads three digits after a comma as thousands even after a 0",
-    "1234,567": "reads three digits after a comma as thousands after four digits",
-}
-
-
 @pytest.mark.parametrize("printed,reading", [
-    pytest.param(p, r, marks=pytest.mark.xfail(strict=True, reason=_CITATIONS_DIFFER[p]))
-    if p in _CITATIONS_DIFFER else (p, r)
-    for p, r in READINGS if r is not None
+    (p, r) for p, r in READINGS if r is not None
 ])
 def test_the_answer_check_reads_a_comma_as_the_value_was_stored(printed, reading):
     """An answer quoting a stored value is checked against the number the
