@@ -12,9 +12,9 @@ long-lived venv:
 
 | install | packages | tests |
 | --- | --- | --- |
-| `'.[test]'` | 20 | 3247 passed, 395 skipped, 16 xfailed |
-| `'.[test,parse]'` | 69 | 3498 passed, 375 skipped, 16 xfailed |
-| `'.[test,app]'` | 147 | 4410 passed, 219 skipped, 16 xfailed |
+| `'.[test]'` | 20 | 3255 passed, 395 skipped, 11 xfailed |
+| `'.[test,parse]'` | 69 | 3506 passed, 375 skipped, 11 xfailed |
+| `'.[test,app]'` | 147 | 4418 passed, 219 skipped, 11 xfailed |
 
 The extras change less of what a clone can run than the package counts
 suggest. A hundred and seven public modules are kept in `mirobody/tests`,
@@ -54,17 +54,18 @@ install until `MIROBODY_TEST_POSTGRES_DSN` names a database (see below); CI
 supplies one.
 The skills module also ships in the wheel as inspectable release evidence,
 but skips when the wheel is installed without the repository-root `skills/`
-directory. The 16 xfails are the 11 known cross-language splits, described
-below, and five comma shapes the answer check still reads its own way
-(`test_printed_commas.py`). What the extras still decide is what the SERVER
-needs, which is what the package counts are for.
+directory. The 11 xfails are the known cross-language splits, described
+below. What the extras still decide is what the SERVER needs, which is what
+the package counts are for.
 
 <sub>Measured 2026-12-18, 1.6.6 with the fix for #475, on a clone-shaped
 tree, each install in a fresh venv: packages are `uv pip freeze` lines, tests
-`pytest -q mirobody/tests`
-(4645 collected with `[app]`; plain `pytest -q`, which also collects the
-published modules under `tests/`, finds 5168: 4933 passed, 219 skipped,
-16 xfailed; with a database DSN 5152 pass and none skip on a machine that has
+`pytest -q mirobody/tests`. The fix for #474 then added three cases to a
+library-only module and turned five strict xfails into passes, so every row
+above counts 8 more passed and 5 fewer xfailed than that run
+(4648 collected with `[app]`; plain `pytest -q`, which also collects the
+published modules under `tests/`, finds 5171: 4941 passed, 219 skipped,
+11 xfailed; with a database DSN 5160 pass and none skip on a machine that has
 the local Python image, which the three Python-analysis execution cases below
 need). The table counts `mirobody/tests` only; the published Python-analysis
 checks below live in `tests/`. `pytest` in a checkout with the remaining
@@ -149,7 +150,7 @@ a clone can re-run it.
 | `test_confirmation_regressions.py` | confirmed aliases still need units; explicit units use observation amendments | pure coding checks run without `[app]`; route checks need it |
 | `test_postgres_regressions.py` | actual schema, writer, confirmation, statistics, Apple import/re-import and citation lifecycle | needs `[app,test]` and `MIROBODY_TEST_POSTGRES_DSN`; CI supplies PostgreSQL 17 |
 | `test_extraction_regressions.py` | signed values, range endpoints, unreadable exponents, printed commas and unverified answer provenance | application tests; the database gate additionally checks all nine views, windows and elected inputs |
-| `test_printed_commas.py` | one reading of a comma inside a number (`units.numerals`): `250,000` is thousands, `1,25` a decimal, for the parser, ranges and the answer check | library-only; where `kernel.citations`' own stdlib copy still differs, the case is a strict xfail |
+| `test_printed_commas.py` | one reading of a comma inside a number (`units.numerals`): `250,000` is thousands, `1,25` a decimal, for the parser, ranges and the answer check | library-only; `kernel.citations`' own stdlib copy is held to the same readings |
 | `test_citations.py` | every number in an answer traced to the rows it cites (`kernel.citations`) | library-only; the agent, the benchmark and the training judge run the same check |
 | `test_plugin_dir_regressions.py` | configured directories retain relative imports through symlinked packages and import roots; a checkout beside a non-editable install still reaches the installed copy, including below a namespace parent; plain directories keep their own files | library-only; toy packages under `tmp_path` |
 | `test_local_model_contract.py` | the GPU and CPU presets agree on weights, context and the chat template | reads `docker/*.ini` and `docker/minicpm5-2b.jinja`; no model download |
