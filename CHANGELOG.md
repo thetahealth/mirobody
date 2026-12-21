@@ -1,5 +1,24 @@
 ## Unreleased
 
+### Changed
+
+- **A `DASHSCOPE_API_KEY` reads documents with `qwen4-35b-a3b` (was
+  `qwen3.8-flash`).** `qwen-utils` is the entry that reads a photo or a scan
+  and extracts the readings, the report date and the title when DashScope is
+  the key. The 1.6.5 change that moved DashScope's chat to `qwen4-max` left
+  it on Qwen3.8, because DashScope serves no Qwen4 Flash; Qwen4's open-weight
+  35B-A3B is the cheaper Qwen4 it does serve. On mirobody-gen's synthetic
+  handwritten and Japanese pages, read through the upload path with thinking
+  off as the entry sets it, it read as many rows right as `qwen3.8-flash`,
+  as fast for an image and a little slower for an extraction, and DashScope
+  lists it at 0.4 / 2.4 yuan per million input / output tokens in Beijing
+  against 0.8 / 2.7. DashScope documents only `json_object` for it, yet every
+  `json_schema` request answered to the schema; an entry that sees otherwise
+  can say `response_format: json_object`. To keep the old model, set
+  `DASHSCOPE_UTILS_MODEL=qwen3.8-flash`. How to tell: with only a DashScope
+  key, `mirobody doctor` names `qwen-utils / qwen4-35b-a3b` for vision and
+  text, and `mirobody doctor --probe` passes both (2026-12-21).
+
 ### Fixed
 
 - **The agent runs on Gemini 4 over an OpenAI-compatible endpoint (#475).** With an

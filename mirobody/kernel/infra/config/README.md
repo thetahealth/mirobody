@@ -165,7 +165,7 @@ MODELS:
     llm_type: openai
     api_key: DASHSCOPE_API_KEY
     base_url: https://dashscope.aliyuncs.com/compatible-mode/v1
-    model: qwen3.8-flash
+    model: qwen4-35b-a3b
     supports_image: true       # read images natively — required for UTILS_VISION_MODEL
     chat: false
   kimi:                        # a text-only model — say so, and the vision
@@ -304,7 +304,7 @@ is enough:
 | Key in `.env` | Chat (picker default) | Vision + text — `UTILS_VISION_MODEL` / `UTILS_TEXT_MODEL` |
 | --- | --- | --- |
 | `OPENROUTER_API_KEY` | `claude-sonnet` (anthropic/claude-sonnet-5.5) | `openrouter-utils` (google/gemini-3.8-flash) |
-| `DASHSCOPE_API_KEY` | `qwen` (qwen4-max) | `qwen-utils` (qwen3.8-flash) |
+| `DASHSCOPE_API_KEY` | `qwen` (qwen4-max) | `qwen-utils` (qwen4-35b-a3b) |
 | `GOOGLE_API_KEY` (or `GEMINI_API_KEY`) | `gemini-flash` (gemini-3.8-flash) | `gemini-utils` (gemini-3.8-flash) |
 | `OPENAI_API_KEY` | `openai` (gpt-6.2-sol) | `openai-utils` (gpt-6-luna) |
 | `ANTHROPIC_API_KEY` | `claude` (claude-sonnet-5-5) | `anthropic-utils` (claude-haiku-5-5) |

@@ -98,7 +98,7 @@ MODELS:
     base_url: https://dashscope.aliyuncs.com/compatible-mode/v1
     model: qwen4-max              # Qwen4's flagship, multimodal: a tool round, thinking, a schema and
                                   # an image passed `doctor --probe` (2026-12-09). DashScope serves no
-                                  # Qwen4 Flash; the utility entry below keeps qwen3.8-flash.
+                                  # Qwen4 Flash; the utility entry below runs the open-weight Qwen4-35B-A3B.
     model_env: DASHSCOPE_CHAT_MODEL
     temperature: 0.1
     supports_image: true
@@ -252,7 +252,13 @@ MODELS:
     llm_type: openai
     api_key: DASHSCOPE_API_KEY
     base_url: https://dashscope.aliyuncs.com/compatible-mode/v1
-    model: qwen3.8-flash
+    model: qwen4-35b-a3b          # On mirobody-gen's handwritten and Japanese pages, read through the
+                                  # upload path with thinking off, it read as many rows right as
+                                  # qwen3.8-flash at about two thirds of the cost per page (DashScope list
+                                  # price, 2026-12-21: 0.4/2.4 against 0.8/2.7 yuan per million tokens).
+                                  # DashScope documents json_object only for it, yet every json_schema
+                                  # request answered to the schema; if one stops doing so, say
+                                  # `response_format: json_object` here.
     model_env: DASHSCOPE_UTILS_MODEL
     supports_image: true
     chat: false
@@ -356,7 +362,7 @@ MODELS:
 # — how one key runs everything), `provider/model` (openai/…, openrouter/…,
 # dashscope/…, gemini/…, deepseek/…), or an inline spec shaped like an entry.
 # The same-named environment variable overrides the file:
-#   UTILS_VISION_MODEL=dashscope/qwen3.8-flash
+#   UTILS_VISION_MODEL=dashscope/qwen4-35b-a3b
 # Selection happens once; a failed call is reported, never retried elsewhere.
 
 # What the first-run page tells someone choosing 100% local (docs/local-models.md),
