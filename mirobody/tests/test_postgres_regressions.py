@@ -653,6 +653,34 @@ async def test_flagged_only_reads_past_the_cap_and_never_answers_now_with_then(d
                                     for a in quiet.assumptions)
 
 
+async def test_an_empty_window_with_clock_times_does_not_answer_for_the_whole_day(database):
+    """The readings an empty answer counts are the whole day's. Printed with
+    the window's days alone, a glucose out of range at 08:00 and an empty
+    10:00 to 11:00 said that 0 of that day's 2 readings had a flag."""
+    from mirobody.agent.tools.health_indicators_service import HealthIndicatorsService
+    from mirobody.collect import observations
+    from mirobody.collect.query import PostgresHealthQuery
+
+    report = await observations.ingest("1", [
+        observations.Draft(name_text="Synthetic glucose", value_text=value, unit_text="mmol/L", ref_text="3.9-6.1",
+                           observed_start=datetime(2026, 1, 3, hour, tzinfo=UTC))
+        for value, hour in (("9.5", 8), ("5.0", 20))
+    ], observations.Provenance("lab-report", "file", "th_files:synthetic-hours"), user_tz="UTC")
+    assert report.inserted == 2
+
+    service, user = HealthIndicatorsService(PostgresHealthQuery()), {"user_id": "1"}
+    hours = {"start": "2026-01-03T10:00", "end": "2026-01-03T11:00"}
+    span = "between 2026-01-03T10:00 and 2026-01-03T11:00"
+    for args in ({"indicators": ["Synthetic glucose"], "flagged_only": True}, {"flagged_only": True}):
+        empty = await service.envelope(user, **args, **hours)
+        assert empty.data == [] and empty.assumptions[0].startswith(f"0 readings have a flag {span}. "), args
+        assert "a reading outside those hours was not checked for a flag" in empty.assumptions[0]
+    plain = await service.envelope(user, indicators=["Synthetic glucose"], **hours)
+    assert plain.data == [] and plain.assumptions[0].startswith(f"0 readings {span}. ")
+    [found] = (await service.envelope(user, flagged_only=True, start="2026-01-03T07:00", end="2026-01-03T11:00")).data
+    assert (found["value"], found["flag"]) == ("9.5", "high")
+
+
 async def test_stats_and_trend_say_when_a_series_prints_more_than_one_range(database):
     """Public feedback: a trend across hospitals can ignore differing
     reference ranges, the same value in range at one and out of it at

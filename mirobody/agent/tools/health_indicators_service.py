@@ -438,7 +438,7 @@ def _coverage_notes(window: query.Window, rows: Sequence[Mapping[str, Any]], *, 
         notes.append(_elsewhere_note(elsewhere, window))
     if fell_back:
         missed = ("no indicator matched those terms" if named else
-                  "nothing was recorded between {} and {}".format(*_window_days(window)) if dated else
+                  "nothing was recorded between {} and {}".format(*_window_bounds(window)) if dated else
                   "nothing is recorded")
         notes.append(f"{missed}; this is what this person has on file")
         # A window outside the record answers nothing, and the model used today's date for a
@@ -464,8 +464,18 @@ def _flag_notes(request: query.QueryRequest, window: query.Window, unflagged: Se
         names = query.shown_names(unflagged)
         read = "; ".join(f"{query.shown_name(r, names)} ({r.get('count')} from {r.get('first_date')} to {r.get('last_date')})"
                          for r in unflagged)
-    span = " between {} and {}".format(*_window_days(window)) if dated else ""
-    return [f"0 {kept} have a flag among {read}{span}", *notes]
+    if not dated:
+        return [f"0 {kept} have a flag among {read}", *notes]
+    bounds = _window_bounds(window)
+    span = "between {} and {}".format(*bounds)
+    if bounds != _window_days(window):
+        # `unflagged` counts whole days (`_window_clause`), so its readings are
+        # not all inside a window that has clock times, and one of the others
+        # may have a flag.
+        note = (f"0 {kept} have a flag {span}. At any time on those days the record holds {read}; a reading outside "
+                "those hours was not checked for a flag")
+        return [note, *notes]
+    return [f"0 {kept} have a flag among {read} {span}", *notes]
 
 
 def _span_note(window: query.Window, rows: Sequence[Mapping[str, Any]]) -> list[str]:
@@ -743,15 +753,24 @@ def _window_days(window: query.Window) -> tuple[str, str]:
     return first_day, last_day
 
 
+def _window_bounds(window: query.Window) -> tuple[str, str]:
+    """`_window_days` as a note prints them: a bound that has a clock time
+    (`query.SUBDAY_VIEWS`) keeps it. Printed as days, a glucose of 9.5 at
+    08:00 and an empty 10:00 to 11:00 answered "0 readings" for that day."""
+    first_day, last_day = _window_days(window)
+    return (window.start if len(window.start) == 16 else first_day,
+            window.end if len(window.end) == 16 else last_day)
+
+
 def _elsewhere_note(stats: Sequence[Mapping[str, Any]], window: query.Window) -> str:
     """The answer to a window that holds none of the readings the selection
     matched: zero, and where the readings are, so "none last week" is not
     read as "none ever"."""
-    first_day, last_day = _window_days(window)
+    first, last = _window_bounds(window)
     names = query.shown_names(stats)
     held = "; ".join(f"{query.shown_name(r, names)} has {r.get('count')} from {r.get('first_date')} to {r.get('last_date')}"
                      for r in stats)
-    return (f"0 readings between {first_day} and {last_day}. The record does hold these indicators, all outside "
+    return (f"0 readings between {first} and {last}. The record does hold these indicators, all outside "
             f"this window: {held}. The answer for this window is that it has none; to read them, call again "
             "with dates inside those spans")
 

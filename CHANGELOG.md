@@ -38,6 +38,16 @@
 
 ### Fixed
 
+- **An empty window with clock times no longer answers for the whole day.**
+  `view=raw`, `minute` and `hour` take `start`/`end` with a time of day, and
+  a call that found nothing named only the days: with a glucose out of range
+  at 08:00, a question about 10:00 to 11:00 was answered "0 readings between
+  2026-01-03 and 2026-01-03", and with `flagged_only` that none of that day's
+  readings had a flag. The note now gives the times that were read, and with
+  `flagged_only` says that a reading outside them was not checked. How to
+  tell: ask `view=raw` for an hour that holds no reading, on a day that has
+  one.
+
 - **The readings tool no longer tells a model it has no reference ranges
   (#480).** Its description said not to use it "for general medical knowledge
   or reference ranges", so a model opened the person's original files for a

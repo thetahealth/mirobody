@@ -12,9 +12,9 @@ long-lived venv:
 
 | install | packages | tests |
 | --- | --- | --- |
-| `'.[test]'` | 20 | 3277 passed, 407 skipped, 11 xfailed |
-| `'.[test,parse]'` | 69 | 3537 passed, 378 skipped, 11 xfailed |
-| `'.[test,app]'` | 147 | 4451 passed, 221 skipped, 11 xfailed |
+| `'.[test]'` | 20 | 3277 passed, 408 skipped, 11 xfailed |
+| `'.[test,parse]'` | 69 | 3537 passed, 379 skipped, 11 xfailed |
+| `'.[test,app]'` | 147 | 4451 passed, 222 skipped, 11 xfailed |
 
 The extras change less of what a clone can run than the package counts
 suggest. A hundred and nine public modules are kept in `mirobody/tests`,
@@ -48,7 +48,7 @@ model server's key (5), a model that declines (5), the citation endpoint (4),
 the machine's size suggestion (4), an upload while the model loads (4), the
 calculator saying why it has nothing to compute (3), every setup size being a
 preset section (2), the account a chat tool reads as (2), the chat turn's
-citation repair (1) and the MCP tools' reference unit (1). The 221 database cases (208 PostgreSQL regressions, 12
+citation repair (1) and the MCP tools' reference unit (1). The 222 database cases (209 PostgreSQL regressions, 12
 Apple transport election, one Apple daily-figure catalogue) skip on every
 install until `MIROBODY_TEST_POSTGRES_DSN` names a database (see below); CI
 supplies one.
@@ -66,10 +66,11 @@ above counts 8 more passed and 5 fewer xfailed than that run. The check
 that a chat tool reads as the signed-in account added two cases that need
 the agent framework and are one skip without it, and the flag filter of #480
 added 31 cases, 22 of them library-only, and two database cases, each
-measured on every install
-(4683 collected with `[app]`; plain `pytest -q`, which also collects the
-published modules under `tests/`, finds 5206: 4974 passed, 221 skipped,
-11 xfailed; with a database DSN 5195 pass and none skip on a machine that has
+measured on every install. A third database case, for a window with clock
+times, is added to each row as the one skip it is without a database
+(4684 collected with `[app]`; plain `pytest -q`, which also collects the
+published modules under `tests/`, finds 5207: 4974 passed, 222 skipped,
+11 xfailed; with a database DSN 5196 pass and none skip on a machine that has
 the local Python image, which the three Python-analysis execution cases below
 need). The table counts `mirobody/tests` only; the published Python-analysis
 checks below live in `tests/`. `pytest` in a checkout with the remaining
