@@ -94,6 +94,9 @@ def _as_coroutine(func, is_async: bool, injected: dict | None = None):
     valid, takes_kwargs = _accepted_params(func)
 
     async def run(**kwargs):
+        # Dropped even with nothing to inject: a tool whose `user_info` has no
+        # annotation is not marked as needing the caller, and still accepts it.
+        kwargs.pop("user_info", None)
         kwargs = {**_filtered(kwargs, valid, takes_kwargs), **(injected or {})}
         if is_async:
             return await func(**kwargs)

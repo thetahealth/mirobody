@@ -28,9 +28,11 @@
   `user_info["user_id"]` could be made to read another account's record.
   `user_info` was never in the schema the model sees, but nothing refused an
   argument the schema does not name. The agent now writes the caller over the
-  model's arguments, as the MCP surface (`call_tool`) already did. The four
-  shipped record tools were not affected, since a second `user_info` made
-  them raise. It was reproduced with a constructed tool call; no model was
+  model's arguments, as the MCP surface (`call_tool`) already did. A tool whose
+  `user_info` has no type annotation is not given the caller on either surface;
+  the agent now drops the model's value there too, where MCP refuses the call.
+  The four shipped record tools were not affected, since a second `user_info`
+  made them raise. It was reproduced with a constructed tool call; no model was
   asked to send one. A deployment that runs its own tools on the shipped
   agent should upgrade. How to tell:
   `mirobody/tests/test_tool_caller_identity.py` loads a tool for account 1,
