@@ -17,8 +17,9 @@ calls. Such rows carry `provenance="reported"` and render as their own table.
 
 Three things make the flat schema safe:
 
-* **five parameters, all applicable to every call**, no mode switch and no
-  combination to get wrong: `view` is one enum (`query.validate_request`);
+* **no mode switch and no combination that is refused**: `view` is one enum
+  (`query.validate_request`), and a row filter (`value_min`/`value_max`,
+  `flagged_only`) on a view it does not reach is answered and said;
 * **a dispatch table**: `view` maps to exactly one `HealthQuery` method
   (`query.DISPATCH`);
 * **an envelope**: the model reads rendered text, but everything a *program*
@@ -101,6 +102,15 @@ _DAY_VALUE_NOTE = (
     "view=stats counts every reading of such a day"
 )
 
+#: Said on every `flagged_only` answer. An indicator missing from it reads as
+#: in range, and that is not known of one whose report printed no range: a
+#: device's readings, or a CSV without the column.
+_FLAG_NOTE = (
+    "flagged_only lists only the {rows} with a flag: outside the reference range printed with it, or marked "
+    "abnormal by the report where there is no number to compare. An indicator that is not listed may be within "
+    "its range or may have been recorded with no range at all, so do not call it normal from this answer"
+)
+
 #: Said of the readings a series' unit cannot reach. Every other reading
 #: reaches the model in that one unit, and what the report printed never does:
 #: handed 212 mg/dL beside 4.90 mmol/L, or min..max in mol/L, MiniCPM5-2B told
@@ -164,9 +174,11 @@ class HealthIndicatorsService(RecordTool):
         USE IT when the question is about their own data: "how has my LDL
         moved", "average resting heart rate this month", "how often do I get
         headaches", "was my blood pressure up on the days I had headaches".
-        With no `keywords`/`indicators` it returns the CATALOGUE of what this
-        person actually has, reported entries first, which is the right first
-        call when you do not know the names. Ask for the shape you need:
+        "Which of my results are out of range" is ONE call with no names:
+        `view="latest", flagged_only=true`.
+        Otherwise, with no `keywords`/`indicators` it returns the CATALOGUE of
+        what this person actually has, reported entries first, which is the
+        right first call when you do not know the names. Ask for the shape you need:
         `view="stats"` for totals, a baseline or how often, `view="day"` for
         a chart or dated reported entries, `view="hour"` for a chart that also
         says WHEN the hour's minimum/maximum happened (`min_at`/`max_at`),
@@ -174,9 +186,15 @@ class HealthIndicatorsService(RecordTool):
         "what is it now". A partial trend covers only the displayed source
         days; narrow the window for a complete result.
 
+        A reading's `ref` is the reference range its own report printed, and
+        `flag` already judges the reading against it (high/low; blank when it
+        is within the range or no range was printed): no need to open the
+        original file for a range or to compare again.
+
         DO NOT use it for medications (`query_medications`) or for general
-        medical knowledge or reference ranges. Do not call it twice with the same arguments:
-        the second call returns the same rows and costs another round trip.
+        medical knowledge, such as typical reference values. Do not call it
+        twice with the same arguments: the second call returns the same rows
+        and costs another round trip.
 
         Returns:
             A compact table plus a `meta` block saying which window was read,
@@ -223,6 +241,14 @@ class HealthIndicatorsService(RecordTool):
         method = request.method
         rows = await self._dispatch(hq, method, subject_id, request, window)
 
+        # No flagged reading is an answer, not a selection that matched
+        # nothing: what was read says so. Empty as well, the window or the
+        # terms hold no reading at all, and the two cases below say which.
+        unflagged: Sequence[Mapping[str, Any]] = ()
+        if not rows and request.flagged:
+            unflagged = await self._dispatch(
+                hq, "catalog" if request.selection.kind == "catalog" else "stats", subject_id, request, window)
+
         # An empty answer to a named window has two causes: the selection
         # matched no series, or it matched series with nothing in the window.
         # Both used to fall back to the catalogue under "no indicator matched
@@ -231,15 +257,20 @@ class HealthIndicatorsService(RecordTool):
         # it held months of it (PHIA's objective set, 11% of its failures).
         # The whole record's stats tell the two apart.
         elsewhere: Sequence[Mapping[str, Any]] = ()
-        if not rows and method != "catalog" and (request.start or request.end):
+        if not rows and not unflagged and method != "catalog" and (request.start or request.end):
             elsewhere = await awaited(hq.stats(subject_id, request.selection, query.Window(0, 0, tz)))
 
         # Nothing matched a selection the caller DID give: answer with what the
         # person actually has rather than with an empty table. The alternative
         # costs a model call to learn the names, every time.
         fell_back = False
-        if not rows and not elsewhere and method != "catalog":
-            rows = await self._dispatch(hq, "catalog", subject_id, request, window)
+        if not rows and not unflagged and not elsewhere and method != "catalog":
+            if request.selection.kind == "catalog":
+                # The whole record was asked for, so the window is what held
+                # nothing, and its catalogue is empty too.
+                rows = await awaited(hq.catalog(subject_id, None))
+            else:
+                rows = await self._dispatch(hq, "catalog", subject_id, request, window)
             method, fell_back = "catalog", True
 
         rows = query.presentable(rows)
@@ -250,7 +281,7 @@ class HealthIndicatorsService(RecordTool):
         if self._outside_note and method != "catalog" and rows and (request.start or request.end):
             outside = _outside_note(await awaited(hq.catalog(subject_id, None)), rows, window)
         return _envelope_for(method, request, window, rows, fell_back=fell_back, bucket_cap=self._bucket_cap,
-                             row_cap=self._row_cap, outside=outside, elsewhere=elsewhere)
+                             row_cap=self._row_cap, outside=outside, elsewhere=elsewhere, unflagged=unflagged)
 
     async def _dispatch(
         self, hq: Any, method: str, subject_id: str, request: query.QueryRequest, window: query.Window
@@ -267,8 +298,11 @@ class HealthIndicatorsService(RecordTool):
         if method == "catalog":
             cap = {"cap": self._catalog_cap} if self._catalog_cap else {}
             return await awaited(hq.catalog(subject_id, window if dated else None, **cap))
+        # Passed only when asked, so a store written before the filter existed
+        # still answers a call without one.
+        flagged = {"flagged_only": True} if request.flagged else {}
         if method == "readings":
-            return await awaited(hq.readings(subject_id, sel, window, limit=self._row_cap))
+            return await awaited(hq.readings(subject_id, sel, window, limit=self._row_cap, **flagged))
         if method == "buckets":
             return await awaited(hq.buckets(subject_id, sel, window, resolution=request.view, limit=self._bucket_cap))
         if method == "trend":
@@ -289,7 +323,7 @@ class HealthIndicatorsService(RecordTool):
                                           value_max=request.value_max))
             return [_unbanded(r) if _in_pieces(r) else r for r in rows]
         if method == "latest":
-            return await awaited(hq.latest(subject_id, sel, window))
+            return await awaited(hq.latest(subject_id, sel, window, **flagged))
         raise ValueError(f"no leaf for method {method!r}")
 
 
@@ -336,6 +370,7 @@ def _envelope_for(
     row_cap: int = query.ROW_CAP,
     outside: str = "",
     elsewhere: Sequence[Mapping[str, Any]] = (),
+    unflagged: Sequence[Mapping[str, Any]] = (),
 ) -> tools.Envelope:
     """The tool's answer: the rows, what they cover, what a reader must know
     to read them right, and what to ask next."""
@@ -355,7 +390,7 @@ def _envelope_for(
     if truncated and method == "buckets":
         cut = _cut_note(request.view, rows, bucket_cap)
     elif truncated and method == "readings":
-        cut = _raw_cut_note(rows, row_cap)
+        cut = _raw_cut_note(rows, row_cap, flagged=request.flagged)
     elif truncated and method == "trend":
         cut = _trend_cut_note(rows)
     meta = tools.Meta(
@@ -371,10 +406,12 @@ def _envelope_for(
     # A note names a series as the table does (`query.shown_names`).
     names = query.shown_names(rows)
     assumptions = [
-        *_coverage_notes(window, rows, dated=dated, outside=outside, elsewhere=elsewhere, fell_back=fell_back),
+        *_coverage_notes(window, rows, dated=dated, outside=outside, elsewhere=elsewhere, fell_back=fell_back,
+                         named=request.selection.kind != "catalog"),
+        *(_flag_notes(request, window, unflagged, dated=dated) if request.flagged and method != "catalog" else ()),
         *(_trend_notes(rows, names, unavailable) if method == "trend" and rows else ()),
         *_reading_notes(method, request, rows, names),
-        *_record_notes(rows, names, semantics, elsewhere),
+        *_record_notes(rows, names, semantics, absence=not elsewhere and not (request.flagged and method != "catalog")),
     ]
     status = tools.STATUS_PARTIAL if truncated or unavailable else tools.STATUS_OK
     return tools.Envelope(
@@ -383,12 +420,13 @@ def _envelope_for(
         meta=meta,
         provenance={str(r.get("indicator") or ""): str(r.get("provenance") or "measured") for r in rows},
         assumptions=tuple(assumptions),
-        next_steps=_next_steps(method, rows, elsewhere, truncated=truncated, unavailable=unavailable),
+        next_steps=_next_steps(method, rows, elsewhere or unflagged, truncated=truncated, unavailable=unavailable,
+                               flagged=request.flagged),
     )
 
 
 def _coverage_notes(window: query.Window, rows: Sequence[Mapping[str, Any]], *, dated: bool, outside: str,
-                    elsewhere: Sequence[Mapping[str, Any]], fell_back: bool) -> list[str]:
+                    elsewhere: Sequence[Mapping[str, Any]], fell_back: bool, named: bool) -> list[str]:
     """What the answer covers: the window as it was read, indicators outside
     it or elsewhere in the record, and the whole record when nothing matched."""
     notes: list[str] = []
@@ -399,12 +437,45 @@ def _coverage_notes(window: query.Window, rows: Sequence[Mapping[str, Any]], *, 
     if elsewhere:
         notes.append(_elsewhere_note(elsewhere, window))
     if fell_back:
-        notes.append("no indicator matched those terms; this is what this person has on file")
+        missed = ("no indicator matched those terms" if named else
+                  "nothing was recorded between {} and {}".format(*_window_bounds(window)) if dated else
+                  "nothing is recorded")
+        notes.append(f"{missed}; this is what this person has on file")
         # A window outside the record answers nothing, and the model used today's date for a
         # record that ended months ago: one note with the real span saves that round trip.
         if dated:
             notes.extend(_span_note(window, rows))
     return notes
+
+
+def _flag_notes(request: query.QueryRequest, window: query.Window, unflagged: Sequence[Mapping[str, Any]], *,
+                dated: bool) -> list[str]:
+    """What a `flagged_only` answer lists and, when it lists nothing, the
+    readings it looked at: an empty table alone read as nothing on file."""
+    kept = "most recent readings" if request.method == "latest" else "readings"
+    notes = [_FLAG_NOTE.format(rows=kept)]
+    if not unflagged:
+        return notes
+    if request.selection.kind == "catalog":
+        reported = sum(1 for r in unflagged if r.get("provenance") == tools.PROVENANCE_REPORTED)
+        total = max(int(r.get("total") or 0) for r in unflagged) or len(unflagged)
+        read = f"the {total - reported} measured indicator(s) on file"
+    else:
+        names = query.shown_names(unflagged)
+        read = "; ".join(f"{query.shown_name(r, names)} ({r.get('count')} from {r.get('first_date')} to {r.get('last_date')})"
+                         for r in unflagged)
+    if not dated:
+        return [f"0 {kept} have a flag among {read}", *notes]
+    bounds = _window_bounds(window)
+    span = "between {} and {}".format(*bounds)
+    if bounds != _window_days(window):
+        # `unflagged` counts whole days (`_window_clause`), so its readings are
+        # not all inside a window that has clock times, and one of the others
+        # may have a flag.
+        note = (f"0 {kept} have a flag {span}. At any time on those days the record holds {read}; a reading outside "
+                "those hours was not checked for a flag")
+        return [note, *notes]
+    return [f"0 {kept} have a flag among {read} {span}", *notes]
 
 
 def _span_note(window: query.Window, rows: Sequence[Mapping[str, Any]]) -> list[str]:
@@ -449,8 +520,8 @@ def _trend_notes(rows: Sequence[Mapping[str, Any]], names: Mapping[Any, str], un
 
 def _reading_notes(method: str, request: query.QueryRequest, rows: Sequence[Mapping[str, Any]],
                    names: Mapping[Any, str]) -> list[str]:
-    """How the rows were read: a view or a band that was not applied, values
-    kept in another unit, and what one day's value is."""
+    """How the rows were read: a view, a band or a flag filter that was not
+    applied, values kept in another unit, and what one day's value is."""
     notes: list[str] = []
     if method == "catalog" and request.view_unapplied:
         notes.append(
@@ -471,20 +542,25 @@ def _reading_notes(method: str, request: query.QueryRequest, rows: Sequence[Mapp
         notes.append(
             f"value_min/value_max were not applied: view={request.view} returns readings as they are; "
             "view=stats counts them (count_in_range, days_in_range)")
+    if request.flag_unapplied:
+        notes.append(
+            f"flagged_only was not applied: view={request.view} combines readings, which can each have a range of "
+            "their own; view=latest and view=raw keep the flagged ones")
     if method == "buckets" and request.view in ("day", "week", "month"):
         notes.append(_DAY_VALUE_NOTE)
     return notes
 
 
-def _record_notes(rows: Sequence[Mapping[str, Any]], names: Mapping[Any, str], semantics: str,
-                  elsewhere: Sequence[Mapping[str, Any]]) -> list[str]:
+def _record_notes(rows: Sequence[Mapping[str, Any]], names: Mapping[Any, str], semantics: str, *,
+                  absence: bool) -> list[str]:
     """What the record says about its own rows: days padded, what an absence
     means, how to cite, and readings not verified, transcribed or told."""
     notes: list[str] = []
     if semantics == query.SEMANTICS_DATE_PADDED:
         notes.append("some rows predate the stored local day; their window is padded a day each way")
-    if not elsewhere:
-        # "never recorded" is false of a series the record holds elsewhere.
+    if absence:
+        # "never recorded" is false of a series the record holds elsewhere,
+        # and of one a `flagged_only` answer leaves out.
         notes.append(_ABSENCE_NOTE)
     if any(r.get("rid") for r in rows):
         notes.append(RID_NOTE)
@@ -505,20 +581,22 @@ def _record_notes(rows: Sequence[Mapping[str, Any]], names: Mapping[Any, str], s
     return notes
 
 
-def _next_steps(method: str, rows: Sequence[Mapping[str, Any]], elsewhere: Sequence[Mapping[str, Any]], *,
-                truncated: bool, unavailable: bool) -> tuple[str, ...]:
+def _next_steps(method: str, rows: Sequence[Mapping[str, Any]], held: Sequence[Mapping[str, Any]], *,
+                truncated: bool, unavailable: bool, flagged: bool = False) -> tuple[str, ...]:
     """What to do next, and never something the next call would refuse or
     answer the same way: stats with no names is this catalogue again, so
-    "ask for stats" is not advice there."""
+    "ask for stats" is not advice there, nor on a cut `flagged_only` answer,
+    whose filter stats does not take. `held` is what an empty answer says the
+    record holds instead."""
     steps: list[str] = []
     if method == "catalog":
         steps.append(tools.NEXT_USE_INDICATORS)
         if truncated:
             steps.append(tools.NEXT_NARROW_WINDOW)
-    elif not rows and not elsewhere:
+    elif not rows and not held:
         steps.append(tools.NEXT_PICK_FROM_CATALOG)
     elif truncated:
-        steps.extend((tools.NEXT_NARROW_WINDOW, tools.NEXT_VIEW_STATS))
+        steps.extend((tools.NEXT_NARROW_WINDOW,) if flagged else (tools.NEXT_NARROW_WINDOW, tools.NEXT_VIEW_STATS))
     if unavailable:
         steps.append(tools.NEXT_VIEW_STATS)
     return tuple(dict.fromkeys(steps))
@@ -569,7 +647,7 @@ def _cut_note(view: str, rows: Sequence[Mapping[str, Any]], cap: int) -> str:
     return f"Only part of the data is shown: the latest {cap} {view} points per indicator{span}. Earlier data {_NOT_MISSING}.{rest}"
 
 
-def _raw_cut_note(rows: Sequence[Mapping[str, Any]], cap: int) -> str:
+def _raw_cut_note(rows: Sequence[Mapping[str, Any]], cap: int, *, flagged: bool = False) -> str:
     """The same for raw rows, cut at `cap` per indicator, newest first.
 
     `raw` is the third of `query.SUBDAY_VIEWS` and the schema's DEFAULT: a
@@ -577,15 +655,18 @@ def _raw_cut_note(rows: Sequence[Mapping[str, Any]], cap: int) -> str:
     `ROW_CAP` (50), and the day before the oldest one shown is still THAT
     SAME DAY. `end` one minute before it, not the day before, is what
     reaches the rest (#303); `view=day`/`view=stats` answer a different
-    question (a value per day, or a summary), not more individual readings."""
+    question (a value per day, or a summary), not more individual readings.
+    With `flagged_only` neither is offered: they would answer over every
+    reading, not the flagged ones that were cut."""
     cut = _cut_indicators(rows)
     times = sorted(str(r.get("time") or "") for r in rows if r.get("time") and str(r.get("indicator") or "") in cut)
-    ways = ["view=day", "view=stats"]
+    ways = [] if flagged else ["view=day", "view=stats"]
     if times and (before := _minute_before(times[0][:16])):
         ways.append(f"end={before}")
     span = f", {times[0][:16]} to {times[-1][:16]}" if times else ""
-    return (f"Only part of the data is shown: the latest {cap} readings per indicator{span}. "
-            f"Older data {_NOT_MISSING}. For it, call again with {' or with '.join(ways)}.")
+    rest = f" For it, call again with {' or with '.join(ways)}." if ways else ""
+    return (f"Only part of the data is shown: the latest {cap} {'flagged ' if flagged else ''}readings per "
+            f"indicator{span}. Older data {_NOT_MISSING}.{rest}")
 
 
 def _pieces_codes() -> frozenset[str]:
@@ -672,15 +753,24 @@ def _window_days(window: query.Window) -> tuple[str, str]:
     return first_day, last_day
 
 
+def _window_bounds(window: query.Window) -> tuple[str, str]:
+    """`_window_days` as a note prints them: a bound that has a clock time
+    (`query.SUBDAY_VIEWS`) keeps it. Printed as days, a glucose of 9.5 at
+    08:00 and an empty 10:00 to 11:00 answered "0 readings" for that day."""
+    first_day, last_day = _window_days(window)
+    return (window.start if len(window.start) == 16 else first_day,
+            window.end if len(window.end) == 16 else last_day)
+
+
 def _elsewhere_note(stats: Sequence[Mapping[str, Any]], window: query.Window) -> str:
     """The answer to a window that holds none of the readings the selection
     matched: zero, and where the readings are, so "none last week" is not
     read as "none ever"."""
-    first_day, last_day = _window_days(window)
+    first, last = _window_bounds(window)
     names = query.shown_names(stats)
     held = "; ".join(f"{query.shown_name(r, names)} has {r.get('count')} from {r.get('first_date')} to {r.get('last_date')}"
                      for r in stats)
-    return (f"0 readings between {first_day} and {last_day}. The record does hold these indicators, all outside "
+    return (f"0 readings between {first} and {last}. The record does hold these indicators, all outside "
             f"this window: {held}. The answer for this window is that it has none; to read them, call again "
             "with dates inside those spans")
 

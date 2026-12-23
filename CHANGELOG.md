@@ -19,8 +19,42 @@
   key, `mirobody doctor` names `qwen-utils / qwen4-35b-a3b` for vision and
   text, and `mirobody doctor --probe` passes both (2026-12-21).
 
+### Added
+
+- **`query_health_indicators` can keep only the readings that are out of
+  range (#480).** "Which of my lab results are outside the reference range"
+  took the catalogue, then `view="latest"` with every name, then a table the
+  model filtered by `flag` itself: 4 to 11 model rounds with a small model,
+  and one answer listed a reading inside its own printed range. The new
+  `flagged_only` works on `raw` and `latest`, before the 50-row cap, and with
+  no names it reads the whole record, so the question is one call:
+  `view="latest", flagged_only=true`. `latest` still means the most recent
+  reading: an indicator back in range is left out, and `raw` lists the
+  earlier ones. The answer says that an indicator it does not list may have
+  been recorded with no range, and when nothing is flagged it names what it
+  read. Other views say the filter was not applied. How to tell: ask an MCP
+  client for that call on a record with one reading outside its printed
+  range; it returns that row and no catalogue. Reported by @saltyfishtree.
+
 ### Fixed
 
+- **An empty window with clock times no longer answers for the whole day.**
+  `view=raw`, `minute` and `hour` take `start`/`end` with a time of day, and
+  a call that found nothing named only the days: with a glucose out of range
+  at 08:00, a question about 10:00 to 11:00 was answered "0 readings between
+  2026-01-03 and 2026-01-03", and with `flagged_only` that none of that day's
+  readings had a flag. The note now gives the times that were read, and with
+  `flagged_only` says that a reading outside them was not checked. How to
+  tell: ask `view=raw` for an hour that holds no reading, on a day that has
+  one.
+
+- **The readings tool no longer tells a model it has no reference ranges
+  (#480).** Its description said not to use it "for general medical knowledge
+  or reference ranges", so a model opened the person's original files for a
+  range the `ref` column already carries and compared the values again. It now
+  excludes only general medical knowledge, such as typical reference values,
+  and says that `ref` is the printed range and `flag` already judges each
+  reading against it. How to tell: the tool's description in `tools/list`.
 - **A tool a deployment adds reads as the signed-in account, whatever the
   model sends (#483).** The agent bound a tool's `user_info` with
   `functools.partial`, which only sets a default: a `user_info` among the
