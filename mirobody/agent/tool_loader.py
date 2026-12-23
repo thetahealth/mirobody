@@ -2,7 +2,6 @@
 agent, each bound to the record the turn reads."""
 
 import asyncio
-import functools
 import inspect
 import logging
 
@@ -81,15 +80,24 @@ _ENVELOPE_TOOLS = frozenset({query.TOOL_NAME, meds.TOOL_NAME, genetics.TOOL_NAME
                             pharmacogenomics.TOOL_NAME})
 
 
-def _as_coroutine(func, is_async: bool):
+def _as_coroutine(func, is_async: bool, injected: dict | None = None):
     """Any tool as one coroutine that drops what it cannot accept (LangGraph
     passes extras such as ``context``). A sync tool, which only a plugin can
     ship (the seven shipped tools are async), runs in a thread, as LangChain
-    ran a ``func=`` tool: it must not block the event loop."""
+    ran a ``func=`` tool: it must not block the event loop.
+
+    ``injected`` is what the server supplies (``user_info``), written over the
+    model's arguments, as `mcp.tool.call_tool` writes it. Bound with
+    ``functools.partial`` it was only a default: a plugin's tool loaded for
+    account 1 and called with a ``user_info`` naming account 2 ran as account 2
+    (2026-12-23, `mirobody/tests/test_tool_caller_identity.py`)."""
     valid, takes_kwargs = _accepted_params(func)
 
     async def run(**kwargs):
-        kwargs = _filtered(kwargs, valid, takes_kwargs)
+        # Dropped even with nothing to inject: a tool whose `user_info` has no
+        # annotation is not marked as needing the caller, and still accepts it.
+        kwargs.pop("user_info", None)
+        kwargs = {**_filtered(kwargs, valid, takes_kwargs), **(injected or {})}
         if is_async:
             return await func(**kwargs)
         return await asyncio.to_thread(func, **kwargs)
@@ -189,15 +197,14 @@ async def load_global_tools(
                 if callable(available) and not available():
                     continue
 
-                # Get original function for async check (before partial wrapping)
+                # The loaded function before it is wrapped: the envelope adapter
+                # below needs the bound method itself.
                 original_func = tool_func
-                
-                # Inject user_info if required by the tool
-                if requires_auth:
-                    tool_func = functools.partial(tool_func, user_info=user_info)
-                    logger.debug(f"Tool {tool_name} requires auth, injected user_info via partial")
-                
-                tool_func = _as_coroutine(tool_func, inspect.iscoroutinefunction(original_func))
+
+                # The caller is written over the model's arguments, not bound
+                # as a default the model can replace (`_as_coroutine`).
+                injected = {"user_info": user_info} if requires_auth else None
+                tool_func = _as_coroutine(tool_func, inspect.iscoroutinefunction(original_func), injected)
                 
                 # The MCP schema (enums, bounds, defaults) reaches the chat model
                 # as-is (langchain-core accepts a JSON-Schema dict as args_schema).
