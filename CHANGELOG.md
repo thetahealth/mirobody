@@ -45,7 +45,23 @@
   excludes only general medical knowledge, such as typical reference values,
   and says that `ref` is the printed range and `flag` already judges each
   reading against it. How to tell: the tool's description in `tools/list`.
-
+- **A tool a deployment adds reads as the signed-in account, whatever the
+  model sends (#483).** The agent bound a tool's `user_info` with
+  `functools.partial`, which only sets a default: a `user_info` among the
+  model's arguments replaced it, so a plugin's tool that trusts
+  `user_info["user_id"]` could be made to read another account's record.
+  `user_info` was never in the schema the model sees, but nothing refused an
+  argument the schema does not name. The agent now writes the caller over the
+  model's arguments, as the MCP surface (`call_tool`) already did. A tool whose
+  `user_info` has no type annotation is not given the caller on either surface;
+  the agent now drops the model's value there too, where MCP refuses the call.
+  The four shipped record tools were not affected, since a second `user_info`
+  made them raise. It was reproduced with a constructed tool call; no model was
+  asked to send one. A deployment that runs its own tools on the shipped
+  agent should upgrade. How to tell:
+  `mirobody/tests/test_tool_caller_identity.py` loads a tool for account 1,
+  calls it with a `user_info` naming account 2, and gets account 1
+  (2026-12-23).
 - **The agent runs on Gemini 4 over an OpenAI-compatible endpoint (#475).** With an
   `llm_type: openai` or `openrouter` entry whose model is a Gemini 4 model,
   every agent request failed before the model answered. deepagents' `glob`
