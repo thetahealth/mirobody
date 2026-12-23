@@ -576,6 +576,83 @@ async def test_a_readings_flag_judges_the_stored_value_not_the_extractors_opinio
     assert triglyceride_export == {"mg/dL": "high", "g/L": ""}
 
 
+async def test_flagged_only_keeps_exactly_the_rows_the_flag_column_marks(database):
+    """`_FLAGGED` (SQL) and `_flag_of` (Python) are one rule written twice, so
+    one set of rows goes through both: every branch, with a printed flag the
+    row's own numbers contradict, a comparator, one-sided ranges, a value on
+    its bound, a qualitative result, and no range at all (#480)."""
+    from mirobody.collect import observations
+    from mirobody.collect.query import PostgresHealthQuery
+    from mirobody.kernel import query
+
+    cases = [  # value, range, printed flag, expected flag
+        ("5.6", "3.9-6.1", "", ""), ("5.6", "3.9-6.1", "high", ""), ("9.2", "3.9-6.1", "", "high"),
+        ("9.2", "3.9-6.1", "low", "high"), ("2.9", "3.9-6.1", "", "low"), ("6.1", "3.9-6.1", "", ""),
+        ("6.0", "<5.2", "", "high"), ("3.0", "<5.2", "", ""), ("30", ">40", "", "low"), ("50", ">40", "", ""),
+        ("<0.5", "1.0-3.0", "", ""), ("<0.5", "1.0-3.0", "low", "low"), ("7.7", "", "", ""),
+        ("7.7", "", "high", "high"), ("Positive", "Negative", "high", "high"), ("Negative", "Negative", "", ""),
+    ]
+    report = await observations.ingest("1", [
+        observations.Draft(name_text=f"Synthetic marker {i}", value_text=value, unit_text="", ref_text=ref,
+                           flag_text=flag, observed_start=datetime(2026, 1, 1, tzinfo=UTC))
+        for i, (value, ref, flag, _) in enumerate(cases)
+    ], observations.Provenance("lab-report", "file", "th_files:synthetic-flags"), user_tz="UTC")
+    assert report.inserted == len(cases)
+
+    hq, window = PostgresHealthQuery(), query.Window(0, 0, "UTC")
+    everything = query.Selection(indicators=tuple(f"Synthetic marker {i}" for i in range(len(cases))))
+    flags = {r["indicator"]: r["flag"] for r in await hq.readings("1", everything, window, limit=5)}
+    assert flags == {f"Synthetic marker {i}": case[3] for i, case in enumerate(cases)}
+    marked = {name: flag for name, flag in flags.items() if flag}
+    for sel in (everything, query.Selection()):
+        for rows in (await hq.readings("1", sel, window, limit=5, flagged_only=True),
+                     await hq.latest("1", sel, window, flagged_only=True)):
+            assert {r["indicator"]: r["flag"] for r in rows} == marked, sel.kind
+    # Unfiltered, nothing selected is still nothing: the catalogue answers it.
+    assert await hq.readings("1", query.Selection(), window, limit=5) == []
+    assert await hq.readings("2", query.Selection(), window, limit=5, flagged_only=True) == []
+
+
+async def test_flagged_only_reads_past_the_cap_and_never_answers_now_with_then(database):
+    """Two ways a filter in the wrong place answers wrong: after the
+    per-indicator cap, a series whose newest readings are in range has never
+    been out of it; before the newest reading is picked, `latest` reports a
+    cholesterol that is back in range as out of range today (#480)."""
+    from mirobody.agent.tools.health_indicators_service import HealthIndicatorsService
+    from mirobody.collect import observations
+    from mirobody.collect.query import PostgresHealthQuery
+
+    def draft(name, value, day):
+        return observations.Draft(name_text=name, value_text=value, unit_text="mmol/L", ref_text="1.0-3.0",
+                                  observed_start=datetime(2026, 1, day, tzinfo=UTC))
+
+    report = await observations.ingest("1", [
+        *(draft("Synthetic recovered", "9.0" if day <= 2 else "2.0", day) for day in range(1, 8)),
+        draft("Synthetic risen", "2.0", 1), draft("Synthetic risen", "8.0", 2),
+        draft("Synthetic steady", "2.0", 1),
+    ], observations.Provenance("lab-report", "file", "th_files:synthetic-cap"), user_tz="UTC")
+    assert report.inserted == 10
+
+    service = HealthIndicatorsService(PostgresHealthQuery(), row_cap=3)
+    user = {"user_id": "1"}
+    now = await service.envelope(user, view="latest", flagged_only=True)
+    assert [(r["indicator"], r["value"], r["flag"]) for r in now.data] == [("Synthetic risen", "8.0", "high")]
+
+    ever = await service.envelope(user, view="raw", flagged_only=True)
+    assert [(r["indicator"], r["date"]) for r in ever.data] == [
+        ("Synthetic recovered", "2026-01-02"), ("Synthetic recovered", "2026-01-01"), ("Synthetic risen", "2026-01-02")]
+    # `total` counts flagged readings, so an answer that holds them all is not cut.
+    assert {r["indicator"]: r["total"] for r in ever.data} == {"Synthetic recovered": 2, "Synthetic risen": 1}
+    assert not ever.meta.truncated
+
+    none = await service.envelope(user, indicators=["Synthetic steady"], flagged_only=True)
+    assert none.data == [] and any(a.startswith("0 readings have a flag among Synthetic steady (1 from")
+                                   for a in none.assumptions)
+    quiet = await service.envelope(user, view="latest", flagged_only=True, start="2026-01-03", end="2026-01-07")
+    assert quiet.data == [] and any("among the 1 measured indicator(s) on file between 2026-01-03 and 2026-01-07" in a
+                                    for a in quiet.assumptions)
+
+
 async def test_stats_and_trend_say_when_a_series_prints_more_than_one_range(database):
     """Public feedback: a trend across hospitals can ignore differing
     reference ranges, the same value in range at one and out of it at

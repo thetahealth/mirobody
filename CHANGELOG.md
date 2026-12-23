@@ -19,7 +19,32 @@
   key, `mirobody doctor` names `qwen-utils / qwen4-35b-a3b` for vision and
   text, and `mirobody doctor --probe` passes both (2026-12-21).
 
+### Added
+
+- **`query_health_indicators` can keep only the readings that are out of
+  range (#480).** "Which of my lab results are outside the reference range"
+  took the catalogue, then `view="latest"` with every name, then a table the
+  model filtered by `flag` itself: 4 to 11 model rounds with a small model,
+  and one answer listed a reading inside its own printed range. The new
+  `flagged_only` works on `raw` and `latest`, before the 50-row cap, and with
+  no names it reads the whole record, so the question is one call:
+  `view="latest", flagged_only=true`. `latest` still means the most recent
+  reading: an indicator back in range is left out, and `raw` lists the
+  earlier ones. The answer says that an indicator it does not list may have
+  been recorded with no range, and when nothing is flagged it names what it
+  read. Other views say the filter was not applied. How to tell: ask an MCP
+  client for that call on a record with one reading outside its printed
+  range; it returns that row and no catalogue. Reported by @saltyfishtree.
+
 ### Fixed
+
+- **The readings tool no longer tells a model it has no reference ranges
+  (#480).** Its description said not to use it "for general medical knowledge
+  or reference ranges", so a model opened the person's original files for a
+  range the `ref` column already carries and compared the values again. It now
+  excludes only general medical knowledge, such as typical reference values,
+  and says that `ref` is the printed range and `flag` already judges each
+  reading against it. How to tell: the tool's description in `tools/list`.
 
 - **The agent runs on Gemini 4 over an OpenAI-compatible endpoint (#475).** With an
   `llm_type: openai` or `openrouter` entry whose model is a Gemini 4 model,
