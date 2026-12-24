@@ -21,6 +21,18 @@
 
 ### Fixed
 
+- **A tool answer with `data` and other keys reaches an MCP client whole
+  (#486).** `_tool_result` sent `data` alone for any dict that had a `data`
+  key, so `status`, `next_cursor` and `assumptions` were dropped from
+  `content` and `structuredContent`: a truncated page read as complete, a
+  client could not ask for the next page, and an empty `data` with its reason
+  read as `[]`. Only the `{"success", "data"}` wrapper, where `data` is the
+  whole answer, is now unwrapped; any other dict goes out whole, as a dict
+  without a `data` key already did. The nine shipped tools are unchanged.
+  How to tell: a tool answering `{"status": "partial", "data": [...],
+  "next_cursor": "o:1"}` over `/mcp` returns all three keys in
+  `structuredContent`.
+
 - **A tool a deployment adds reads as the signed-in account, whatever the
   model sends (#483).** The agent bound a tool's `user_info` with
   `functools.partial`, which only sets a default: a `user_info` among the
