@@ -483,6 +483,23 @@ def load_tools_from_directories(dirs: list[str]) -> tuple[dict, list]:
 
 #-----------------------------------------------------------------------------
 
+def _names_with_default(instance) -> set[str]:
+    """The parameters of a bound tool function that carry a default of their own.
+
+    `inspect.signature` on a bound method leaves out `self`. A callable with no
+    readable signature has none, and its names are seeded as before.
+    """
+    try:
+        signature = inspect.signature(instance)
+    except (TypeError, ValueError):
+        return set()
+    return {
+        name for name, param in signature.parameters.items()
+        if param.default is not inspect.Parameter.empty
+    }
+
+#-----------------------------------------------------------------------------
+
 async def call_tool(tools: dict, tool_name: str, arguments: dict | None = None, user_id: str = ""):
     """Invoke one loaded tool by name.
 
@@ -512,9 +529,16 @@ async def call_tool(tools: dict, tool_name: str, arguments: dict | None = None, 
     #-----------------------------------------------------
     # Prepare arguments.
 
-    kwargs = tool["parameters"].copy() if "parameters" in tool else {}
+    # The allowlist is seeded with None, but a seeded None is passed explicitly
+    # and overrides the function's own default, so a parameter the caller left
+    # out ran `limit + 1` on None. Seed only the names the function gives no
+    # default: `**kwargs` contracts (declared `input_schema`) have none, so they
+    # still arrive as None.
+    allowed = tool["parameters"] if "parameters" in tool else {}
+    defaulted = _names_with_default(tool["instance"])
+    kwargs = {name: None for name in allowed if name not in defaulted}
     if arguments:
-        unknown = [k for k in arguments if k not in kwargs]
+        unknown = [k for k in arguments if k not in allowed]
         if unknown:
             # `user_info` is INJECTED below from the caller's JWT and kept out
             # of the generated inputSchema for that reason. Listing it here
@@ -524,7 +548,7 @@ async def call_tool(tools: dict, tool_name: str, arguments: dict | None = None, 
             # (injection happens after `arguments` is applied, so a supplied
             # value is overwritten), but it is a round trip the schema never
             # invited.
-            accepted = ", ".join(sorted(k for k in kwargs if k != "user_info")) or "(none)"
+            accepted = ", ".join(sorted(k for k in allowed if k != "user_info")) or "(none)"
             error = (
                 f"Unknown argument(s) for {tool_name}: {', '.join(sorted(unknown))}. "
                 f"Accepted: {accepted}."
