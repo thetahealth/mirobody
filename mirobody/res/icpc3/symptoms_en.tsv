@@ -133,6 +133,7 @@ winded	RS02
 chesty cough	RS07
 tickly cough	RS07
 coughing	RS07
+coughing up phlegm	RS07
 stuffy nose	RS09
 blocked up nose	RS09
 runny nose	RS09
@@ -142,7 +143,6 @@ scratchy throat	RS12
 lost my voice	RS13
 croaky voice	RS13
 coughing up blood	RS14
-coughing up phlegm	RS15
 phlegm	RS15
 hiccups	RS99.00
 # ── skin ──────────────────────────────────────────────────────────────────

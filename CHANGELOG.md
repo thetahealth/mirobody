@@ -21,6 +21,14 @@
 
 ### Fixed
 
+- **A cough that brings up phlegm is coded as a cough (#491).** `咳痰` and
+  `coughing up phlegm` resolved to RS15, abnormal sputum, while `咳嗽` resolved
+  to RS07, so one complaint became two symptoms in a record. ICPC-3 excludes
+  "cough with sputum" from RS15 and lists "moist cough" under RS07. Phrases
+  that name only the sputum (`痰多`, `phlegm`) stay on RS15. Entries already
+  stored as RS15 for these two phrases change after `mirobody recode`. How to
+  tell: `mirobody/tests/test_icpc3_productive_cough.py` holds both sides
+  (2026-12-25).
 - **A tool a deployment adds reads as the signed-in account, whatever the
   model sends (#483).** The agent bound a tool's `user_info` with
   `functools.partial`, which only sets a default: a `user_info` among the

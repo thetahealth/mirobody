@@ -343,6 +343,7 @@ surface	code	note
 睡眠呼吸暂停	RS06.00
 咳嗽	RS07
 干咳	RS07
+咳痰	RS07
 流鼻血	RS08
 鼻出血	RS08
 打喷嚏	RS09
@@ -363,7 +364,6 @@ surface	code	note
 咯血	RS14
 痰中带血	RS14
 痰多	RS15
-咳痰	RS15
 胸闷	RS99	chest tightness, an RS99 inclusion; 心口疼 is the cardiac reading
 呃逆	RS99.00
 # ── S: skin ───────────────────────────────────────────────────────────────
