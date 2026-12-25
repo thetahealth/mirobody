@@ -21,6 +21,14 @@
 
 ### Fixed
 
+- **A cough that brings up phlegm is coded as a cough (#491).** `咳痰` and
+  `coughing up phlegm` resolved to RS15, abnormal sputum, while `咳嗽` resolved
+  to RS07, so one complaint became two symptoms in a record. ICPC-3 excludes
+  "cough with sputum" from RS15 and lists "moist cough" under RS07. Phrases
+  that name only the sputum (`痰多`, `phlegm`) stay on RS15. Entries already
+  stored as RS15 for these two phrases change after `mirobody recode`. How to
+  tell: `mirobody/tests/test_icpc3_productive_cough.py` holds both sides
+  (2026-12-25).
 - **Apple Health glucose in mmol/L is imported (#489).** HealthKit puts
   glucose's molar mass inside the unit, `mmol<180.1558800000541>/L`, and the
   Apple decoder skipped every record written that way, from `export.zip` and
