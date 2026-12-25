@@ -266,6 +266,13 @@ termination issue in 0.34.1 and later
 ([issue](https://github.com/ollama/ollama/issues/18609)); keep document OCR on
 llama.cpp while that issue remains.
 
+For [Rapid-MLX](https://github.com/raullenchai/Rapid-MLX), an MLX model server
+for Apple silicon, start it on the host with
+`rapid-mlx serve qwen3.5-4b-4bit` (it listens on port 8000) and set
+`LOCAL_BASE_URL=http://host.docker.internal:8000/v1` and
+`LOCAL_MODEL=qwen3.5-4b-4bit`. Leave `LOCAL_OCR_BASE_URL` on llama.cpp's
+address to keep GLM-OCR for documents.
+
 <a id="the-document-reader"></a>
 <a id="what-each-model-can-read-in-a-photo"></a>
 <a id="things-that-behave-differently-from-a-hosted-model"></a>

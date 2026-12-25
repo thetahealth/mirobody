@@ -186,6 +186,8 @@ LOCAL_OCR_MODEL=glm-ocr
 Ollama を使う場合は、Mirobody のプロンプトで `exceed_context_size_error` にならないよう、
 `ollama serve` の前に `OLLAMA_CONTEXT_LENGTH=65536` を設定してください。Ollama の `glm-ocr` には 0.34.1 以降で既知の終了処理の問題があり（[issue](https://github.com/ollama/ollama/issues/18609)）、この問題が残っている間は文書の OCR を llama.cpp 側にとどめてください。
 
+[Rapid-MLX](https://github.com/raullenchai/Rapid-MLX)（Apple シリコン向けの MLX モデルサーバー）を使う場合は、ホストで `rapid-mlx serve qwen3.5-4b-4bit` を起動し（ポート 8000 で待ち受けます）、`LOCAL_BASE_URL=http://host.docker.internal:8000/v1` と `LOCAL_MODEL=qwen3.5-4b-4bit` を設定してください。`LOCAL_OCR_BASE_URL` は llama.cpp のアドレスのままにすると、文書は引き続き GLM-OCR が読み取ります。
+
 <a id="the-document-reader"></a>
 <a id="what-each-model-can-read-in-a-photo"></a>
 <a id="things-that-behave-differently-from-a-hosted-model"></a>
