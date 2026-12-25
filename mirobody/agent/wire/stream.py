@@ -5,8 +5,9 @@ rather than taking `events_bridge`'s finished events:
 
 * only the ``model`` and ``tools`` nodes are user-visible, so a
   summarisation-internal model call never reaches a client;
-* a tool result's content passes through VERBATIM, multimodal blocks
-  included, with the status read off its artifact rather than off its text;
+* a tool result keeps multimodal block metadata with inline base64 media
+  stripped before streaming or persisting (the model still sees the original
+  `ToolMessage`), with the status read off its artifact rather than off its text;
 * ordinary text is classified only when its model step completes, so tool
   narration never becomes an answer. Native reasoning still streams at once.
 
@@ -28,6 +29,7 @@ from .events_bridge import (
     is_tool_message,
     result_status,
     content_text,
+    strip_inline_media,
     tool_call_events,
 )
 from mirobody.agent.models.usage import UsageAccumulator
@@ -179,10 +181,11 @@ class TurnStream:
                     if message.tool_call_id in self._result_ids:
                         continue
                     self._result_ids.add(message.tool_call_id)
+                    cleaned = strip_inline_media(message.content)
                     logger.info("[Tool Result] trace_id=%s tool_id=%s result_len=%d",
-                                trace_id, message.tool_call_id, len(str(message.content)))
+                                trace_id, message.tool_call_id, len(str(cleaned)))
                     yield {"type": TOOL_RESULT, "tool_call_id": message.tool_call_id,
-                           "content": message.content, **result_status(message)}
+                           "content": cleaned, **result_status(message)}
 
     def blocks(self, stream_type: str, stream_event: Any,
                trace_id: str | None = None) -> Iterator[dict[str, Any]]:
