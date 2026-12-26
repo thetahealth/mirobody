@@ -268,6 +268,7 @@ UCUM_FAMILY: dict[str, str] = {
     "U/mL":     "CCnc",
     "mU/L":     "CCnc",
     "mU/mL":    "CCnc",
+    "uU/mL":    "CCnc",
     "kU/L":     "CCnc",
     "kat/L":    "CCnc",   # katal per litre (SI enzyme unit)
     "mkat/L":   "CCnc",
@@ -544,6 +545,7 @@ AMBIGUOUS_UNITS: dict[str, frozenset[str]] = {
     "U/mL":  frozenset({"CCnc", "ACnc"}),
     "mU/L":  frozenset({"CCnc", "ACnc"}),
     "mU/mL": frozenset({"CCnc", "ACnc"}),
+    "uU/mL": frozenset({"CCnc", "ACnc"}),     # insulin and TSH as printed
     "kU/L":  frozenset({"CCnc", "ACnc"}),
     # The reverse case: a report prints enzyme activity as `IU/L`, the old name
     # for the same µmol/min unit, and LOINC files every enzyme under CCnc. A
