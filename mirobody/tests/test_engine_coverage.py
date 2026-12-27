@@ -1916,6 +1916,8 @@ def test_fibrinogen_and_hs_crp_spellings(term: str, value: str, unit: str, loinc
     [
         ("CRP", "0.5", "mg/L", "1988-5"),
         ("Fibrinogen [Mass/volume] in Blood by calculation", "3.1", "g/L", "97016-0"),
+        ("Fibrinogen (calculated)", "3.1", "g/L", "97016-0"),
+        ("Fibrinogen (by calculation)", "3.1", "g/L", "97016-0"),
     ],
 )
 def test_fibrinogen_and_crp_distinct_readings(term: str, value: str, unit: str, loinc: str) -> None:

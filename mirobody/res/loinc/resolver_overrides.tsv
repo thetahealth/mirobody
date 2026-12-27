@@ -1047,6 +1047,9 @@ FIB	Fibrinogen [Mass/volume] in Platelet poor plasma by Coagulation assay
 Fibrinogen	Fibrinogen [Mass/volume] in Platelet poor plasma by Coagulation assay
 纤维蛋白原	Fibrinogen [Mass/volume] in Platelet poor plasma by Coagulation assay
 纖維蛋白原	Fibrinogen [Mass/volume] in Platelet poor plasma by Coagulation assay
+# Without explicit overrides, stripping the method in parentheses sends these reports to 3255-7.
+Fibrinogen (calculated)	Fibrinogen [Mass/volume] in Blood by calculation
+Fibrinogen (by calculation)	Fibrinogen [Mass/volume] in Blood by calculation
 # `D-D`: the same panel's own abbreviation for D-dimer (`D-二聚体`, which
 # already resolves). Chinese reports write both `D-D` and `D-二聚体`; `D-D`
 # alone had no alias. Targets the exact LCN, not `D-dimer`: that redirect's

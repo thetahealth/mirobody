@@ -26,8 +26,9 @@
   calculated blood result. Spelled-out high-sensitivity CRP labels could
   resolve as ordinary CRP or go unresolved. For example, `Fibrinogen (FIB)`
   at 3.1 g/L resolves to `3255-7` and `High-sensitivity CRP` at 0.5 mg/L
-  resolves to `30522-7`. Explicit calculated fibrinogen still resolves to
-  `97016-0`. On a database deployment, `mirobody recode --user <id>` replays
+  resolves to `30522-7`. At 3.1 g/L, `Fibrinogen (calculated)` and
+  `Fibrinogen (by calculation)` still resolve to `97016-0`.
+  On a database deployment, `mirobody recode --user <id>` replays
   stored labels under the installed rules, including eligible fibrinogen
   rows formerly coded `97016-0` and high-sensitivity CRP rows formerly coded
   as ordinary CRP.
