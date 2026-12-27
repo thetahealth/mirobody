@@ -107,10 +107,10 @@ _DEVICE_METADATA_PROPERTIES = frozenset({"Type", "ID"})
 # `_switch_from_predicted` then leaves alone. `推算` is LOINC's Chinese for it.
 _SAYS_PREDICTED = re.compile(r"pred|预计|预测|推算", re.I)
 
-# Bare abbreviations the raw index ties between two different analytes at
-# the SAME commonness rank, where neither reading dominates enough for a
-# CA/PT/MG-style "answer the widespread one" row: `resolve()` checks this
-# before the index, `resolve_reading` arbitrates by the unit.
+# Printed names with two established meanings. The raw index can favor
+# either one or even a third test, so `resolve_reading` checks the measurement.
+_MAP_BY_UNIT = {"mm[Hg]": "8478-0", "cm[H2O]": "20056-8"}
+
 _KNOWN_TIES: dict[str, tuple[str, str]] = {
     "pct": ("33959-8", "51637-7"),  # Procalcitonin, Plateletcrit
     # #357: `TLC` answered taurolithocholate; a blood count means leukocytes
@@ -130,6 +130,8 @@ _KNOWN_TIES: dict[str, tuple[str, str]] = {
     # or in moles, so no unit separates them: a bare `PBG` stays refused with
     # any unit, and a name printed beside it decides.
     "pbg": ("16915-1", "2811-8"),  # Glucose post meal, Porphobilinogen in Urine
+    "map": (_MAP_BY_UNIT["mm[Hg]"], _MAP_BY_UNIT["cm[H2O]"]),  # Arterial, airway pressure
+    "pra": ("2915-7", "34960-5"),  # Plasma renin activity, panel reactive HLA antibody
 }
 
 # A chemical symbol glued to its element's name, read only against the stem
@@ -1612,6 +1614,11 @@ class OfflineResolver:
 
         stem_hit = self._lookup(stem) if stem else None
         label_hit = self._lookup(label) if label else None
+        # In "Cortisol post ACTH" the label names the drug given. With no
+        # code for the stem, falling back to ACTH would code the drug as the
+        # measured hormone.
+        if stem_hit is None and self._normalize(label) == "acth":
+            return Resolution(term=term)
         # A half in `_KNOWN_TIES` is read by the other half, never by row
         # order: `血小板压积(PCT)` refused because the bare `PCT` lookup
         # answered procalcitonin, and `Liquid-based cytology (TCT)` took the
@@ -2250,6 +2257,15 @@ def _arbitrate_by_measurement(resolver: OfflineResolver, hit: Resolution, value:
     """
     verdicts = [(code, resolver.variant_for_reading(code, value, unit)) for code in hit.ambiguous]
     compatible = [(code, v) for code, v in verdicts if v.outcome in ("agreed", "switched")]
+    if hit.ambiguous == _KNOWN_TIES["map"]:
+        # Both pressures have property Pres and accept either unit. Reports
+        # conventionally print arterial pressure in mmHg and ventilator
+        # pressure in cm[H2O] (#495).
+        compatible = [(code, v) for code, v in compatible if code == _MAP_BY_UNIT.get(v.unit_ucum)]
+    elif hit.ambiguous == _KNOWN_TIES["pra"]:
+        # A nominal result alone would select the HLA identifier. The bare
+        # abbreviation needs a unit to establish which test was run.
+        compatible = [(code, v) for code, v in compatible if v.unit_ucum]
     if len({v.code for _, v in compatible}) != 1:
         return None
     verdict = compatible[0][1]

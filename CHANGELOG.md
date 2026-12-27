@@ -21,6 +21,15 @@
 
 ### Fixed
 
+- **ACTH, PAC, PRA and MAP resolve to the measurements printed on the report
+  (#495).** Short names could pick a cortisol challenge, para-aminobenzoate,
+  an HLA antibody identifier or a ventilator reading. ACTH and PAC now resolve
+  to corticotropin and aldosterone. The full name resolves plasma renin activity
+  and mean arterial pressure. Bare PRA and MAP report both candidate codes
+  when the reading lacks a distinguishing unit. To check, resolve `ACTH` with
+  `pg/mL` (2141-0) or `pmol/L` (14674-6), `PRA` with `ng/mL/h` (2915-7)
+  or `%` (45153-4), and `MAP` with `mmHg` (8478-0) or `cm[H2O]` (20056-8).
+
 - **A cough that brings up phlegm is coded as a cough (#491).** `咳痰` and
   `coughing up phlegm` resolved to RS15, abnormal sputum, while `咳嗽` resolved
   to RS07, so one complaint became two symptoms in a record. ICPC-3 excludes

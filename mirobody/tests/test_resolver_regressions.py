@@ -10,6 +10,68 @@ from mirobody import standardize
 from mirobody.kernel.resolver import get_resolver, resolve_reading
 
 
+@pytest.mark.parametrize(
+    "name,value,unit,code",
+    [
+        ("ACTH", "25", "pg/mL", "2141-0"),
+        ("ACTH", "5.5", "pmol/L", "14674-6"),
+        ("Plasma ACTH", "25", "pg/mL", "2141-0"),
+        ("血浆ACTH", "25", "pg/mL", "2141-0"),
+        ("促肾上腺皮质激素", "25", "pg/mL", "2141-0"),
+        ("Adrenocorticotropic hormone (ACTH)", "25", "pg/mL", "2141-0"),
+        ("PAC", "100", "pg/mL", "1763-2"),
+        ("Plasma aldosterone (PAC)", "100", "pg/mL", "1763-2"),
+        ("Plasma aldosterone concentration (PAC)", "100", "pg/mL", "1763-2"),
+        ("PRA", "1.0", "ng/mL/h", "2915-7"),
+        ("PRA", "60", "%", "45153-4"),
+        ("Plasma renin activity (PRA)", "1.0", "ng/mL/h", "2915-7"),
+        ("MAP", "90", "mmHg", "8478-0"),
+        ("MAP", "12", "cm[H2O]", "20056-8"),
+        ("MAP", "90 mmHg", None, "8478-0"),
+        ("MBP", "90", "mmHg", "8478-0"),
+        ("Mean arterial pressure (MAP)", "90", "mmHg", "8478-0"),
+        ("Mean blood pressure (MAP)", "90", "mmHg", "8478-0"),
+    ],
+)
+def test_lab_and_pressure_abbreviations_keep_their_identity(name, value, unit, code):
+    assert resolve_reading(name, value, unit).loinc == code
+
+
+@pytest.mark.parametrize(
+    "name,codes",
+    [("MAP", ("8478-0", "20056-8")), ("PRA", ("2915-7", "34960-5"))],
+)
+def test_lab_and_pressure_abbreviations_report_both_meanings_without_units(name, codes):
+    name_only = get_resolver().resolve(name)
+    for hit in (name_only, resolve_reading(name, "90"), resolve_reading(name, "positive")):
+        assert not hit.resolved
+        assert not hit.loinc
+        assert hit.reason_kind == "ambiguous"
+        assert hit.ambiguous == codes
+        assert all(code in hit.rejected_reason for code in codes)
+
+
+@pytest.mark.parametrize("unit", ["kPa", "mg/dL", "unknown unit"])
+def test_map_stays_ambiguous_when_the_unit_cannot_distinguish_pressures(unit):
+    hit = resolve_reading("MAP", "12", unit)
+    assert not hit.resolved
+    assert hit.ambiguous == ("8478-0", "20056-8")
+
+
+def test_full_names_disambiguate_renin_and_arterial_pressure():
+    resolver = get_resolver()
+    assert resolver.resolve("Plasma renin activity (PRA)").loinc == "2915-7"
+    assert resolver.resolve("Mean arterial pressure (MAP)").loinc == "8478-0"
+    assert resolver.resolve("Mean blood pressure (MAP)").loinc == "8478-0"
+    assert not resolve_reading("Plasma renin activity (PRA)", "60", "%").resolved
+
+
+def test_acth_in_a_cortisol_challenge_names_the_drug_given():
+    assert resolve_reading("Cortisol 1 hour post ACTH", "10", "ug/dL").loinc == "26528-0"
+    assert resolve_reading("Cortisol 1h post ACTH", "10", "ug/dL").loinc == "26528-0"
+    assert not resolve_reading("Cortisol post ACTH", "10", "ug/dL").resolved
+
+
 def _coding(name: str, value: str, unit: str) -> standardize.Coding:
     parsed = standardize.parse_value(value, unit)
     name_key = standardize.name_key(name)
