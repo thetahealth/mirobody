@@ -44,9 +44,9 @@ ACTH	Corticotropin [Mass/volume] in Plasma
 Plasma ACTH	Corticotropin [Mass/volume] in Plasma
 血浆ACTH	Corticotropin [Mass/volume] in Plasma
 Adrenocorticotropic hormone	Corticotropin [Mass/volume] in Plasma
+Adrenocorticotropin	Corticotropin [Mass/volume] in Plasma
+Adrenocorticotrophic hormone	Corticotropin [Mass/volume] in Plasma
 促肾上腺皮质激素	Corticotropin [Mass/volume] in Plasma
-Cortisol 1 hour post ACTH	Cortisol [Mass/volume] in Serum or Plasma --1 hour post dose corticotropin
-Cortisol 1h post ACTH	Cortisol [Mass/volume] in Serum or Plasma --1 hour post dose corticotropin
 PAC	Aldosterone [Mass/volume] in Serum or Plasma
 Plasma aldosterone concentration	Aldosterone [Mass/volume] in Serum or Plasma
 MBP	Mean blood pressure

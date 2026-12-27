@@ -29,6 +29,12 @@
   when the reading lacks a distinguishing unit. To check, resolve `ACTH` with
   `pg/mL` (2141-0) or `pmol/L` (14674-6), `PRA` with `ng/mL/h` (2915-7)
   or `%` (45153-4), and `MAP` with `mmHg` (8478-0) or `cm[H2O]` (20056-8).
+  `PRA` with `ng/mL` stays ambiguous, and the full activity name reports
+  a unit conflict. Punctuation preserves the ambiguity rules, and qualifiers
+  such as `PRA (Activity)` that identify neither test leave the choice open.
+  `Adrenocorticotropin` and `Adrenocorticotrophic hormone` resolve to
+  corticotropin in `pg/mL` (2141-0). `Cortisol 1 hr post ACTH` and
+  `Cortisol 60 min post ACTH` both resolve to 26528-0.
 
 - **A cough that brings up phlegm is coded as a cough (#491).** `咳痰` and
   `coughing up phlegm` resolved to RS15, abnormal sputum, while `咳嗽` resolved

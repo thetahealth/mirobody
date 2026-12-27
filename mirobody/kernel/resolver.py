@@ -62,7 +62,7 @@ from .lexical import (
     SIDE_LEFT, SIDE_RIGHT, SPECIMEN_SYSTEMS, antibody_class, fold_ocr_immunoglobulin, fold_plural, hpv_genotype,
     index_fold, is_component_suffix, join_cjk_spaces, measure_stems, measure_synonyms, printed_side, says_antibody, split_camel,
     split_specimen_prefix, split_trailing_hyphen, split_timing, split_trailing_latin, split_trailing_parenthetical,
-    split_trailing_space_acronym, says_testing, strip_report_marks, surface_variants, Timing,
+    split_trailing_space_acronym, says_testing, strip_report_marks, surface_variants, Timing, word_tokens,
 )
 
 if TYPE_CHECKING:  # `_posting` names np.ndarray in its annotation; numpy itself
@@ -110,6 +110,8 @@ _SAYS_PREDICTED = re.compile(r"pred|预计|预测|推算", re.I)
 # Printed names with two established meanings. The raw index can favor
 # either one or even a third test, so `resolve_reading` checks the measurement.
 _MAP_BY_UNIT = {"mm[Hg]": "8478-0", "cm[H2O]": "20056-8"}
+_PLASMA_RENIN_ACTIVITY = "2915-7"
+_MAP_PRA_TIES = ("map", "pra")
 
 _KNOWN_TIES: dict[str, tuple[str, str]] = {
     "pct": ("33959-8", "51637-7"),  # Procalcitonin, Plateletcrit
@@ -131,8 +133,9 @@ _KNOWN_TIES: dict[str, tuple[str, str]] = {
     # any unit, and a name printed beside it decides.
     "pbg": ("16915-1", "2811-8"),  # Glucose post meal, Porphobilinogen in Urine
     "map": (_MAP_BY_UNIT["mm[Hg]"], _MAP_BY_UNIT["cm[H2O]"]),  # Arterial, airway pressure
-    "pra": ("2915-7", "34960-5"),  # Plasma renin activity, panel reactive HLA antibody
+    "pra": (_PLASMA_RENIN_ACTIVITY, "34960-5"),  # Plasma renin activity, panel reactive HLA antibody
 }
+
 
 # A chemical symbol glued to its element's name, read only against the stem
 # (`_resolve_seam`): symbol, casefolded -> the analyte `_analyte_of` gives.
@@ -336,6 +339,7 @@ _HPV_PREFERENCE = (("XXX", "Probe.amp.tar"), ("Cvx", "Probe.amp.tar"))
 # dexamethasone`) or an ordinal specimen (`3rd specimen post xxx
 # challenge`). `post cfst` (fasting), `trough` and `peak` name a state.
 _TIMED_CHALLENGE = re.compile(r"\b\d+(?:\.\d+)?[mhd]\b|\b\d+(?:st|nd|rd|th) specimen\b", re.I)
+_POST_ACTH = re.compile(r"\s+(?:post|after)\s+ACTH$", re.I)
 
 
 def _specimen_tokens(system: str) -> frozenset[str]:
@@ -523,6 +527,31 @@ class UnitVerdict:
     axes: tuple[str, str, str] = ("", "", "")
     rejected_code: str = ""
     rejected_reason: str = ""
+
+
+def _known_tie_key(term: str) -> str:
+    key = index_fold(term)
+    if key in _KNOWN_TIES:
+        return key
+    # Lookup tokenizes `PRA:` to `pra`. Other ties can carry a measurement
+    # in their punctuation, as in the curated `Body Fat (%)`.
+    key = " ".join(word_tokens(term))
+    return key if key in _MAP_PRA_TIES else ""
+
+
+def _tie_refusal(term: str, key: str) -> Resolution:
+    code, tied = _KNOWN_TIES[key]
+    return Resolution(
+        term=term,
+        method="refused",
+        ambiguous=(code, tied),
+        reason_kind="ambiguous",
+        # PBG's pair shares units, so it needs the full name.
+        rejected_reason=(
+            f"{term!r} names {code} or {tied}; a unit only one of them takes, "
+            "or the full name, says which"
+        ),
+    )
 
 
 class OfflineResolver:
@@ -1117,22 +1146,8 @@ class OfflineResolver:
         # is a named exception instead, the CA/PT/MG rows' opposite case:
         # neither reading dominates, so it refuses by name and lets
         # `resolve_reading` arbitrate by the unit.
-        key = self._normalize(term)
-        if key in _KNOWN_TIES:
-            code, tied = _KNOWN_TIES[key]
-            return Resolution(
-                term=term,
-                method="refused",
-                ambiguous=(code, tied),
-                reason_kind="ambiguous",
-                # Not "only a unit can say which": `PBG`'s two readings take
-                # the same units, and a person told that would add one and be
-                # refused again.
-                rejected_reason=(
-                    f"{term!r} names {code} or {tied}; a unit only one of them takes, "
-                    "or the full name, says which"
-                ),
-            )
+        if key := _known_tie_key(term):
+            return _tie_refusal(term, key)
 
         # One genotype per row is how a genotyping report prints, and the index
         # answered most of them with a multi-type pool (`HPV26` the 16-type
@@ -1451,11 +1466,19 @@ class OfflineResolver:
         the time. It never reaches `_resolve_seam`, whose label would be
         the time.
         """
-        split = split_timing(term)
+        # In "Cortisol 60 min post ACTH", ACTH is the drug given. A draw
+        # without an elapsed time does not identify a cortisol challenge code.
+        acth = _POST_ACTH.search(term)
+        split = split_timing(term[:acth.start()] if acth else term)
+        if acth and (split is None or split[1].kind != "after_challenge"):
+            return Resolution(
+                term=term, method="refused", reason_kind="timing",
+                rejected_reason="the ACTH challenge does not specify an elapsed draw time",
+            )
         if split is None:
             return None
         stem, timing = split
-        whole = self._lookup(term)
+        whole = self._lookup(term) if not acth else None
         # A row written for this exact spelling is someone's decision about
         # it (`餐后血糖`, `Glukoz (açlık)`); it stands.
         if whole is not None and self._src.get(self._normalize(term)):
@@ -1473,7 +1496,8 @@ class OfflineResolver:
             or self._time_of(whole.loinc) != self._time_of(base.loinc)
         ):
             return whole
-        row = self._timed_sibling(base.loinc, _loinc_challenges(timing))
+        challenges = _loinc_challenges(timing, "dose corticotropin" if acth else "xxx challenge")
+        row = self._timed_sibling(base.loinc, challenges)
         if row >= 0:
             code, _component, prop, scale, system, _method, lcn = self._axis_row(row)
             return Resolution(
@@ -1614,19 +1638,23 @@ class OfflineResolver:
 
         stem_hit = self._lookup(stem) if stem else None
         label_hit = self._lookup(label) if label else None
-        # In "Cortisol post ACTH" the label names the drug given. With no
-        # code for the stem, falling back to ACTH would code the drug as the
-        # measured hormone.
+        # An unknown stem can name a different analyte measured after ACTH.
         if stem_hit is None and self._normalize(label) == "acth":
             return Resolution(term=term)
         # A half in `_KNOWN_TIES` is read by the other half, never by row
         # order: `血小板压积(PCT)` refused because the bare `PCT` lookup
         # answered procalcitonin, and `Liquid-based cytology (TCT)` took the
         # thrombin-time code from its label alone.
-        if label and self._normalize(label) in _KNOWN_TIES:
-            label_hit = self._tied_half(self._normalize(label), stem_hit)
-        if stem and self._normalize(stem) in _KNOWN_TIES:
-            stem_hit = self._tied_half(self._normalize(stem), label_hit)
+        # In "PRA (Activity)" and "MAP (arterial)", neither candidate agrees
+        # with the qualifier's index hit, so it cannot answer on its own.
+        if label_key := _known_tie_key(label):
+            label_hit = self._tied_half(label_key, stem_hit)
+            if label_hit is None and label_key in _MAP_PRA_TIES:
+                return _tie_refusal(term, label_key)
+        if stem_key := _known_tie_key(stem):
+            stem_hit = self._tied_half(stem_key, label_hit)
+            if stem_hit is None and stem_key in _MAP_PRA_TIES:
+                return _tie_refusal(term, stem_key)
         # `钾K`, `钠Na`, `磷P`: an element's name and its chemical symbol. A
         # bare `K` is not a test anyone should guess and resolves to nothing,
         # so the CJK shape's both-halves rule left these uncoded while `钙Ca`
@@ -1927,7 +1955,9 @@ class OfflineResolver:
                 and (not keep or _method_identity(r[5]) == keep)
             ]
 
-        siblings = _matching(current[1].encode("utf-8"), same_test=True)
+        # Renin activity and direct renin concentration share a COMPONENT,
+        # but ng/mL cannot turn the activity assay into the direct assay.
+        siblings = [] if loinc == _PLASMA_RENIN_ACTIVITY else _matching(current[1].encode("utf-8"), same_test=True)
         same_test = bool(siblings)
         if not siblings:
             # A differential percentage and a differential count are two
@@ -2217,7 +2247,7 @@ def unresolved_reason(resolution: Resolution) -> str:
     return resolution.rejected_reason or _REASON_SENTENCES[unresolved_kind(resolution)]
 
 
-def _loinc_challenges(timing: Timing) -> tuple[str, ...]:
+def _loinc_challenges(timing: Timing, challenge: str = "xxx challenge") -> tuple[str, ...]:
     """LOINC's challenge spellings for a printed draw, in the order to try.
 
     A timed draw with no challenge named is LOINC's own unspecified one
@@ -2233,7 +2263,7 @@ def _loinc_challenges(timing: Timing) -> tuple[str, ...]:
         return (timing.kind,)
     if timing.minutes is None:
         return ("post meal",)
-    after = "post meal" if timing.kind == "post_meal" else "post xxx challenge"
+    after = "post meal" if timing.kind == "post_meal" else f"post {challenge}"
     minutes = timing.minutes
     clocks = ([f"{minutes / 60:g}h"] if minutes >= 60 and minutes % 15 == 0 else []) + [f"{minutes}m"]
     return tuple(f"{clock} {after}" for clock in clocks)
