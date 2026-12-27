@@ -1384,6 +1384,65 @@ def test_resolve_reading_is_unit_consistent(term, value, unit, expected, why):
     assert got.method == "lexical"
 
 
+ISSUE_497_READINGS = [
+    ("Creatinine, Serum", "1.0", "mg/dL", "2160-0"),
+    ("Creatinine, Serum level", "1.0", "mg/dL", "2160-0"),
+    ("Serum creatinine concentration", "1.0", "mg/dL", "2160-0"),
+    ("Glucose, Plasma", "110", "mg/dL", "2345-7"),
+    ("Creatinine, Blood", "1.0", "mg/dL", "38483-4"),
+    ("Hemoglobin level", "13.5", "g/dL", "718-7"),
+    ("Hemoglobin concentration", "13.5", "g/dL", "718-7"),
+    ("Fasting glucose level", "110", "mg/dL", "1558-6"),
+    ("White cell count", "7", "10^9/L", "26464-8"),
+    ("High density lipoprotein", "55", "mg/dL", "2085-9"),
+    ("Low density lipoprotein", "100", "mg/dL", "13457-7"),
+    ("Total serum bilirubin", "1.0", "mg/dL", "1975-2"),
+    ("IgG", "1200", "mg/dL", "2465-3"),
+    ("Immunoglobulin G", "1200", "mg/dL", "2465-3"),
+    ("免疫球蛋白G", "12", "g/L", "2465-3"),
+    ("IgM", "100", "mg/dL", "2472-9"),
+    ("IgE", "100", "IU/mL", "19113-0"),
+    ("Random glucose", "110", "mg/dL", "2339-0"),
+    ("Random blood glucose", "110", "mg/dL", "2339-0"),
+    ("随机血糖", "110", "mg/dL", "2339-0"),
+    ("Random plasma glucose", "110", "mg/dL", "2345-7"),
+]
+
+
+@pytest.mark.parametrize("term, value, unit, expected", ISSUE_497_READINGS)
+def test_issue_497_report_labels(term, value, unit, expected):
+    from mirobody.kernel.resolver import resolve, resolve_reading
+
+    assert resolve(term).loinc == expected
+    got = resolve_reading(term, value, unit)
+    assert got.loinc == expected
+    assert got.term == term
+    assert got.method == "lexical"
+
+
+def test_issue_497_preserves_qualifiers():
+    from mirobody.kernel.resolver import resolve, resolve_reading
+
+    assert resolve("MCHC").loinc == "786-4"
+    assert resolve("Mean corpuscular hemoglobin concentration").loinc == "786-4"
+    assert resolve("Vancomycin trough level").loinc == "4092-3"
+    assert resolve_reading("Creatinine, Serum", "95", "umol/L").loinc == "14682-9"
+    for term in (
+        "Hemoglobin, Serum",
+        "Fasting glucose, Blood level",
+        "Prothrombin time concentration",
+        "抗双链 DNA 抗体（IgG）",
+        "IgG (Toxoplasma)",
+    ):
+        assert not resolve(term).loinc, term
+    assert resolve("H. pylori (IgG)").loinc == "17859-0"
+    assert resolve("Sodium trough concentration").reason_kind == "timing"
+    assert resolve("Lipid panel level").reason_kind == "category"
+    assert resolve_reading("Hemoglobin level", "13.5", "mmHg").reason_kind == "unit_conflict"
+    assert not resolve_reading("PCT, Serum", "0.25", "%").loinc
+    assert not resolve_reading("PCT concentration", "0.25", "%").loinc
+
+
 def test_resolve_reading_without_a_unit_matches_resolve():
     """No unit means no constraint, not a different answer."""
     from mirobody.kernel.resolver import resolve, resolve_reading

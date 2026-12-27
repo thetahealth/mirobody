@@ -61,7 +61,8 @@ from .zh_fold import fold_to_hans
 from .lexical import (
     SIDE_LEFT, SIDE_RIGHT, SPECIMEN_SYSTEMS, antibody_class, fold_ocr_immunoglobulin, fold_plural, hpv_genotype,
     index_fold, is_component_suffix, join_cjk_spaces, measure_stems, measure_synonyms, printed_side, says_antibody, split_camel,
-    split_specimen_prefix, split_trailing_hyphen, split_timing, split_trailing_latin, split_trailing_parenthetical,
+    split_measure_ending, split_specimen_prefix, split_specimen_suffix, split_trailing_hyphen,
+    split_timing, split_trailing_latin, split_trailing_parenthetical,
     split_trailing_space_acronym, says_testing, strip_report_marks, surface_variants, Timing,
 )
 
@@ -1160,19 +1161,32 @@ class OfflineResolver:
                 return replace(whole, term=term) if whole is not None else Resolution(term=term)
             return replace(hit, term=term)
 
-        timed = self._resolve_timed(term)
-        if timed is not None:
-            return timed
-
-        hit = self._lookup(term)
-        if hit is not None:
-            return self._in_printed_specimen(term, hit)
-
-        specimen = self._resolve_specimen_prefix(term)
+        stem, ending = split_measure_ending(term) or (term, "")
+        # Timing treats venipuncture specimens as interchangeable. A comma
+        # makes the specimen explicit even in `Fasting glucose, Blood level`.
+        specimen = split_specimen_suffix(stem)
         if specimen is not None:
-            return specimen
+            kind, name = specimen
+            return self._resolve_specimen_suffix(term, kind, name, concentration=ending == "concentration")
 
-        return self._resolve_seam(term)
+        hit = self._resolve_timed(term)
+        if hit is None:
+            hit = self._lookup(term)
+            if hit is not None:
+                return self._in_printed_specimen(term, hit)
+            hit = self._resolve_specimen_prefix(term) or self._resolve_seam(term)
+
+        # MCHC and timed drug levels already have answers as printed.
+        if hit.method or hit.rejected_code or not ending or split_measure_ending(stem) is not None:
+            return hit
+        base = self.resolve(stem)
+        if base.loinc:
+            if ending == "concentration" and not base.axes[0].endswith("Cnc"):
+                return hit
+            prefix = split_specimen_prefix(stem)
+            if prefix is not None and base.axes[2] not in SPECIMEN_SYSTEMS[prefix[0]]:
+                return hit
+        return replace(base, term=term)
 
     def _resolve_hpv_genotype(self, term: str, genotype: str) -> Resolution:
         """The single-genotype DNA code for `genotype`, or a refusal naming
@@ -1432,6 +1446,22 @@ class OfflineResolver:
         sibling = self._specimen_sibling(base.loinc, systems)
         return self._as_specimen(term, sibling) if sibling else None
 
+    def _resolve_specimen_suffix(self, term: str, kind: str, stem: str, *, concentration: bool) -> Resolution:
+        """Require a code in the specimen printed after the comma."""
+        systems = SPECIMEN_SYSTEMS[kind]
+        whole = self._lookup(term)
+        if whole is not None and (whole.method == "refused" or whole.axes[2] in systems):
+            return whole
+        base = self.resolve(stem)
+        if not base.loinc:
+            return replace(base, term=term)
+        if concentration and not base.axes[0].endswith("Cnc"):
+            return Resolution(term=term)
+        if base.axes[2] in systems:
+            return replace(base, term=term, evidence=tuple(dict.fromkeys((*base.evidence, "specimen"))))
+        sibling = self._specimen_sibling(base.loinc, systems)
+        return self._as_specimen(term, sibling) if sibling else Resolution(term=term)
+
     def _resolve_timed(self, term: str) -> Resolution | None:
         """A name that says when its sample was drawn (`空腹C肽`,
         `胰岛素(120min)`, `Vancomycin trough`), answered with the analyte's
@@ -1610,16 +1640,19 @@ class OfflineResolver:
         if kind:
             return Resolution(term=term, method="refused", reason_kind=kind)
 
-        stem_hit = self._lookup(stem) if stem else None
-        label_hit = self._lookup(label) if label else None
+        # A class marker alone would turn `抗双链 DNA 抗体（IgG）` into total IgG.
+        total_ig = {"igg", "igm", "ige"}
+        stem_key, label_key = self._normalize(stem), self._normalize(label)
+        stem_hit = self._lookup(stem) if stem and stem_key not in total_ig else None
+        label_hit = self._lookup(label) if label and label_key not in total_ig else None
         # A half in `_KNOWN_TIES` is read by the other half, never by row
         # order: `血小板压积(PCT)` refused because the bare `PCT` lookup
         # answered procalcitonin, and `Liquid-based cytology (TCT)` took the
         # thrombin-time code from its label alone.
-        if label and self._normalize(label) in _KNOWN_TIES:
-            label_hit = self._tied_half(self._normalize(label), stem_hit)
-        if stem and self._normalize(stem) in _KNOWN_TIES:
-            stem_hit = self._tied_half(self._normalize(stem), label_hit)
+        if label_key in _KNOWN_TIES:
+            label_hit = self._tied_half(label_key, stem_hit)
+        if stem_key in _KNOWN_TIES:
+            stem_hit = self._tied_half(stem_key, label_hit)
         # `钾K`, `钠Na`, `磷P`: an element's name and its chemical symbol. A
         # bare `K` is not a test anyone should guess and resolves to nothing,
         # so the CJK shape's both-halves rule left these uncoded while `钙Ca`
@@ -2253,6 +2286,14 @@ def _arbitrate_by_measurement(resolver: OfflineResolver, hit: Resolution, value:
     if len({v.code for _, v in compatible}) != 1:
         return None
     verdict = compatible[0][1]
+    # A refusal inherited from `PCT, Serum` must not take the plateletcrit
+    # code in whole blood just because it accepts the unit `%`.
+    stem, ending = split_measure_ending(hit.term) or (hit.term, "")
+    specimen = split_specimen_suffix(stem) or (split_specimen_prefix(stem) if ending else None)
+    if specimen is not None and verdict.axes[2] not in SPECIMEN_SYSTEMS[specimen[0]]:
+        return None
+    if ending == "concentration" and not verdict.axes[0].endswith("Cnc"):
+        return None
     # The candidate the unit ruled out; when both fit and converge, the one
     # whose own code is not the answer.
     named = {code for code, _ in compatible}

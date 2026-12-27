@@ -153,6 +153,9 @@ Inside the resolver (`kernel/resolver.py`):
   codes named so a person can choose (`血糖(HbA1c)` gives 2339-0 and 4548-4).
   A chemical symbol after its element (`钾K`, `钠Na`) agrees with it and is
   never read alone; `K` by itself answers nothing.
+  Bare `IgG`, `IgM`, and `IgE` identify total immunoglobulins when printed
+  alone. In a split name they act as class markers. `H. pylori (IgG)` can
+  resolve to the named antibody, and `IgG (Toxoplasma)` stays uncoded.
 - **Picking among postings** (`_pick`): LOINC's `COMMON_TEST_RANK`, plain
   serum, plasma or blood over cord or capillary specimens, and an exact
   `COMPONENT` match, unless it would turn a patient measurement into an organ
@@ -174,7 +177,7 @@ Inside the resolver (`kernel/resolver.py`):
 written for one kind of variation, and the kind decides what the rule is
 allowed to do. A variation in how a name is *written* is folded away. A word
 that says *what* was measured (a specimen, a draw, a measure word, a scale)
-is never dropped: it is read, and the code has to agree with it. A unit is
+constrains the code. A unit is
 handled the same way, with one more line: a different spelling of the same
 unit is repaired, a different unit of the same dimension converts, and a unit
 of another property picks another code.
@@ -184,7 +187,9 @@ of another property picks another code.
 | Print noise | `游离甲状 腺素`, `★凝血酶时间`, `24.血小板压积`, `尿酸(UA)测定*` | fold it away; the name is unchanged | `lexical.join_cjk_spaces`, `strip_report_marks` |
 | Script and letter | `白細胞`, `ＨＤＬ－Ｃ`, `a-淀粉酶` | fold to the index's script (Traditional to Simplified, full width, a Latin a/b/r for α/β/γ before a Chinese character) | `lexical.surface_variants`, `latin_greek_head` |
 | Measure word | `中性粒细胞比率`, `单核细胞百分率`, `淋巴细胞数目` | a fraction word is respelled `百分比`, so it answers the fraction with no unit; a count word is dropped and the unit picks the count code | `lexical.measure_synonyms`, `measure_stems` |
+| Measurement ending | `Hemoglobin level`, `Serum creatinine concentration` | after a plain miss, retry without the ending and carry forward any refusal. `concentration` requires a concentration property, and a recognized specimen prefix constrains the code | `lexical.split_measure_ending`, `OfflineResolver._resolve_name` |
 | Specimen word | `血清促甲状腺激素`, `尿肌酐`, `serum glucose` | answer the analyte, then keep the code only in that specimen, switching to its sibling there; none in that specimen, no answer from this rule | `lexical.split_specimen_prefix`, `OfflineResolver._resolve_specimen_prefix` |
+| Specimen after a comma | `Creatinine, Serum`, `Glucose, Plasma`, `Creatinine, Blood level` | require the printed specimen, including before `level` or `concentration`. A matching whole name or a specimen sibling answers | `lexical.split_specimen_suffix`, `OfflineResolver._resolve_specimen_suffix` |
 | Draw | `空腹C肽`, `胰岛素(120min)` | the analyte's sibling for that draw, or a refusal | `lexical.split_timing` |
 | Scale word | `定性`, `定量` | never stripped; the value's kind and the scale gate decide | `code()` |
 | Name and abbreviation | `空腹血糖(GLU)`, `癌胚抗原CEA` | answer only when the two halves agree | `_resolve_seam` |
@@ -480,7 +485,7 @@ axial length or pressure, for a CD4 count, a DXA T-score or fetal biometry.
 Taken back whole, the same families moved names the benchmark does not
 hold either: a fetal weight computed from four measurements answered `头围`,
 a CD4 stimulation ratio `TNF-α`. The cut now drops such codes, and
-`standardize_build/answer_snapshot.tsv` records what each of 40,532
+`standardize_build/answer_snapshot.tsv` records what each of 40,570
 vocabulary names answers (every alias and override row, every reviewed
 Chinese display name, the long name of every top-5,000 code), so a cut or
 an alias row that moves one fails `test_answer_snapshot.py` and shows in

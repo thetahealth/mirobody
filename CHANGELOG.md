@@ -21,6 +21,14 @@
 
 ### Fixed
 
+- **Common lab report labels now resolve to LOINC (#497).** Labels such as
+  `Creatinine, Serum`, `Hemoglobin level`, `White cell count`, and `IgG`
+  previously returned no code. The resolver now reads comma-separated
+  specimens and terminal measurement words, and recognizes additional lipid,
+  bilirubin, immunoglobulin, and random glucose spellings. `Random glucose`
+  resolves to untimed blood glucose (`2339-0`), and `Random plasma glucose`
+  resolves to untimed serum or plasma glucose (`2345-7`). To reproduce, run
+  `resolve("Creatinine, Serum").loinc` and check for `2160-0`.
 - **A cough that brings up phlegm is coded as a cough (#491).** `咳痰` and
   `coughing up phlegm` resolved to RS15, abnormal sputum, while `咳嗽` resolved
   to RS07, so one complaint became two symptoms in a record. ICPC-3 excludes
