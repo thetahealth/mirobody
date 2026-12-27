@@ -1918,6 +1918,15 @@ def test_fibrinogen_and_hs_crp_spellings(term: str, value: str, unit: str, loinc
         ("Fibrinogen [Mass/volume] in Blood by calculation", "3.1", "g/L", "97016-0"),
         ("Fibrinogen (calculated)", "3.1", "g/L", "97016-0"),
         ("Fibrinogen (by calculation)", "3.1", "g/L", "97016-0"),
+        ("Fibrinogen (PT-derived)", "3.1", "g/L", "97016-0"),
+        ("Fibrinogen (PT derived)", "3.1", "g/L", "97016-0"),
+        ("Fibrinogen (derived)", "3.1", "g/L", "97016-0"),
+        ("Derived fibrinogen", "3.1", "g/L", "97016-0"),
+        ("Calculated fibrinogen", "3.1", "g/L", "97016-0"),
+        ("纤维蛋白原（计算）", "3.1", "g/L", "97016-0"),
+        ("纤维蛋白原(计算)", "3.1", "g/L", "97016-0"),
+        ("纤维蛋白原（计算值）", "3.1", "g/L", "97016-0"),
+        ("纖維蛋白原（計算）", "3.1", "g/L", "97016-0"),
     ],
 )
 def test_fibrinogen_and_crp_distinct_readings(term: str, value: str, unit: str, loinc: str) -> None:

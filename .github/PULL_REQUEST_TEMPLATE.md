@@ -11,10 +11,9 @@
 - [ ] `pytest -q mirobody` (what a clone runs)
 - [ ] `lint-imports` — required for anything touching `mirobody/kernel/`, `mirobody/standardize/` or `agent/`
 - [ ] `uvx ruff check mirobody examples`
-- [ ] `python -m benchmarks.run_eval --testset <cases.jsonl>` — required for any resolver or bundle change. Supply a JSONL test set because the maintained set is local-only.
+- [ ] `python -m benchmarks.run_eval` — required for any resolver or bundle change
 
 ## Which benchmark it moves
 
-<!-- For a resolver change, report the case count and the before/after
-     coverage and wrong-rate measured on the same test set.
+<!-- A resolver change moves coverage/wrong-rate; say the before and after.
      "None" is a fine answer for everything else. -->
