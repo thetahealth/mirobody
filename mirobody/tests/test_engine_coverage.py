@@ -1878,6 +1878,52 @@ def test_coagulation_panel_abbreviations():
         assert resolve_reading(term, "17", "s").loinc == "3243-3", term
 
 
+@pytest.mark.parametrize(
+    "term,value,unit,loinc",
+    [
+        ("FIB", "3.1", "g/L", "3255-7"),
+        ("Fg", "3.1", "g/L", "3255-7"),
+        ("Plasma fibrinogen", "3.1", "g/L", "3255-7"),
+        ("血浆纤维蛋白原", "3.1", "g/L", "3255-7"),
+        ("Фибриноген", "3.1", "g/L", "3255-7"),
+        ("Fibrinogen", "3.1", "g/L", "3255-7"),
+        ("Fibrinogen (FIB)", "3.1", "g/L", "3255-7"),
+        ("纤维蛋白原", "3.1", "g/L", "3255-7"),
+        ("纤维蛋白原(FIB)", "3.1", "g/L", "3255-7"),
+        ("纖維蛋白原", "3.1", "g/L", "3255-7"),
+        ("フィブリノゲン", "3.1", "g/L", "3255-7"),
+        ("フィブリノーゲン", "3.1", "g/L", "3255-7"),
+        ("凝血因子Ⅰ", "3.1", "g/L", "3255-7"),
+        ("hs-CRP", "0.5", "mg/L", "30522-7"),
+        ("hsCRP", "0.5", "mg/L", "30522-7"),
+        ("超敏C反应蛋白", "0.5", "mg/L", "30522-7"),
+        ("High-sensitivity CRP", "0.5", "mg/L", "30522-7"),
+        ("High sensitivity CRP", "0.5", "mg/L", "30522-7"),
+        ("High-sensitivity C-reactive protein", "0.5", "mg/L", "30522-7"),
+        ("High sensitivity C-reactive protein", "0.5", "mg/L", "30522-7"),
+        ("C-reactive protein, high sensitivity", "0.5", "mg/L", "30522-7"),
+    ],
+)
+def test_fibrinogen_and_hs_crp_spellings(term: str, value: str, unit: str, loinc: str) -> None:
+    from mirobody.kernel.resolver import resolve, resolve_reading
+
+    assert resolve(term).loinc == loinc
+    assert resolve_reading(term, value, unit).loinc == loinc
+
+
+@pytest.mark.parametrize(
+    "term,value,unit,loinc",
+    [
+        ("CRP", "0.5", "mg/L", "1988-5"),
+        ("Fibrinogen [Mass/volume] in Blood by calculation", "3.1", "g/L", "97016-0"),
+    ],
+)
+def test_fibrinogen_and_crp_distinct_readings(term: str, value: str, unit: str, loinc: str) -> None:
+    from mirobody.kernel.resolver import resolve_reading
+
+    assert resolve_reading(term, value, unit).loinc == loinc
+
+
 def test_a_unit_switch_keeps_the_coagulation_test_identity():
     """`variant_for_reading`'s sibling search matched by COMPONENT alone,
     and `coagulation` (133 axis rows) is the one case in the shipped

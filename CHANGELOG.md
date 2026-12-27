@@ -21,6 +21,16 @@
 
 ### Fixed
 
+- **Fibrinogen and high-sensitivity CRP spellings resolve consistently (#496).**
+  Routine fibrinogen labels could split between the coagulation assay and a
+  calculated blood result. Spelled-out high-sensitivity CRP labels could
+  resolve as ordinary CRP or go unresolved. For example, `Fibrinogen (FIB)`
+  at 3.1 g/L resolves to `3255-7` and `High-sensitivity CRP` at 0.5 mg/L
+  resolves to `30522-7`. Explicit calculated fibrinogen still resolves to
+  `97016-0`. On a database deployment, `mirobody recode --user <id>` replays
+  stored labels under the installed rules, including eligible fibrinogen
+  rows formerly coded `97016-0` and high-sensitivity CRP rows formerly coded
+  as ordinary CRP.
 - **A cough that brings up phlegm is coded as a cough (#491).** `咳痰` and
   `coughing up phlegm` resolved to RS15, abnormal sputum, while `咳嗽` resolved
   to RS07, so one complaint became two symptoms in a record. ICPC-3 excludes
