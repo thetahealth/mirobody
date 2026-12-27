@@ -684,7 +684,7 @@ def split_specimen_prefix(term: str) -> tuple[str, str] | None:
     m = _SPECIMEN_WORDS_LATIN.match(text)
     if m:
         stem = text[m.end():].strip()
-        return (m.group(1).lower(), stem) if len(stem) >= 2 else None
+        return (m.group(1).casefold(), stem) if len(stem) >= 2 else None
     for word, kind in _SPECIMEN_WORDS:
         if not text.startswith(word):
             continue
@@ -704,7 +704,7 @@ def split_specimen_suffix(term: str) -> tuple[str, str] | None:
     text = term.strip()
     match = _SPECIMEN_SUFFIX.search(text)
     if match and (stem := text[:match.start()].rstrip()):
-        return match.group(1).lower(), stem
+        return match.group(1).casefold(), stem
     return None
 
 

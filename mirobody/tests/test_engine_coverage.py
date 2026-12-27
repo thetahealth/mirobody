@@ -1386,12 +1386,16 @@ def test_resolve_reading_is_unit_consistent(term, value, unit, expected, why):
 
 ISSUE_497_READINGS = [
     ("Creatinine, Serum", "1.0", "mg/dL", "2160-0"),
+    ("Creatinine, ſerum", "1.0", "mg/dL", "2160-0"),
+    ("ſerum creatinine concentration", "1.0", "mg/dL", "2160-0"),
     ("Creatinine, Serum level", "1.0", "mg/dL", "2160-0"),
     ("Serum creatinine concentration", "1.0", "mg/dL", "2160-0"),
     ("Glucose, Plasma", "110", "mg/dL", "2345-7"),
     ("Creatinine, Blood", "1.0", "mg/dL", "38483-4"),
     ("Hemoglobin level", "13.5", "g/dL", "718-7"),
     ("Hemoglobin concentration", "13.5", "g/dL", "718-7"),
+    ("Inhaled oxygen concentration", "40", "%", "3150-0"),
+    ("Ova and parasites identified in Stool by Concentration", "Negative", None, "10701-1"),
     ("Fasting glucose level", "110", "mg/dL", "1558-6"),
     ("Glucose, Plasma fasting level", "110", "mg/dL", "1558-6"),
     ("White cell count", "7", "10^9/L", "26464-8"),
@@ -1433,12 +1437,11 @@ def test_issue_497_preserves_qualifiers():
         "Fasting glucose, Blood level",
         "Glucose, Blood fasting level",
         "Serum glucose, Blood",
+        "Glucose (Blood), Serum",
         "Prothrombin time concentration",
-        "抗双链 DNA 抗体（IgG）",
-        "IgG (Toxoplasma)",
     ):
         assert not resolve(term).loinc, term
-    assert resolve("H. pylori (IgG)").loinc == "17859-0"
+    assert not resolve_reading("Glucose (Blood), Serum", "110", "mg/dL").loinc
     assert resolve("Sodium trough concentration").reason_kind == "timing"
     assert resolve("Lipid panel level").reason_kind == "category"
     assert resolve_reading("Hemoglobin level", "13.5", "mmHg").reason_kind == "unit_conflict"
@@ -1446,11 +1449,22 @@ def test_issue_497_preserves_qualifiers():
     assert not resolve_reading("PCT concentration", "0.25", "%").loinc
 
 
+def test_issue_497_immunoglobulin_qualifiers():
+    from mirobody.kernel.resolver import resolve, resolve_reading
+
+    assert not resolve("抗双链 DNA 抗体（IgG）").loinc
+    assert not resolve("IgG (Toxoplasma)").loinc
+    assert resolve("H. pylori (IgG)").loinc == "17859-0"
+    assert resolve("IgG (Serum)").loinc == "2465-3"
+    assert resolve_reading("IgG (Serum)", "1200", "mg/dL").loinc == "2465-3"
+
+
 @pytest.mark.parametrize(
     "term,value,unit,code",
     [
         ("H. pylori (IgG), Plasma", "2", "IU/mL", "17859-0"),
         ("Neutrophils, Blood concentration", "60", "%", "751-8"),
+        ("Neutrophils concentration, Blood", "60", "%", "751-8"),
     ],
 )
 def test_issue_497_unit_selection_preserves_qualifiers(term, value, unit, code):

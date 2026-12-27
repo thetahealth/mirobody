@@ -1659,6 +1659,11 @@ class OfflineResolver:
         # A class marker alone would turn `抗双链 DNA 抗体（IgG）` into total IgG.
         total_ig = {"igg", "igm", "ige"}
         stem_key, label_key = self._normalize(stem), self._normalize(label)
+        # `IgG (Serum)` names the total protein in a specimen.
+        if shape == "bracket" and stem_key in total_ig and (systems := SPECIMEN_SYSTEMS.get(label.casefold())):
+            hit = self._lookup(stem)
+            if hit is not None and hit.axes[2] in systems:
+                return replace(hit, term=term)
         stem_hit = self._lookup(stem) if stem and stem_key not in total_ig else None
         label_hit = self._lookup(label) if label and label_key not in total_ig else None
         # A half in `_KNOWN_TIES` is read by the other half, never by row
@@ -2293,12 +2298,16 @@ def _suffix_systems(kind: str, stem: str) -> frozenset[str]:
     bare = (split_measure_ending(bare) or (bare, ""))[0]
     bare = (split_timing(bare) or (bare, None))[0]
     # A second comma qualifier would send the suffix fallback back through
-    # resolve() for each copy. A prefix may narrow the suffix's systems.
+    # resolve() for each copy.
     if split_specimen_suffix(bare) is not None:
         return frozenset()
     prefix = split_specimen_prefix(bare)
     systems = SPECIMEN_SYSTEMS[kind]
-    return systems & SPECIMEN_SYSTEMS[prefix[0]] if prefix else systems
+    if prefix:
+        systems &= SPECIMEN_SYSTEMS[prefix[0]]
+    # `Glucose (Blood), Serum` names two different specimens.
+    _, label = split_trailing_parenthetical(bare)
+    return systems & SPECIMEN_SYSTEMS.get(label.casefold(), systems)
 
 
 def _reading_name_constraints(term: str) -> tuple[frozenset[str] | None, bool]:
@@ -2308,7 +2317,9 @@ def _reading_name_constraints(term: str) -> tuple[frozenset[str] | None, bool]:
     if specimen is None and "," in stem and (timed := split_timing(stem)):
         specimen = split_specimen_suffix(timed[0])
     if specimen is not None:
-        return _suffix_systems(*specimen), ending == "concentration"
+        kind, name = specimen
+        inner = split_measure_ending(strip_report_marks(name) or name)
+        return _suffix_systems(kind, name), ending == "concentration" or bool(inner and inner[1] == "concentration")
     prefix = split_specimen_prefix(stem) if ending else None
     return (SPECIMEN_SYSTEMS[prefix[0]] if prefix else None), ending == "concentration"
 
@@ -2455,6 +2466,10 @@ def _resolve_reading(resolver: OfflineResolver, name: str, value: str | None, un
     if not hit.loinc:
         return hit
     systems, concentration = _reading_name_constraints(hit.term)
+    # `Concentration` can name a fraction (inhaled oxygen) or a lab method
+    # (stool microscopy). Preserve the property constraint for count, mass,
+    # and other concentration codes.
+    concentration = concentration and hit.axes[0].endswith("Cnc")
     verdict = resolver.variant_for_reading(hit.loinc, value, unit, systems=systems, concentration=concentration)
 
     # `evidence` records which axes actually corroborated the answer. It is

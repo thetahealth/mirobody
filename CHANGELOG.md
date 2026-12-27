@@ -31,8 +31,11 @@
   `resolve("Creatinine, Serum").loinc` and check for `2160-0`. Timing and
   units now preserve the printed specimen and concentration constraints, and
   labels with conflicting or repeated specimens stay unresolved. For example,
-  `Glucose, Blood fasting level` stays unresolved and
-  `Neutrophils, Blood concentration` with `%` reports a unit conflict.
+  `Glucose (Blood), Serum` stays unresolved, and both word orders of
+  `Neutrophils, Blood concentration` report a unit conflict with `%`.
+  `Inhaled oxygen concentration` with `%` and stool parasite tests using
+  concentration keep their codes. `IgG (Serum)` resolves to `2465-3`, and
+  `Creatinine, ſerum` resolves to the same code as `Creatinine, Serum`.
 - **A cough that brings up phlegm is coded as a cough (#491).** `咳痰` and
   `coughing up phlegm` resolved to RS15, abnormal sputum, while `咳嗽` resolved
   to RS07, so one complaint became two symptoms in a record. ICPC-3 excludes
