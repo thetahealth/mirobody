@@ -21,6 +21,12 @@
 
 ### Fixed
 
+- **A value printed in E notation keeps its exponent (#504).**
+  `<2.0E+01 IU/mL` was read as `<2.0` and `2E+06 copies/mL` as 2 U: the
+  value prefix stopped at the mantissa and `E` resolved as the German
+  Einheit. An exponent glued to the number is now part of it; a spaced one,
+  as in `4.5 E9/L`, still reads as the unit.
+
 - **A cough that brings up phlegm is coded as a cough (#491).** `咳痰` and
   `coughing up phlegm` resolved to RS15, abnormal sputum, while `咳嗽` resolved
   to RS07, so one complaint became two symptoms in a record. ICPC-3 excludes

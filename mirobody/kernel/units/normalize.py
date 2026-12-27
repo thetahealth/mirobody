@@ -111,6 +111,13 @@ def _clean(s: str) -> str:
 # pattern runs, so they're not clobbered. A comma in the number is read by
 # :func:`.numerals.plain`, the rule the evidence check reads the document by.
 _VALUE_PREFIX = re.compile(rf"^([<>=~≤≥≈]*[-+]?)({DIGITS})")
+# A power of ten in E notation (``2.0E+01``) belongs to the number: left to
+# the unit, ``E`` reads as the German Einheit and ``2E+06 copies/mL`` was
+# stored as 2 U (#504).
+_SCIENTIFIC_VALUE_PREFIX = re.compile(rf"^([<>=~≤≥≈]*[-+]?)({DIGITS})(?:[eE]([-+]?[0-9]+))?")
+#: Only an exponent printed against its digits is one: in ``4.5 E9/L`` the
+#: ``E9/L`` is the analyser's spelling of 10*9/L, and the space says so.
+_SPACED_EXPONENT = re.compile(r"[0-9]\s+[eE][-+]?[0-9]")
 
 # A power-of-ten COUNT unit (``10*9/L``, ``10^4/uL``, ``10⁴/μL`` once NFKC has
 # folded the superscript to a digit) must never reach ``_VALUE_PREFIX``, whose
@@ -354,20 +361,24 @@ def _number(m: re.Match[str] | None) -> re.Match[str] | None:
     return m if m is not None and plain(m.group(2)) is not None else None
 
 
-def _comparator_and_value(raw_cmp: str, raw_num: str) -> tuple[str, float | None]:
+def _comparator_and_value(m: re.Match[str]) -> tuple[str, float | None]:
     """Split a _VALUE_PREFIX match into (comparator, float value).
 
     A trailing ``-`` or ``+`` is the number's sign, not part of the comparator
     (``<-2.5`` is comparator ``<`` and value ``-2.5``, not comparator ``<-``
     and ``+2.5``).
     """
+    raw_cmp, raw_num = m.group(1), m.group(2)
+    exponent = m.group(3) if m.re.groups >= 3 else None
     sign = ""
     if raw_cmp.endswith("-"):
         sign, raw_cmp = "-", raw_cmp[:-1]
     elif raw_cmp.endswith("+"):
         raw_cmp = raw_cmp[:-1]
     reading = plain(raw_num)
-    return raw_cmp, None if reading is None else float(sign + reading)
+    if reading is None:
+        return raw_cmp, None
+    return raw_cmp, float(f"{sign}{reading}e{exponent}" if exponent else sign + reading)
 
 
 def parse_value_unit(text: str | None) -> ParsedQuantity:
@@ -393,7 +404,7 @@ def parse_value_unit(text: str | None) -> ParsedQuantity:
     # ── Path A: whole input is a unit ────────────────────────────────
     # A bare number is a value even where UCUM spells a unit the same way:
     # `1` is the unity unit, so a reading printed as `1` lost its number.
-    direct = None if _number(_VALUE_PREFIX.fullmatch(cleaned)) else _resolve_strict(cleaned)
+    direct = None if _number(_SCIENTIFIC_VALUE_PREFIX.fullmatch(cleaned)) else _resolve_strict(cleaned)
     if direct is not None:
         return ParsedQuantity("", None, direct)
 
@@ -407,12 +418,12 @@ def parse_value_unit(text: str | None) -> ParsedQuantity:
     # table exactly as bare units do in Path A.
     parts = text.split()
     if len(parts) >= 2:
-        m0 = _number(_VALUE_PREFIX.fullmatch(_clean(parts[0])))
+        m0 = _number(_SCIENTIFIC_VALUE_PREFIX.fullmatch(_clean(parts[0])))
         if m0:
             rest0 = _clean("".join(parts[1:]))
             unit0 = _resolve_strict(rest0)
             if unit0 is not None:
-                cmp0, value0 = _comparator_and_value(m0.group(1), m0.group(2))
+                cmp0, value0 = _comparator_and_value(m0)
                 return ParsedQuantity(cmp0, value0, unit0)
             # The remainder is a power-of-ten COUNT unit we cannot resolve.
             # Falling through would let Path B run on the whitespace-collapsed
@@ -421,13 +432,14 @@ def parse_value_unit(text: str | None) -> ParsedQuantity:
             # **450104**. Answer with the value and no unit: the number was
             # never in doubt, only what it counts.
             if _POWER_OF_TEN_UNIT.match(rest0):
-                cmp0, value0 = _comparator_and_value(m0.group(1), m0.group(2))
+                cmp0, value0 = _comparator_and_value(m0)
                 return ParsedQuantity(cmp0, value0, None)
 
     # ── Path B: value at start (with optional comparator) ────────────
-    m = None if _POWER_OF_TEN_UNIT.match(cleaned) else _number(_VALUE_PREFIX.match(cleaned))
+    prefix = _VALUE_PREFIX if _SPACED_EXPONENT.search(text) else _SCIENTIFIC_VALUE_PREFIX
+    m = None if _POWER_OF_TEN_UNIT.match(cleaned) else _number(prefix.match(cleaned))
     if m:
-        raw_cmp, value = _comparator_and_value(m.group(1), m.group(2))
+        raw_cmp, value = _comparator_and_value(m)
         rest = cleaned[m.end():]
         if not rest:
             return ParsedQuantity(raw_cmp, value, None)
@@ -440,6 +452,11 @@ def parse_value_unit(text: str | None) -> ParsedQuantity:
             unit = _resolve_prefix(rest)
         if unit is not None:
             return ParsedQuantity(raw_cmp, value, unit)
+        # A number in E notation is never in doubt, only what it counts
+        # (``1.0E+03 copies/mL``). Path C would read its mantissa alone and
+        # the exponent's ``E`` as a unit, so answer with the value instead.
+        if m.re.groups >= 3 and m.group(3):
+            return ParsedQuantity(raw_cmp, value, None)
         # Rest exists but didn't resolve: fall through rather than emit
         # a half-parsed (value-only) result for inputs like "5.6/3.2".
 

@@ -188,6 +188,40 @@ def test_signed_value_with_comparator_keeps_sign_and_comparator():
         assert parsed.unit_ucum == (expected.unit or ""), raw
 
 
+def test_a_value_in_e_notation_keeps_its_exponent():
+    """Viral loads print as ``2.0E+01 IU/mL`` or ``1.0E+03 copies/mL``. The
+    exponent is part of the number: read as a unit, ``E`` is the German
+    Einheit, and ``2E+06 copies/mL`` was stored as 2 U."""
+    from mirobody.standardize.parse import parse_value
+    from mirobody.kernel.units import ParsedQuantity, parse_value_unit
+
+    cases = (
+        ("<2.0E+01 IU/mL", ParsedQuantity("<", 20.0, "[IU]/mL"), "<", "[IU]/mL"),
+        ("2.5E3 IU/mL", ParsedQuantity("", 2500.0, "[IU]/mL"), "", "[IU]/mL"),
+        ("1.2e-3 mg/L", ParsedQuantity("", 0.0012, "mg/L"), "", "mg/L"),
+        ("2E+06 copies/mL", ParsedQuantity("", 2000000.0, None), "", ""),
+        ("1.0E+03", ParsedQuantity("", 1000.0, None), "", ""),
+    )
+    for raw, expected, expected_cmp, expected_ucum in cases:
+        assert parse_value_unit(raw) == expected, raw
+        parsed = parse_value(raw)
+        assert parsed.value_kind == "quantity", raw
+        assert parsed.value_num == expected.value, raw
+        assert parsed.comparator == expected_cmp, raw
+        assert parsed.unit_ucum == expected_ucum, raw
+
+
+def test_a_spaced_e_unit_is_still_a_unit_not_an_exponent():
+    """``4.5 E9/L`` is an analyser's spelling of 4.5 x 10*9/L, and ``5 E``
+    is five Einheiten: the space keeps the E with the unit."""
+    from mirobody.standardize.parse import parse_value
+
+    assert parse_value("4.5 E9/L").value_num == 4.5
+    assert parse_value("4.5 E9/L").unit_ucum == "10*9/L"
+    assert parse_value("5 E").value_num == 5.0
+    assert parse_value("5 E").unit_ucum == "U"
+
+
 def test_reconcile_unit_crosses_the_molar_bridge_with_the_metric_code():
     """`quality.reconcile_unit` reported a glucose in mmol/L as a dimension
     conflict against `bloodGlucoses` (mg/dL, 2339-0), where `convert_value`
