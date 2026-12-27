@@ -1450,7 +1450,10 @@ class OfflineResolver:
         """Require a code in the specimen printed after the comma."""
         systems = _suffix_systems(kind, stem)
         if not systems:
-            return Resolution(term=term)
+            return Resolution(
+                term=term, method="refused", reason_kind="ambiguous",
+                rejected_reason=f"{term!r} prints more than one specimen",
+            )
         whole = self._lookup(term)
         if whole is not None:
             if whole.method == "refused":
@@ -1462,10 +1465,22 @@ class OfflineResolver:
             return replace(base, term=term)
         if concentration and not base.axes[0].endswith("Cnc"):
             return Resolution(term=term)
+        bare = strip_report_marks(stem) or stem
+        if _LEADING_BLOOD.match(bare) and base.axes[2] in SPECIMEN_SYSTEMS["blood"] and base.axes[2] not in systems:
+            return Resolution(
+                term=term, method="refused", reason_kind="ambiguous",
+                rejected_reason=f"{term!r} prints more than one specimen",
+            )
         if base.axes[2] in systems:
             return replace(base, term=term, evidence=tuple(dict.fromkeys((*base.evidence, "specimen"))))
         sibling = self._specimen_sibling(base.loinc, systems)
-        return self._as_specimen(term, sibling) if sibling else Resolution(term=term)
+        if sibling:
+            return self._as_specimen(term, sibling)
+        # `Hemoglobin, Serum`: a known analyte with no code in that specimen.
+        return Resolution(
+            term=term, method="refused", reason_kind="uncoded",
+            rejected_reason=f"{stem!r} has no LOINC code measured in {kind}",
+        )
 
     def _resolve_timed(self, term: str) -> Resolution | None:
         """A name that says when its sample was drawn (`空腹C肽`,
@@ -2294,9 +2309,15 @@ def _loinc_challenges(timing: Timing) -> tuple[str, ...]:
 
 
 def _suffix_systems(kind: str, stem: str) -> frozenset[str]:
-    bare = strip_report_marks(stem) or stem
-    bare = (split_measure_ending(bare) or (bare, ""))[0]
-    bare = (split_timing(bare) or (bare, None))[0]
+    bare = stem
+    # A mark can sit before a measurement ending or a draw time
+    # (`Glucose, Blood* level, Blood`), so peel them in turn. Bounded: each
+    # pass removes at most one of each.
+    for _ in range(3):
+        bare = strip_report_marks(bare) or bare
+        bare = (split_measure_ending(bare) or (bare, ""))[0]
+        bare = (split_timing(bare) or (bare, None))[0]
+    bare = strip_report_marks(bare) or bare
     # A second comma qualifier would send the suffix fallback back through
     # resolve() for each copy.
     if split_specimen_suffix(bare) is not None:
@@ -2305,9 +2326,18 @@ def _suffix_systems(kind: str, stem: str) -> frozenset[str]:
     systems = SPECIMEN_SYSTEMS[kind]
     if prefix:
         systems &= SPECIMEN_SYSTEMS[prefix[0]]
-    # `Glucose (Blood), Serum` names two different specimens.
+    # `Glucose (Blood), Serum` and `Glucose (Whole Blood), Serum` name two
+    # different specimens.
     _, label = split_trailing_parenthetical(bare)
-    return systems & SPECIMEN_SYSTEMS.get(label.casefold(), systems)
+    label = _WHOLE_BLOOD.sub("blood", label.strip()).casefold()
+    return systems & SPECIMEN_SYSTEMS.get(label, systems)
+
+
+_WHOLE_BLOOD = re.compile(r"^whole\s+blood$", re.I)
+# `Blood glucose` names the whole-blood reading; `Blood urea nitrogen` is an
+# analyte's own name. Only the first conflicts with a `, Serum` suffix, so
+# the word counts as a specimen only when the stem resolves in blood.
+_LEADING_BLOOD = re.compile(r"^(?:whole\s+)?blood\s+\S", re.I)
 
 
 def _reading_name_constraints(term: str) -> tuple[frozenset[str] | None, bool]:

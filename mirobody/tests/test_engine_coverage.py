@@ -1483,6 +1483,30 @@ def test_issue_497_rejects_repeated_specimens(qualifier):
     assert not resolve("Glucose" + qualifier * 1000).loinc
 
 
+@pytest.mark.parametrize(
+    "term", ["Blood glucose, Serum", "Glucose (Whole Blood), Serum", "Glucose, Blood* level, Blood"]
+)
+def test_issue_497_conflicting_or_repeated_specimens_refuse(term):
+    from mirobody.kernel.resolver import resolve, resolve_reading
+
+    hit = resolve(term)
+    assert not hit.loinc
+    assert hit.reason_kind == "ambiguous"
+    assert not resolve_reading(term, "110", "mg/dL").loinc
+
+
+def test_issue_497_known_analyte_without_a_code_in_the_printed_specimen():
+    from mirobody.kernel.resolver import resolve, resolve_reading
+
+    hit = resolve("Hemoglobin, Serum")
+    assert not hit.loinc
+    assert hit.reason_kind == "uncoded"
+    assert "serum" in hit.rejected_reason
+    assert resolve_reading("Hemoglobin, Serum", "13.5", "g/dL").reason_kind == "uncoded"
+    # "Blood" is part of this analyte's name, not a second specimen.
+    assert resolve("Blood urea nitrogen, Serum").loinc == "3094-0"
+
+
 def test_issue_497_measure_ending_with_internal_whitespace():
     from mirobody.kernel.lexical import split_measure_ending
 
