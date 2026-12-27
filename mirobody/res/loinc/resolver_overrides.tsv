@@ -52,6 +52,8 @@ Plasma aldosterone concentration	Aldosterone [Mass/volume] in Serum or Plasma
 MBP	Mean blood pressure
 Mean arterial pressure	Mean blood pressure
 Mean arterial pressure (MAP)	Mean blood pressure
+# The pressure unit alone sends this ventilator reading to mean blood pressure (#495).
+Airway pressure (MAP)	Airway pressure --at mean expiratory flow on ventilator
 
 # ── category-only terms ---------------------------------------------------
 # These names describe a family, specimen or treatment rather than one

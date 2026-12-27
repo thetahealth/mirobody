@@ -35,6 +35,8 @@ from mirobody.kernel.resolver import get_resolver, resolve_reading
         ("MBP", "90", "mmHg", "8478-0"),
         ("Mean arterial pressure (MAP)", "90", "mmHg", "8478-0"),
         ("Mean blood pressure (MAP)", "90", "mmHg", "8478-0"),
+        ("Airway pressure (MAP)", "12", "mmHg", "20056-8"),
+        ("Mean airway pressure (MAP)", "12", "mmHg", "60949-5"),
     ],
 )
 def test_lab_and_pressure_abbreviations_keep_their_identity(name, value, unit, code):

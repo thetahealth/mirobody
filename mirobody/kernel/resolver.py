@@ -1645,12 +1645,14 @@ class OfflineResolver:
         # order: `血小板压积(PCT)` refused because the bare `PCT` lookup
         # answered procalcitonin, and `Liquid-based cytology (TCT)` took the
         # thrombin-time code from its label alone.
-        # In "PRA (Activity)" and "MAP (arterial)", neither candidate agrees
-        # with the qualifier's index hit, so it cannot answer on its own.
+        # A trailing MAP must not turn "Mean airway pressure (MAP)" into
+        # blood pressure just because the report uses mmHg.
         if label_key := _known_tie_key(label):
             label_hit = self._tied_half(label_key, stem_hit)
-            if label_hit is None and label_key in _MAP_PRA_TIES:
+            if label_hit is None and label_key == "pra":
                 return _tie_refusal(term, label_key)
+        # In "PRA (Activity)" and "MAP (arterial)", neither candidate agrees
+        # with the qualifier's index hit, so it cannot answer on its own.
         if stem_key := _known_tie_key(stem):
             stem_hit = self._tied_half(stem_key, label_hit)
             if stem_hit is None and stem_key in _MAP_PRA_TIES:
