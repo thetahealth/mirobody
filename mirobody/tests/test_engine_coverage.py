@@ -1393,6 +1393,7 @@ ISSUE_497_READINGS = [
     ("Hemoglobin level", "13.5", "g/dL", "718-7"),
     ("Hemoglobin concentration", "13.5", "g/dL", "718-7"),
     ("Fasting glucose level", "110", "mg/dL", "1558-6"),
+    ("Glucose, Plasma fasting level", "110", "mg/dL", "1558-6"),
     ("White cell count", "7", "10^9/L", "26464-8"),
     ("High density lipoprotein", "55", "mg/dL", "2085-9"),
     ("Low density lipoprotein", "100", "mg/dL", "13457-7"),
@@ -1430,6 +1431,8 @@ def test_issue_497_preserves_qualifiers():
     for term in (
         "Hemoglobin, Serum",
         "Fasting glucose, Blood level",
+        "Glucose, Blood fasting level",
+        "Serum glucose, Blood",
         "Prothrombin time concentration",
         "抗双链 DNA 抗体（IgG）",
         "IgG (Toxoplasma)",
@@ -1441,6 +1444,37 @@ def test_issue_497_preserves_qualifiers():
     assert resolve_reading("Hemoglobin level", "13.5", "mmHg").reason_kind == "unit_conflict"
     assert not resolve_reading("PCT, Serum", "0.25", "%").loinc
     assert not resolve_reading("PCT concentration", "0.25", "%").loinc
+
+
+@pytest.mark.parametrize(
+    "term,value,unit,code",
+    [
+        ("H. pylori (IgG), Plasma", "2", "IU/mL", "17859-0"),
+        ("Neutrophils, Blood concentration", "60", "%", "751-8"),
+    ],
+)
+def test_issue_497_unit_selection_preserves_qualifiers(term, value, unit, code):
+    from mirobody.kernel.resolver import resolve, resolve_reading
+
+    assert resolve(term).loinc == code
+    hit = resolve_reading(term, value, unit)
+    assert hit.reason_kind == "unit_conflict"
+    assert not hit.loinc
+
+
+@pytest.mark.parametrize("qualifier", [", Blood", ", Blood level*"])
+def test_issue_497_rejects_repeated_specimens(qualifier):
+    from mirobody.kernel.resolver import resolve
+
+    assert not resolve("Glucose" + qualifier * 1000).loinc
+
+
+def test_issue_497_measure_ending_with_internal_whitespace():
+    from mirobody.kernel.lexical import split_measure_ending
+
+    term = "Hemoglobin" + "\u2003" * 4096
+    assert split_measure_ending(term + "concentration") == ("Hemoglobin", "concentration")
+    assert split_measure_ending(term + "concentrations") is None
 
 
 def test_resolve_reading_without_a_unit_matches_resolve():

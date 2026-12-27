@@ -28,7 +28,11 @@
   bilirubin, immunoglobulin, and random glucose spellings. `Random glucose`
   resolves to untimed blood glucose (`2339-0`), and `Random plasma glucose`
   resolves to untimed serum or plasma glucose (`2345-7`). To reproduce, run
-  `resolve("Creatinine, Serum").loinc` and check for `2160-0`.
+  `resolve("Creatinine, Serum").loinc` and check for `2160-0`. Timing and
+  units now preserve the printed specimen and concentration constraints, and
+  labels with conflicting or repeated specimens stay unresolved. For example,
+  `Glucose, Blood fasting level` stays unresolved and
+  `Neutrophils, Blood concentration` with `%` reports a unit conflict.
 - **A cough that brings up phlegm is coded as a cough (#491).** `咳痰` and
   `coughing up phlegm` resolved to RS15, abnormal sputum, while `咳嗽` resolved
   to RS07, so one complaint became two symptoms in a record. ICPC-3 excludes

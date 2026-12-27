@@ -1448,10 +1448,15 @@ class OfflineResolver:
 
     def _resolve_specimen_suffix(self, term: str, kind: str, stem: str, *, concentration: bool) -> Resolution:
         """Require a code in the specimen printed after the comma."""
-        systems = SPECIMEN_SYSTEMS[kind]
+        systems = _suffix_systems(kind, stem)
+        if not systems:
+            return Resolution(term=term)
         whole = self._lookup(term)
-        if whole is not None and (whole.method == "refused" or whole.axes[2] in systems):
-            return whole
+        if whole is not None:
+            if whole.method == "refused":
+                return whole
+            if whole.axes[2] in systems and (not concentration or whole.axes[0].endswith("Cnc")):
+                return whole
         base = self.resolve(stem)
         if not base.loinc:
             return replace(base, term=term)
@@ -1483,7 +1488,13 @@ class OfflineResolver:
         if split is None:
             return None
         stem, timing = split
+        specimen = split_specimen_suffix(stem)
+        systems = _suffix_systems(*specimen) if specimen is not None else None
+        if systems is not None and not systems:
+            return Resolution(term=term)
         whole = self._lookup(term)
+        if whole is not None and whole.loinc and systems is not None and whole.axes[2] not in systems:
+            whole = None
         # A row written for this exact spelling is someone's decision about
         # it (`餐后血糖`, `Glukoz (açlık)`); it stands.
         if whole is not None and self._src.get(self._normalize(term)):
@@ -1504,6 +1515,11 @@ class OfflineResolver:
         row = self._timed_sibling(base.loinc, _loinc_challenges(timing))
         if row >= 0:
             code, _component, prop, scale, system, _method, lcn = self._axis_row(row)
+            if systems is not None and system not in systems:
+                # The specimen fallback keeps the draw and property in
+                # either word order.
+                sibling = self._specimen_sibling(code, systems)
+                return self._as_specimen(term, sibling) if sibling else Resolution(term=term)
             return Resolution(
                 term=term, canonical=lcn, loinc=code, candidates=base.candidates, resolved=True,
                 method="lexical", evidence=("name",), axes=(prop, scale, system),
@@ -1848,7 +1864,10 @@ class OfflineResolver:
             and self._axis.field(i, _TIME) == time
         )
 
-    def variant_for_reading(self, loinc: str, value: str | None, unit: str | None) -> UnitVerdict:
+    def variant_for_reading(
+        self, loinc: str, value: str | None, unit: str | None, *,
+        systems: frozenset[str] | None = None, concentration: bool = False,
+    ) -> UnitVerdict:
         """The code for the SAME measurement, in the form this reading took.
 
         LOINC gives one code per (analyte, property, scale, specimen, method),
@@ -1922,9 +1941,12 @@ class OfflineResolver:
         if current is None:
             return UnitVerdict(code=loinc, outcome="no-signal", unit_ucum=ucum or "", axes=axes)
 
+        def matches_name(prop: str, system: str) -> bool:
+            return (systems is None or system in systems) and (not concentration or prop.endswith("Cnc"))
+
         prop_ok = (not families) or _gate_property(current) in families
         scale_ok = (not scales) or current[3] in scales
-        if prop_ok and scale_ok:
+        if prop_ok and scale_ok and matches_name(current[2], current[4]):
             return UnitVerdict(
                 code=loinc,
                 outcome="agreed",
@@ -1951,6 +1973,7 @@ class OfflineResolver:
                 if ((not families) or _gate_property(r) in families)
                 and ((not scales) or r[3] in scales)
                 and (not keep or _method_identity(r[5]) == keep)
+                and matches_name(r[2], r[4])
             ]
 
         siblings = _matching(current[1].encode("utf-8"), same_test=True)
@@ -2010,7 +2033,7 @@ class OfflineResolver:
                 rejected_code=loinc,
                 rejected_reason=(
                     f"{loinc} is {current[2]}/{current[3]}; the reading needs {want}, "
-                    "and no code for this analyte carries it"
+                    "and no compatible code for this analyte carries it"
                 ),
             )
         same_system = [r for r in siblings if r[4] == current[4]]
@@ -2265,6 +2288,31 @@ def _loinc_challenges(timing: Timing) -> tuple[str, ...]:
     return tuple(f"{clock} {after}" for clock in clocks)
 
 
+def _suffix_systems(kind: str, stem: str) -> frozenset[str]:
+    bare = strip_report_marks(stem) or stem
+    bare = (split_measure_ending(bare) or (bare, ""))[0]
+    bare = (split_timing(bare) or (bare, None))[0]
+    # A second comma qualifier would send the suffix fallback back through
+    # resolve() for each copy. A prefix may narrow the suffix's systems.
+    if split_specimen_suffix(bare) is not None:
+        return frozenset()
+    prefix = split_specimen_prefix(bare)
+    systems = SPECIMEN_SYSTEMS[kind]
+    return systems & SPECIMEN_SYSTEMS[prefix[0]] if prefix else systems
+
+
+def _reading_name_constraints(term: str) -> tuple[frozenset[str] | None, bool]:
+    bare = strip_report_marks(term) or term
+    stem, ending = split_measure_ending(bare) or (bare, "")
+    specimen = split_specimen_suffix(stem)
+    if specimen is None and "," in stem and (timed := split_timing(stem)):
+        specimen = split_specimen_suffix(timed[0])
+    if specimen is not None:
+        return _suffix_systems(*specimen), ending == "concentration"
+    prefix = split_specimen_prefix(stem) if ending else None
+    return (SPECIMEN_SYSTEMS[prefix[0]] if prefix else None), ending == "concentration"
+
+
 def _arbitrate_by_measurement(resolver: OfflineResolver, hit: Resolution, value: str | None, unit: str | None) -> Resolution | None:
     """Settle a name-only "two analytes" refusal with the measurement, or
     hand back `None` to leave it refused (#306).
@@ -2281,19 +2329,17 @@ def _arbitrate_by_measurement(resolver: OfflineResolver, hit: Resolution, value:
     that fits nothing) stays refused, same as today -- a measurement that
     cannot decide is not evidence for either side.
     """
-    verdicts = [(code, resolver.variant_for_reading(code, value, unit)) for code in hit.ambiguous]
+    # A refusal inherited from `PCT, Serum` must not take the plateletcrit
+    # code in whole blood just because it accepts the unit `%`.
+    systems, concentration = _reading_name_constraints(hit.term)
+    verdicts = [
+        (code, resolver.variant_for_reading(code, value, unit, systems=systems, concentration=concentration))
+        for code in hit.ambiguous
+    ]
     compatible = [(code, v) for code, v in verdicts if v.outcome in ("agreed", "switched")]
     if len({v.code for _, v in compatible}) != 1:
         return None
     verdict = compatible[0][1]
-    # A refusal inherited from `PCT, Serum` must not take the plateletcrit
-    # code in whole blood just because it accepts the unit `%`.
-    stem, ending = split_measure_ending(hit.term) or (hit.term, "")
-    specimen = split_specimen_suffix(stem) or (split_specimen_prefix(stem) if ending else None)
-    if specimen is not None and verdict.axes[2] not in SPECIMEN_SYSTEMS[specimen[0]]:
-        return None
-    if ending == "concentration" and not verdict.axes[0].endswith("Cnc"):
-        return None
     # The candidate the unit ruled out; when both fit and converge, the one
     # whose own code is not the answer.
     named = {code for code, _ in compatible}
@@ -2408,7 +2454,8 @@ def _resolve_reading(resolver: OfflineResolver, name: str, value: str | None, un
     hit = _settle_allergen(resolver, hit, value, unit)
     if not hit.loinc:
         return hit
-    verdict = resolver.variant_for_reading(hit.loinc, value, unit)
+    systems, concentration = _reading_name_constraints(hit.term)
+    verdict = resolver.variant_for_reading(hit.loinc, value, unit, systems=systems, concentration=concentration)
 
     # `evidence` records which axes actually corroborated the answer. It is
     # built here rather than inside the verdict because only this function knows

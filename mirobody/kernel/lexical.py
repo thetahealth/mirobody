@@ -664,7 +664,8 @@ _SPECIMEN_WORDS: tuple[tuple[str, str], ...] = (
 )
 _SPECIMEN_WORDS_LATIN = re.compile(r"^(serum|plasma)\s+", re.I)
 _SPECIMEN_SUFFIX = re.compile(r",\s*(serum|plasma|blood)$", re.I)
-_MEASURE_ENDING = re.compile(r"\s+(level|concentration)$", re.I)
+# Only try the start of each whitespace run so a near miss is linear.
+_MEASURE_ENDING = re.compile(r"(?<!\s)\s+(level|concentration)$", re.I)
 # Words that START with the character for urine and are not urine's anything:
 # urate, urea and urea nitrogen, urobilinogen, uracil, urokinase, uridine,
 # allantoin, uroporphyrin. `尿酸(UA)` split here answered urate in URINE.
