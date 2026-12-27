@@ -37,6 +37,12 @@ from mirobody.kernel.resolver import get_resolver, resolve_reading
         ("Mean blood pressure (MAP)", "90", "mmHg", "8478-0"),
         ("Airway pressure (MAP)", "12", "mmHg", "20056-8"),
         ("Mean airway pressure (MAP)", "12", "mmHg", "60949-5"),
+        # The full name constrains MAP and PRA in either order.
+        ("MAP (Airway pressure)", "12", "mmHg", "20056-8"),
+        ("MAP (Mean airway pressure)", "12", "mmHg", "60949-5"),
+        ("MAP (arterial)", "90", "mmHg", "8478-0"),
+        ("Aldosterone (PRA)", "100", "pg/mL", "1763-2"),
+        ("PRA (Aldosterone)", "100", "pg/mL", "1763-2"),
     ],
 )
 def test_lab_and_pressure_abbreviations_keep_their_identity(name, value, unit, code):
@@ -47,7 +53,6 @@ def test_lab_and_pressure_abbreviations_keep_their_identity(name, value, unit, c
     "name,codes",
     [
         ("MAP", ("8478-0", "20056-8")),
-        ("MAP (arterial)", ("8478-0", "20056-8")),
         ("PRA", ("2915-7", "34960-5")),
         ("PRA:", ("2915-7", "34960-5")),
         ("PRA (Activity)", ("2915-7", "34960-5")),
@@ -92,6 +97,13 @@ def test_mass_concentration_does_not_turn_pra_into_direct_renin(name, reason):
 @pytest.mark.parametrize("elapsed", ["1 hour", "1h", "1 hr", "60 min"])
 def test_acth_in_a_timed_cortisol_challenge_names_the_drug_given(elapsed):
     assert resolve_reading(f"Cortisol {elapsed} post ACTH", "10", "ug/dL").loinc == "26528-0"
+
+
+@pytest.mark.parametrize("name", ["Aldosterone (PRA)", "PRA (Aldosterone)"])
+def test_a_named_analyte_beside_pra_is_not_traded_for_the_hla_reading(name):
+    hit = resolve_reading(name, "20", "%")
+    assert not hit.resolved
+    assert hit.loinc != "45153-4"
 
 
 def test_cortisol_challenge_without_elapsed_time_stays_uncoded():

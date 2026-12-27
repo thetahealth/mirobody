@@ -644,6 +644,7 @@ ABT492 药敏	!unknown
 ACADM 基因 c.985A>G	!unknown
 ACE 基因突变检测	!unknown
 ACR	9318-7
+ACTH	2141-0
 ACTH stimulation test using IV corticosteroids in Serum or Plasma	34542-1
 ACTH 刺激后 1 小时游离皮质醇	!unknown
 ACTH 刺激后 1 小时皮质醇	!unknown
@@ -750,9 +751,13 @@ Adenovirus DNA [Presence] in Nasopharynx by NAA with non-probe detection	82160-3
 Adenovirus DNA [Presence] in Specimen by NAA with probe detection	39528-5
 Adenovirus hexon gene [Presence] in Nasopharynx by NAA with probe detection	80586-1
 Adipate/Creatinine [Molar ratio] in Urine	29859-6
+Adrenocorticotrophic hormone	2141-0
+Adrenocorticotropic hormone	2141-0
+Adrenocorticotropin	2141-0
 Adult depression screening assessment	73832-8
 Adulterants panel - Urine	58715-4
 Age at delivery	43993-5
+Airway pressure (MAP)	20056-8
 Airway pressure --at mean expiratory flow on ventilator	20056-8
 Airway pressure Ventilator --at peak inspiratory flow setting	20058-4
 Alanine [Moles/volume] in Serum or Plasma	20636-7
@@ -5149,6 +5154,7 @@ MAGE A4 抗体	!unknown
 MAM-2201 戊酸（合成大麻素代谢物）	73919-3
 MAM-2201（合成大麻素）	!ambiguous
 MAU	14957-5
+MBP	8478-0
 MCH (ср. содер. Hb в эр.)	785-6
 MCH [Entitic mass]	28539-5
 MCH [Entitic mass] by Automated count	785-6
@@ -5246,6 +5252,8 @@ Mean Corpuscular Hemoglobin	785-6
 Mean Corpuscular Hemoglobin Concentration	786-4
 Mean Corpuscular Volume	30428-7
 Mean Platelet Volume	28542-9
+Mean arterial pressure	8478-0
+Mean arterial pressure (MAP)	8478-0
 Mean blood pressure	8478-0
 Mean blood pressure--sitting	8456-6
 Mean blood pressure--standing	8457-4
@@ -5867,6 +5875,7 @@ P/Q 型钙通道结合抗体	!unknown
 P53 蛋白免疫染色	!unknown
 P57 抗原（免疫染色）	!ambiguous
 PAB	14338-8
+PAC	1763-2
 PANDAS 组套	!unknown
 PAPP-A 中位数倍数	!unknown
 PARoxetine [Presence] in Urine	27109-8
@@ -6069,6 +6078,8 @@ Piperacillin+Tazobactam [Susceptibility] by Disk diffusion (KB)	413-5
 Piperacillin+Tazobactam [Susceptibility] by Minimum inhibitory concentration (MIC)	412-7
 Pistachio IgE Ab [Presence] in Serum by Radioallergosorbent test (RAST)	102531-1
 Pistachio IgE Ab [Units/volume] in Serum	7613-3
+Plasma ACTH	2141-0
+Plasma aldosterone concentration	1763-2
 Plasma cells [#/volume] in Blood	30458-4
 Plasma cells/Leukocytes in Blood	13047-6
 Plasma cells/Leukocytes in Blood by Manual count	79426-3
@@ -12317,7 +12328,7 @@ wrist temperature	61008-9
 促紅細胞生成素	15061-5
 促红细胞生成素	15061-5
 促红细胞生成素（EPO）	15061-5
-促肾上腺皮质激素	10332-5
+促肾上腺皮质激素	2141-0
 促肾上腺皮质激素 IgE 抗体	!unknown
 促肾上腺皮质激素刺激前硫酸脱氢表雄酮（DHEA-S）	2191-5
 促肾上腺皮质激素刺激前雄烯二酮	!unknown
@@ -12338,7 +12349,7 @@ wrist temperature	61008-9
 促肾上腺皮质激素注射前皮质醇	!unknown
 促肾上腺皮质激素给药前皮质醇	!unknown
 促肾上腺皮质激素释放激素	11213-6
-促肾上腺皮质激素（ACTH）	!timing
+促肾上腺皮质激素（ACTH）	2141-0
 促肾上腺皮质激素（ACTH）刺激后第 4 个标本	!unknown
 促肾上腺皮质激素（ACTH）刺激后第 5 个标本	!unknown
 促肾上腺皮质激素（ACTH）刺激后第 7 个标本	!unknown
@@ -12355,7 +12366,7 @@ wrist temperature	61008-9
 促胃泌素釋放肽	2329-1
 促胰液素	!unknown
 促脂解素	1949-7
-促腎上腺皮質激素	10332-5
+促腎上腺皮質激素	2141-0
 促黃體素	10501-5
 促黄体生成素（LH）	10501-5
 促黄体生成素（LH）基线	!unknown
@@ -35653,6 +35664,7 @@ wrist temperature	61008-9
 血流速率	103929-6
 血流阻力	8831-0
 血浆	79426-3
+血浆ACTH	2141-0
 血浆容量	30898-1
 血浆渗透压	2692-2
 血浆溶解型二氧化碳	2024-8

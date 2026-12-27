@@ -32,8 +32,10 @@
   `PRA` with `ng/mL` stays ambiguous, and the full activity name reports
   a unit conflict. Punctuation preserves the ambiguity rules, and qualifiers
   such as `PRA (Activity)` that identify neither test leave the choice open.
-  `Airway pressure (MAP)` at `12 mmHg` resolves to 20056-8 because the name
-  identifies the airway measurement.
+  The full name constrains MAP and PRA in either order: `Airway pressure (MAP)`
+  and `MAP (Airway pressure)` at `12 mmHg` resolve to 20056-8, `MAP (arterial)`
+  to 8478-0, and `Aldosterone (PRA)` keeps aldosterone (1763-2) instead of
+  letting a `%` pick the HLA reading.
   `Adrenocorticotropin` and `Adrenocorticotrophic hormone` resolve to
   corticotropin in `pg/mL` (2141-0). `Cortisol 1 hr post ACTH` and
   `Cortisol 60 min post ACTH` both resolve to 26528-0.

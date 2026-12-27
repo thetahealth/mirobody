@@ -112,6 +112,11 @@ _SAYS_PREDICTED = re.compile(r"pred|预计|预测|推算", re.I)
 _MAP_BY_UNIT = {"mm[Hg]": "8478-0", "cm[H2O]": "20056-8"}
 _PLASMA_RENIN_ACTIVITY = "2915-7"
 _MAP_PRA_TIES = ("map", "pra")
+# Words in a name printed beside MAP that say which pressure it is.
+_MAP_BY_NAME = (
+    ("20056-8", re.compile(r"airway|ventilat|气道|呼吸", re.I)),
+    ("8478-0", re.compile(r"arter|blood|动脉|血压", re.I)),
+)
 
 _KNOWN_TIES: dict[str, tuple[str, str]] = {
     "pct": ("33959-8", "51637-7"),  # Procalcitonin, Plateletcrit
@@ -1648,15 +1653,17 @@ class OfflineResolver:
         # A trailing MAP must not turn "Mean airway pressure (MAP)" into
         # blood pressure just because the report uses mmHg.
         if label_key := _known_tie_key(label):
+            named = stem_hit
             label_hit = self._tied_half(label_key, stem_hit)
             if label_hit is None and label_key == "pra":
-                return _tie_refusal(term, label_key)
+                return self._name_beside_tie(term, label_key, stem, named)
         # In "PRA (Activity)" and "MAP (arterial)", neither candidate agrees
         # with the qualifier's index hit, so it cannot answer on its own.
         if stem_key := _known_tie_key(stem):
+            named = label_hit
             stem_hit = self._tied_half(stem_key, label_hit)
             if stem_hit is None and stem_key in _MAP_PRA_TIES:
-                return _tie_refusal(term, stem_key)
+                return self._name_beside_tie(term, stem_key, label, named)
         # `钾K`, `钠Na`, `磷P`: an element's name and its chemical symbol. A
         # bare `K` is not a test anyone should guess and resolves to nothing,
         # so the CJK shape's both-halves rule left these uncoded while `钙Ca`
@@ -1784,6 +1791,35 @@ class OfflineResolver:
         if label_hit is None:
             return bool(analyte) and _ELEMENT_SYMBOLS.get(label.casefold()) == analyte
         return bool(analyte) and analyte == self._analyte_of(label_hit.loinc)
+
+    def _name_beside_tie(self, term: str, key: str, name: str, named: Resolution | None) -> Resolution:
+        """MAP or PRA printed beside a name that matches neither tied reading.
+
+        The name constrains the answer in either order: `Aldosterone (PRA)`
+        keeps aldosterone instead of letting a `%` pick the HLA reading,
+        and `MAP (Airway pressure)` stays airway pressure at 12 mmHg (#495).
+        A name that resolves to a real analyte answers; a MAP qualifier that
+        says airway or arterial picks that half; anything else is refused.
+        """
+        if named is not None and named.resolved and self._names_its_analyte(name, named.loinc):
+            return replace(named, term=term)
+        if key == "map":
+            code = next((c for c, words in _MAP_BY_NAME if words.search(name)), "")
+            if code:
+                found, _component, prop, scale, system, _method, lcn = self._axis_row(self._row_for_code(code))
+                return Resolution(
+                    term=term, canonical=lcn, loinc=found, candidates=1, resolved=True,
+                    method="lexical", evidence=("name",), axes=(prop, scale, system),
+                )
+        return _tie_refusal(term, key)
+
+    def _names_its_analyte(self, name: str, code: str) -> bool:
+        """Whether `name` spells out the analyte `code` measures. A bare
+        qualifier like `Activity` or `arterial` still finds some row in
+        the index (exercise duration, shunt volume), but it does not print
+        that row's analyte, so it cannot outvote the tie."""
+        words = {w for w in re.split(r"[^a-z]+", (self._analyte_of(code) or "").casefold()) if len(w) >= 4}
+        return any(w in name.casefold() for w in words)
 
     def _tied_half(self, key: str, other: Resolution | None) -> Resolution | None:
         """The code of a `_KNOWN_TIES` pair that shares `other`'s analyte, as
