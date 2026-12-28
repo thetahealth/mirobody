@@ -216,3 +216,19 @@ if __name__ == "__main__":  # runs without pytest, same as the axis test
             failures += 1
             print(f"  ERROR {name}: {exc!r}")
     raise SystemExit(1 if failures else 0)
+
+
+def test_ten_followed_by_a_long_run_of_spaces_is_rejected_in_linear_time():
+    """The count-unit guard had two optional runs of spaces side by side, so
+    a `10` followed by many spaces took quadratic time to reject."""
+    import time
+
+    from mirobody.kernel.units.normalize import _POWER_OF_TEN_UNIT
+
+    started = time.perf_counter()
+    assert _POWER_OF_TEN_UNIT.match("10" + " " * 40000 + "x") is None
+    assert time.perf_counter() - started < 0.5
+    for unit in ("10^9/L", "10*9/L", "10 9/L", "10E4/uL", "10 ^ 9 /L", "104/uL"):
+        assert _POWER_OF_TEN_UNIT.match(unit), unit
+    for other in ("10 mg/L", "100", "10/L", "10^/L"):
+        assert _POWER_OF_TEN_UNIT.match(other) is None, other

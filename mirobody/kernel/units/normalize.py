@@ -119,7 +119,7 @@ _VALUE_PREFIX = re.compile(rf"^([<>=~≤≥≈]*[-+]?)({DIGITS})")
 #     parse_value_unit("450 10⁴/μL")  -> value 450104   the two numbers, glued
 # Refusing here turns both into an honest ``None``. ``10E4/uL`` is the same
 # unit, spelled as in ``10E9/L``: ``450 10E4/uL`` was glued into 45010.
-_POWER_OF_TEN_UNIT = re.compile(r"^10\s*[\^*E]?\s*[0-9]+\s*/")
+_POWER_OF_TEN_UNIT = re.compile(r"^10\s*(?:[\^*E]\s*)?[0-9]+\s*/")
 
 # A number and the power of ten printed after it (:func:`written_out`). Not
 # after a letter: the ``10E3`` of ``x10E3/uL`` is a unit's.
