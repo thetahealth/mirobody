@@ -47,6 +47,45 @@
 
 ### Fixed
 
+- **A laboratory value printed as a power of ten was stored without the
+  power (#504).** `1.811E4` IU/mL, a common way to print a viral load, was stored as
+  1.811, `<2.00E+1` as `<2.0`, and `1.811E4` copies/ml as 1.811 with the unit
+  `U`: the number ended before the `E`, and the `E` left over read as units
+  (German *Einheit*). `1.8e4`, `2.61*10^4` and `2.61×10⁴` stored no number.
+  The value parser now reads the power as part of the number (`E4`, `e4`,
+  `E+04`, `×10^4`, `*10**4`, `×10⁴`), unless it belongs to a count unit:
+  `5.2×10^9/L`, `5.2E+9/L`, and `5.2×10^9` beside a `/L` column are 5.2
+  `10*9/L`. The same split misread some counts, now fixed: `5.2E+9/L` was 5.2
+  `/L`, `450 10E4/uL` was 45010, `0.06 10E9/L 0.00-0.06` was 0.061, and an `E4`
+  with no number before it was 4. A form
+  with two readings stays text, never a number: `10E4`, `1.811 E4`,
+  `2.61×104` (a lost superscript), `4.5E9` beside a `10^9/L` column.
+  - A reference range is read the same way, beside its value: `<1.0×10^3` was
+    a bound of 1.0, so 500 IU/mL beside it was flagged high. A bound in
+    another count unit than the value is converted, and a range whose one
+    power may cover either end or both (`1.0-5.0×10^3`) gives no bounds.
+  - The check that a value is printed in its document reads powers too, so
+    the 26100 a model writes for `2.61×10⁴` is confirmed and a bare 2.61 is
+    marked unverified.
+  - `POST /api/standardize` and `standardize_reading` now read a value with
+    the parser the store uses. Both could answer another number than the row
+    stored: the route joined value and unit into one string. With a unit the
+    tables do not know, the route now answers the number with no unit code,
+    as the store does, not null.
+  - Rows stored before this keep their old number, and nothing reads them
+    again by itself: importing the same file again skips the row, and
+    `mirobody recode` codes the number that is stored. The printed text is
+    stored beside the number, so they can be found: search `value_text` and
+    `ref_text` of `v_observation` with
+    `~* '[0-9] *(e[+-]?[0-9]|[x×*·] *10)'`, which also matches the counts that
+    were right (`5.2×10^9/L`). Deleting the file and uploading it again stores
+    the right number. `mirobody migrate-observations` reads a 1.4 row it has
+    not moved yet with the new rule, and leaves one it has moved as it was.
+
+  How to tell: `parse_value("1.811E4", "IU/mL").value_num` is 18110.0 (it was
+  1.811), and `mirobody/tests/test_scientific_notation.py` holds every reader
+  of a value to one table (2026-12-23).
+
 - **Common lab report labels now resolve to LOINC (#497).** Labels such as
   `Creatinine, Serum`, `Hemoglobin level`, `White cell count`, and `IgG`
   previously returned no code. The resolver now reads comma-separated

@@ -37,13 +37,16 @@ from .convert import (
     convert_value, convertible, molar_refusal, needs_molar_mass, partition_units, pick_display_unit, scale,
 )
 from .normalize import (
-    ParsedQuantity, normalize_unit, parse_value_unit,
+    ParsedQuantity, count_unit, normalize_unit, parse_value_unit, unit_power, written_out,
 )
 
 __all__ = [
     "normalize_unit",
     "parse_value_unit",
     "ParsedQuantity",
+    "count_unit",
+    "unit_power",
+    "written_out",
     "unit_family",
     "unit_families",
     "UCUM_FAMILY",
