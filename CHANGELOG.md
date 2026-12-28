@@ -47,12 +47,14 @@
 
 ### Fixed
 
-- **Generic report labels and explicit blood lead resolve conservatively
-  (#509).** Labels such as `Energy level` could select unrelated tests, and
-  `Lead (Blood)` could select serum or plasma. `Energy level` now refuses
-  with `category`. `Lead (Blood)` at `0.24 umol/L` resolves to `14807-2`,
-  and at `5 ug/dL` it refuses with `unit_conflict` when the draw type is
-  unspecified.
+- **Generic report labels and blood lead spellings (#509).** Labels such as
+  `Energy level` could select unrelated tests and now return `category`.
+  `4Kscore (Risk)` resolves to `90740-2`. `Lead (Blood)`, `Lead, Blood level`,
+  and `Lead, Blood concentration` at `0.24 umol/L` resolve to `14807-2`.
+  `Lead (Venous Blood)` at `5 ug/dL` resolves to `77307-7`. Mass concentration
+  with an unspecified draw type still returns `unit_conflict` and remains open
+  in #509. LOINC discourages `5671-3` because venous and capillary specimens
+  have different reference ranges. [LOINC 5671-3](https://loinc.org/5671-3)
 
 - **A tool answer with `data` and other keys reaches an MCP client whole
   (#486).** `_tool_result` sent `data` alone for any dict that had a `data`
