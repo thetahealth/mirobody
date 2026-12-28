@@ -22,14 +22,13 @@ from langchain_core.callbacks import AsyncCallbackHandler
 from langgraph.graph.message import REMOVE_ALL_MESSAGES
 from deepagents.middleware.summarization import SUMMARIZATION_EVENT_KEY
 
-from .blocks import CONTEXT, REASONING, TEXT, TOOL_CALL, TOOL_RESULT
+from .blocks import CONTEXT, REASONING, TEXT, TOOL_CALL, TOOL_RESULT, strip_inline_media
 from .events_bridge import (
     ToolCallCompleted,
     ToolCallStarted,
     is_tool_message,
     result_status,
     content_text,
-    strip_inline_media,
     tool_call_events,
 )
 from mirobody.agent.models.usage import UsageAccumulator

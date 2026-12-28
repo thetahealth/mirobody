@@ -25,6 +25,7 @@ import uuid
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
+from .blocks import strip_inline_media
 from mirobody.kernel.events import ActionRequest, AgentEvent, Interrupt, Interrupted, ReasoningDelta, TextContent, TextDelta, ToolArgumentsDelta, ToolCallCompleted, ToolCallStarted, ToolResult, UsageDelta
 from mirobody.agent.models.messages import message_reasoning
 
@@ -130,48 +131,6 @@ def tool_call_events(message: Any, seen_tool_calls: set[str], *, tool_kind: Tool
 
 def is_tool_message(message: Any) -> bool:
     return getattr(message, "type", "") == "tool" or type(message).__name__ == "ToolMessage"
-
-
-def _strip_media_block(block: Any) -> Any:
-    if not isinstance(block, dict):
-        return block
-    out = dict(block)
-    changed = False
-    if isinstance(out.get("base64"), str):
-        del out["base64"]
-        out["omitted"] = True
-        changed = True
-    image_url = out.get("image_url")
-    if isinstance(image_url, dict) and isinstance(image_url.get("url"), str) and image_url["url"].startswith("data:"):
-        out["image_url"] = {**image_url, "url": "<omitted>"}
-        out["omitted"] = True
-        changed = True
-    elif isinstance(image_url, str) and image_url.startswith("data:"):
-        out["image_url"] = "<omitted>"
-        out["omitted"] = True
-        changed = True
-    source = out.get("source")
-    if isinstance(source, dict) and isinstance(source.get("data"), str):
-        new_source = {k: v for k, v in source.items() if k != "data"}
-        new_source["omitted"] = True
-        out["source"] = new_source
-        changed = True
-    input_audio = out.get("input_audio")
-    if isinstance(input_audio, dict) and isinstance(input_audio.get("data"), str):
-        new_audio = {k: v for k, v in input_audio.items() if k != "data"}
-        new_audio["omitted"] = True
-        out["input_audio"] = new_audio
-        changed = True
-    return out if changed else block
-
-
-def strip_inline_media(content: Any) -> Any:
-    """Return a copy of tool result content with inline base64/data URLs removed."""
-    if isinstance(content, list):
-        return [_strip_media_block(part) for part in content]
-    if isinstance(content, dict):
-        return _strip_media_block(content)
-    return content
 
 
 def tool_result_event(message: Any) -> ToolResult:

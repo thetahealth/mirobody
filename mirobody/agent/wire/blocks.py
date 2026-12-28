@@ -139,6 +139,48 @@ def _old_tool_args(transcript: list) -> dict[str, dict]:
     return out
 
 
+def _strip_media_block(block: Any) -> Any:
+    if not isinstance(block, dict):
+        return block
+    out = dict(block)
+    changed = False
+    if isinstance(out.get("base64"), str):
+        del out["base64"]
+        out["omitted"] = True
+        changed = True
+    image_url = out.get("image_url")
+    if isinstance(image_url, dict) and isinstance(image_url.get("url"), str) and image_url["url"].startswith("data:"):
+        out["image_url"] = {**image_url, "url": "<omitted>"}
+        out["omitted"] = True
+        changed = True
+    elif isinstance(image_url, str) and image_url.startswith("data:"):
+        out["image_url"] = "<omitted>"
+        out["omitted"] = True
+        changed = True
+    source = out.get("source")
+    if isinstance(source, dict) and isinstance(source.get("data"), str):
+        new_source = {k: v for k, v in source.items() if k != "data"}
+        new_source["omitted"] = True
+        out["source"] = new_source
+        changed = True
+    input_audio = out.get("input_audio")
+    if isinstance(input_audio, dict) and isinstance(input_audio.get("data"), str):
+        new_audio = {k: v for k, v in input_audio.items() if k != "data"}
+        new_audio["omitted"] = True
+        out["input_audio"] = new_audio
+        changed = True
+    return out if changed else block
+
+
+def strip_inline_media(content: Any) -> Any:
+    """Return a copy of tool result content with inline base64/data URLs removed."""
+    if isinstance(content, list):
+        return [_strip_media_block(part) for part in content]
+    if isinstance(content, dict):
+        return _strip_media_block(content)
+    return content
+
+
 def upgrade(transcript: Any) -> Any:
     """A stored transcript in today's vocabulary, whenever it was written.
 
@@ -146,6 +188,11 @@ def upgrade(transcript: Any) -> Any:
     `queryDetail` / `costStatistics` / `widget`, and a block type a client does
     not recognise renders as nothing at all. So the rename happens once, where
     a transcript is LOADED, rather than in every reader.
+
+    Rows written up to 1.6.6 also hold every image a tool read, as base64: two
+    phone photos made one answer megabytes long, and no reader draws them. They
+    are left out here as they are left out of a new row. The stored row keeps
+    them, because the person may since have deleted the file they came from.
     """
     if not isinstance(transcript, list):
         return transcript
@@ -157,4 +204,6 @@ def upgrade(transcript: Any) -> Any:
             found = args.get(b.get("id"))
             if found is not None:
                 b["args"] = found
+        elif isinstance(b, dict) and b.get("type") == TOOL_RESULT and "content" in b:
+            b["content"] = strip_inline_media(b["content"])
     return out

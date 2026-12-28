@@ -3686,3 +3686,96 @@ async def test_the_text_of_a_file_deleted_while_it_was_read_is_not_written(datab
     rows = await database("SELECT file_key, original_text, text_length FROM th_files ORDER BY file_key", log_sql=False)
     assert {r["file_key"]: (r["original_text"], r["text_length"]) for r in rows} == {
         "deleted.txt": (None, 0), "kept.txt": ("LDL 3.1 mmol/L", 14)}
+
+
+async def _asked_with_files(database, question_id, keys, *, user_id="1", session_id="s-files", minute=0):
+    """A turn as `chat/turn.py` stores it: the words, the files, the answer."""
+    from mirobody.agent.chat.message import save_message
+    from mirobody.collect import SOURCE_ASK, FileDbService
+
+    await FileDbService.insert_files_batch(user_id, [
+        {"file_key": key, "file_name": key.rsplit("/", 1)[-1], "file_type": "image/jpeg", "file_size": 1024}
+        for key in keys], scene="report", created_source=SOURCE_ASK, created_source_id=question_id)
+    await save_message(user_id, user_id, f"about {question_id}", "user", session_id, "web", msg_id=question_id)
+    await save_message(user_id, user_id, [{"type": "text", "text": "read"}], "assistant", session_id, "web",
+                       msg_id=f"{question_id}-answer", question_id=question_id)
+    await database("UPDATE th_messages SET created_at = :at WHERE id IN (:q, :a)",
+                   {"at": datetime(2026, 1, 1, 0, minute, tzinfo=UTC), "q": question_id, "a": f"{question_id}-answer"},
+                   log_sql=False)
+
+
+async def test_a_reopened_conversation_shows_the_files_each_question_was_sent_with(database, monkeypatch):
+    """A turn stored the question's words and nothing of its attachments, so a
+    question about a photo was reopened without the photo."""
+    from mirobody.agent.chat import message
+
+    signed = AsyncMock(side_effect=lambda key, content_type: f"/files/{key}?as={content_type}")
+    monkeypatch.setattr(message, "regenerate_file_url", signed)
+    await _asked_with_files(database, "q-1", ["uploads/b.jpg", "uploads/a.jpg"])
+    await _asked_with_files(database, "q-2", [], minute=1)
+    await _asked_with_files(database, "q-3", ["uploads/c.jpg", "uploads/gone.jpg"], minute=2)
+    await _asked_with_files(database, "q-other", ["uploads/other.jpg"], session_id="s-other")
+    await database("UPDATE th_files SET is_del = true WHERE file_key = 'uploads/gone.jpg'", log_sql=False)
+    await database("UPDATE th_files SET file_name = 'LDL_report.jpg' WHERE file_key = 'uploads/b.jpg'",
+                   log_sql=False)  # what extraction does once it has read the file
+    # Another account's file under the same question id is not this one's.
+    await database("INSERT INTO th_files(user_id,file_name,file_key,created_source,created_source_id) "
+                   "VALUES ('2','x.jpg','uploads/x.jpg','ask','q-2')", log_sql=False)
+
+    history = await message.get_chat_history("1", "s-files")
+
+    assert [(m["id"], m["role"], m["messageType"]) for m in history] == [
+        ("q-1_files", "user", "file"), ("q-1", "user", "text"), ("q-1-answer", "assistant", "text"),
+        ("q-2", "user", "text"), ("q-2-answer", "assistant", "text"),
+        ("q-3_files", "user", "file"), ("q-3", "user", "text"), ("q-3-answer", "assistant", "text")]
+    first, third = history[0]["content_dict"]["files"], history[5]["content_dict"]["files"]
+    assert [f["file_key"] for f in first] == ["uploads/b.jpg", "uploads/a.jpg"]  # as attached
+    assert [f["file_key"] for f in third] == ["uploads/c.jpg"]
+    assert {k: first[0][k] for k in ("file_name", "type", "file_size", "url_full")} == {
+        "file_name": "b.jpg", "type": "image/jpeg", "file_size": 1024,
+        "url_full": "/files/uploads/b.jpg?as=image/jpeg"}
+    assert history[0]["timestamp"] == history[1]["timestamp"]
+
+
+async def test_a_file_a_1_0_transcript_already_shows_is_not_shown_twice(database, monkeypatch):
+    """1.0.x saved an upload as a message of its own."""
+    from mirobody.agent.chat import message
+
+    monkeypatch.setattr(message, "regenerate_file_url", AsyncMock(return_value="/files/signed"))
+    await _asked_with_files(database, "q-1", ["uploads/a.jpg", "uploads/b.jpg"])
+    await message.save_message("1", "1", {"files": [{"file_key": "uploads/a.jpg", "file_name": "a.jpg"}]},
+                               "user", "s-files", "web", msg_id="u-1", message_type="file")
+
+    history = await message.get_chat_history("1", "s-files")
+
+    shown = [f["file_key"] for m in history if m["messageType"] == "file" for f in m["content_dict"]["files"]]
+    assert sorted(shown) == ["uploads/a.jpg", "uploads/b.jpg"]
+
+
+async def test_a_shared_conversation_carries_no_document(database, monkeypatch):
+    """The link is opened without an account. It shows what was said; the
+    photo of a lab report behind it stays with its owner, and so does the
+    base64 copy of it that a transcript up to 1.6.6 holds."""
+    from mirobody.agent.chat import message, session
+
+    monkeypatch.setattr(message, "regenerate_file_url", AsyncMock(return_value="/files/signed"))
+    session_id = await _untitled_session()
+    await _asked_with_files(database, "q-1", ["uploads/a.jpg"], session_id=session_id)
+    old = [{"type": "tool_result", "tool_call_id": "t", "content": [
+        {"type": "image", "base64": "QUJD" * 500, "mime_type": "image/jpeg"}]}, {"type": "text", "text": "read"}]
+    await message.save_message("1", "1", old, "assistant", session_id, "web", msg_id="old", question_id="q-1")
+    share_id = str(uuid4())
+    await database("INSERT INTO th_session_share(share_session_id,session_id,user_id,is_active) "
+                   "VALUES (:share,:session,'1',true)", {"share": share_id, "session": session_id}, log_sql=False)
+
+    shared = await session.get_shared_session_history(share_id)
+
+    assert shared["code"] == 0
+    assert [m["id"] for m in shared["data"]["history"]] == ["q-1", "q-1-answer", "old"]
+    assert "uploads/a.jpg" not in str(shared) and "QUJD" not in str(shared)
+    own = await message.get_chat_history("1", session_id)
+    assert own[0]["messageType"] == "file"
+    assert own[-1]["content_dict"][0]["content"] == [{"type": "image", "mime_type": "image/jpeg", "omitted": True}]
+    # Left out on the way to the reader, not taken from the row.
+    [row] = await database("SELECT content FROM th_messages WHERE id = 'old'", log_sql=False)
+    assert "QUJD" in row["content"]

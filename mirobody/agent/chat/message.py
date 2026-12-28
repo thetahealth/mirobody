@@ -13,7 +13,7 @@ from datetime import datetime
 from typing import Any
 
 from mirobody.agent.wire.blocks import answer_text, upgrade
-from mirobody.collect import regenerate_file_url
+from mirobody.collect import FileDbService, regenerate_file_url
 from mirobody.kernel.ops import is_driver_exception
 from mirobody.kernel.infra import execute_query
 
@@ -191,8 +191,60 @@ async def _refresh_file_urls_in_content(content_json_obj: Any) -> None:
 
 #-----------------------------------------------------------------------------
 
-async def get_chat_history(user_id: str, session_id: str) -> list[dict[str, Any]]:
+async def _attachment_bubbles(user_id: str, questions: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """The files each question was sent with, as a `file` message by question id.
+
+    A turn saves the question's words in `th_messages` and files its
+    attachments in `th_files` under the question's id. The history read the
+    first alone, so a question about a photo came back without the photo, or
+    even its name. Read from `th_files` rather than copied into the
+    transcript: a file the person deletes leaves the conversation too.
+    """
+    # 1.0.x saved an upload as a message of its own, which is still returned.
+    already_shown = {
+        file_info.get("file_key")
+        for message in questions
+        if message.get("messageType") != "text" and isinstance(message["content_dict"], dict)
+        for file_info in message["content_dict"].get("files") or []
+        if isinstance(file_info, dict)
+    }
+    files: dict[str, list[dict[str, Any]]] = {}
+    asked = [m["id"] for m in questions if m.get("messageType") == "text"]
+    for row in await FileDbService.get_files_by_source(user_id, asked):
+        if row["file_key"] not in already_shown:
+            files.setdefault(row["created_source_id"], []).append({
+                "file_key": row["file_key"],
+                # As the person sent it: extraction renames the file to what
+                # it found inside, and `note.txt` came back as another file.
+                "file_name": row["file_content"].get("original_filename") or row["file_name"] or "",
+                "type": row["file_type"] or "",
+                "file_size": row["file_content"].get("file_size", 0),
+            })
+
+    bubbles = {}
+    for message in questions:
+        if message["id"] in files:
+            content = {"files": files[message["id"]]}
+            await _refresh_file_urls_in_content(content)
+            bubbles[message["id"]] = {
+                "role": "user",
+                "content": "",
+                "content_dict": content,
+                "timestamp": message["timestamp"],
+                "id": f"{message['id']}_files",
+                "provider": message["provider"],
+                "messageType": "file",
+            }
+    return bubbles
+
+#-----------------------------------------------------------------------------
+
+async def get_chat_history(user_id: str, session_id: str, *, attachments: bool = True) -> list[dict[str, Any]]:
     """Load chat history for given session from database.
+
+    `attachments` puts the files a question was sent with ahead of it. A
+    shared link leaves them out: whoever opens it was given the conversation,
+    not the documents behind it.
 
     Renderable message types only. There used to be a `filter_message_type`
     flag selecting between this query and an unfiltered one, and it was
@@ -286,7 +338,10 @@ async def get_chat_history(user_id: str, session_id: str) -> list[dict[str, Any]
         # and it silently hid every user message written by a path that
         # does not set `provider`: a filter on the wrong field for a
         # problem that no longer exists.
+        bubbles = await _attachment_bubbles(user_id, user_messages) if attachments else {}
         for user_msg in user_messages:
+            if user_msg["id"] in bubbles:
+                history.append(bubbles[user_msg["id"]])
             history.append(user_msg)
 
             question_id = user_msg.get("questionId")
