@@ -224,6 +224,16 @@ SAME_ANALYTE = {
     "total cholesterol": ["total cholesterol", "总胆固醇", "Холестерин общий", "Total Kolesterol"],
     "phosphate": ["phosphate", "无机磷", "Фосфор неорганический"],
     "C reactive protein": ["CRP", "C反应蛋白", "С-реактивный белок"],
+    "high-sensitivity CRP": [
+        "hs-CRP", "hsCRP", "超敏C反应蛋白", "High-sensitivity CRP", "High sensitivity CRP",
+        "High-sensitivity C-reactive protein", "High sensitivity C-reactive protein",
+        "C-reactive protein, high sensitivity",
+    ],
+    "fibrinogen": [
+        "FIB", "Fg", "Plasma fibrinogen", "血浆纤维蛋白原", "Фибриноген", "Fibrinogen",
+        "Fibrinogen (FIB)", "纤维蛋白原", "纤维蛋白原(FIB)", "纖維蛋白原",
+        "フィブリノゲン", "フィブリノーゲン", "凝血因子Ⅰ",
+    ],
     "rheumatoid factor": ["rheumatoid factor", "类风湿因子", "Ревматоидный фактор"],
     "TSH": ["TSH", "促甲状腺激素", "ТТГ", "Тиреотропный гормон"],
     "free T4": ["FT4", "free T4", "游离甲状腺素", "Т4 свободный", "Тироксин свободный"],

@@ -14,8 +14,8 @@ The pieces are composable on purpose. `messages_chunk_events` and
 `updates_item_events` are the whole conversion; `text_events`,
 `tool_call_events`, `tool_result_event`, `interrupt_event` and `result_status`
 are its parts, for a renderer that needs the raw message beside the event
-(this repository's `tool_result` block passes a tool result's content
-through verbatim, multimodal blocks included).
+(this repository's `tool_result` block keeps multimodal block metadata
+with inline base64 media stripped so transcripts do not store raw bytes).
 """
 
 from __future__ import annotations
@@ -132,11 +132,62 @@ def is_tool_message(message: Any) -> bool:
     return getattr(message, "type", "") == "tool" or type(message).__name__ == "ToolMessage"
 
 
+def _strip_media_block(block: Any) -> Any:
+    if not isinstance(block, dict):
+        return block
+    out = dict(block)
+    changed = False
+    if isinstance(out.get("base64"), str):
+        del out["base64"]
+        out["omitted"] = True
+        changed = True
+    image_url = out.get("image_url")
+    if isinstance(image_url, dict) and isinstance(image_url.get("url"), str) and image_url["url"].startswith("data:"):
+        out["image_url"] = {**image_url, "url": "<omitted>"}
+        out["omitted"] = True
+        changed = True
+    elif isinstance(image_url, str) and image_url.startswith("data:"):
+        out["image_url"] = "<omitted>"
+        out["omitted"] = True
+        changed = True
+    source = out.get("source")
+    if isinstance(source, dict) and isinstance(source.get("data"), str):
+        new_source = {k: v for k, v in source.items() if k != "data"}
+        new_source["omitted"] = True
+        out["source"] = new_source
+        changed = True
+    input_audio = out.get("input_audio")
+    if isinstance(input_audio, dict) and isinstance(input_audio.get("data"), str):
+        new_audio = {k: v for k, v in input_audio.items() if k != "data"}
+        new_audio["omitted"] = True
+        out["input_audio"] = new_audio
+        changed = True
+    return out if changed else block
+
+
+def strip_inline_media(content: Any) -> Any:
+    """Return a copy of tool result content with inline base64/data URLs removed."""
+    if isinstance(content, list):
+        return [_strip_media_block(part) for part in content]
+    if isinstance(content, dict):
+        return _strip_media_block(content)
+    return content
+
+
 def tool_result_event(message: Any) -> ToolResult:
     """A ``ToolMessage`` → `ToolResult`; ``failed`` when the tool raised or its
     envelope says error, ``completed`` otherwise."""
     content = getattr(message, "content", "")
-    text = content_text(content) or str(content)
+    text = content_text(content)
+    if not text and content:
+        cleaned = strip_inline_media(content)
+        if isinstance(cleaned, str):
+            text = cleaned
+        else:
+            try:
+                text = json.dumps(cleaned, ensure_ascii=False)
+            except TypeError:
+                text = str(cleaned)
     status = result_status(message).get("status")
     return ToolResult(
         call_id=getattr(message, "tool_call_id", ""),

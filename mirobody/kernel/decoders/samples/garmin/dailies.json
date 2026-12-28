@@ -1,13 +1,13 @@
 {
   "test_id": "garmin_dailies_basic",
-  "description": "One Garmin Health API daily summary (field names per the public Wellness API docs), synthetic values. calendarDate is the user's local day; heart-rate samples are offsets from local midnight.",
+  "description": "Synthetic Garmin Health API daily summary starting 30 minutes after local midnight. calendarDate anchors daily totals, and heart-rate map keys are seconds from startTimeInSeconds.",
   "vendor": "garmin",
   "data_type": "dailies",
   "tz": "Asia/Shanghai",
   "input": {
     "summaryId": "x-dailies-1",
     "calendarDate": "2026-06-01",
-    "startTimeInSeconds": 1780243200,
+    "startTimeInSeconds": 1780245000,
     "startTimeOffsetInSeconds": 28800,
     "activityType": "WALKING",
     "durationInSeconds": 86400,
@@ -23,11 +23,7 @@
     "maxHeartRateInBeatsPerMinute": 142,
     "averageHeartRateInBeatsPerMinute": 71,
     "restingHeartRateInBeatsPerMinute": 52,
-    "timeOffsetHeartRateSamples": [
-      {"timestampOffsetInSeconds": 0, "heartRateInBeatsPerMinute": 55},
-      {"timestampOffsetInSeconds": 900, "heartRateInBeatsPerMinute": 58},
-      {"timestampOffsetInSeconds": 1800, "heartRateInBeatsPerMinute": 61}
-    ]
+    "timeOffsetHeartRateSamples": {"0": 55, "900": 58, "1800": 61}
   },
   "expected": {
     "count": 16,
@@ -47,6 +43,11 @@
       "dailyRestingHeartRates": 52
     },
     "series": {"heartRates": [55, 58, 61]},
-    "start_ms": {"dailySteps": 1780243200000, "heartRates[1]": 1780244100000}
+    "start_ms": {
+      "dailySteps": 1780243200000,
+      "heartRates[0]": 1780245000000,
+      "heartRates[1]": 1780245900000,
+      "heartRates[2]": 1780246800000
+    }
   }
 }

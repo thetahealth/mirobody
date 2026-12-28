@@ -19,6 +19,23 @@
   key, `mirobody doctor` names `qwen-utils / qwen4-35b-a3b` for vision and
   text, and `mirobody doctor --probe` passes both (2026-12-21).
 
+### Added
+
+- **`query_health_indicators` can keep only the readings that are out of
+  range (#480).** "Which of my lab results are outside the reference range"
+  took the catalogue, then `view="latest"` with every name, then a table the
+  model filtered by `flag` itself: 4 to 11 model rounds with a small model,
+  and one answer listed a reading inside its own printed range. The new
+  `flagged_only` works on `raw` and `latest`, before the 50-row cap, and with
+  no names it reads the whole record, so the question is one call:
+  `view="latest", flagged_only=true`. `latest` still means the most recent
+  reading: an indicator back in range is left out, and `raw` lists the
+  earlier ones. The answer says that an indicator it does not list may have
+  been recorded with no range, and when nothing is flagged it names what it
+  read. Other views say the filter was not applied. How to tell: ask an MCP
+  client for that call on a record with one reading outside its printed
+  range; it returns that row and no catalogue. Reported by @saltyfishtree.
+
 ### Fixed
 
 - **Common lab report labels now resolve to LOINC (#497).** Labels such as
@@ -36,6 +53,68 @@
   `Inhaled oxygen concentration` with `%` and stool parasite tests using
   concentration keep their codes. `IgG (Serum)` resolves to `2465-3`, and
   `Creatinine, ſerum` resolves to the same code as `Creatinine, Serum`.
+
+- **ACTH, PAC, PRA and MAP resolve to the measurements printed on the report
+  (#495).** Short names could pick a cortisol challenge, para-aminobenzoate,
+  an HLA antibody identifier or a ventilator reading. ACTH and PAC now resolve
+  to corticotropin and aldosterone. The full name resolves plasma renin activity
+  and mean arterial pressure. Bare PRA and MAP report both candidate codes
+  when the reading lacks a distinguishing unit. To check, resolve `ACTH` with
+  `pg/mL` (2141-0) or `pmol/L` (14674-6), `PRA` with `ng/mL/h` (2915-7)
+  or `%` (45153-4), and `MAP` with `mmHg` (8478-0) or `cm[H2O]` (20056-8).
+  `PRA` with `ng/mL` stays ambiguous, and the full activity name reports
+  a unit conflict. Punctuation preserves the ambiguity rules, and qualifiers
+  such as `PRA (Activity)` that identify neither test leave the choice open.
+  The full name constrains MAP and PRA in either order: `Airway pressure (MAP)`
+  and `MAP (Airway pressure)` at `12 mmHg` resolve to 20056-8, `MAP (arterial)`
+  to 8478-0, and `Aldosterone (PRA)` keeps aldosterone (1763-2) instead of
+  letting a `%` pick the HLA reading.
+  `Adrenocorticotropin` and `Adrenocorticotrophic hormone` resolve to
+  corticotropin in `pg/mL` (2141-0). `Cortisol 1 hr post ACTH` and
+  `Cortisol 60 min post ACTH` both resolve to 26528-0.
+
+- **Everyday spellings of units are read (#498).** `x10^3/uL`, `x10e9/L`,
+  `thou/uL`, `K/cumm`, `Mg/dL`, `Mmol/L`, `mg/dl.`, `Kg`, `kgs`, `lbs.`, `Cm`,
+  `KG/M2`, `mmHG`, `beats per minute`, `BPM`, `mL/min per 1.73 m2`,
+  `mg/g Cr`, `ng/mL/hour`, `cm/second`, `ml/kg/min` and the like answered
+  `None`, so the value was not converted and the code was picked without the
+  unit. `1000/uL` answered `/uL`, a thousandth of the count, because the
+  `1000` was taken for a value. `uU/mL` is now a unit of its own, beside
+  `mU/L`; it does not convert to `u[IU]/mL`. Readings already stored with one
+  of these units change after `mirobody recode`. How to tell:
+  `mirobody/tests/test_unit_spellings.py` (2026-12-26).
+- **An empty window with clock times no longer answers for the whole day.**
+  `view=raw`, `minute` and `hour` take `start`/`end` with a time of day, and
+  a call that found nothing named only the days: with a glucose out of range
+  at 08:00, a question about 10:00 to 11:00 was answered "0 readings between
+  2026-01-03 and 2026-01-03", and with `flagged_only` that none of that day's
+  readings had a flag. The note now gives the times that were read, and with
+  `flagged_only` says that a reading outside them was not checked. How to
+  tell: ask `view=raw` for an hour that holds no reading, on a day that has
+  one.
+
+- **The readings tool no longer tells a model it has no reference ranges
+  (#480).** Its description said not to use it "for general medical knowledge
+  or reference ranges", so a model opened the person's original files for a
+  range the `ref` column already carries and compared the values again. It now
+  excludes only general medical knowledge, such as typical reference values,
+  and says that `ref` is the printed range and `flag` already judges each
+  reading against it. How to tell: the tool's description in `tools/list`.
+- **Fibrinogen and high-sensitivity CRP spellings resolve consistently (#496).**
+  Routine fibrinogen labels could split between the coagulation assay and a
+  calculated blood result. Spelled-out high-sensitivity CRP labels could
+  resolve as ordinary CRP or go unresolved. For example, `Fibrinogen (FIB)`
+  at 3.1 g/L resolves to `3255-7` and `High-sensitivity CRP` at 0.5 mg/L
+  resolves to `30522-7`. At 3.1 g/L, `Fibrinogen (calculated)` and
+  `Fibrinogen (by calculation)` still resolve to `97016-0`.
+  On a database deployment, `mirobody recode --user <id>` replays
+  stored labels under the installed rules, including eligible fibrinogen
+  rows formerly coded `97016-0` and high-sensitivity CRP rows formerly coded
+  as ordinary CRP.
+- **Garmin daily summaries keep their heart-rate curve (#490).** Map-shaped
+  samples were dropped while daily totals were imported. Reprocessing a
+  summary with a valid start time emits heart-rate points at the summary's
+  start epoch plus each sample offset.
 - **A cough that brings up phlegm is coded as a cough (#491).** `咳痰` and
   `coughing up phlegm` resolved to RS15, abnormal sputum, while `咳嗽` resolved
   to RS07, so one complaint became two symptoms in a record. ICPC-3 excludes

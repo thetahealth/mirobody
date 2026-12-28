@@ -119,12 +119,12 @@ ALIASES: dict[str, list[str]] = {
     # same shapes the high-power field above already had: 22 `/LP` and 9
     # `个/LPF` in MedRepBench's lab reports parsed as nothing.
     '/[LPF]': ['/LPF', '/lpf', 'LPF', '/LP', '/lp', '个/LP', '個/LP', '个/LPF', '個/LPF', '个/低倍'],
-    '/min': ['/min', 'per min', 'bpm', 'beats/min', 'breaths/min', 'count/min', 'cnt/min'],
+    '/min': ['/min', 'per min', 'bpm', 'beats/min', 'breaths/min', 'count/min', 'cnt/min', 'beat/min', 'BPM'],
     '/h': ['count/hour', 'count/hr', 'cnt/h'],
     '1': ['ratio', 'INR'],
     '10*12/L': ['10^12/L', '10^12/l', '×10^12/L', '×10¹²/L', '10¹²/L', '10E12/L', '10*12/l'],
-    '10*9/L': ['10^9/L', '10^9/l', 'x10^9/L', '×10^9/L', '×10⁹/L', '10⁹/L', '10E9/L', '10*9/l'],
-    'cm': ['cm', 'CM', 'centimeters'],
+    '10*9/L': ['10^9/L', '10^9/l', 'x10^9/L', '×10^9/L', '×10⁹/L', '10⁹/L', '10E9/L', '10*9/l', '10e9/L'],
+    'cm': ['cm', 'CM', 'centimeters', 'Cm'],
     'cm[H2O]': ['cmH2O', 'cm H2O'],
     'd': ['DAY', 'day', 'days'],
     'dL': ['DL', 'dl'],
@@ -138,13 +138,13 @@ ALIASES: dict[str, list[str]] = {
     'kJ': ['kilojoule', 'kilojoules', '千焦', 'キロジュール'],
     'kW': ['kilowatt', 'kilowatts', '千瓦', 'キロワット'],
     'kcal': ['Cal', 'Cals', 'calorie', 'calories', 'Kcal', 'KCAL', 'kilocalorie', 'kilocalories', '千卡', '大卡', '卡路里', '카로리', '칼로리', '킬로칼로리', 'カロリー', 'キロカロリー', 'ккал', 'Калории', 'Kalorie', 'Kalorien', 'caloría', 'calorías'],
-    'kg': ['kg', 'KG', 'kilograms'],
-    'kg/m2': ['kg/m^2', 'kg/m²', 'kg/m**2', 'kg / m**2'],
+    'kg': ['kg', 'KG', 'kilograms', 'Kg', 'kgs'],
+    'kg/m2': ['kg/m^2', 'kg/m²', 'kg/m**2', 'kg / m**2', 'Kg/m2', 'KG/M2'],
     'm': ['m', 'meters'],
     'm2': ['SQM', 'm2', 'm^2'],
     'mL': ['ML', 'ml'],
     'mg': ['MG'],
-    'mg/dL': ['mg/dl', 'mg/DL', 'MG/DL', 'mgs/dl', 'mgs/dL', 'mg per dL', 'mg/100mL', 'mg%'],
+    'mg/dL': ['mg/dl', 'mg/DL', 'MG/DL', 'mgs/dl', 'mgs/dL', 'mg per dL', 'mg/100mL', 'mg%', 'Mg/dL', 'Mg/dl'],
     'min': ['minutes', 'MIN'],
     # Torr and mmHg are dimensionally identical (1 Torr = 1.000000142
     # mmHg, negligible at clinical precision). UCUM has ``[Torr]`` as
@@ -152,7 +152,7 @@ ALIASES: dict[str, list[str]] = {
     # collapsing both spellings into ``mm[Hg]`` keeps the family
     # mapping uniform (Pres) and matches the LOINC-side convention
     # where blood-gas pressures are always named in mmHg.
-    'mm[Hg]': ['mmHg', 'MMHG', 'mm Hg', 'Torr', 'torr', '托'],
+    'mm[Hg]': ['mmHg', 'MMHG', 'mm Hg', 'Torr', 'torr', '托', 'mmHG', 'mmhg'],
     'ng': ['NG'],
     # `Pg` is UCUM's petagram, a mass no lab report prints; on a report it is
     # the picogram of an MCH.
@@ -165,7 +165,7 @@ ALIASES: dict[str, list[str]] = {
     'ug': ['MCG', 'mcg', 'ug'],
     'wk': ['WK', 'wk'],
     '/uL': ['/ul', '/μL', '/uL', 'cells/uL', 'cells/μL', 'Cells/uL', '/mm3', '/mm³', 'cells/mm3', '个/μL', '個/μL'],
-    '10*3/uL': ['1000 cell/uL', '1000 cells/uL', 'thousand cells/uL', '10^3/uL', '10^3/ul', '10^3/μL', '×10³/uL', '10³/uL', '10*3/ul', 'K/uL', 'k/uL', 'Thousand/uL', 'thousand/uL', 'Thousand/μL', 'K/μL', 'x10E3/uL', '10E3/uL', 'x10e3/uL', '10^3/mm3', 'K/mm3'],
+    '10*3/uL': ['1000 cell/uL', '1000 cells/uL', 'thousand cells/uL', '10^3/uL', '10^3/ul', '10^3/μL', '×10³/uL', '10³/uL', '10*3/ul', 'K/uL', 'k/uL', 'Thousand/uL', 'thousand/uL', 'Thousand/μL', 'K/μL', 'x10E3/uL', '10E3/uL', 'x10e3/uL', '10^3/mm3', 'K/mm3', 'thou/uL', 'K/cumm'],
     '10*6/uL': ['million cells/uL', 'Million cells/uL', '10^6/uL', '10^6/μL', '×10⁶/uL', '10⁶/uL', 'M/uL', 'Million/uL', 'million/uL', 'Million/μL', 'M/μL', 'x10E6/uL', '10E6/uL', '10^6/mm3'],
     'Cel': ['°C', 'degC', 'celsius', 'Celsius', '摄氏度', '攝氏度', '摄氏', '攝氏', '摂氏', '섭씨', '°С', 'градус Цельсия', 'градусов Цельсия', 'Grad Celsius', 'degrés Celsius', 'grados Celsius'],
     'L/min': ['L per minute'],
@@ -239,7 +239,7 @@ ALIASES: dict[str, list[str]] = {
     'mg/d': ['mg/24h', 'mg/24hr', 'mg/day', 'mg per day'],
     'mg/g': ['mg/g creatinine', 'mg/g creat'],
     'mm2': ['mm^2'],
-    'mmol/L': ['mmol/l', 'MMOL/L', 'mmol per L', 'mmol/litre', '毫摩尔', '毫摩爾'],
+    'mmol/L': ['mmol/l', 'MMOL/L', 'mmol per L', 'mmol/litre', '毫摩尔', '毫摩爾', 'Mmol/L'],
     'mmol/d': ['mmol/24h', 'mmol/24hr', 'mmol per day'],
     'mmol/dL': ['mmol/dl'],
     'mol/L': ['mol/l'],
@@ -248,7 +248,7 @@ ALIASES: dict[str, list[str]] = {
     # Chinese and Japanese reports print the solvent: mOsm/kgH2O.
     'mosm/kg': ['mOsm/kg', 'mosmol/kg', 'mosm/kg H2O', 'mOsm/kgH2O', 'mOsm/kg H2O', 'mOsm/kg.H2O', 'mOsm/kgH₂O', 'mOsmol/kgH2O', 'mOsmol/kg H2O'],
     'ms': ['MS', 'ms'],
-    'mL/min/kg': ['mL/(min·kg)', 'mL/(min.kg)', 'mL/kg/min', 'ml/min/kg', 'mL·min-1·kg-1'],
+    'mL/min/kg': ['mL/(min·kg)', 'mL/(min.kg)', 'mL/kg/min', 'ml/min/kg', 'mL·min-1·kg-1', 'ml/kg/min'],
     'ng/g': ['ng/g creatinine'],
     'ng/mL': ['ng/ml', 'ng/mL', 'NG/ML'],
     'nkat/L': ['nkatal/L'],
