@@ -556,6 +556,8 @@
 4-羥基苯丙酮酸	72428-6
 4-羥脯氨酸	!unknown
 48 小时粪便脂肪	!unknown
+4Kscore (Risk)	90740-2
+4Kscore [Risk]	90740-2
 5 小时尿木糖/木糖剂量	!unknown
 5 小时尿木糖（口服后）	!unknown
 5 小时葡萄糖耐量组套	50588-3
@@ -5017,11 +5019,17 @@ Latex IgE Ab [Units/volume] in Serum	6158-0
 Laurate (C12:0) [Moles/volume] in Serum or Plasma	35150-2
 Le(b) 抗原	!unknown
 Lead (Blood)	14807-2
+Lead (Capillary Blood)	10368-9
+Lead (Venous Blood)	77307-7
+Lead (Whole Blood)	14807-2
+Lead [Blood]	14807-2
 Lead [Mass/time] in 24 hour Urine	5677-0
 Lead [Mass/volume] in Capillary blood	10368-9
 Lead [Mass/volume] in Urine	5676-2
 Lead [Mass/volume] in Venous blood	77307-7
 Lead, Blood	14807-2
+Lead, Blood concentration	14807-2
+Lead, Blood level	14807-2
 Lean Body Mass	91557-9
 Left ventricular Cardiac index	75919-1
 Left ventricular Cardiac output	8741-1

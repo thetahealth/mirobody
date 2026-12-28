@@ -137,6 +137,7 @@ Rh	!category
 Energy	!category
 Risk	!category
 4Kscore (Risk)	Aggressive prostate cancer risk [Likelihood] in Serum or Plasma by Calculated.4Kscore
+4Kscore [Risk]	Aggressive prostate cancer risk [Likelihood] in Serum or Plasma by Calculated.4Kscore
 Hormone	!category
 Viral load	!category
 Normal	!category
@@ -162,6 +163,9 @@ Lead, Blood	Lead [Moles/volume] in Blood
 Lead, Blood level	Lead [Moles/volume] in Blood
 Lead, Blood concentration	Lead [Moles/volume] in Blood
 Lead (Blood)	Lead [Moles/volume] in Blood
+Lead [Blood]	Lead [Moles/volume] in Blood
+Lead (Whole Blood)	Lead [Moles/volume] in Blood
+Lead (Capillary Blood)	Lead [Mass/volume] in Capillary blood
 Lead (Venous Blood)	Lead [Mass/volume] in Venous blood
 Blood lead	Lead [Moles/volume] in Blood
 血铅	Lead [Moles/volume] in Blood

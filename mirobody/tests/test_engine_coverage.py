@@ -1516,7 +1516,7 @@ def test_issue_497_measure_ending_with_internal_whitespace():
 
 
 ISSUE_509_BLOOD_LEAD_LABELS = (
-    "Lead, Blood", "Lead (Blood)", "Blood lead", "血铅",
+    "Lead, Blood", "Lead (Blood)", "Lead (Whole Blood)", "Lead [Blood]", "Blood lead", "血铅",
     "Lead, Blood level", "Lead, Blood concentration",
 )
 
@@ -1531,6 +1531,7 @@ ISSUE_509_BLOOD_LEAD_LABELS = (
         ("Lead [Mass/volume] in Capillary blood", "5", "ug/dL", "10368-9", ""),
         ("Lead [Mass/volume] in Venous blood", "5", "ug/dL", "77307-7", ""),
         ("Lead (Venous Blood)", "5", "ug/dL", "77307-7", ""),
+        ("Lead (Capillary Blood)", "5", "ug/dL", "10368-9", ""),
     ],
 )
 def test_issue_509_blood_lead_readings(term, value, unit, code, reason):
@@ -2424,6 +2425,7 @@ ISSUE_509_GENERIC_LABELS = (
         ("Energy level", "75", None, "", "category"),
         ("Risk level", "Low", None, "", "category"),
         ("4Kscore (Risk)", None, None, "90740-2", ""),
+        ("4Kscore [Risk]", None, None, "90740-2", ""),
         ("Normal", "35", "s", "", "category"),
         ("Mass", "70", "kg", "", "category"),
         ("Hormone level", "12", "nmol/L", "", "category"),
