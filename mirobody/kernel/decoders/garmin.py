@@ -27,12 +27,15 @@ Everything is emitted in the catalogue's standard unit for that metric.
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from mirobody.kernel.coerce import number
 from mirobody.kernel.series import Fact
 
 from ._common import MS, epoch_to_ms, fact, parse_ts_smart, same
+
+logger = logging.getLogger(__name__)
 
 _S_TO_MIN = 1 / 60
 _S_TO_MS = MS
@@ -56,15 +59,9 @@ CONFIG: dict[str, dict[str, Any]] = {
             "averageHeartRateInBeatsPerMinute": ("dailyAvgHeartRate", same),
             "restingHeartRateInBeatsPerMinute": ("dailyRestingHeartRates", same),
         },
-        "series": {
-            "timeOffsetHeartRateSamples": (
-                "heartRates",
-                "list",
-                "heartRateInBeatsPerMinute",
-                "timestampOffsetInSeconds",
-                False,
-            ),
-        },
+        # Garmin Health API v1.0.5, §7.1 Daily Summaries, defines the map keys
+        # as seconds from startTimeInSeconds, which can differ from local midnight.
+        "series": {"timeOffsetHeartRateSamples": ("heartRates", False)},
     },
     "sleeps": {
         "time": "calendarDate",
@@ -81,17 +78,17 @@ CONFIG: dict[str, dict[str, Any]] = {
         # hrvValues are offsets from the night's start, not from calendarDate.
         "time": "startTimeInSeconds",
         "day_fields": {"lastNightAvg": ("dailySleepAvgHrv", same)},
-        "series": {"hrvValues": ("hrvDatas", "dict", None, None, False)},
+        "series": {"hrvValues": ("hrvDatas", False)},
     },
     "allDayRespiration": {
         "time": "startTimeInSeconds",
-        "series": {"timeOffsetEpochToBreaths": ("respiratoryRates", "dict", None, None, False)},
+        "series": {"timeOffsetEpochToBreaths": ("respiratoryRates", False)},
     },
     "stressDetails": {
         "time": "startTimeInSeconds",
         # A negative level is Garmin's marker for a minute it could not
         # measure (off wrist, moving), not a stress score.
-        "series": {"timeOffsetStressLevelValues": ("stressLevel", "dict", None, None, True)},
+        "series": {"timeOffsetStressLevelValues": ("stressLevel", True)},
     },
     "bodyComps": {
         "time": "measurementTimeInSeconds",
@@ -114,7 +111,7 @@ CONFIG: dict[str, dict[str, Any]] = {
     "pulseox": {
         "time": "startTimeInSeconds",
         "fields": {"singleReadingSpO2": ("oxygenSaturations", same)},
-        "series": {"timeOffsetSpo2Values": ("oxygenSaturations", "dict", None, None, True)},
+        "series": {"timeOffsetSpo2Values": ("oxygenSaturations", True)},
     },
     "bloodPressures": {
         "time": "startTimeInSeconds",
@@ -180,7 +177,7 @@ DERIVED_METRICS: frozenset[str] = frozenset(
 METRICS: frozenset[str] = (
     frozenset(metric for cfg in CONFIG.values() for metric, _c in cfg.get("fields", {}).values())
     | frozenset(metric for cfg in CONFIG.values() for metric, _c in cfg.get("day_fields", {}).values())
-    | frozenset(entry[0] for cfg in CONFIG.values() for entry in cfg.get("series", {}).values())
+    | frozenset(metric for cfg in CONFIG.values() for metric, _drop_negative in cfg.get("series", {}).values())
     | frozenset(SLEEP_STAGES.values())
     | DERIVED_METRICS
 )
@@ -235,26 +232,31 @@ def decode(
         if raw is not None and day:
             emit(metric, float(conv(raw)), day)
 
-    for key, (metric, shape, value_field, offset_field, drop_negative) in cfg.get("series", {}).items():
+    series_base = base
+    if data_type == "dailies":
+        try:
+            series_base = epoch_to_ms(item.get("startTimeInSeconds"))
+        except (ValueError, OverflowError):
+            series_base = 0
+
+    shape_mismatch_count = 0
+    for key, (metric, drop_negative) in cfg.get("series", {}).items():
         samples = item.get(key)
-        if not samples:
+        if samples is None:
             continue
-        if shape == "list" and isinstance(samples, list):
-            for s in samples:
-                if not isinstance(s, dict):
-                    continue
-                v = number(s.get(value_field))
-                off = number(s.get(offset_field)) or 0.0
-                if v is None or (drop_negative and v < 0):
-                    continue
-                emit(metric, v, base + int(off * MS))
-        elif shape == "dict" and isinstance(samples, dict):
-            for off_text, raw in samples.items():
-                v = number(raw)
-                off = number(off_text)
-                if v is None or off is None or (drop_negative and v < 0):
-                    continue
-                emit(metric, v, base + int(off * MS))
+        if not isinstance(samples, dict):
+            shape_mismatch_count += 1
+            continue
+        if not series_base:
+            continue
+        for off_text, raw in samples.items():
+            v = number(raw)
+            off = number(off_text)
+            if v is None or off is None or (drop_negative and v < 0):
+                continue
+            emit(metric, v, series_base + int(off * MS))
+    if shape_mismatch_count:
+        logger.warning("Garmin series fields with unexpected shape: %d", shape_mismatch_count)
 
     if data_type == "dailies":
         active, bmr = number(item.get("activeKilocalories")), number(item.get("bmrKilocalories"))

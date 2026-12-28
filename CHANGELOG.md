@@ -21,6 +21,10 @@
 
 ### Fixed
 
+- **Garmin daily summaries keep their heart-rate curve (#490).** Map-shaped
+  samples were dropped while daily totals were imported. Reprocessing a
+  summary with a valid start time emits heart-rate points at the summary's
+  start epoch plus each sample offset.
 - **A cough that brings up phlegm is coded as a cough (#491).** `咳痰` and
   `coughing up phlegm` resolved to RS15, abnormal sputum, while `咳嗽` resolved
   to RS07, so one complaint became two symptoms in a record. ICPC-3 excludes
