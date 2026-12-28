@@ -2155,6 +2155,7 @@ Blood group antibody screen.cell I [Presence] in Serum or Plasma	891-2
 Blood group antibody screen.cell II [Presence] in Serum or Plasma	894-6
 Blood group antigens present [Identifier] in Blood	906-8
 Blood group antigens tested for on Red Blood Cells	33062-1
+Blood lead	14807-2
 Blood pressure device Cuff size	8358-4
 Blood pressure method	8357-6
 Blood smear finding [Identifier] in Blood by Light microscopy	5909-7
@@ -2878,6 +2879,7 @@ Complement total hemolytic CH100 [Units/volume] in Serum or Plasma	13088-0
 Complement total hemolytic CH50 [Units/volume] in Serum or Plasma	4532-8
 Composition in Stone	9795-6
 Comprehensive metabolic 2000 panel - Serum or Plasma	24323-8
+Concentration	!category
 Conditions tested for in this newborn screening study [Identifier] in DBS	57719-7
 Continuous positive airway pressure Respiratory system	35410-0
 Copper [Mass/time] in 24 hour Urine	5633-3
@@ -3114,6 +3116,7 @@ Daily Sleep Duration	103213-5
 Daily Sleep Latency	103212-7
 Daily Total Sleep Time	93832-4
 Dandelion IgE Ab [Units/volume] in Serum	6097-0
+Date	!category
 Date Rh immune globulin given	45355-5
 Date and time of pheresis procedure	49542-4
 Date of onset - Reported	76425-8
@@ -3320,6 +3323,7 @@ Elliptocytes [Presence] in Blood by Light microscopy	11274-8
 Endomysium IgA Ab [Presence] in Serum	10362-2
 Endomysium IgA Ab [Presence] in Serum by Immunofluorescence	46126-9
 Endomysium IgA Ab [Titer] in Serum by Immunofluorescence	27038-9
+Energy	!category
 English plantain IgE Ab [Presence] in Serum by Radioallergosorbent test (RAST)	102534-5
 English plantain IgE Ab [Units/volume] in Serum	6110-1
 English walnut recombinant (rJug r) 1 IgE Ab [Units/volume] in Serum	81790-8
@@ -4590,6 +4594,7 @@ Homovanillate [Mass/time] in 24 hour Urine	2436-4
 Homovanillate [Mass/volume] in Urine collected for unspecified duration	59587-6
 Honey bee IgE Ab [Units/volume] in Serum	6844-5
 Honeydew 甜瓜特异性 IgE	!unknown
+Hormone	!category
 Horowitz index adjusted to patients actual temperature in Arterial blood	50989-3
 Horowitz index in Arterial blood	50984-4
 Horowitz index in Venous blood	50986-9
@@ -4744,6 +4749,7 @@ Immunoglobulin light chains.free [Presence] in Serum by Immunofixation	55898-1
 Immunoglobulin light chains.free [Presence] in Urine by Immunofixation	55900-5
 Immunoglobulin light chains.free panel - Serum	57778-3
 In vitro fertilization pregnancy	47224-1
+Index	!category
 Indirect antiglobulin test.IgG specific reagent [Presence] in Serum or Plasma	1005-8
 Indirect antiglobulin test.complement specific reagent [Presence] in Serum or Plasma	1003-3
 Indirect antiglobulin test.polyspecific reagent [Presence] in Serum or Plasma	1008-2
@@ -5010,10 +5016,12 @@ Last menstrual period start date	8665-2
 Latex IgE Ab [Units/volume] in Serum	6158-0
 Laurate (C12:0) [Moles/volume] in Serum or Plasma	35150-2
 Le(b) 抗原	!unknown
+Lead (Blood)	14807-2
 Lead [Mass/time] in 24 hour Urine	5677-0
 Lead [Mass/volume] in Capillary blood	10368-9
 Lead [Mass/volume] in Urine	5676-2
 Lead [Mass/volume] in Venous blood	77307-7
+Lead, Blood	14807-2
 Lean Body Mass	91557-9
 Left ventricular Cardiac index	75919-1
 Left ventricular Cardiac output	8741-1
@@ -5085,6 +5093,7 @@ Leukocytes+Platelets [Morphology] in Blood	48705-8
 Level of consciousness	80288-4
 Lidocaine [Mass/volume] in Serum or Plasma	3714-3
 Lidocaine [Presence] in Urine	3716-8
+Light	!category
 Linezolid [Susceptibility]	29258-1
 Linezolid [Susceptibility] by Minimum inhibitory concentration (MIC)	29254-0
 Linoleate (C18:2w6) [Moles/volume] in Serum or Plasma	35165-0
@@ -5137,6 +5146,7 @@ Lobster IgE Ab [Units/volume] in Serum	6165-5
 Locust tree IgE Ab [Units/volume] in Serum	7472-4
 London Plane IgE Ab [Presence] in Serum by Radioallergosorbent test (RAST)	102944-6
 London Plane IgE Ab [Units/volume] in Serum	15285-0
+Low	!category
 Low density lipoprotein	13457-7
 Low-Density Lipoprotein	13457-7
 Loxapine [Presence] in Urine	3729-1
@@ -5254,6 +5264,7 @@ Manual differential performed [Presence] in Blood	50957-0
 Maple IgE Ab [Presence] in Serum by Radioallergosorbent test (RAST)	102853-9
 Maple IgE Ab [Units/volume] in Serum	6168-9
 Maprotiline [Presence] in Urine	3737-4
+Mass	!category
 Maternal screen clinical predictors panel	49087-0
 Maximum clot firmness [Length] in Blood by Thromboelastography	52778-8
 Maximum clot firmness [Length] in Blood by Thromboelastography.rotational.extrinsic coagulation system activated.platelets inhibited	!unknown
@@ -5690,6 +5701,7 @@ Norfentanyl/Creatinine [Mass Ratio] in Urine	58382-3
 Norfloxacin [Susceptibility] by Minimum lethal concentration (MLC)	366-5
 Norfluoxetine [Presence] in Urine by Confirmatory method	19629-5
 Norhydrocodone/Creatinine [Mass Ratio] in Urine	61420-6
+Normal	!category
 Normalized silica clotting time of Platelet poor plasma	66736-0
 Normeperidine [Mass/volume] in Urine	3869-5
 Normeperidine [Mass/volume] in Urine by Confirmatory method	58389-8
@@ -6017,9 +6029,11 @@ Pathologist review of Blood tests	14869-2
 Pathologist review of serum or plasma results	32144-8
 Pathologist who read Cyto stain of Cervical or vaginal smear or scraping	19769-9
 Pathology report preliminary diagnosis [Interpretation] in Specimen	73703-1
+Patient	!category
 Patient history	35090-0
 Payment procedure	49560-6
 Pea IgE Ab [Units/volume] in Serum	6204-2
+Peak	!category
 Peanut IgE Ab [Presence] in Serum by Radioallergosorbent test (RAST)	102501-4
 Peanut IgE Ab [Units/volume] in Serum	6206-7
 Peanut recombinant (rAra h) 1 IgE Ab [Units/volume] in Serum	58779-0
@@ -6103,6 +6117,7 @@ Plasma cells [#/volume] in Blood	30458-4
 Plasma cells/Leukocytes in Blood	13047-6
 Plasma cells/Leukocytes in Blood by Manual count	79426-3
 Plasma cells/Leukocytes in Body fluid	17803-8
+Plasma concentration	!category
 Platelet IgG Ab [Presence] in Serum by Flow cytometry (FC)	6927-8
 Platelet [Entitic mean volume] in Blood	28542-9
 Platelet [Entitic mean volume] in Blood by Automated count	32623-1
@@ -6339,6 +6354,7 @@ Race	32624-9
 Random blood glucose	2339-0
 Random glucose	2339-0
 Random plasma glucose	2345-7
+Range	!category
 Reagent Lot number	43156-9
 Reagin Ab [Presence] in Cerebrospinal Fluid by VDRL	5290-2
 Reagin Ab [Presence] in Serum	22461-8
@@ -6366,6 +6382,7 @@ Reducing substances [Mass/volume] in Urine	32147-1
 Reducing substances [Presence] in Stool	11060-1
 Reducing substances [Presence] in Urine	5809-9
 Reducing substances [Units/volume] in Urine by Test strip	20626-8
+Reference	!category
 Renal function 2000 panel - Serum or Plasma	24362-6
 Renal tubular casts [#/area] in Urine by Light microscopy	30079-8
 Renin [Enzymatic activity/volume] in Plasma	2915-7
@@ -6445,6 +6462,7 @@ Ribosomal P IgG Ab [Units/volume] in Serum	53892-6
 Rice IgE Ab [Units/volume] in Serum	6230-7
 Rickettsia spotted fever group IgG Ab [Titer] in Serum by Immunofluorescence	5313-2
 Right atrial pressure	60996-6
+Risk	!category
 Room temperature	!not_reading
 Rotavirus A RNA [Presence] in Stool by NAA with non-probe detection	82212-2
 Rotavirus A nsp5 gene [Presence] in Stool by NAA with probe detection	79389-3
@@ -6540,6 +6558,7 @@ Scallop IgE Ab [Presence] in Serum by Radioallergosorbent test (RAST)	102587-3
 Scallop IgE Ab [Units/volume] in Serum	7691-9
 Schistocytes [Presence] in Blood by Light microscopy	800-3
 Schistocytes/1000 erythrocytes in Blood by Light microscopy	51630-2
+Score	!category
 Screening techniques [Identifier] in Cervical or vaginal smear or scraping by Cyto stain	19771-5
 Sebacate (C8)/Creatinine [Molar ratio] in Urine	25134-8
 Secobarbital [Mass/volume] in Urine	19695-6
@@ -6562,6 +6581,7 @@ Serotonin [Mass/volume] in Blood	2939-7
 Serotonin [Mass/volume] in Serum	27057-9
 Serratia marcescens DNA [Presence] by NAA with non-probe detection in Positive blood culture	85777-1
 Sertraline [Presence] in Urine	32112-5
+Serum concentration	!category
 Sesame Seed IgE Ab [Presence] in Serum by Radioallergosorbent test (RAST)	102590-7
 Sesame Seed IgE Ab [Units/volume] in Serum	6242-2
 Setomelanomma rostrata IgE Ab [Presence] in Serum by Radioallergosorbent test (RAST)	102364-7
@@ -6663,6 +6683,7 @@ Specific gravity of Urine by Automated test strip	53326-5
 Specific gravity of Urine by Refractometry	5810-7
 Specific gravity of Urine by Refractometry automated	50562-8
 Specific gravity of Urine by Test strip	5811-5
+Specimen	!category
 Specimen ID	!not_reading
 Specimen creatinine acceptable [Presence] in Urine	19150-2
 Specimen source [Identifier] in Cervical or vaginal smear or scraping by Cyto stain	19763-2
@@ -6886,6 +6907,7 @@ Taurine [Moles/volume] in Serum or Plasma	20657-3
 Temazepam [Mass/volume] in Urine	12382-8
 Temazepam [Presence] in Urine	61060-0
 Temazepam/Creatinine [Mass Ratio] in Urine	58369-0
+Test	!category
 Testosterone Free [Mass/volume] in Serum or Plasma	2991-8
 Testosterone Free [Mass/volume] in Serum or Plasma by Detection limit <= 1.0 ng/dL	49042-5
 Testosterone Free/Testosterone.total in Serum or Plasma	15432-8
@@ -6956,6 +6978,7 @@ Tidal volume.spontaneous --on ventilator	20116-0
 Tigecycline [Susceptibility]	42357-4
 Tigecycline [Susceptibility] by Minimum inhibitory concentration (MIC)	42355-8
 Tiglylcarnitine+methylcrotonylcarnitine (C5:1) [Moles/volume] in Serum or Plasma	69573-4
+Time	!category
 Timothy IgE Ab [Presence] in Serum by Radioallergosorbent test (RAST)	102629-3
 Timothy IgE Ab [Units/volume] in Serum	6265-3
 Tissue transglutaminase IgA Ab [Presence] in Serum	35285-6
@@ -7245,6 +7268,7 @@ Vibrio cholerae+parahaemolyticus rfbL+trkH+tnaA genes [Presence] in Stool by NAA
 Vibrio cholerae+parahaemolyticus+vulnificus DNA [Presence] in Stool by NAA with non-probe detection	82200-7
 Vibrio sp DNA [Identifier] in Specimen by NAA with probe detection	49609-1
 Vilazodone [Presence] in Urine	75235-2
+Viral load	!category
 Virus identified in Specimen by Culture	6584-7
 Visceral Fat Area	73707-2
 Viscosity of Semen	9631-3
@@ -35976,7 +36000,7 @@ wrist temperature	61008-9
 血钙	17861-6
 血钠	2951-2
 血钾	2823-3
-血铅	!unknown
+血铅	14807-2
 血铊	!unknown
 血铋	!unknown
 血镁	19123-9

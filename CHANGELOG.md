@@ -47,6 +47,13 @@
 
 ### Fixed
 
+- **Generic report labels and explicit blood lead resolve conservatively
+  (#509).** Labels such as `Energy level` could select unrelated tests, and
+  `Lead (Blood)` could select serum or plasma. `Energy level` now refuses
+  with `category`. `Lead (Blood)` at `0.24 umol/L` resolves to `14807-2`,
+  and at `5 ug/dL` it refuses with `unit_conflict` when the draw type is
+  unspecified.
+
 - **A tool answer with `data` and other keys reaches an MCP client whole
   (#486).** `_tool_result` sent `data` alone for any dict that had a `data`
   key, so `status`, `next_cursor` and `assumptions` were dropped from

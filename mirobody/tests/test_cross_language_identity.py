@@ -202,6 +202,7 @@ def test_the_unit_still_picks_the_property_for_ck_mb(term, axis):
 SAME_ANALYTE = {
     "hemoglobin": ["HGB", "hemoglobin", "haemoglobin", "血红蛋白", "ヘモグロビン", "Гемоглобин", "Гемоглобин общий"],
     "ferritin": ["FER", "ferritin", "铁蛋白", "フェリチン", "Ферритин"],
+    "blood-lead": ["Lead, Blood", "Lead (Blood)", "Blood lead", "血铅"],
     "platelets": ["PLT", "platelet count", "血小板计数", "Тромбоциты", "Количество тромбоцитов"],
     "leukocytes": ["WBC", "white blood cell count", "White cell count", "白细胞计数", "Количество лейкоцитов"],
     "erythrocytes": ["RBC", "red blood cell count", "红细胞计数", "Количество эритроцитов"],

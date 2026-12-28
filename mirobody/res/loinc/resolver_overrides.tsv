@@ -133,6 +133,34 @@ Rh	!category
 四肢	!category
 口腔	!category
 外科	!category
+# Report headers such as Energy and Risk level reached unrelated assays through the alias index (#509).
+Energy	!category
+Risk	!category
+Hormone	!category
+Viral load	!category
+Normal	!category
+Low	!category
+Reference	!category
+Peak	!category
+Mass	!category
+Light	!category
+Test	!category
+Score	!category
+Index	!category
+Date	!category
+Time	!category
+Range	!category
+Specimen	!category
+Patient	!category
+Concentration	!category
+Serum concentration	!category
+Plasma concentration	!category
+
+# Bare Lead starts from serum/plasma mass concentration, which cannot reach the blood molar sibling (#509).
+Lead, Blood	Lead [Moles/volume] in Blood
+Lead (Blood)	Lead [Moles/volume] in Blood
+Blood lead	Lead [Moles/volume] in Blood
+血铅	Lead [Moles/volume] in Blood
 
 # ── lipid panel ──────────────────────────────────────────────────────────
 total cholesterol	Cholesterol
