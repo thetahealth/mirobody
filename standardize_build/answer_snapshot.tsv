@@ -4548,6 +4548,7 @@ Heterophile Ab [Titer] in Serum by Agglutination	6424-6
 Heterophile Ab [Units/volume] in Serum	11610-3
 Hexadecenoate (C16:1w9) [Moles/volume] in Serum or Plasma	35155-1
 Hexanoylcarnitine (C6) [Moles/volume] in Serum or Plasma	30358-6
+High density lipoprotein	2085-9
 High sensitivity C-reactive protein	30522-7
 High sensitivity CRP	30522-7
 High-Density Lipoprotein	2085-9
@@ -4682,10 +4683,12 @@ IgAκ型	!unknown
 IgAλ型	!unknown
 IgA（定性）	!category
 IgD [Mass/volume] in Serum	2460-4
+IgE	19113-0
 IgE [Mass/volume] in Serum	2462-0
 IgE [Units/volume] in Serum or Plasma	19113-0
 IgE 免疫固定电泳	!unknown
 IgE 抗体	51651-8
+IgG	2465-3
 IgG [Mass/volume] in Cerebrospinal Fluid	2464-6
 IgG [Mass/volume] in Serum or Plasma	2465-3
 IgG [Units/volume] in Serum	38488-3
@@ -4707,6 +4710,7 @@ IgG.κ/IgG.λ 比值	!unknown
 IgG/Albumin [Mass Ratio] in Cerebrospinal Fluid	2470-3
 IgG/白蛋白比值	!unknown
 IgGκ型	!unknown
+IgM	2472-9
 IgM IgM 抗体	!unknown
 IgM [Mass/volume] in Serum or Plasma	2472-9
 IgM 免疫固定电泳	!unknown
@@ -4734,6 +4738,7 @@ Immunoelectrophoresis for Serum or Plasma	13169-8
 Immunoelectrophoresis panel - Serum	29586-5
 Immunofixation for Serum or Plasma	25700-6
 Immunofixation for Urine	13440-3
+Immunoglobulin G	2465-3
 Immunoglobulin light chains [Presence] in Urine	1928-1
 Immunoglobulin light chains.free [Presence] in Serum by Immunofixation	55898-1
 Immunoglobulin light chains.free [Presence] in Urine by Immunofixation	55900-5
@@ -5132,6 +5137,7 @@ Lobster IgE Ab [Units/volume] in Serum	6165-5
 Locust tree IgE Ab [Units/volume] in Serum	7472-4
 London Plane IgE Ab [Presence] in Serum by Radioallergosorbent test (RAST)	102944-6
 London Plane IgE Ab [Units/volume] in Serum	15285-0
+Low density lipoprotein	13457-7
 Low-Density Lipoprotein	13457-7
 Loxapine [Presence] in Urine	3729-1
 Lp(a)	10835-7
@@ -6330,6 +6336,9 @@ RUNX1T1-RUNX1 融合基因 t(8;21)	!unknown
 RV1	!unknown
 RV5	!unknown
 Race	32624-9
+Random blood glucose	2339-0
+Random glucose	2339-0
+Random plasma glucose	2345-7
 Reagent Lot number	43156-9
 Reagin Ab [Presence] in Cerebrospinal Fluid by VDRL	5290-2
 Reagin Ab [Presence] in Serum	22461-8
@@ -6972,6 +6981,7 @@ Total Kolesterol	2093-3
 Total Leucocyte Count	26464-8
 Total Leukocyte Count	26464-8
 Total lung capacity	19862-2
+Total serum bilirubin	1975-2
 Total thyroxine	3026-2
 Total triiodothyronine	3053-6
 Toxic granules [Presence] in Blood by Light microscopy	803-7
@@ -7305,6 +7315,7 @@ White Elm IgG Ab [Units/volume] in Serum	13183-9
 White Hickory IgE Ab [Units/volume] in Serum	7407-0
 White Oak IgE Ab [Presence] in Serum by Radioallergosorbent test (RAST)	102464-5
 White Oak IgE Ab [Units/volume] in Serum	6189-5
+White cell count	26464-8
 White mulberry IgE Ab [Presence] in Serum by Radioallergosorbent test (RAST)	102456-1
 White mulberry IgE Ab [Units/volume] in Serum	6281-0
 Whitefaced Hornet IgE Ab [Units/volume] in Serum	6280-2
@@ -12766,11 +12777,11 @@ wrist temperature	61008-9
 免疫球蛋白 A（IgA）	2458-8
 免疫球蛋白 D（IgD）	2460-4
 免疫球蛋白 E（IgE）	!unknown
-免疫球蛋白 G（IgG）	!unknown
+免疫球蛋白 G（IgG）	2465-3
 免疫球蛋白 M（IgM）	!unknown
 免疫球蛋白A	!unknown
 免疫球蛋白E	!unknown
-免疫球蛋白G	!unknown
+免疫球蛋白G	2465-3
 免疫球蛋白M	!unknown
 免疫球蛋白κ轻链基因重排	21748-9
 免疫球蛋白基因	!unknown
@@ -38792,7 +38803,7 @@ wrist temperature	61008-9
 随意活动	!unknown
 随意活动努力	98728-9
 随意活动模式	98727-1
-随机血糖	!unknown
+随机血糖	2339-0
 随访	!unknown
 随访信息来源	!unknown
 随访医师	!unknown
@@ -38827,7 +38838,7 @@ wrist temperature	61008-9
 隨意活動	!unknown
 隨意活動努力	98728-9
 隨意活動模式	98727-1
-隨機血糖	!unknown
+隨機血糖	2339-0
 隨訪	!unknown
 隨訪來源	!unknown
 隨訪信息來源	!unknown

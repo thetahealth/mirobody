@@ -1384,6 +1384,137 @@ def test_resolve_reading_is_unit_consistent(term, value, unit, expected, why):
     assert got.method == "lexical"
 
 
+ISSUE_497_READINGS = [
+    ("Creatinine, Serum", "1.0", "mg/dL", "2160-0"),
+    ("Creatinine, ſerum", "1.0", "mg/dL", "2160-0"),
+    ("ſerum creatinine concentration", "1.0", "mg/dL", "2160-0"),
+    ("Creatinine, Serum level", "1.0", "mg/dL", "2160-0"),
+    ("Serum creatinine concentration", "1.0", "mg/dL", "2160-0"),
+    ("Glucose, Plasma", "110", "mg/dL", "2345-7"),
+    ("Creatinine, Blood", "1.0", "mg/dL", "38483-4"),
+    ("Hemoglobin level", "13.5", "g/dL", "718-7"),
+    ("Hemoglobin concentration", "13.5", "g/dL", "718-7"),
+    ("Inhaled oxygen concentration", "40", "%", "3150-0"),
+    ("Ova and parasites identified in Stool by Concentration", "Negative", None, "10701-1"),
+    ("Fasting glucose level", "110", "mg/dL", "1558-6"),
+    ("Glucose, Plasma fasting level", "110", "mg/dL", "1558-6"),
+    ("White cell count", "7", "10^9/L", "26464-8"),
+    ("High density lipoprotein", "55", "mg/dL", "2085-9"),
+    ("Low density lipoprotein", "100", "mg/dL", "13457-7"),
+    ("Total serum bilirubin", "1.0", "mg/dL", "1975-2"),
+    ("IgG", "1200", "mg/dL", "2465-3"),
+    ("Immunoglobulin G", "1200", "mg/dL", "2465-3"),
+    ("免疫球蛋白G", "12", "g/L", "2465-3"),
+    ("IgM", "100", "mg/dL", "2472-9"),
+    ("IgE", "100", "IU/mL", "19113-0"),
+    ("Random glucose", "110", "mg/dL", "2339-0"),
+    ("Random blood glucose", "110", "mg/dL", "2339-0"),
+    ("随机血糖", "110", "mg/dL", "2339-0"),
+    ("Random plasma glucose", "110", "mg/dL", "2345-7"),
+]
+
+
+@pytest.mark.parametrize("term, value, unit, expected", ISSUE_497_READINGS)
+def test_issue_497_report_labels(term, value, unit, expected):
+    from mirobody.kernel.resolver import resolve, resolve_reading
+
+    assert resolve(term).loinc == expected
+    got = resolve_reading(term, value, unit)
+    assert got.loinc == expected
+    assert got.term == term
+    assert got.method == "lexical"
+
+
+def test_issue_497_preserves_qualifiers():
+    from mirobody.kernel.resolver import resolve, resolve_reading
+
+    assert resolve("MCHC").loinc == "786-4"
+    assert resolve("Mean corpuscular hemoglobin concentration").loinc == "786-4"
+    assert resolve("Vancomycin trough level").loinc == "4092-3"
+    assert resolve_reading("Creatinine, Serum", "95", "umol/L").loinc == "14682-9"
+    for term in (
+        "Hemoglobin, Serum",
+        "Fasting glucose, Blood level",
+        "Glucose, Blood fasting level",
+        "Serum glucose, Blood",
+        "Glucose (Blood), Serum",
+        "Prothrombin time concentration",
+    ):
+        assert not resolve(term).loinc, term
+    assert not resolve_reading("Glucose (Blood), Serum", "110", "mg/dL").loinc
+    assert resolve("Sodium trough concentration").reason_kind == "timing"
+    assert resolve("Lipid panel level").reason_kind == "category"
+    assert resolve_reading("Hemoglobin level", "13.5", "mmHg").reason_kind == "unit_conflict"
+    assert not resolve_reading("PCT, Serum", "0.25", "%").loinc
+    assert not resolve_reading("PCT concentration", "0.25", "%").loinc
+
+
+def test_issue_497_immunoglobulin_qualifiers():
+    from mirobody.kernel.resolver import resolve, resolve_reading
+
+    assert not resolve("抗双链 DNA 抗体（IgG）").loinc
+    assert not resolve("IgG (Toxoplasma)").loinc
+    assert resolve("H. pylori (IgG)").loinc == "17859-0"
+    assert resolve("IgG (Serum)").loinc == "2465-3"
+    assert resolve_reading("IgG (Serum)", "1200", "mg/dL").loinc == "2465-3"
+
+
+@pytest.mark.parametrize(
+    "term,value,unit,code",
+    [
+        ("H. pylori (IgG), Plasma", "2", "IU/mL", "17859-0"),
+        ("Neutrophils, Blood concentration", "60", "%", "751-8"),
+        ("Neutrophils concentration, Blood", "60", "%", "751-8"),
+    ],
+)
+def test_issue_497_unit_selection_preserves_qualifiers(term, value, unit, code):
+    from mirobody.kernel.resolver import resolve, resolve_reading
+
+    assert resolve(term).loinc == code
+    hit = resolve_reading(term, value, unit)
+    assert hit.reason_kind == "unit_conflict"
+    assert not hit.loinc
+
+
+@pytest.mark.parametrize("qualifier", [", Blood", ", Blood level*"])
+def test_issue_497_rejects_repeated_specimens(qualifier):
+    from mirobody.kernel.resolver import resolve
+
+    assert not resolve("Glucose" + qualifier * 1000).loinc
+
+
+@pytest.mark.parametrize(
+    "term", ["Blood glucose, Serum", "Glucose (Whole Blood), Serum", "Glucose, Blood* level, Blood"]
+)
+def test_issue_497_conflicting_or_repeated_specimens_refuse(term):
+    from mirobody.kernel.resolver import resolve, resolve_reading
+
+    hit = resolve(term)
+    assert not hit.loinc
+    assert hit.reason_kind == "ambiguous"
+    assert not resolve_reading(term, "110", "mg/dL").loinc
+
+
+def test_issue_497_known_analyte_without_a_code_in_the_printed_specimen():
+    from mirobody.kernel.resolver import resolve, resolve_reading
+
+    hit = resolve("Hemoglobin, Serum")
+    assert not hit.loinc
+    assert hit.reason_kind == "uncoded"
+    assert "serum" in hit.rejected_reason
+    assert resolve_reading("Hemoglobin, Serum", "13.5", "g/dL").reason_kind == "uncoded"
+    # "Blood" is part of this analyte's name, not a second specimen.
+    assert resolve("Blood urea nitrogen, Serum").loinc == "3094-0"
+
+
+def test_issue_497_measure_ending_with_internal_whitespace():
+    from mirobody.kernel.lexical import split_measure_ending
+
+    term = "Hemoglobin" + "\u2003" * 4096
+    assert split_measure_ending(term + "concentration") == ("Hemoglobin", "concentration")
+    assert split_measure_ending(term + "concentrations") is None
+
+
 def test_resolve_reading_without_a_unit_matches_resolve():
     """No unit means no constraint, not a different answer."""
     from mirobody.kernel.resolver import resolve, resolve_reading

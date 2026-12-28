@@ -663,6 +663,9 @@ _SPECIMEN_WORDS: tuple[tuple[str, str], ...] = (
     ("尿液", "urine"), ("尿", "urine"),
 )
 _SPECIMEN_WORDS_LATIN = re.compile(r"^(serum|plasma)\s+", re.I)
+_SPECIMEN_SUFFIX = re.compile(r",\s*(serum|plasma|blood)$", re.I)
+# Only try the start of each whitespace run so a near miss is linear.
+_MEASURE_ENDING = re.compile(r"(?<!\s)\s+(level|concentration)$", re.I)
 # Words that START with the character for urine and are not urine's anything:
 # urate, urea and urea nitrogen, urobilinogen, uracil, urokinase, uridine,
 # allantoin, uroporphyrin. `尿酸(UA)` split here answered urate in URINE.
@@ -681,7 +684,7 @@ def split_specimen_prefix(term: str) -> tuple[str, str] | None:
     m = _SPECIMEN_WORDS_LATIN.match(text)
     if m:
         stem = text[m.end():].strip()
-        return (m.group(1).lower(), stem) if len(stem) >= 2 else None
+        return (m.group(1).casefold(), stem) if len(stem) >= 2 else None
     for word, kind in _SPECIMEN_WORDS:
         if not text.startswith(word):
             continue
@@ -693,6 +696,24 @@ def split_specimen_prefix(term: str) -> tuple[str, str] | None:
             if not head or len(head.group(0)) < 2 or stem.startswith(_URINE_WORDS):
                 return None
         return kind, stem
+    return None
+
+
+def split_specimen_suffix(term: str) -> tuple[str, str] | None:
+    """``(kind, stem)`` for a comma-separated specimen, as in `Creatinine, Serum`."""
+    text = term.strip()
+    match = _SPECIMEN_SUFFIX.search(text)
+    if match and (stem := text[:match.start()].rstrip()):
+        return match.group(1).casefold(), stem
+    return None
+
+
+def split_measure_ending(term: str) -> tuple[str, str] | None:
+    """``(stem, ending)`` for a terminal `level` or `concentration`."""
+    text = term.strip()
+    match = _MEASURE_ENDING.search(text)
+    if match:
+        return text[:match.start()], match.group(1).lower()
     return None
 
 
