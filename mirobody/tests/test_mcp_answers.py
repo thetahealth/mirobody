@@ -48,6 +48,22 @@ def test_a_tool_answer_becomes_text_an_error_flag_and_structured_content(result,
     assert answer.get("structuredContent") == structured
 
 
+def test_a_dict_with_more_than_data_goes_out_whole():
+    """A tool's `data` is the whole answer only in the `{"success", "data"}`
+    wrapper. With `status`, `next_cursor` or `assumptions` beside it, the
+    client read `data` alone: a partial page as complete, and an empty `data`
+    with its reason as `[]`."""
+    answer = {"status": "partial", "data": [{"name": "ferritin"}], "assumptions": ["1 of 3 rows shown"],
+              "next_cursor": "o:1"}
+    result = service._tool_result(answer)
+    assert result["isError"] is False
+    assert result["structuredContent"] == answer
+    assert json.loads(result["content"][0]["text"]) == answer
+
+    empty = service._tool_result({"status": "empty", "data": [], "assumptions": ["no genetic rows"]})
+    assert json.loads(empty["content"][0]["text"]) == {"status": "empty", "data": [], "assumptions": ["no genetic rows"]}
+
+
 def test_a_tool_answer_with_a_datetime_reaches_the_client_as_json():
     from mirobody.kernel.infra.http import jsonrpc_result
 

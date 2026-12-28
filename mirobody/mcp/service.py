@@ -154,7 +154,11 @@ def _tool_result(result: Any) -> dict:
             is_error = True
         if is_error and "error" in result:
             data = result["error"]
-        elif not is_error and "data" in result:
+        # `data` is the whole answer only in the `{"success", "data"}` wrapper.
+        # Unwrapping a dict that says more (`status`, `next_cursor`,
+        # `assumptions`) dropped those keys, so a truncated page read as a
+        # complete one and an empty `data` read as "no rows".
+        elif not is_error and "data" in result and set(result) <= {"success", "data"}:
             data = result["data"]
 
     # A tool that answers in prose (the medical-knowledge passages) is sent as
