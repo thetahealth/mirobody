@@ -151,6 +151,14 @@
   `mirobody/tests/test_gemini_tool_schemas.py` checks the request without a
   key.
 
+- **Deleting the open conversation no longer freezes the dialog, and it stays
+  deleted.** The confirmation waited until the next conversation had loaded,
+  more than ten seconds for a large one, and the sidebar was refreshed only
+  after that. The dialog now closes once the server has deleted it
+  (thetahealth/mirobody-web#48, found and first fixed by an outside
+  contributor), and the deleted row leaves the sidebar at the same moment
+  instead of coming back while the next conversation loads. To check: delete
+  the open conversation when the next one is long (2026-12-28).
 - **The answer check misread a number with more than one comma, or with a
   comma and a point (#474).** `kernel.citations.numbers` took one comma per
   number, so `1,250,000` was 1250 and 0, the lakh grouping `2,50,000` was
