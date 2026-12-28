@@ -61,9 +61,9 @@
   and notes as before, except that of several readings at one instant the last
   one written is now always the latest; it could be any of them. The note also
   reaches an indicator it used to skip: the catalogue stops at 200 names, and
-  a series sorted after them was cut by the dates without a word. How to tell: `test_a_dated_answer_reads_the_record_once_and_names_any_series_it_cuts`
-  and `test_the_newest_reading_is_found_without_sorting_the_series`
-  (2026-12-28).
+  a series sorted after them was cut by the dates without a word. How to tell:
+  `test_a_dated_answer_reads_the_record_once_and_names_any_series_it_cuts` and
+  `test_the_newest_reading_is_found_without_sorting_the_series` (2026-12-28).
 - **A short series is no longer read with a long one's query plan.** After five
   uses PostgreSQL could keep one plan for every value, and a lab test with four
   results was found by scanning the whole record. Connections now set
@@ -80,6 +80,25 @@
   files, where a genotype export could hide, are opened to list them, and a
   read opens its own file. How to tell:
   `test_a_library_listing_decrypts_no_document` (2026-12-28).
+- **ACTH, PAC, PRA and MAP resolve to the measurements printed on the report
+  (#495).** Short names could pick a cortisol challenge, para-aminobenzoate,
+  an HLA antibody identifier or a ventilator reading. ACTH and PAC now resolve
+  to corticotropin and aldosterone. The full name resolves plasma renin activity
+  and mean arterial pressure. Bare PRA and MAP report both candidate codes
+  when the reading lacks a distinguishing unit. To check, resolve `ACTH` with
+  `pg/mL` (2141-0) or `pmol/L` (14674-6), `PRA` with `ng/mL/h` (2915-7)
+  or `%` (45153-4), and `MAP` with `mmHg` (8478-0) or `cm[H2O]` (20056-8).
+  `PRA` with `ng/mL` stays ambiguous, and the full activity name reports
+  a unit conflict. Punctuation preserves the ambiguity rules, and qualifiers
+  such as `PRA (Activity)` that identify neither test leave the choice open.
+  The full name constrains MAP and PRA in either order: `Airway pressure (MAP)`
+  and `MAP (Airway pressure)` at `12 mmHg` resolve to 20056-8, `MAP (arterial)`
+  to 8478-0, and `Aldosterone (PRA)` keeps aldosterone (1763-2) instead of
+  letting a `%` pick the HLA reading.
+  `Adrenocorticotropin` and `Adrenocorticotrophic hormone` resolve to
+  corticotropin in `pg/mL` (2141-0). `Cortisol 1 hr post ACTH` and
+  `Cortisol 60 min post ACTH` both resolve to 26528-0.
+
 - **Everyday spellings of units are read (#498).** `x10^3/uL`, `x10e9/L`,
   `thou/uL`, `K/cumm`, `Mg/dL`, `Mmol/L`, `mg/dl.`, `Kg`, `kgs`, `lbs.`, `Cm`,
   `KG/M2`, `mmHG`, `beats per minute`, `BPM`, `mL/min per 1.73 m2`,
@@ -174,6 +193,14 @@
   `mirobody/tests/test_gemini_tool_schemas.py` checks the request without a
   key.
 
+- **Deleting the open conversation no longer freezes the dialog, and it stays
+  deleted.** The confirmation waited until the next conversation had loaded,
+  more than ten seconds for a large one, and the sidebar was refreshed only
+  after that. The dialog now closes once the server has deleted it
+  (thetahealth/mirobody-web#48, found and first fixed by an outside
+  contributor), and the deleted row leaves the sidebar at the same moment
+  instead of coming back while the next conversation loads. To check: delete
+  the open conversation when the next one is long (2026-12-28).
 - **The answer check misread a number with more than one comma, or with a
   comma and a point (#474).** `kernel.citations.numbers` took one comma per
   number, so `1,250,000` was 1250 and 0, the lakh grouping `2,50,000` was
