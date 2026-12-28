@@ -1,4 +1,5 @@
-"""What a comma inside a printed number means, decided in one place.
+"""What a comma inside a printed number, and a power of ten after it, mean,
+decided in one place.
 
 `250,000 /uL` is a platelet count and `1,25 mmol/L` a Russian or Estonian
 calcium: the same character is a thousands separator in one report and a
@@ -30,18 +31,35 @@ The rule, by the shape of the digits:
   first comma.
 
 Anything else (`72,66,65`, `1,25.5`) has no reading as one number.
+
+A power of ten is part of the number when its exponent is marked as one:
+`1.811E4`, `1.811 E+04`, `2.61×10^4`, `2.61*10**4`, `2.61×10⁴`. Without the
+mark it is not matched: `2.61×104` is a superscript the OCR lost or a
+product, and `1.811 E4` may be units (E, *Einheiten*) and a footnote. Whether
+a power belongs to the number or to a count unit after it (`5.2×10^9/L`) is a
+question about units, answered by `normalize.written_out`.
 """
 
 from __future__ import annotations
 
 import re
+from decimal import Decimal
 
-__all__ = ["DIGITS", "fold", "plain"]
+__all__ = ["DIGITS", "POWER", "exponent", "fold", "is_factor", "plain", "scaled"]
 
 #: One printed number without its sign: digit runs joined by commas, then an
 #: optional decimal point and fraction. A regex fragment for callers that put
 #: their own sign, comparator or exponent around it; `plain` reads a match.
 DIGITS = r"[0-9]+(?:,[0-9]+)*(?:\.[0-9]+)?"
+
+_POWER_END = r"(?![0-9]|[.,][0-9])"
+# `×10^4`, `*10**4`, `x 10⁴`: a power printed as a factor.
+_FACTOR = (r"[ \t]*[xX×*·⋅][ \t]*10[ \t]*(?:(?:\^|\*\*)[ \t]*[-+−]?[0-9]{1,2}|[⁺⁻]?[⁰¹²³⁴⁵⁶⁷⁸⁹]{1,2})"
+           + _POWER_END)
+#: Any power of ten printed after a number: a factor, or `E4`, `e+04`, ` E+04`,
+#: and the `E+004` older Windows software writes.
+POWER = rf"(?:{_FACTOR}|(?:[eE][-+−]?|[ \t]+[eE][-+−])0?[0-9]{{1,2}}{_POWER_END})"
+_SUPERSCRIPT = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻−", "0123456789+--")
 
 # Not after a digit or a point, so a fraction (`1.250,5`) is never read as the
 # start of a number of its own. After a comma is allowed: `Glucose,95,99`.
@@ -71,6 +89,32 @@ def plain(printed: str) -> str | None:
     if len(groups) == 1 and not dot:
         return f"{head}.{groups[0]}"
     return None
+
+
+def is_factor(power: str) -> bool:
+    """Whether a match of `POWER` is a factor (`×10^4`), which a range or a
+    unit may share, and not a number's own format (`E4`)."""
+    return power.strip()[0] not in "eE"
+
+
+def exponent(power: str) -> int:
+    """The exponent of a match of `POWER`: 4 for `E+04`, `×10^4` and `×10⁴`."""
+    printed = power.translate(_SUPERSCRIPT).strip()
+    marked = printed.partition("10")[2] if is_factor(power) else printed[1:]
+    return int(marked.lstrip("^* \t"))
+
+
+def scaled(printed: str, power: str) -> str | None:
+    """`printed` (a match of `DIGITS`) times `power` (a match of `POWER`), as a
+    plain decimal: `"1.811"` and `"E4"` are `"18110"`. `None` where the pair
+    has no single reading: `10E4` is 10^5, or 10^4 as `10E9/L` writes 10^9;
+    `12,500E4` groups a mantissa, which no notation does."""
+    reading = plain(printed)
+    if reading is None or ("," in printed and reading != printed.replace(",", ".")):
+        return None
+    if printed == "10" and not is_factor(power):
+        return None
+    return format(Decimal(reading).scaleb(exponent(power)), "f")
 
 
 def fold(text: str, *, separators: bool = False) -> str:

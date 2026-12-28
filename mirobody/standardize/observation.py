@@ -18,12 +18,10 @@ from typing import Any
 from mirobody.kernel.resolver import Resolution, resolve_reading, unresolved_kind, unresolved_reason
 
 from .outcome import LOINC_SYSTEM
+from .parse import parse_value
 
 UCUM_SYSTEM = "http://unitsofmeasure.org"
 DECISION_URL = "https://mirobody.ai/fhir/StructureDefinition/coding-decision"
-
-#: Comparators FHIR's `Quantity.comparator` admits, keyed by what a report prints.
-_COMPARATORS = {"<": "<", "<=": "<=", "≤": "<=", ">": ">", ">=": ">=", "≥": ">="}
 
 
 def standardize_reading(name: str, value: str | float | None = None, unit: str | None = None) -> dict[str, Any]:
@@ -141,26 +139,21 @@ def _value(value: str, unit: str) -> dict[str, Any]:
     """`valueQuantity` for a number, `valueString` for anything else. The unit
     carries its UCUM code only when it normalizes; otherwise it is kept as
     printed and nothing claims it is UCUM."""
-    from mirobody.kernel.units import normalize_unit, parse_value_unit
-
     if not value:
         return {}
-    # A unit in its own column is read on its own, so one we do not know still
-    # leaves the number a number; only a unit glued to the value is parsed out.
-    parsed = parse_value_unit(value)
-    if parsed.value is None:
+    # The parser the store reads a value with, so this answer and a stored row
+    # cannot be two numbers off one cell.
+    parsed = parse_value(value, unit)
+    if parsed.value_num is None:
         return {"valueString": value}
-    printed = unit or ""
-    ucum = normalize_unit(printed) if printed else (parsed.unit or "")
-    quantity: dict[str, Any] = {"value": parsed.value}
-    comparator = _COMPARATORS.get(parsed.comparator or "")
-    if comparator:
-        quantity["comparator"] = comparator
-    if printed or ucum:
-        quantity["unit"] = printed or ucum
-    if ucum:
+    quantity: dict[str, Any] = {"value": parsed.value_num}
+    if parsed.comparator:
+        quantity["comparator"] = parsed.comparator
+    if unit or parsed.unit_ucum:
+        quantity["unit"] = unit or parsed.unit_ucum
+    if parsed.unit_ucum:
         quantity["system"] = UCUM_SYSTEM
-        quantity["code"] = ucum
+        quantity["code"] = parsed.unit_ucum
     return {"valueQuantity": quantity}
 
 
