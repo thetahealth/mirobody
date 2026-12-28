@@ -86,6 +86,14 @@
   1.811), and `mirobody/tests/test_scientific_notation.py` holds every reader
   of a value to one table (2026-12-23).
 
+- **Chat works at once after the database restarts.** The connections that keep
+  a conversation's memory were not checked before use, so after a PostgreSQL
+  restart as many messages failed with "The service hit an internal error" as
+  there were connections open: four in a row on a test stack. Passkey sign-in
+  and account changes did check theirs, one at a time with a growing wait, and
+  renaming an account took 14.8 s. Both now replace every dead connection at
+  the first one they meet. How to tell: chat, restart the `pg` container, chat
+  again; `test_a_pool_survives_a_database_restart` (2026-12-28).
 - **Common lab report labels now resolve to LOINC (#497).** Labels such as
   `Creatinine, Serum`, `Hemoglobin level`, `White cell count`, and `IgG`
   previously returned no code. The resolver now reads comma-separated
