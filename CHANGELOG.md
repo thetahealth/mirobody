@@ -61,6 +61,18 @@
   either, since it passes only what the model sent. How to tell: calling a
   tool with a defaulted parameter left out returns the default, where it used
   to return `None`; `mirobody/tests/test_tool_default_arguments.py` checks this.
+- **A tool answer with `data` and other keys reaches an MCP client whole
+  (#486).** `_tool_result` sent `data` alone for any dict that had a `data`
+  key, so `status`, `next_cursor` and `assumptions` were dropped from
+  `content` and `structuredContent`: a truncated page read as complete, a
+  client could not ask for the next page, and an empty `data` with its reason
+  read as `[]`. Only the `{"success", "data"}` wrapper, where `data` is the
+  whole answer, is now unwrapped; any other dict goes out whole, as a dict
+  without a `data` key already did. The nine shipped tools are unchanged.
+  How to tell: a tool answering `{"status": "partial", "data": [...],
+  "next_cursor": "o:1"}` over `/mcp` returns all three keys in
+  `structuredContent`.
+
 - **A laboratory value printed as a power of ten was stored without the
   power (#504).** `1.811E4` IU/mL, a common way to print a viral load, was stored as
   1.811, `<2.00E+1` as `<2.0`, and `1.811E4` copies/ml as 1.811 with the unit
