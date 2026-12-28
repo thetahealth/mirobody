@@ -268,6 +268,16 @@
   files, where a genotype export could hide, are opened to list them, and a
   read opens its own file. How to tell:
   `test_a_library_listing_decrypts_no_document` (2026-12-28).
+- **A conversation in which the agent read photos opens quickly again (#494).**
+  Each photo a tool returned was sent to the page and stored with the answer as
+  base64, several MB apiece, which the page never draws as a photo. One stored
+  answer of about 1 KB of text took over 30 MB, and opening its conversation
+  took more than ten seconds. The page and the stored transcript now get the
+  photo's type and `"omitted": true` in its place; the model still sees the
+  photo unchanged. Conversations stored before this keep theirs and open as
+  slowly as before. How to tell: ask about a photographed report, then read
+  `/api/history` for that session; its `tool_result` has no `base64`. Found and
+  fixed by an outside contributor (2026-12-28).
 - **Deleting the open conversation no longer freezes the dialog, and it stays
   deleted.** The confirmation waited until the next conversation had loaded,
   more than ten seconds for a large one, and the sidebar was refreshed only
