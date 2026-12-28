@@ -47,6 +47,20 @@
 
 ### Fixed
 
+- **An argument an MCP call leaves out takes the tool's own default (#485).**
+  `call_tool` started every call from the `{name: None}` list that
+  `parse_function` builds, so a parameter the caller omitted was passed
+  explicitly as `None`, which overrode the function's default. A tool a
+  deployment adds, declared `limit: int = 200` and called over `/mcp` without
+  `limit`, ran with `limit=None` and failed on the first `limit + 1`; the
+  client was told only `<tool> failed (TypeError).`. Now only a parameter with
+  no default of its own, and a name a declared `input_schema` names behind
+  `**kwargs`, is seeded as `None`; the others take the function's default. The
+  nine shipped tools were not affected: two read `None` the same as their `""`
+  default and the other seven declare none. The chat agent was not affected
+  either, since it passes only what the model sent. How to tell: calling a
+  tool with a defaulted parameter left out returns the default, where it used
+  to return `None`; `mirobody/tests/test_tool_default_arguments.py` checks this.
 - **A tool answer with `data` and other keys reaches an MCP client whole
   (#486).** `_tool_result` sent `data` alone for any dict that had a `data`
   key, so `status`, `next_cursor` and `assumptions` were dropped from
