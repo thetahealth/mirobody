@@ -29,9 +29,11 @@ Two rules decided that shape, and they pull in opposite directions:
   medications, one was invalid for readings, and every misuse cost a refusal
   round-trip. A parameter the model must decide on every call and which is
   wrong most of the time is a cost with no benefit. So medications got their
-  own tool, and the readings tool went from thirteen parameters to eight. It
-  is five now: `resolution` × `aggregate` became one `view`, and `limit`
-  and `member` became the system's to decide (below).
+  own tool, and the readings tool went from thirteen parameters to eight.
+  Then `resolution` × `aggregate` became one `view`, and `limit` and `member`
+  became the system's to decide (below). What was added since is row filters,
+  each a question the tool could not express: `value_min`/`value_max`, and
+  `flagged_only`.
 
 What the person reported (a symptom felt, a diagnosis given) passes the first
 rule, not the second: it is the same table and the same series as a reading,
@@ -98,7 +100,7 @@ The local suite asserts both lists exactly.
 ## The record query schemas
 
 ```
-query_health_indicators(keywords | indicators, start, end, view)
+query_health_indicators(keywords | indicators, start, end, view, value_min, value_max, flagged_only)
 query_medications      (view=plan|log|history, keywords, start, end)
 query_genetic_data     (rsids | gene | chromosome+start+end+build)
 query_pharmacogenomics (drugs | genes)
@@ -153,7 +155,7 @@ And `view` is a dispatch TABLE, not a chain of `if`s (`query.DISPATCH`):
 | `stats` | count/min/max/avg/median/stddev (sample)/sum/first/last/change over the window |
 | `trend` | numeric direction and shape from the newest 400 elected daily values, with coverage |
 | `latest` | the most recent value per indicator |
-| any, with no `keywords` or `indicators` | the catalogue, and a note that the view waits for names |
+| any, with no `keywords` or `indicators` | the catalogue, and a note that the view waits for names; `raw` and `latest` with `flagged_only` read the whole record instead |
 
 `trend` compares the means of the first and last thirds of **observed numeric
 days**, not equal calendar intervals. `pct_change_from_start` divides their
@@ -219,8 +221,25 @@ compared — a qualitative result, a finding, a range this reader could not
 parse — and a printed flag the row's own numbers contradict is not kept: a
 small local model, asked which of a check-up's values were out of range,
 answered with every printed arrow plus an in-range glucose its own `status`
-field had called `high` with no arrow printed beside it. `stats` and
-`trend` carry a second, narrower signal, `ranges_differ`: whether the
+field had called `high` with no arrow printed beside it.
+
+`flagged_only=true` keeps the rows with a `flag`, on `raw` and `latest`, and
+needs no names: "which of my results are out of range" is
+`query_health_indicators(view="latest", flagged_only=true)`. Without it the
+question took the catalogue, then every name back in one call, then a table
+the model filtered by eye, 4 to 11 rounds with a small model, and one answer
+listed a reading inside its own range (#480). Two orderings carry the
+meaning. `raw` filters in SQL before `ROW_CAP`
+(`collect/query.py::_FLAGGED`, the same rule as `_flag_of`), so an old
+flagged reading is not hidden behind 50 newer ones in range. `latest` picks
+the most recent reading first and then asks whether it is flagged, so a
+cholesterol back in range is not reported as out of range now. An indicator
+missing from the answer may be in range or may have been recorded with no
+range at all, and the answer says so; with nothing flagged, it says what was
+read rather than falling back to the catalogue. On any other view the filter
+is not applied, and a note says that.
+
+`stats` and `trend` carry a second, narrower signal, `ranges_differ`: whether the
 readings an average, a count-in-range, or a trend's one-elected-day points
 combine print more than one DISTINCT range once placed in the series' unit —
 a hospital's own cutoff, not a change in this person, and `min`/`max`/`avg`
