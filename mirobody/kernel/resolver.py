@@ -111,6 +111,9 @@ _SAYS_PREDICTED = re.compile(r"pred|预计|预测|推算", re.I)
 # either one or even a third test, so `resolve_reading` checks the measurement.
 _MAP_BY_UNIT = {"mm[Hg]": "8478-0", "cm[H2O]": "20056-8"}
 _PLASMA_RENIN_ACTIVITY = "2915-7"
+# A name that says the activity assay was run. Plain `Renin` does not: direct
+# renin is printed under it in pg/mL or mIU/L, and the unit picks that code.
+_SAYS_RENIN_ACTIVITY = re.compile(r"activity|活性|(?<![A-Za-z])PRA(?![A-Za-z])", re.I)
 _MAP_PRA_TIES = ("map", "pra")
 # Words in a name printed beside MAP that say which pressure it is.
 _MAP_BY_NAME = (
@@ -542,6 +545,11 @@ def _known_tie_key(term: str) -> str:
     # in their punctuation, as in the curated `Body Fat (%)`.
     key = " ".join(word_tokens(term))
     return key if key in _MAP_PRA_TIES else ""
+
+
+def _map_code_by_name(name: str) -> str:
+    """The MAP reading a name printed beside the abbreviation points at."""
+    return next((code for code, words in _MAP_BY_NAME if words.search(name)), "")
 
 
 def _tie_refusal(term: str, key: str) -> Resolution:
@@ -1655,7 +1663,10 @@ class OfflineResolver:
         if label_key := _known_tie_key(label):
             named = stem_hit
             label_hit = self._tied_half(label_key, stem_hit)
-            if label_hit is None and label_key == "pra":
+            # `平均气道压(MAP)`: the index does not hold the name, and the name
+            # still says which pressure. Any other unknown name stays unread.
+            says_which = label_key == "map" and stem_hit is None and _map_code_by_name(stem)
+            if label_hit is None and (label_key == "pra" or says_which):
                 return self._name_beside_tie(term, label_key, stem, named)
         # In "PRA (Activity)" and "MAP (arterial)", neither candidate agrees
         # with the qualifier's index hit, so it cannot answer on its own.
@@ -1804,7 +1815,7 @@ class OfflineResolver:
         if named is not None and named.resolved and self._names_its_analyte(name, named.loinc):
             return replace(named, term=term)
         if key == "map":
-            code = next((c for c, words in _MAP_BY_NAME if words.search(name)), "")
+            code = _map_code_by_name(name)
             if code:
                 found, _component, prop, scale, system, _method, lcn = self._axis_row(self._row_for_code(code))
                 return Resolution(
@@ -1888,7 +1899,9 @@ class OfflineResolver:
             and self._axis.field(i, _TIME) == time
         )
 
-    def variant_for_reading(self, loinc: str, value: str | None, unit: str | None) -> UnitVerdict:
+    def variant_for_reading(
+        self, loinc: str, value: str | None, unit: str | None, *, keep_assay: bool = False,
+    ) -> UnitVerdict:
         """The code for the SAME measurement, in the form this reading took.
 
         LOINC gives one code per (analyte, property, scale, specimen, method),
@@ -1995,7 +2008,9 @@ class OfflineResolver:
 
         # Renin activity and direct renin concentration share a COMPONENT,
         # but ng/mL cannot turn the activity assay into the direct assay.
-        siblings = [] if loinc == _PLASMA_RENIN_ACTIVITY else _matching(current[1].encode("utf-8"), same_test=True)
+        # `keep_assay` says the printed name fixed the assay: the unit then
+        # confirms this code or conflicts with it, and picks no sibling.
+        siblings = [] if keep_assay else _matching(current[1].encode("utf-8"), same_test=True)
         same_test = bool(siblings)
         if not siblings:
             # A differential percentage and a differential count are two
@@ -2323,7 +2338,12 @@ def _arbitrate_by_measurement(resolver: OfflineResolver, hit: Resolution, value:
     that fits nothing) stays refused, same as today -- a measurement that
     cannot decide is not evidence for either side.
     """
-    verdicts = [(code, resolver.variant_for_reading(code, value, unit)) for code in hit.ambiguous]
+    # A bare `PRA` is the activity assay or the HLA reading, never direct renin.
+    activity = _PLASMA_RENIN_ACTIVITY if hit.ambiguous == _KNOWN_TIES["pra"] else ""
+    verdicts = [
+        (code, resolver.variant_for_reading(code, value, unit, keep_assay=code == activity))
+        for code in hit.ambiguous
+    ]
     compatible = [(code, v) for code, v in verdicts if v.outcome in ("agreed", "switched")]
     if hit.ambiguous == _KNOWN_TIES["map"]:
         # Both pressures have property Pres and accept either unit. Reports
@@ -2451,7 +2471,8 @@ def _resolve_reading(resolver: OfflineResolver, name: str, value: str | None, un
     hit = _settle_allergen(resolver, hit, value, unit)
     if not hit.loinc:
         return hit
-    verdict = resolver.variant_for_reading(hit.loinc, value, unit)
+    keep_assay = hit.loinc == _PLASMA_RENIN_ACTIVITY and bool(_SAYS_RENIN_ACTIVITY.search(name))
+    verdict = resolver.variant_for_reading(hit.loinc, value, unit, keep_assay=keep_assay)
 
     # `evidence` records which axes actually corroborated the answer. It is
     # built here rather than inside the verdict because only this function knows

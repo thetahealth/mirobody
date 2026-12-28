@@ -94,6 +94,42 @@ def test_mass_concentration_does_not_turn_pra_into_direct_renin(name, reason):
     assert hit.reason_kind == reason
 
 
+@pytest.mark.parametrize(
+    "name,value,unit,code",
+    [
+        ("Renin", "10", "pg/mL", "35570-1"),
+        ("肾素", "10", "pg/mL", "35570-1"),
+        ("Plasma renin", "10", "pg/mL", "35570-1"),
+        ("Renin", "20", "mIU/L", "30895-7"),
+        ("Renin", "1.0", "ng/mL/h", "2915-7"),
+    ],
+)
+def test_renin_without_the_word_activity_follows_its_unit(name, value, unit, code):
+    """Direct renin is printed under the plain name in pg/mL or mIU/L. Only
+    a name that says activity, or PRA, holds the activity code against a
+    concentration unit."""
+    assert resolve_reading(name, value, unit).loinc == code
+
+
+def test_a_name_that_says_activity_is_not_turned_into_direct_renin():
+    hit = resolve_reading("Plasma renin activity", "1.0", "ng/mL")
+    assert not hit.loinc
+    assert hit.reason_kind == "unit_conflict"
+
+
+@pytest.mark.parametrize("name", ["平均气道压(MAP)", "平均气道压（MAP）", "气道压(MAP)"])
+def test_a_chinese_airway_name_beside_map_keeps_the_airway_code(name):
+    """MAP in brackets after a name the index does not hold: the name still
+    says which pressure it is, as it does when MAP comes first."""
+    assert resolve_reading(name, "12", "cmH2O").loinc == "20056-8"
+
+
+def test_an_unknown_name_beside_map_is_not_settled_by_the_unit_alone():
+    """#495: an abbreviation is not accepted unchecked when the name beside
+    it resolves to nothing, even where the unit would pick one reading."""
+    assert not resolve_reading("Unknownthing (MAP)", "90", "mmHg").loinc
+
+
 @pytest.mark.parametrize("elapsed", ["1 hour", "1h", "1 hr", "60 min"])
 def test_acth_in_a_timed_cortisol_challenge_names_the_drug_given(elapsed):
     assert resolve_reading(f"Cortisol {elapsed} post ACTH", "10", "ug/dL").loinc == "26528-0"
