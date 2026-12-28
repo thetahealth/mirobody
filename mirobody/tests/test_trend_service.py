@@ -87,6 +87,19 @@ async def test_ranges_differ_is_merged_in_by_series_id():
     assert "ranges_differ=True" in render_compact(result)
 
 
+async def test_a_trend_asks_about_ranges_by_the_series_it_already_has():
+    """Asked with the keywords, the store resolved them again, and that reads
+    every name in the person's record a second time."""
+    hq = Mock()
+    hq.tz.return_value = "UTC"
+    hq.on_read.return_value = None
+    hq.buckets.return_value = daily([1, 2, 3, 2, 1])
+    hq.ranges_differ.return_value = {}
+    await HealthIndicatorsService(hq, outside_note=False).envelope({"user_id": "1"}, keywords=["metric"], view="trend")
+    [call] = hq.ranges_differ.call_args_list
+    assert call.args[1] == ["synthetic-series"]
+
+
 async def test_ranges_differ_defaults_false_for_an_unlisted_series():
     result = await envelope(daily([1, 2, 3, 2, 1]))
     assert result.data[0]["ranges_differ"] is False

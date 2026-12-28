@@ -32,6 +32,7 @@ from langchain_core.tools import tool
 from mirobody.agent.clock import now as _now
 from mirobody.kernel.ops import is_driver_exception
 
+from .checkpointer import may_be_paused
 from .wire.blocks import INTERRUPT
 
 logger = logging.getLogger(__name__)
@@ -208,6 +209,11 @@ async def pending_answer(agent: Any, config: dict, messages: Any, user_id: str =
     if not config.get("configurable", {}).get("thread_id"):
         return None
     try:
+        # `aget_state` loads and decodes the whole conversation, which the turn
+        # loads again when it starts: 217 ms of every message in a conversation
+        # of 100 turns (2026-12-28), to find no question open.
+        if not await may_be_paused(getattr(agent, "checkpointer", None), config["configurable"]["thread_id"]):
+            return None
         state = await agent.aget_state(config)
     except Exception as e:
         logger.debug("no thread state to resume: error_type=%s", type(e).__name__)

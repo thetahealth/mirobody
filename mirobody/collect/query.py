@@ -319,6 +319,14 @@ def export_row(row: dict) -> dict:
     return {k: flat.get(k) for k in RECORD_EXPORT_COLUMNS}
 
 
+#: A reading's place in time: `MAX` is the newest of a group, `MIN` the
+#: oldest, the id deciding a tie; element 2 is the row to fetch. An
+#: `ARRAY_AGG(x ORDER BY ...)` sorts the whole group for that row (280 ms
+#: against 110 to name the unit of 186,000 heart rates, 2026-12-28). Fetch
+#: with `id = ANY(ARRAY(SELECT ...))`, never a join: the planner guesses
+#: thousands of groups and JIT-compiles the join (800 ms).
+_IN_TIME = "ARRAY[(DATE_PART('epoch', o.observed_start) * 1000000)::bigint, o.id]"
+
 #: The identity a group reports: that of its most recent row, so a series
 #: holding two codes (mass and molar cholesterol) names one consistent pair.
 #: The name falls back to the printed one, as the catalogue's does: `display`
@@ -546,34 +554,58 @@ class PostgresHealthQuery:
         readings in it are printed in: never the window's, so a series reads
         in one unit in every view and every window. A series with no unit at
         all is absent."""
+        return (await self._series_facts(subject_id, series_ids))[0]
+
+    async def _series_facts(
+        self, subject_id: str, series_ids: list[str]
+    ) -> tuple[dict[str, SeriesUnit], dict[str, tuple[str, str]]]:
+        """`series_units`, and each series' first and last local day over the
+        whole record (`_with_record_days`): one pass over the same readings."""
         wanted = sorted({s for s in series_ids if s})
         if not wanted:
-            return {}
+            return {}, {}
         rows = await execute_query(
-            """
-            SELECT series_id, unit_ucum, COUNT(*) AS n,
-                   MAX(observed_start) AS latest,
-                   (ARRAY_AGG(unit_text ORDER BY observed_start DESC, id DESC))[1] AS label,
-                   (ARRAY_AGG(code_system ORDER BY observed_start DESC, id DESC))[1] AS code_system,
-                   (ARRAY_AGG(code ORDER BY observed_start DESC, id DESC))[1] AS code,
-                   (ARRAY_AGG(display ORDER BY observed_start DESC, id DESC))[1] AS display,
-                   (ARRAY_AGG(code ORDER BY observed_start DESC, id DESC)
-                        FILTER (WHERE code_system = :loinc))[1] AS loinc,
-                   BOOL_AND(modality = :device) AS device_only
-              FROM v_observation
-             WHERE user_id = :uid AND series_id = ANY(:sids)
-               AND value_num IS NOT NULL AND COALESCE(unit_ucum, '') <> ''
-             GROUP BY series_id, unit_ucum
+            f"""
+            WITH printed AS MATERIALIZED (
+                SELECT o.series_id, o.unit_ucum,
+                       o.value_num IS NOT NULL AND COALESCE(o.unit_ucum, '') <> '' AS measured,
+                       COUNT(*) AS n,
+                       MAX(o.observed_start) AS latest,
+                       MIN(o.local_date) AS first_day,
+                       MAX(o.local_date) AS last_day,
+                       MAX({_IN_TIME}) AS newest,
+                       MAX({_IN_TIME}) FILTER (WHERE o.code_system = :loinc) AS newest_loinc,
+                       BOOL_AND(o.modality = :device) AS device_only
+                  FROM v_observation o
+                 WHERE o.user_id = :uid AND o.series_id = ANY(:sids)
+                 GROUP BY 1, 2, 3
+            ), newest AS MATERIALIZED (
+                SELECT DISTINCT ON (o.id) o.id, o.unit_text, o.code_system, o.code, o.display
+                  FROM v_observation o
+                 WHERE o.id = ANY(ARRAY(SELECT newest[2] FROM printed UNION SELECT newest_loinc[2] FROM printed))
+            )
+            SELECT p.series_id, p.unit_ucum, p.measured, p.n, p.latest, p.device_only,
+                   to_char(p.first_day, 'YYYY-MM-DD') AS first_day, to_char(p.last_day, 'YYYY-MM-DD') AS last_day,
+                   r.unit_text AS label, r.code_system, r.code, r.display, l.code AS loinc
+              FROM printed p
+              JOIN newest r ON r.id = p.newest[2]
+              LEFT JOIN newest l ON l.id = p.newest_loinc[2]
             """,
             {"uid": str(subject_id), "sids": wanted, "loinc": standardize.LOINC_SYSTEM,
              "device": MODALITY_DEVICE},
             log_sql=False,
         ) or []
         groups: dict[str, list[dict]] = {}
+        record: dict[str, tuple[str, str]] = {}
         for r in rows:
-            groups.setdefault(r["series_id"], []).append(r)
+            sid = r["series_id"]
+            if r.get("measured", True):
+                groups.setdefault(sid, []).append(r)
+            if r.get("first_day") and r.get("last_day"):
+                first, last = record.get(sid, (r["first_day"], r["last_day"]))
+                record[sid] = (min(first, r["first_day"]), max(last, r["last_day"]))
         profile = unit_profile()
-        return {sid: _series_unit(found, profile) for sid, found in groups.items()}
+        return {sid: _series_unit(found, profile) for sid, found in groups.items()}, record
 
     async def on_read(self, subject_id: str) -> None:
         """The read-time refresh seam: a no-op here, because this deployment
@@ -593,32 +625,37 @@ class PostgresHealthQuery:
         where = self._kinds(params) + _window_clause(params, window)
         rows = await execute_query(
             f"""
-            SELECT o.series_id,
-                   o.series_id NOT LIKE 'local:%' AS standard,
-                   (ARRAY_AGG(o.code_system ORDER BY o.observed_start DESC))[1] AS code_system,
-                   (ARRAY_AGG(o.code ORDER BY o.observed_start DESC))[1] AS code,
-                   COALESCE((ARRAY_AGG(o.display ORDER BY o.observed_start DESC))[1],
-                            (ARRAY_AGG(o.name_text ORDER BY o.observed_start DESC))[1]) AS display,
-                   (ARRAY_AGG(o.name_text ORDER BY o.observed_start DESC))[1] AS name,
-                   MAX(o.kind) AS kind,
-                   COUNT(*) AS count,
+            WITH held AS MATERIALIZED (
+                SELECT o.series_id,
+                       MAX(o.kind) AS kind,
+                       COUNT(*) AS count,
+                       MIN(o.local_date) AS first_day,
+                       MAX(o.local_date) AS last_day,
+                       MAX({_IN_TIME}) AS newest,
+                       MAX(o.reason) AS reason,
+                       bool_or(o.modality = '{MODALITY_UNVERIFIED}') AS unverified,
+                       bool_or(o.kind = ANY(:reported)) AS reported
+                  FROM v_observation o
+                 WHERE o.user_id = :uid {where}
+                 GROUP BY o.series_id
+            ), newest AS MATERIALIZED (
+                SELECT DISTINCT ON (o.id) o.* FROM v_observation o
+                 WHERE o.id = ANY(ARRAY(SELECT newest[2] FROM held))
+            )
+            SELECT h.series_id,
+                   h.series_id NOT LIKE 'local:%' AS standard,
+                   r.code_system, r.code, COALESCE(r.display, r.name_text) AS display, r.name_text AS name,
+                   h.kind, h.count,
                    COUNT(*) OVER () AS total,
-                   to_char(MIN(o.local_date), 'YYYY-MM-DD') AS first_date,
-                   to_char(MAX(o.local_date), 'YYYY-MM-DD') AS last_date,
-                   (ARRAY_AGG(o.value_text ORDER BY o.observed_start DESC))[1] AS latest_value,
-                   (ARRAY_AGG(o.unit_text ORDER BY o.observed_start DESC))[1] AS unit,
-                   (ARRAY_AGG(o.unit_ucum ORDER BY o.observed_start DESC))[1] AS latest_ucum,
-                   (ARRAY_AGG(o.value_num ORDER BY o.observed_start DESC))[1] AS latest_num,
-                   (ARRAY_AGG(o.comparator ORDER BY o.observed_start DESC))[1] AS latest_comparator,
-                   (ARRAY_AGG(o.value_canonical ORDER BY o.observed_start DESC))[1] AS latest_canonical,
-                   (ARRAY_AGG(o.unit_canonical ORDER BY o.observed_start DESC))[1] AS latest_base,
-                   MAX(o.reason) AS reason,
-                   bool_or(o.modality = '{MODALITY_UNVERIFIED}') AS unverified,
-                   bool_or(o.kind = ANY(:reported)) AS reported
-              FROM v_observation o
-             WHERE o.user_id = :uid {where}
-             GROUP BY o.series_id
-             ORDER BY reported DESC, display
+                   to_char(h.first_day, 'YYYY-MM-DD') AS first_date,
+                   to_char(h.last_day, 'YYYY-MM-DD') AS last_date,
+                   r.value_text AS latest_value, r.unit_text AS unit, r.unit_ucum AS latest_ucum,
+                   r.value_num AS latest_num, r.comparator AS latest_comparator,
+                   r.value_canonical AS latest_canonical, r.unit_canonical AS latest_base,
+                   h.reason, h.unverified, h.reported
+              FROM held h
+              JOIN newest r ON r.id = h.newest[2]
+             ORDER BY h.reported DESC, COALESCE(r.display, r.name_text), h.series_id
              LIMIT :cap
             """,
             params,
@@ -671,8 +708,8 @@ class PostgresHealthQuery:
             params,
             log_sql=False,
         ) or []
-        unit_of = await self.series_units(subject_id, names)
-        return [_reading_row(r, unit_of.get(r["series_id"])) for r in rows]
+        unit_of, record = await self._series_facts(subject_id, names)
+        return _with_record_days([_reading_row(r, unit_of.get(r["series_id"])) for r in rows], record)
 
     async def buckets(
         self, subject_id: str, sel: query.Selection, window: query.Window, *, resolution: str, limit: int
@@ -683,12 +720,12 @@ class PostgresHealthQuery:
         names = await self._resolve(subject_id, sel, window)
         if not names:
             return []
-        unit_of = await self.series_units(subject_id, names)
+        unit_of, record = await self._series_facts(subject_id, names)
         if resolution in _SUBDAY_TRUNC:
             rows = await self._subday_buckets(subject_id, names, window, resolution, limit, unit_of)
         else:
             rows = await self._day_buckets(subject_id, names, window, resolution, limit, unit_of)
-        return [_bucket_row(r, unit_of.get(r["series_id"])) for r in rows]
+        return _with_record_days([_bucket_row(r, unit_of.get(r["series_id"])) for r in rows], record)
 
     async def stats(self, subject_id: str, sel: query.Selection, window: query.Window, *,
                     value_min: float | None = None, value_max: float | None = None) -> list[dict]:
@@ -716,82 +753,91 @@ class PostgresHealthQuery:
         names = await self._resolve(subject_id, sel, window)
         if not names:
             return []
-        unit_of = await self.series_units(subject_id, names)
+        unit_of, record = await self._series_facts(subject_id, names)
         params: dict[str, Any] = {"uid": str(subject_id), "names": names, "reported": REPORTED_KINDS,
                                   "vmin": value_min, "vmax": value_max, **_unit_params(unit_of)}
         where = _window_clause(params, window)
         source = _STATS_CTE.format(where=where)
         rows = await execute_query(
             f"""
-            {source}
-            SELECT series_id,
-                   {_LATEST_IDENTITY},
-                   COUNT(*) AS count,
-                   COUNT(value_num) AS numeric_count,
-                   COUNT(value_num) - COUNT(value_std) AS unconverted,
-                   {_STAT_BAND.format(agg="COUNT(*)")} AS count_in_range,
-                   COUNT(DISTINCT local_date) AS days,
-                   {_STAT_BAND.format(agg="COUNT(DISTINCT local_date)")} AS days_in_range,
-                   MIN(value_std) AS min,
-                   MAX(value_std) AS max,
-                   AVG(value_std) AS avg,
-                   {_STAT_MEDIAN} AS median,
-                   {_STAT_STDDEV} AS stddev,
-                   SUM(value_std) AS sum,
-                   (ARRAY_AGG(value_text ORDER BY at ASC))[1] AS first,
-                   (ARRAY_AGG(value_std ORDER BY at ASC))[1] AS first_std,
-                   (ARRAY_AGG(unit_ucum ORDER BY at ASC))[1] AS first_ucum,
-                   to_char((ARRAY_AGG(local_date ORDER BY at ASC))[1], 'YYYY-MM-DD') AS first_date,
-                   (ARRAY_AGG(value_text ORDER BY at DESC))[1] AS last,
-                   (ARRAY_AGG(value_std ORDER BY at DESC))[1] AS last_std,
-                   (ARRAY_AGG(unit_ucum ORDER BY at DESC))[1] AS last_ucum,
-                   to_char((ARRAY_AGG(local_date ORDER BY at DESC))[1], 'YYYY-MM-DD') AS last_date,
-                   COUNT(DISTINCT unit_ucum) > 1 AS mixed_units,
-                   bool_or(unverified) AS unverified,
-                   bool_or(reported) AS reported
-              FROM base
-             GROUP BY series_id
-             ORDER BY display
+            {source}, held AS MATERIALIZED (
+                SELECT series_id,
+                       COUNT(*) AS count,
+                       COUNT(value_num) AS numeric_count,
+                       COUNT(value_num) - COUNT(value_std) AS unconverted,
+                       {_STAT_BAND.format(agg="COUNT(*)")} AS count_in_range,
+                       COUNT(DISTINCT local_date) AS days,
+                       {_STAT_BAND.format(agg="COUNT(DISTINCT local_date)")} AS days_in_range,
+                       MIN(value_std) AS min,
+                       MAX(value_std) AS max,
+                       AVG(value_std) AS avg,
+                       {_STAT_MEDIAN} AS median,
+                       {_STAT_STDDEV} AS stddev,
+                       SUM(value_std) AS sum,
+                       MIN(in_time) AS oldest,
+                       MAX(in_time) AS newest,
+                       MIN(unit_ucum) <> MAX(unit_ucum) AS mixed_units,
+                       bool_or(unverified) AS unverified,
+                       bool_or(reported) AS reported
+                  FROM base
+                 GROUP BY series_id
+            ), {_STATS_ENDS}
+            SELECT h.*,
+                   COALESCE(n.display, n.name_text) AS display, n.code_system, n.code,
+                   f.value_text AS first, f.value_std AS first_std, f.unit_ucum AS first_ucum,
+                   to_char(f.local_date, 'YYYY-MM-DD') AS first_date,
+                   n.value_text AS last, n.value_std AS last_std, n.unit_ucum AS last_ucum,
+                   to_char(n.local_date, 'YYYY-MM-DD') AS last_date
+              FROM held h
+              JOIN ends f ON f.id = h.oldest[2]
+              JOIN ends n ON n.id = h.newest[2]
+             ORDER BY COALESCE(n.display, n.name_text), h.series_id
             """,
             params,
             log_sql=False,
         ) or []
-        differs = await self.ranges_differ(subject_id, sel, window)
+        differs = await self.ranges_differ(subject_id, names, window)
         for r in rows:
             r["ranges_differ"] = differs.get(str(r["series_id"]), False)
-        return [_stats_row(r, unit_of.get(r["series_id"])) for r in rows]
+        return _with_record_days([_stats_row(r, unit_of.get(r["series_id"])) for r in rows], record)
 
-    async def ranges_differ(self, subject_id: str, sel: query.Selection, window: query.Window) -> dict[str, bool]:
-        """Per series `sel` resolves to, whether its readings inside `window`
-        print more than one DISTINCT reference range once every bound is
-        placed in the series' unit (`_ranges_differ`): a hospital's own
-        cutoff, not this person's physiology, can be why one reading reads
-        high and the next does not. `stats()` merges this into its own rows
-        by series id; `trend_rows` (kernel, pure) has no database to ask, so
-        the tool layer (`agent/tools/health_indicators_service.py`) merges it
-        into `trend_rows`' result the same way."""
-        names = await self._resolve(subject_id, sel, window)
-        if not names:
+    async def ranges_differ(self, subject_id: str, series_ids: list[str], window: query.Window) -> dict[str, bool]:
+        """Per series, whether its readings inside `window` print more than
+        one DISTINCT reference range once every bound is placed in the
+        series' unit (`_ranges_differ`): a hospital's own cutoff, not this
+        person's physiology, can be why one reading reads high and the next
+        does not. A series with no printed range in `window` is absent.
+        `stats()` merges this into its own rows by series id; `trend_rows`
+        (kernel, pure) has no database to ask, so the tool layer
+        (`agent/tools/health_indicators_service.py`) merges it into
+        `trend_rows`' result the same way.
+
+        It takes series ids, not a selection: both callers already have their
+        rows, and resolving the keywords again read the whole record a second
+        time (205 ms of a 448 ms trend over 300,000 readings, 2026-12-28).
+        Units are read only for a series that prints two ranges: one range
+        cannot differ, and a wearable's series, the long ones, prints none."""
+        if not series_ids:
             return {}
-        params: dict[str, Any] = {"uid": str(subject_id), "names": names, "reported": REPORTED_KINDS}
+        params: dict[str, Any] = {"uid": str(subject_id), "names": list(series_ids)}
         where = _window_clause(params, window)
         rows = await execute_query(
             f"""
             SELECT o.series_id,
                    ARRAY_AGG(DISTINCT (COALESCE(o.ref_low::text, '') || '|' || COALESCE(o.ref_high::text, '') || '|'
                                         || COALESCE(o.unit_ucum, '') || '|' || COALESCE(o.code, '') || '|'
-                                        || COALESCE(o.code_system, '')))
-                     FILTER (WHERE o.ref_low IS NOT NULL OR o.ref_high IS NOT NULL) AS ref_variants
+                                        || COALESCE(o.code_system, ''))) AS ref_variants
               FROM v_observation o
-             WHERE o.user_id = :uid AND o.series_id = ANY(:names) {where}
+             WHERE o.user_id = :uid AND o.series_id = ANY(:names)
+               AND (o.ref_low IS NOT NULL OR o.ref_high IS NOT NULL) {where}
              GROUP BY o.series_id
             """,
             params,
             log_sql=False,
         ) or []
-        unit_of = await self.series_units(subject_id, names)
-        return {str(r["series_id"]): _ranges_differ(r.get("ref_variants") or [], unit_of.get(str(r["series_id"])))
-                for r in rows}
+        variants = {str(r["series_id"]): r.get("ref_variants") or [] for r in rows}
+        unit_of = await self.series_units(subject_id, [sid for sid, seen in variants.items() if len(seen) > 1])
+        return {sid: _ranges_differ(seen, unit_of.get(sid)) for sid, seen in variants.items()}
 
     async def latest(self, subject_id: str, sel: query.Selection, window: query.Window, *,
                      flagged_only: bool = False) -> list[dict]:
@@ -801,16 +847,34 @@ class PostgresHealthQuery:
         days, an elected value from last month beat an unelected one from
         today, which `stats()` called the last.
 
+        Only the rows of that day are read in full: every column of 186,000
+        heart rates, with their files, went through one sort to answer "my
+        latest heart rate" (1.4 s, 2026-12-28). The day is the record's last
+        one (`_series_facts`), searched for only when the window excludes it.
+
         `flagged_only` drops the series whose most recent value has no flag.
         Applied to the readings instead, it would answer "what is out of
         range now" with last year's cholesterol, back in range since."""
         names = await self._resolve(subject_id, sel, window, flagged_only=flagged_only)
         if not names:
             return []
+        unit_of, record = await self._series_facts(subject_id, names)
         params: dict[str, Any] = {"uid": str(subject_id), "names": names, "reported": REPORTED_KINDS}
         where = _window_clause(params, window)
+        first, last = params.get("day_from", date.min), params.get("day_to", date.max)
+        ends = {sid: date.fromisoformat(day) for sid, (_, day) in record.items()}
+        inside = {sid: day for sid, day in ends.items() if first <= day <= last}
+        params |= {"on_ids": list(inside), "on_days": list(inside.values()),
+                   "searched": [sid for sid in names if sid not in inside]}
         rows = await execute_query(
             f"""
+            WITH newest AS MATERIALIZED (
+                SELECT * FROM unnest(CAST(:on_ids AS text[]), CAST(:on_days AS date[])) AS d(series_id, day)
+                UNION ALL
+                SELECT o.series_id, MAX(o.local_date) FROM v_observation o
+                 WHERE o.user_id = :uid AND o.series_id = ANY(:searched) {where}
+                 GROUP BY o.series_id
+            )
             SELECT DISTINCT ON (o.series_id)
                    o.id, o.series_id, o.display, o.name_text, o.value_text, o.unit_text, o.ref_text, o.ref_low,
                    o.ref_high, o.flag_text, o.value_num, o.comparator, o.unit_ucum,
@@ -818,16 +882,16 @@ class PostgresHealthQuery:
                    o.outcome, {_REPORTED_COLUMNS},
                    {_FILE_KEY} AS file_key, {_FILE_NAME}, {_VERBATIM},
                    {_LOCAL_TIME} AS local_time
-              FROM v_observation o
+              FROM newest d
+              JOIN v_observation o ON o.series_id = d.series_id AND o.local_date = d.day
             {_FILE_JOIN} {_VERBATIM_JOIN}
              WHERE o.user_id = :uid AND o.series_id = ANY(:names) {where}
-             ORDER BY o.series_id, o.local_date DESC, o.elected DESC, o.observed_start DESC, o.id DESC
+             ORDER BY o.series_id, o.elected DESC, o.observed_start DESC, o.id DESC
             """,
             params,
             log_sql=False,
         ) or []
-        unit_of = await self.series_units(subject_id, names)
-        out = [_latest_row(r, unit_of.get(r["series_id"])) for r in rows]
+        out = _with_record_days([_latest_row(r, unit_of.get(r["series_id"])) for r in rows], record)
         return [row for row in out if row["flag"]] if flagged_only else out
 
     # --- helpers -------------------------------------------------------------
@@ -906,9 +970,14 @@ class PostgresHealthQuery:
         params: dict[str, Any] = {"uid": str(subject_id)}
         where = self._kinds(params) + _window_clause(params, window)
         rows = await execute_query(
-            f"SELECT o.series_id, o.name_text, o.display, o.code_system, o.code FROM v_observation o"
-            f" WHERE o.user_id = :uid {where}"
-            f" GROUP BY o.series_id, o.name_text, o.display, o.code_system, o.code",
+            # The display name joins after the grouping: grouped by it as well,
+            # the estimated number of groups sent the whole record to a sort
+            # (175 ms against 105 for 300,000 readings, 2026-12-28).
+            f"SELECT g.series_id, g.name_text, c.display, g.code_system, g.code"
+            f"  FROM (SELECT o.series_id, o.name_text, o.release, o.code_system, o.code FROM v_observation o"
+            f"         WHERE o.user_id = :uid {where}"
+            f"         GROUP BY o.series_id, o.name_text, o.release, o.code_system, o.code) g"
+            f"  LEFT JOIN th_concept c ON c.release = g.release AND c.code_system = g.code_system AND c.code = g.code",
             params,
             log_sql=False,
         ) or []
@@ -1093,14 +1162,25 @@ class PostgresHealthQuery:
 #: alone where the write side elected one, every reading otherwise.
 _STATS_CTE = f"""
 WITH day_rows AS (
-    SELECT o.series_id, o.display, o.name_text, o.code_system, o.code, o.observed_start AS at, o.local_date,
-           o.value_text, o.value_num, o.unit_ucum, {_VALUE_STD}, o.elected, o.kind = ANY(:reported) AS reported,
-           {_UNVERIFIED_ROW},
+    SELECT o.series_id, o.local_date, o.value_num, o.unit_ucum, {_VALUE_STD}, {_IN_TIME} AS in_time, o.elected,
+           o.kind = ANY(:reported) AS reported, {_UNVERIFIED_ROW},
            bool_or(o.elected) OVER (PARTITION BY o.series_id, o.local_date) AS day_elected
       FROM v_observation o{_SERIES_UNIT_JOIN}
      WHERE o.user_id = :uid AND o.series_id = ANY(:names) {{where}}
 ), base AS (
     SELECT * FROM day_rows WHERE elected OR NOT day_elected
+)"""
+
+#: The oldest and the newest reading of each `held` series, in full: the only
+#: rows of a statistic whose text is read. Carried by every row instead, seven
+#: columns of a three-year heart rate were sorted ten times (750 ms against
+#: 450, 2026-12-28).
+_STATS_ENDS = f"""
+ends AS MATERIALIZED (
+    SELECT DISTINCT ON (o.id)
+           o.id, o.display, o.name_text, o.code_system, o.code, o.value_text, o.unit_ucum, o.local_date, {_VALUE_STD}
+      FROM v_observation o{_SERIES_UNIT_JOIN}
+     WHERE o.id = ANY(ARRAY(SELECT oldest[2] FROM held UNION SELECT newest[2] FROM held))
 )"""
 
 #: The two window columns a bucket statement adds over its grouped rows:
@@ -1114,17 +1194,20 @@ _BUCKET_BUDGET = (
 )
 
 #: One row per (series, local day): the elected authority where one exists,
-#: the newest reading of that day otherwise.
+#: the newest reading of that day otherwise (`_IN_TIME`, elected first).
 _DAY_AUTHORITY_CTE = f"""
 WITH base AS (
-    SELECT DISTINCT ON (o.series_id, o.local_date)
+    SELECT DISTINCT ON (o.id)
            o.id, o.series_id, o.display, o.name_text, o.code_system, o.code, o.local_date::timestamp AS at,
            o.value_text, o.value_num, o.value_canonical, o.unit_ucum, o.unit_canonical, o.elected,
            o.kind = ANY(:reported) AS reported,
            {_UNVERIFIED_ROW}
       FROM v_observation o
-     WHERE o.user_id = :uid AND o.series_id = ANY(:names) {{where}}
-     ORDER BY o.series_id, o.local_date, o.elected DESC, o.observed_start DESC, o.id DESC
+     WHERE o.id = ANY(ARRAY(
+           SELECT (MAX(ARRAY[o.elected::int::bigint, (DATE_PART('epoch', o.observed_start) * 1000000)::bigint, o.id]))[3]
+             FROM v_observation o
+            WHERE o.user_id = :uid AND o.series_id = ANY(:names) {{where}}
+            GROUP BY o.series_id, o.local_date))
 )"""
 
 
@@ -1287,6 +1370,16 @@ def _reading_row(r: dict, su: SeriesUnit | None = None) -> dict:
         **({"verbatim": r["verbatim"] == "pass"} if r.get("verbatim") else {}),
         **_reported(r),
     }
+
+
+def _with_record_days(rows: list[dict], record: dict[str, tuple[str, str]]) -> list[dict]:
+    """`rows`, each with the first and last local day its series has a reading
+    on, whatever the window: what the tool says a named window left out. They
+    come with the unit, which reads the series' whole history anyway."""
+    for row in rows:
+        if days := record.get(row["series"]):
+            row["record_days"] = days
+    return rows
 
 
 def _bucket_row(r: dict, su: SeriesUnit | None = None) -> dict:

@@ -1,5 +1,14 @@
 ## Unreleased
 
+### Breaking
+
+- **`kernel.query.HealthQuery.ranges_differ` takes series ids where it took a
+  `Selection`.** An app with its own implementation changes that one method;
+  `PostgresHealthQuery` is done. Its rows may also carry `record_days`, the
+  first and last local day of the series over the whole record: the tool reads
+  its note on what a named window leaves out from it, and leaves the note out
+  without it. Why: the entry on long records below.
+
 ### Changed
 
 - **A `DASHSCOPE_API_KEY` reads documents with `qwen4-35b-a3b` (was
@@ -167,6 +176,39 @@
   `mirobody/tests/test_gemini_tool_schemas.py` checks the request without a
   key.
 
+- **Questions about a long record are answered several times faster.**
+  `query_health_indicators` slowed down with every reading a wearable had ever
+  sent. It read the whole catalogue to say which indicators have readings
+  outside the dates asked for, matched the keywords twice, and sorted a
+  series' whole history on disk to find its newest reading. It now reads only
+  the indicators in the answer, matches once, and fetches the newest reading
+  by its id. With 300,000 readings, "my latest heart rate" takes 0.24 s (was
+  1.9 s), thirty days of heart rate as `stats` 0.19 s (was 1.6 s), all of it
+  as a trend 0.40 s (was 1.5 s), one lab value as a trend 0.13 s (was 0.54 s)
+  and the catalogue 0.29 s (was 0.98 s). On two synthetic records, 360
+  combinations each of selection, window, view and filter gave the same rows
+  and notes as before, except that of several readings at one instant the last
+  one written is now always the latest; it could be any of them. The note also
+  reaches an indicator it used to skip: the catalogue stops at 200 names, and
+  a series sorted after them was cut by the dates without a word. How to tell:
+  `test_a_dated_answer_reads_the_record_once_and_names_any_series_it_cuts` and
+  `test_the_newest_reading_is_found_without_sorting_the_series` (2026-12-28).
+- **A short series is no longer read with a long one's query plan.** After five
+  uses PostgreSQL could keep one plan for every value, and a lab test with four
+  results was found by scanning the whole record. Connections now set
+  `plan_cache_mode=force_custom_plan`. How to tell: `SHOW plan_cache_mode` on
+  the app's connection (2026-12-28).
+- **A message no longer loads its conversation twice.** The first load only
+  asked whether a question was waiting for an answer, and took longer the
+  longer the conversation was. The checkpoint tables are now asked that
+  directly. How to tell:
+  `test_an_open_question_is_seen_without_loading_the_conversation`
+  (2026-12-28).
+- **Listing `/library/` no longer decrypts every document in it.** `ls`, and a
+  read of one file, decrypted the text of up to 200 files. Only plain-text
+  files, where a genotype export could hide, are opened to list them, and a
+  read opens its own file. How to tell:
+  `test_a_library_listing_decrypts_no_document` (2026-12-28).
 - **Deleting the open conversation no longer freezes the dialog, and it stays
   deleted.** The confirmation waited until the next conversation had loaded,
   more than ten seconds for a large one, and the sidebar was refreshed only
