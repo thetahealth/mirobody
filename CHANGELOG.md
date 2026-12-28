@@ -55,6 +55,22 @@
   excludes only general medical knowledge, such as typical reference values,
   and says that `ref` is the printed range and `flag` already judges each
   reading against it. How to tell: the tool's description in `tools/list`.
+- **A cough that brings up phlegm is coded as a cough (#491).** `咳痰` and
+  `coughing up phlegm` resolved to RS15, abnormal sputum, while `咳嗽` resolved
+  to RS07, so one complaint became two symptoms in a record. ICPC-3 excludes
+  "cough with sputum" from RS15 and lists "moist cough" under RS07. Phrases
+  that name only the sputum (`痰多`, `phlegm`) stay on RS15. Entries already
+  stored as RS15 for these two phrases change after `mirobody recode`. How to
+  tell: `mirobody/tests/test_icpc3_productive_cough.py` holds both sides
+  (2026-12-25).
+- **Apple Health glucose in mmol/L is imported (#489).** HealthKit puts
+  glucose's molar mass inside the unit, `mmol<180.1558800000541>/L`, and the
+  Apple decoder skipped every record written that way, from `export.zip` and
+  from the push endpoint alike. It now reads `mol<molar mass>` as `mol`; a unit
+  it does not know is still skipped. People whose Apple Health holds glucose in
+  mmol/L need to import again to get those readings. How to tell: a record of
+  5.6 in that unit decodes to 100.9 mg/dL, the same as plain `mmol/L`
+  (2026-12-25).
 - **A tool a deployment adds reads as the signed-in account, whatever the
   model sends (#483).** The agent bound a tool's `user_info` with
   `functools.partial`, which only sets a default: a `user_info` among the

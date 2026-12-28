@@ -14,6 +14,7 @@ assuming the type's.
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 
 from mirobody.kernel import metrics, units
@@ -140,6 +141,11 @@ METRICS: frozenset[str] = (
 #: mile.
 _MI_TO_M = 1609.344
 
+#: HealthKit writes a mole as `mol<molar mass>`, so glucose in mmol/L arrives
+#: as `mmol<180.1558800000541>/L`. That is Apple's notation, not UCUM, and the
+#: digits and the case of the litre differ between the apps that write it.
+_MOLAR_MASS = re.compile(r"(?<=mol)<\d+(?:\.\d+)?>")
+
 
 def _to_catalogue(metric: str, value: float, unit: str) -> float | None:
     """`value` in the metric's catalogue unit, or ``None`` when this record's
@@ -151,7 +157,7 @@ def _to_catalogue(metric: str, value: float, unit: str) -> float | None:
     filed as if it were converted is the silent wrong number this table
     exists to prevent.
     """
-    raw = (unit or "").strip()
+    raw = _MOLAR_MASS.sub("", (unit or "").strip())
     target = metrics.METRICS[metric].standard_unit
     if raw == "%" and target == "%":
         # HealthKit's percent unit is a fraction: an oxygen saturation of 98%
