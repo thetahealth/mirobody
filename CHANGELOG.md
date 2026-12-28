@@ -38,6 +38,16 @@
 
 ### Fixed
 
+- **Everyday spellings of units are read (#498).** `x10^3/uL`, `x10e9/L`,
+  `thou/uL`, `K/cumm`, `Mg/dL`, `Mmol/L`, `mg/dl.`, `Kg`, `kgs`, `lbs.`, `Cm`,
+  `KG/M2`, `mmHG`, `beats per minute`, `BPM`, `mL/min per 1.73 m2`,
+  `mg/g Cr`, `ng/mL/hour`, `cm/second`, `ml/kg/min` and the like answered
+  `None`, so the value was not converted and the code was picked without the
+  unit. `1000/uL` answered `/uL`, a thousandth of the count, because the
+  `1000` was taken for a value. `uU/mL` is now a unit of its own, beside
+  `mU/L`; it does not convert to `u[IU]/mL`. Readings already stored with one
+  of these units change after `mirobody recode`. How to tell:
+  `mirobody/tests/test_unit_spellings.py` (2026-12-26).
 - **An empty window with clock times no longer answers for the whole day.**
   `view=raw`, `minute` and `hour` take `start`/`end` with a time of day, and
   a call that found nothing named only the days: with a glucose out of range
