@@ -756,42 +756,68 @@ class PostgresHealthQuery:
             params,
             log_sql=False,
         ) or []
-        differs = await self.ranges_differ(subject_id, sel, window)
+        differs = await self.ranges_differ(subject_id, names, window)
         for r in rows:
             r["ranges_differ"] = differs.get(str(r["series_id"]), False)
         return [_stats_row(r, unit_of.get(r["series_id"])) for r in rows]
 
-    async def ranges_differ(self, subject_id: str, sel: query.Selection, window: query.Window) -> dict[str, bool]:
-        """Per series `sel` resolves to, whether its readings inside `window`
-        print more than one DISTINCT reference range once every bound is
-        placed in the series' unit (`_ranges_differ`): a hospital's own
-        cutoff, not this person's physiology, can be why one reading reads
-        high and the next does not. `stats()` merges this into its own rows
-        by series id; `trend_rows` (kernel, pure) has no database to ask, so
-        the tool layer (`agent/tools/health_indicators_service.py`) merges it
-        into `trend_rows`' result the same way."""
-        names = await self._resolve(subject_id, sel, window)
-        if not names:
+    async def ranges_differ(self, subject_id: str, series_ids: list[str], window: query.Window) -> dict[str, bool]:
+        """Per series, whether its readings inside `window` print more than
+        one DISTINCT reference range once every bound is placed in the
+        series' unit (`_ranges_differ`): a hospital's own cutoff, not this
+        person's physiology, can be why one reading reads high and the next
+        does not. A series with no printed range in `window` is absent.
+        `stats()` merges this into its own rows by series id; `trend_rows`
+        (kernel, pure) has no database to ask, so the tool layer
+        (`agent/tools/health_indicators_service.py`) merges it into
+        `trend_rows`' result the same way.
+
+        It takes series ids, not a selection: both callers already have their
+        rows, and resolving the keywords again read the whole record a second
+        time (205 ms of a 448 ms trend over 300,000 readings, 2026-12-28).
+        Units are read only for a series that prints two ranges: one range
+        cannot differ, and a wearable's series, the long ones, prints none."""
+        if not series_ids:
             return {}
-        params: dict[str, Any] = {"uid": str(subject_id), "names": names, "reported": REPORTED_KINDS}
+        params: dict[str, Any] = {"uid": str(subject_id), "names": list(series_ids)}
         where = _window_clause(params, window)
         rows = await execute_query(
             f"""
             SELECT o.series_id,
                    ARRAY_AGG(DISTINCT (COALESCE(o.ref_low::text, '') || '|' || COALESCE(o.ref_high::text, '') || '|'
                                         || COALESCE(o.unit_ucum, '') || '|' || COALESCE(o.code, '') || '|'
-                                        || COALESCE(o.code_system, '')))
-                     FILTER (WHERE o.ref_low IS NOT NULL OR o.ref_high IS NOT NULL) AS ref_variants
+                                        || COALESCE(o.code_system, ''))) AS ref_variants
               FROM v_observation o
-             WHERE o.user_id = :uid AND o.series_id = ANY(:names) {where}
+             WHERE o.user_id = :uid AND o.series_id = ANY(:names)
+               AND (o.ref_low IS NOT NULL OR o.ref_high IS NOT NULL) {where}
              GROUP BY o.series_id
             """,
             params,
             log_sql=False,
         ) or []
-        unit_of = await self.series_units(subject_id, names)
-        return {str(r["series_id"]): _ranges_differ(r.get("ref_variants") or [], unit_of.get(str(r["series_id"])))
-                for r in rows}
+        variants = {str(r["series_id"]): r.get("ref_variants") or [] for r in rows}
+        unit_of = await self.series_units(subject_id, [sid for sid, seen in variants.items() if len(seen) > 1])
+        return {sid: _ranges_differ(seen, unit_of.get(sid)) for sid, seen in variants.items()}
+
+    async def spans(self, subject_id: str, series_ids: list[str]) -> dict[str, tuple[str, str]]:
+        """The first and last local day each series has a reading on, over the
+        whole record: what a window left out, without the catalogue, which
+        reads every other series too."""
+        if not series_ids:
+            return {}
+        rows = await execute_query(
+            """
+            SELECT o.series_id,
+                   to_char(MIN(o.local_date), 'YYYY-MM-DD') AS first_date,
+                   to_char(MAX(o.local_date), 'YYYY-MM-DD') AS last_date
+              FROM v_observation o
+             WHERE o.user_id = :uid AND o.series_id = ANY(:names)
+             GROUP BY o.series_id
+            """,
+            {"uid": str(subject_id), "names": list(series_ids)},
+            log_sql=False,
+        ) or []
+        return {str(r["series_id"]): (r["first_date"], r["last_date"]) for r in rows}
 
     async def latest(self, subject_id: str, sel: query.Selection, window: query.Window, *,
                      flagged_only: bool = False) -> list[dict]:

@@ -80,3 +80,34 @@ async def test_a_window_with_readings_makes_no_zero_claim():
     envelope = await _ask(hq, start="2026-10-01", end="2026-10-07")
     hq.stats.assert_not_called()
     assert not any(a.startswith("0 readings") for a in envelope.assumptions)
+
+
+def _day(series, name, value="60"):
+    return {"indicator": name, "series": series, "period": "2026-10-03", "avg": value, "unit": "bpm",
+            "day_known": True, "provenance": "measured"}
+
+
+async def test_a_window_that_leaves_readings_out_names_them_without_the_catalogue():
+    """The note once read the catalogue of the whole record on every dated
+    call: 1.0 s of a 1.7 s answer over 300,000 readings (2026-12-28)."""
+    hq = _store(buckets=[_day("s:rest", "Resting heart rate"), _day("s:rest", "Resting heart rate", "61"),
+                         _day("s:walk", "Walking heart rate"), _day("s:new", "Heart rate variability")])
+    hq.spans.return_value = {"s:rest": ("2024-02-01", "2026-10-13"), "s:walk": ("2025-05-06", "2026-10-07"),
+                             "s:new": ("2026-10-01", "2026-10-07")}
+    envelope = await HealthIndicatorsService(hq, now=lambda: NOW).envelope(
+        {"user_id": "1"}, keywords=["heart rate"], view="day", start="2026-10-01", end="2026-10-07")
+    [note] = [a for a in envelope.assumptions if "leaves out readings of" in a]
+    assert ("(2026-10-01..2026-10-07) leaves out readings of Resting heart rate (from 2024-02-01, until 2026-10-13); "
+            "Walking heart rate (from 2025-05-06); call again") in note
+    hq.catalog.assert_not_called()
+    assert hq.spans.call_args.args == ("1", ["s:rest", "s:walk", "s:new"])
+
+
+async def test_no_dates_or_no_series_asks_nothing_about_the_rest_of_the_record():
+    hq = _store(buckets=[_day("s:rest", "Resting heart rate")])
+    await HealthIndicatorsService(hq, now=lambda: NOW).envelope({"user_id": "1"}, keywords=["heart rate"], view="day")
+    hq.spans.assert_not_called()
+    hq = _store(buckets=[_day("", "Resting heart rate")])
+    await HealthIndicatorsService(hq, now=lambda: NOW).envelope(
+        {"user_id": "1"}, keywords=["heart rate"], view="day", start="2026-10-01", end="2026-10-07")
+    hq.spans.assert_not_called()

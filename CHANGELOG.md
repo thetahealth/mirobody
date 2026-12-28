@@ -1,5 +1,13 @@
 ## Unreleased
 
+### Breaking
+
+- **An app with its own `kernel.query.HealthQuery` has one method to add and
+  one to change.** `spans(subject_id, series_ids)` answers each series' first
+  and last local day over the whole record; without it a call that names dates
+  fails. `ranges_differ` takes series ids where it took a `Selection`. Why:
+  the entry on long records below. `PostgresHealthQuery` has both.
+
 ### Changed
 
 - **A `DASHSCOPE_API_KEY` reads documents with `qwen4-35b-a3b` (was
@@ -38,6 +46,22 @@
 
 ### Fixed
 
+- **A question about a long record no longer reads the whole record again and
+  again.** `query_health_indicators` with dates read the catalogue of
+  everything the person has, only to say which answered indicators have
+  readings outside those dates; `view=stats` and `view=trend` also matched the
+  keywords a second time. The time went up with every reading a wearable had
+  ever sent: with 300,000 readings, thirty days of heart rate as `stats` took
+  1.7 s, of which the statistics were 0.05 s. The note now reads only the
+  indicators in the answer, and what was matched once is not matched again.
+  That call takes 0.45 s, the same days as `view=day` 0.47 s (was 1.3 s) and a
+  trend of one lab value 0.2 s (was 0.4 s); 360 combinations of selection,
+  window, view and filter gave the same rows and notes before and after. The
+  note also reaches an indicator it used to skip: the catalogue stops at 200
+  names, so a series sorted after them was cut by the dates without a word.
+  How to tell: `mirobody/tests/test_postgres_regressions.py`
+  (`test_a_dated_answer_reads_the_record_once_and_names_any_series_it_cuts`),
+  2026-12-28.
 - **Everyday spellings of units are read (#498).** `x10^3/uL`, `x10e9/L`,
   `thou/uL`, `K/cumm`, `Mg/dL`, `Mmol/L`, `mg/dl.`, `Kg`, `kgs`, `lbs.`, `Cm`,
   `KG/M2`, `mmHG`, `beats per minute`, `BPM`, `mL/min per 1.73 m2`,

@@ -150,8 +150,9 @@ class HealthIndicatorsService(RecordTool):
         self._catalog_cap = catalog_cap
         self._row_cap = row_cap
         self._bucket_cap = bucket_cap
-        # The note costs a whole-record catalogue on every dated call, and is
-        # written for a model; a caller that renders no notes turns it off.
+        # The note costs one more read of the answered series on every dated
+        # call, and is written for a model; a caller that renders no notes
+        # turns it off.
         self._outside_note = outside_note
 
     def _query(self) -> Any:
@@ -278,8 +279,9 @@ class HealthIndicatorsService(RecordTool):
             rows = await _with_rids(CITATION_SESSION.get(), subject_id, method, request, window, rows)
 
         outside = ""
-        if self._outside_note and method != "catalog" and rows and (request.start or request.end):
-            outside = _outside_note(await awaited(hq.catalog(subject_id, None)), rows, window)
+        answered = _series_of(rows)
+        if self._outside_note and method != "catalog" and answered and (request.start or request.end):
+            outside = _outside_note(await awaited(hq.spans(subject_id, answered)), rows, window)
         return _envelope_for(method, request, window, rows, fell_back=fell_back, bucket_cap=self._bucket_cap,
                              row_cap=self._row_cap, outside=outside, elsewhere=elsewhere, unflagged=unflagged)
 
@@ -312,7 +314,7 @@ class HealthIndicatorsService(RecordTool):
             # trend's own several elected days need is merged in here, by
             # series id, the same one `stats()` computes for its own rows
             # (`PostgresHealthQuery.ranges_differ`).
-            differs = await awaited(hq.ranges_differ(subject_id, sel, window))
+            differs = await awaited(hq.ranges_differ(subject_id, _series_of(rows), window))
             for row in rows:
                 row["ranges_differ"] = differs.get(str(row.get("series") or ""), False)
             return rows
@@ -712,31 +714,37 @@ def _band_notes(request: query.QueryRequest, rows: Sequence[Mapping[str, Any]]) 
     return notes
 
 
-def _outside_note(catalog: Sequence[Mapping[str, Any]], rows: Sequence[Mapping[str, Any]],
+def _series_of(rows: Sequence[Mapping[str, Any]]) -> list[str]:
+    """The series ids `rows` answer, each once, in the order they appear."""
+    return [sid for sid in dict.fromkeys(str(r.get("series") or "") for r in rows) if sid]
+
+
+def _outside_note(spans: Mapping[str, tuple[str, str]], rows: Sequence[Mapping[str, Any]],
                   window: query.Window) -> str:
     """One note naming each answered series that has readings before or after
-    a window the caller named, from the whole-record catalogue; "" for none.
+    a window the caller named, from its whole-record `spans`; "" for none.
+    It read the whole catalogue for this, which on 300,000 readings was 1.0 s
+    of a 1.7 s answer, and which stops at `CATALOG_MAX` names, so a series
+    past the 200th was never mentioned (2026-12-28).
 
     Unsaid, a window reads as the whole story: asked how cholesterol moved, a
     small model read a window holding 2 of 3 readings and answered from those
     (newcomer review M5, 2026-10-07). With one end named the other is the
     default span, so the bounds compared are the ones the rows were read
     from, not the dates the caller wrote."""
-    answered = {str(r.get("series") or "") for r in rows} - {""}
     names = query.shown_names(rows)
     first_day, last_day = _window_days(window)
     outside = []
-    for entry in catalog:
-        if str(entry.get("series") or "") not in answered:
-            continue
-        first, last = str(entry.get("first_date") or ""), str(entry.get("last_date") or "")
-        spans = []
+    first_row = {str(r.get("series") or ""): r for r in reversed(rows)}
+    for sid in _series_of(rows):
+        first, last = spans.get(sid, ("", ""))
+        beyond = []
         if first and first < first_day:
-            spans.append(f"from {first}")
+            beyond.append(f"from {first}")
         if last and last > last_day:
-            spans.append(f"until {last}")
-        if spans:
-            outside.append(f"{query.shown_name(entry, names)} ({', '.join(spans)})")
+            beyond.append(f"until {last}")
+        if beyond:
+            outside.append(f"{query.shown_name(first_row[sid], names)} ({', '.join(beyond)})")
     if not outside:
         return ""
     return (f"this window ({first_day}..{last_day}) leaves out readings of " + "; ".join(outside)

@@ -720,14 +720,58 @@ async def test_stats_and_trend_say_when_a_series_prints_more_than_one_range(data
     [potassium_stats] = await hq.stats("1", query.Selection(indicators=("Synthetic potassium",)), window)
     assert potassium_stats["ranges_differ"] is False
 
-    differs = await hq.ranges_differ("1", sel, window)
-    assert differs == {readings[0]["series"]: True}
+    differs = await hq.ranges_differ("1", [readings[0]["series"], potassium_stats["series"]], window)
+    assert differs == {readings[0]["series"]: True, potassium_stats["series"]: False}
 
     service = HealthIndicatorsService(hq, outside_note=False)
     trend = await service.envelope({"user_id": "1"}, indicators=["Synthetic creatinine"], view="trend")
     assert trend.data[0]["ranges_differ"] is True
     no_control = await service.envelope({"user_id": "1"}, indicators=["Synthetic potassium"], view="trend")
     assert no_control.data[0]["ranges_differ"] is False
+
+
+async def test_a_dated_answer_reads_the_record_once_and_names_any_series_it_cuts(database, monkeypatch):
+    """A dated answer read the record's names twice and its whole catalogue
+    once, only to say what the window left out, and the catalogue stops at
+    `CATALOG_MAX` names: a series sorted past it was cut without a word."""
+    from mirobody.agent.tools.health_indicators_service import HealthIndicatorsService
+    from mirobody.collect import observations
+    from mirobody.collect import query as reader
+
+    monkeypatch.setitem(reader.PostgresHealthQuery.catalog.__kwdefaults__, "cap", 3)
+    drafts = [observations.Draft(name_text=name, value_text=value, unit_text="kg", ref_text=ref,
+                                 observed_start=datetime(2026, month, 1, tzinfo=UTC))
+              for name in ("Aqueduct", "Bobbin", "Cornice", "Drizzle", "Zephyr")
+              for month, value, ref in ((1, "4", "1-5"), (3, "6", "1-7"), (4, "5", "1-7"))]
+    report = await observations.ingest("1", drafts, observations.Provenance(
+        modality="lab-report", source_kind="file", source_ref="th_files:synthetic-window"), user_tz="UTC")
+    assert report.inserted == len(drafts)
+
+    statements = []
+    read = reader.execute_query
+
+    async def recorded(sql, *args, **kwargs):
+        statements.append(sql)
+        return await read(sql, *args, **kwargs)
+
+    monkeypatch.setattr(reader, "execute_query", recorded)
+    service = HealthIndicatorsService(reader.PostgresHealthQuery())
+    for view in ("stats", "trend", "day"):
+        statements.clear()
+        answer = await service.envelope({"user_id": "1"}, keywords=["Zephyr"], view=view,
+                                        start="2026-03-01", end="2026-03-31")
+        assert [r["indicator"] for r in answer.data] == ["Zephyr"]
+        assert any("leaves out readings of Zephyr (from 2026-01-01, until 2026-04-01)" in a
+                   for a in answer.assumptions), view
+        assert sum("GROUP BY o.series_id, o.name_text" in sql for sql in statements) == 1, view
+        assert not any("AS latest_value" in sql for sql in statements), view
+
+    # The whole record prints two ranges, one month only one.
+    [whole] = (await service.envelope({"user_id": "1"}, indicators=["Zephyr"], view="stats")).data
+    [month] = (await service.envelope({"user_id": "1"}, indicators=["Zephyr"], view="stats",
+                                      start="2026-03-01", end="2026-03-31")).data
+    assert (whole["ranges_differ"], month["ranges_differ"]) == (True, False)
+    assert await reader.PostgresHealthQuery().spans("2", [whole["series"]]) == {}
 
 
 @pytest.mark.parametrize("values", [("1", "2", "9"), ("1", "3"), ("0",), ("4", "4")])
