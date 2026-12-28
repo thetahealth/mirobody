@@ -15,6 +15,7 @@ import statistics
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
@@ -853,6 +854,38 @@ async def test_a_library_listing_decrypts_no_document(database, monkeypatch):
     assert "b.pdf" not in opened
     assert {m["path"] for m in (await library.agrep("mmol")).matches} == {"/a.pdf", "/b.pdf"}
     assert (await files_backend.ThFilesBackend(user_id="2", scope="library")._texts(["a.pdf"])) == {}
+
+
+@pytest.mark.parametrize("which", ["conversations", "accounts"])
+async def test_a_pool_survives_a_database_restart(database, monkeypatch, which):
+    """After a PostgreSQL restart every pooled connection is dead. The
+    conversation pool handed them out, so as many messages failed; checked one
+    at a time, five of them outlast the 5 s a message waits."""
+    from sqlalchemy.engine import make_url
+
+    from mirobody.agent import checkpointer
+    from mirobody.kernel.infra import config
+    from mirobody.kernel.infra.config.postgresql import PostgreSQLConfig
+
+    url = make_url(DSN)
+    pg = PostgreSQLConfig(url.username, url.password, url.database, url.host, url.port or 5432, minconn=5, maxconn=10)
+    monkeypatch.setattr(config, "global_config", lambda: SimpleNamespace(get_postgresql=lambda: pg))
+    pool = checkpointer._build_pool() if which == "conversations" else await pg.get_async_pool()
+    await pool.open()
+    try:
+        held = [await pool.getconn() for _ in range(5)]
+        pids = [conn.info.backend_pid for conn in held]
+        for conn in held:
+            await pool.putconn(conn)
+        # Waits for each to be gone, up to 5 s.
+        await database("SELECT pg_terminate_backend(pid, 5000) FROM unnest(CAST(:pids AS int[])) AS pid",
+                       {"pids": pids}, log_sql=False)
+        async with pool.connection(timeout=5) as conn:
+            cur = await conn.execute("SELECT 1 AS one")
+            assert await cur.fetchone()
+            assert conn.info.backend_pid not in pids
+    finally:
+        await pool.close()
 
 
 async def test_an_open_question_is_seen_without_loading_the_conversation(database, monkeypatch):
