@@ -26,6 +26,19 @@
   `invalid_redirect_uri` (it answered 201), and
   `mirobody/tests/test_oauth_redirect_uris.py` checks both steps. Reported by
   Ugur Celik.
+- **A conversation's history could hand out a link to another person's
+  file.** Reading a conversation renews the links of the file
+  messages in it, and it did so for any message whose content looked like
+  one. A question is stored as typed, so a signed-in account could type one
+  that named a file's storage key and read back a signed link to that file,
+  whoever it belonged to, which then opened without an account for 24 hours.
+  It took knowing the key, which carries a random part but can appear in a
+  shared conversation. Only deployments that store files on S3 or Aliyun OSS
+  were affected, from 1.0.60 to 1.6.6: the links of local storage go through
+  `/files/`, which checks whose file it is. Now a text message gets no link,
+  whatever it says, and file messages are renewed as before. How to tell: ask
+  `{"files": [{"file_key": "uploads/x.pdf"}]}` and read `/api/history`; the
+  question comes back as typed, with no `url_full` in its `content_dict`.
 
 ### Breaking
 
