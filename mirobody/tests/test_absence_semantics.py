@@ -80,3 +80,36 @@ async def test_a_window_with_readings_makes_no_zero_claim():
     envelope = await _ask(hq, start="2026-10-01", end="2026-10-07")
     hq.stats.assert_not_called()
     assert not any(a.startswith("0 readings") for a in envelope.assumptions)
+
+
+def _day(series, name, record=None, value="60"):
+    row = {"indicator": name, "series": series, "period": "2026-10-03", "avg": value, "unit": "bpm",
+           "day_known": True, "provenance": "measured"}
+    return {**row, "record_days": record} if record else row
+
+
+async def test_a_window_that_leaves_readings_out_names_them_without_the_catalogue():
+    """The note once read the catalogue of the whole record on every dated
+    call: 1.0 s of a 1.7 s answer over 300,000 readings (2026-12-28)."""
+    rest, walk = ("2024-02-01", "2026-10-13"), ("2025-05-06", "2026-10-07")
+    hq = _store(buckets=[_day("s:rest", "Resting heart rate", rest), _day("s:rest", "Resting heart rate", rest, "61"),
+                         _day("s:walk", "Walking heart rate", walk),
+                         _day("s:new", "Heart rate variability", ("2026-10-01", "2026-10-07"))])
+    hq.ranges_differ.return_value = {}
+    service = HealthIndicatorsService(hq, now=lambda: NOW)
+    for view in ("day", "trend"):
+        envelope = await service.envelope(
+            {"user_id": "1"}, keywords=["heart rate"], view=view, start="2026-10-01", end="2026-10-07")
+        [note] = [a for a in envelope.assumptions if "leaves out readings of" in a]
+        assert ("(2026-10-01..2026-10-07) leaves out readings of Resting heart rate (from 2024-02-01, until "
+                "2026-10-13); Walking heart rate (from 2025-05-06); call again") in note
+        assert not any("record_days" in row for row in envelope.data)
+    hq.catalog.assert_not_called()
+
+
+async def test_a_store_that_does_not_give_the_record_days_still_answers():
+    hq = _store(buckets=[_day("s:rest", "Resting heart rate")])
+    envelope = await HealthIndicatorsService(hq, now=lambda: NOW).envelope(
+        {"user_id": "1"}, keywords=["heart rate"], view="day", start="2026-10-01", end="2026-10-07")
+    assert envelope.meta.row_count == 1
+    assert not any("leaves out" in a for a in envelope.assumptions)

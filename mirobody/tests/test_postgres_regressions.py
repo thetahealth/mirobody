@@ -15,6 +15,7 @@ import statistics
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
@@ -576,6 +577,111 @@ async def test_a_readings_flag_judges_the_stored_value_not_the_extractors_opinio
     assert triglyceride_export == {"mg/dL": "high", "g/L": ""}
 
 
+async def test_flagged_only_keeps_exactly_the_rows_the_flag_column_marks(database):
+    """`_FLAGGED` (SQL) and `_flag_of` (Python) are one rule written twice, so
+    one set of rows goes through both: every branch, with a printed flag the
+    row's own numbers contradict, a comparator, one-sided ranges, a value on
+    its bound, a qualitative result, and no range at all (#480)."""
+    from mirobody.collect import observations
+    from mirobody.collect.query import PostgresHealthQuery
+    from mirobody.kernel import query
+
+    cases = [  # value, range, printed flag, expected flag
+        ("5.6", "3.9-6.1", "", ""), ("5.6", "3.9-6.1", "high", ""), ("9.2", "3.9-6.1", "", "high"),
+        ("9.2", "3.9-6.1", "low", "high"), ("2.9", "3.9-6.1", "", "low"), ("6.1", "3.9-6.1", "", ""),
+        ("6.0", "<5.2", "", "high"), ("3.0", "<5.2", "", ""), ("30", ">40", "", "low"), ("50", ">40", "", ""),
+        ("<0.5", "1.0-3.0", "", ""), ("<0.5", "1.0-3.0", "low", "low"), ("7.7", "", "", ""),
+        ("7.7", "", "high", "high"), ("Positive", "Negative", "high", "high"), ("Negative", "Negative", "", ""),
+    ]
+    report = await observations.ingest("1", [
+        observations.Draft(name_text=f"Synthetic marker {i}", value_text=value, unit_text="", ref_text=ref,
+                           flag_text=flag, observed_start=datetime(2026, 1, 1, tzinfo=UTC))
+        for i, (value, ref, flag, _) in enumerate(cases)
+    ], observations.Provenance("lab-report", "file", "th_files:synthetic-flags"), user_tz="UTC")
+    assert report.inserted == len(cases)
+
+    hq, window = PostgresHealthQuery(), query.Window(0, 0, "UTC")
+    everything = query.Selection(indicators=tuple(f"Synthetic marker {i}" for i in range(len(cases))))
+    flags = {r["indicator"]: r["flag"] for r in await hq.readings("1", everything, window, limit=5)}
+    assert flags == {f"Synthetic marker {i}": case[3] for i, case in enumerate(cases)}
+    marked = {name: flag for name, flag in flags.items() if flag}
+    for sel in (everything, query.Selection()):
+        for rows in (await hq.readings("1", sel, window, limit=5, flagged_only=True),
+                     await hq.latest("1", sel, window, flagged_only=True)):
+            assert {r["indicator"]: r["flag"] for r in rows} == marked, sel.kind
+    # Unfiltered, nothing selected is still nothing: the catalogue answers it.
+    assert await hq.readings("1", query.Selection(), window, limit=5) == []
+    assert await hq.readings("2", query.Selection(), window, limit=5, flagged_only=True) == []
+
+
+async def test_flagged_only_reads_past_the_cap_and_never_answers_now_with_then(database):
+    """Two ways a filter in the wrong place answers wrong: after the
+    per-indicator cap, a series whose newest readings are in range has never
+    been out of it; before the newest reading is picked, `latest` reports a
+    cholesterol that is back in range as out of range today (#480)."""
+    from mirobody.agent.tools.health_indicators_service import HealthIndicatorsService
+    from mirobody.collect import observations
+    from mirobody.collect.query import PostgresHealthQuery
+
+    def draft(name, value, day):
+        return observations.Draft(name_text=name, value_text=value, unit_text="mmol/L", ref_text="1.0-3.0",
+                                  observed_start=datetime(2026, 1, day, tzinfo=UTC))
+
+    report = await observations.ingest("1", [
+        *(draft("Synthetic recovered", "9.0" if day <= 2 else "2.0", day) for day in range(1, 8)),
+        draft("Synthetic risen", "2.0", 1), draft("Synthetic risen", "8.0", 2),
+        draft("Synthetic steady", "2.0", 1),
+    ], observations.Provenance("lab-report", "file", "th_files:synthetic-cap"), user_tz="UTC")
+    assert report.inserted == 10
+
+    service = HealthIndicatorsService(PostgresHealthQuery(), row_cap=3)
+    user = {"user_id": "1"}
+    now = await service.envelope(user, view="latest", flagged_only=True)
+    assert [(r["indicator"], r["value"], r["flag"]) for r in now.data] == [("Synthetic risen", "8.0", "high")]
+
+    ever = await service.envelope(user, view="raw", flagged_only=True)
+    assert [(r["indicator"], r["date"]) for r in ever.data] == [
+        ("Synthetic recovered", "2026-01-02"), ("Synthetic recovered", "2026-01-01"), ("Synthetic risen", "2026-01-02")]
+    # `total` counts flagged readings, so an answer that holds them all is not cut.
+    assert {r["indicator"]: r["total"] for r in ever.data} == {"Synthetic recovered": 2, "Synthetic risen": 1}
+    assert not ever.meta.truncated
+
+    none = await service.envelope(user, indicators=["Synthetic steady"], flagged_only=True)
+    assert none.data == [] and any(a.startswith("0 readings have a flag among Synthetic steady (1 from")
+                                   for a in none.assumptions)
+    quiet = await service.envelope(user, view="latest", flagged_only=True, start="2026-01-03", end="2026-01-07")
+    assert quiet.data == [] and any("among the 1 measured indicator(s) on file between 2026-01-03 and 2026-01-07" in a
+                                    for a in quiet.assumptions)
+
+
+async def test_an_empty_window_with_clock_times_does_not_answer_for_the_whole_day(database):
+    """The readings an empty answer counts are the whole day's. Printed with
+    the window's days alone, a glucose out of range at 08:00 and an empty
+    10:00 to 11:00 said that 0 of that day's 2 readings had a flag."""
+    from mirobody.agent.tools.health_indicators_service import HealthIndicatorsService
+    from mirobody.collect import observations
+    from mirobody.collect.query import PostgresHealthQuery
+
+    report = await observations.ingest("1", [
+        observations.Draft(name_text="Synthetic glucose", value_text=value, unit_text="mmol/L", ref_text="3.9-6.1",
+                           observed_start=datetime(2026, 1, 3, hour, tzinfo=UTC))
+        for value, hour in (("9.5", 8), ("5.0", 20))
+    ], observations.Provenance("lab-report", "file", "th_files:synthetic-hours"), user_tz="UTC")
+    assert report.inserted == 2
+
+    service, user = HealthIndicatorsService(PostgresHealthQuery()), {"user_id": "1"}
+    hours = {"start": "2026-01-03T10:00", "end": "2026-01-03T11:00"}
+    span = "between 2026-01-03T10:00 and 2026-01-03T11:00"
+    for args in ({"indicators": ["Synthetic glucose"], "flagged_only": True}, {"flagged_only": True}):
+        empty = await service.envelope(user, **args, **hours)
+        assert empty.data == [] and empty.assumptions[0].startswith(f"0 readings have a flag {span}. "), args
+        assert "a reading outside those hours was not checked for a flag" in empty.assumptions[0]
+    plain = await service.envelope(user, indicators=["Synthetic glucose"], **hours)
+    assert plain.data == [] and plain.assumptions[0].startswith(f"0 readings {span}. ")
+    [found] = (await service.envelope(user, flagged_only=True, start="2026-01-03T07:00", end="2026-01-03T11:00")).data
+    assert (found["value"], found["flag"]) == ("9.5", "high")
+
+
 async def test_stats_and_trend_say_when_a_series_prints_more_than_one_range(database):
     """Public feedback: a trend across hospitals can ignore differing
     reference ranges, the same value in range at one and out of it at
@@ -615,14 +721,221 @@ async def test_stats_and_trend_say_when_a_series_prints_more_than_one_range(data
     [potassium_stats] = await hq.stats("1", query.Selection(indicators=("Synthetic potassium",)), window)
     assert potassium_stats["ranges_differ"] is False
 
-    differs = await hq.ranges_differ("1", sel, window)
-    assert differs == {readings[0]["series"]: True}
+    differs = await hq.ranges_differ("1", [readings[0]["series"], potassium_stats["series"]], window)
+    assert differs == {readings[0]["series"]: True, potassium_stats["series"]: False}
 
     service = HealthIndicatorsService(hq, outside_note=False)
     trend = await service.envelope({"user_id": "1"}, indicators=["Synthetic creatinine"], view="trend")
     assert trend.data[0]["ranges_differ"] is True
     no_control = await service.envelope({"user_id": "1"}, indicators=["Synthetic potassium"], view="trend")
     assert no_control.data[0]["ranges_differ"] is False
+
+
+async def test_a_dated_answer_reads_the_record_once_and_names_any_series_it_cuts(database, monkeypatch):
+    """A dated answer read the record's names twice and its whole catalogue
+    once, only to say what the window left out, and the catalogue stops at
+    `CATALOG_MAX` names: a series sorted past it was cut without a word."""
+    from mirobody.agent.tools.health_indicators_service import HealthIndicatorsService
+    from mirobody.collect import observations
+    from mirobody.collect import query as reader
+
+    monkeypatch.setitem(reader.PostgresHealthQuery.catalog.__kwdefaults__, "cap", 3)
+    drafts = [observations.Draft(name_text=name, value_text=value, unit_text="kg", ref_text=ref,
+                                 observed_start=datetime(2026, month, 1, tzinfo=UTC))
+              for name in ("Aqueduct", "Bobbin", "Cornice", "Drizzle", "Zephyr")
+              for month, value, ref in ((1, "4", "1-5"), (3, "6", "1-7"), (4, "5", "1-7"))]
+    report = await observations.ingest("1", drafts, observations.Provenance(
+        modality="lab-report", source_kind="file", source_ref="th_files:synthetic-window"), user_tz="UTC")
+    assert report.inserted == len(drafts)
+
+    statements = []
+    read = reader.execute_query
+
+    async def recorded(sql, *args, **kwargs):
+        statements.append(sql)
+        return await read(sql, *args, **kwargs)
+
+    monkeypatch.setattr(reader, "execute_query", recorded)
+    service = HealthIndicatorsService(reader.PostgresHealthQuery())
+    for view in ("stats", "trend", "day"):
+        statements.clear()
+        answer = await service.envelope({"user_id": "1"}, keywords=["Zephyr"], view=view,
+                                        start="2026-03-01", end="2026-03-31")
+        assert [r["indicator"] for r in answer.data] == ["Zephyr"]
+        assert any("leaves out readings of Zephyr (from 2026-01-01, until 2026-04-01)" in a
+                   for a in answer.assumptions), view
+        assert not any("record_days" in row for row in answer.data), view
+        assert sum("GROUP BY o.series_id, o.name_text" in sql for sql in statements) == 1, view
+        assert not any("AS latest_value" in sql for sql in statements), view
+
+    # The whole record prints two ranges, one month only one.
+    [whole] = (await service.envelope({"user_id": "1"}, indicators=["Zephyr"], view="stats")).data
+    [month] = (await service.envelope({"user_id": "1"}, indicators=["Zephyr"], view="stats",
+                                      start="2026-03-01", end="2026-03-31")).data
+    assert (whole["ranges_differ"], month["ranges_differ"]) == (True, False)
+
+
+async def test_the_newest_reading_is_found_without_sorting_the_series(database):
+    """`latest`, a day's reading, a statistic's first and last and a series'
+    unit label were each the head of a sorted list of every reading. They are
+    now one row fetched by its place in time, so the ties and the edges the
+    sort decided are pinned here: the later id at one instant, the elected
+    reading of a day over a later one, and the newest day inside the window."""
+    from mirobody.collect import observations
+    from mirobody.collect.query import PostgresHealthQuery
+    from mirobody.kernel import query
+
+    def at(month, day, hour=0):
+        return datetime(2026, month, day, hour, tzinfo=UTC)
+
+    printed = [(at(1, 5), "70", "kg"), (at(1, 5, 9), "71", "kg"), (at(2, 7, 8), "72", "kg"), (at(2, 7, 20), "74", "kg"),
+               (at(3, 9), "75", "kg"), (at(3, 9), "76", "KG")]
+    report = await observations.ingest("1", [
+        observations.Draft(name_text="Zephyr", value_text=value, unit_text=unit, observed_start=when,
+                           source_record_id=f"r{ix}")
+        for ix, (when, value, unit) in enumerate(printed)
+    ], observations.Provenance("device-sensed", "device", "synthetic-order"), user_tz="UTC")
+    assert report.inserted == len(printed)
+    rows = await database("SELECT id, series_id, value_text FROM v_observation ORDER BY id", log_sql=False)
+    [series_id] = {r["series_id"] for r in rows}
+    elected = next(r["id"] for r in rows if r["value_text"] == "72")
+    await database("INSERT INTO th_day_authority(user_id,series_id,local_date,observation_id,rule,candidates)"
+                   " VALUES ('1',:sid,'2026-02-07',:id,'synthetic',2)", {"sid": series_id, "id": elected}, log_sql=False)
+
+    hq, sel, tz = PostgresHealthQuery(), query.Selection(indicators=("Zephyr",)), "UTC"
+
+    def days(start, end):
+        return query.resolve_window(tz, start=start, end=end, hours=1, now=datetime(2026, 12, 28, tzinfo=UTC))
+
+    whole = query.Window(0, 0, tz)
+    for window, value in ((whole, "76"), (days("2026-01-01", "2026-12-28"), "76"), (days("2026-01-01", "2026-03-08"), "72"),
+                          (days("2026-01-01", "2026-01-31"), "71")):
+        [latest] = await hq.latest("1", sel, window)
+        assert latest["value"] == value
+        assert latest["record_days"] == ("2026-01-05", "2026-03-09")
+    assert await hq.latest("1", sel, days("2026-04-01", "2026-04-30")) == []
+
+    assert [(r["period"], r["avg"]) for r in await hq.buckets("1", sel, whole, resolution="day", limit=9)] == [
+        ("2026-01-05", 71), ("2026-02-07", 72), ("2026-03-09", 76)]
+    [stats] = await hq.stats("1", sel, whole)
+    assert (stats["first"], stats["last"], stats["count"], stats["unit"]) == ("70", "76", 5, "KG")
+    assert (stats["first_date"], stats["last_date"]) == ("2026-01-05", "2026-03-09")
+    [listed] = await hq.catalog("1", None)
+    assert (listed["latest_value"], listed["count"], listed["last_date"]) == ("76", 6, "2026-03-09")
+
+
+async def test_a_library_listing_decrypts_no_document(database, monkeypatch):
+    """`ls` and a read of one file decrypted the text of all 200 files. Only a
+    type a genotype export could hide in is opened to list it, and a read opens
+    its own file."""
+    from mirobody.agent.filesystem import files_backend
+
+    genotype = "# rsid\tchromosome\tposition\tgenotype\nrs1000000001\t1\t100\tAA\nrs1000000002\t1\t200\tAG\n"
+    files = [("a.pdf", "application/pdf", "LDL 3.1 mmol/L"), ("b.pdf", "application/pdf", "HDL 1.2 mmol/L"),
+             ("notes.txt", "text/plain", "slept badly"), ("raw.txt", "text/plain", genotype)]
+    for name, mime, text in files:
+        await database("INSERT INTO th_files(user_id,file_name,file_key,file_type,original_text,text_length,created_source)"
+                       " VALUES ('1',:name,:name,:mime,:text,:size,'test')",
+                       {"name": name, "mime": mime, "text": text, "size": len(text)}, log_sql=False)
+    opened = []
+    texts = files_backend.ThFilesBackend._texts
+
+    async def recorded(self, keys):
+        opened.extend(keys)
+        return await texts(self, keys)
+
+    monkeypatch.setattr(files_backend.ThFilesBackend, "_texts", recorded)
+    library = files_backend.ThFilesBackend(user_id="1", scope="library")
+    listed = (await library.als("/")).entries
+    assert [(e["path"], e["size"]) for e in listed] == [("/a.pdf", 14), ("/b.pdf", 14), ("/notes.txt", 11)]
+    assert sorted(opened) == ["notes.txt", "raw.txt"]
+    opened.clear()
+    assert (await library.aread("/a.pdf")).file_data["content"] == "LDL 3.1 mmol/L"
+    assert "b.pdf" not in opened
+    assert {m["path"] for m in (await library.agrep("mmol")).matches} == {"/a.pdf", "/b.pdf"}
+    assert (await files_backend.ThFilesBackend(user_id="2", scope="library")._texts(["a.pdf"])) == {}
+
+
+@pytest.mark.parametrize("which", ["conversations", "accounts"])
+async def test_a_pool_survives_a_database_restart(database, monkeypatch, which):
+    """After a PostgreSQL restart every pooled connection is dead. The
+    conversation pool handed them out, so as many messages failed; checked one
+    at a time, five of them outlast the 5 s a message waits."""
+    from sqlalchemy.engine import make_url
+
+    from mirobody.agent import checkpointer
+    from mirobody.kernel.infra import config
+    from mirobody.kernel.infra.config.postgresql import PostgreSQLConfig
+
+    url = make_url(DSN)
+    pg = PostgreSQLConfig(url.username, url.password, url.database, url.host, url.port or 5432, minconn=5, maxconn=10)
+    monkeypatch.setattr(config, "global_config", lambda: SimpleNamespace(get_postgresql=lambda: pg))
+    pool = checkpointer._build_pool() if which == "conversations" else await pg.get_async_pool()
+    await pool.open()
+    try:
+        held = [await pool.getconn() for _ in range(5)]
+        pids = [conn.info.backend_pid for conn in held]
+        for conn in held:
+            await pool.putconn(conn)
+        # Waits for each to be gone, up to 5 s.
+        await database("SELECT pg_terminate_backend(pid, 5000) FROM unnest(CAST(:pids AS int[])) AS pid",
+                       {"pids": pids}, log_sql=False)
+        async with pool.connection(timeout=5) as conn:
+            cur = await conn.execute("SELECT 1 AS one")
+            assert await cur.fetchone()
+            assert conn.info.backend_pid not in pids
+    finally:
+        await pool.close()
+
+
+async def test_an_open_question_is_seen_without_loading_the_conversation(database, monkeypatch):
+    """Every message loaded its whole conversation twice, the first time only
+    to learn that no question was waiting for it."""
+    from langchain_core.messages import AIMessage, HumanMessage
+    from langgraph.checkpoint.memory import InMemorySaver
+    from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+    from langgraph.graph import START, MessagesState, StateGraph
+    from langgraph.types import Command, interrupt
+
+    from mirobody.agent import hitl
+    from mirobody.agent.checkpointer import may_be_paused
+
+    def answer(state):
+        if state["messages"][-1].content != "ask me":
+            return {"messages": [AIMessage("ok")]}
+        return {"messages": [AIMessage(f"you said {interrupt({'question': 'which?'})}")]}
+
+    graph = StateGraph(MessagesState)
+    graph.add_node("answer", answer)
+    graph.add_edge(START, "answer")
+    [row] = await database("SELECT current_schema() AS s", log_sql=False)
+    from psycopg_pool import AsyncConnectionPool
+    from sqlalchemy.engine import make_url
+    async with AsyncConnectionPool(make_url(DSN).set(drivername="postgresql").render_as_string(hide_password=False),
+                                   kwargs={"options": f"-c search_path={row['s']}", "autocommit": True},
+                                   min_size=1, open=False) as pool:
+        saver = AsyncPostgresSaver(pool)
+        await saver.setup()
+        agent = graph.compile(checkpointer=saver)
+        config = {"configurable": {"thread_id": "1:synthetic"}}
+        reply = [{"role": "user", "content": "the second"}]
+        loads = AsyncMock(side_effect=agent.aget_state)
+        monkeypatch.setattr(type(agent), "aget_state", loads)
+
+        assert await hitl.pending_answer(agent, config, reply) is None
+        await agent.ainvoke({"messages": [HumanMessage("hello")]}, config)
+        assert await hitl.pending_answer(agent, config, reply) is None
+        loads.assert_not_called()
+
+        await agent.ainvoke({"messages": [HumanMessage("ask me")]}, config)
+        assert await may_be_paused(saver, "1:synthetic")
+        assert not await may_be_paused(saver, "2:synthetic")
+        assert await hitl.pending_answer(agent, config, reply) == "the second"
+        await agent.ainvoke(Command(resume="the second"), config)
+        loads.reset_mock()
+        assert await hitl.pending_answer(agent, config, reply) is None
+        loads.assert_not_called()
+    assert await may_be_paused(InMemorySaver(), "1:synthetic")
 
 
 @pytest.mark.parametrize("values", [("1", "2", "9"), ("1", "3"), ("0",), ("4", "4")])

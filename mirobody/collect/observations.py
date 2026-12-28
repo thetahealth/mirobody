@@ -325,7 +325,7 @@ def prepare(
     local_key = f"{name_key}|{unit_part}" + (f"|{side}" if side else "")
     stream_key = f"{local_key}|{provenance.source_kind}:{provenance.vendor or ''}"
     window = draft.window or window_for(name)
-    ref_low, ref_high = standardize.parse_range(_clean(draft.ref_text))
+    ref_low, ref_high = standardize.parse_range(_clean(draft.ref_text), value_text, _clean(draft.unit_text))
 
     row: dict[str, Any] = {
         "user_id": str(user_id),

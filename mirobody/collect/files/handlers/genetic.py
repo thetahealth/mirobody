@@ -39,7 +39,7 @@ class GeneticHandler(BaseFileHandler):
     VCF_SUFFIXES = (".vcf", ".vcf.gz", ".vcf.bgz")
 
     @staticmethod
-    def _may_be_text(content_type: str | None) -> bool:
+    def may_be_text(content_type: str | None) -> bool:
         return not content_type or content_type in GeneticHandler.CONTENT_TYPES
 
     @staticmethod
@@ -54,7 +54,7 @@ class GeneticHandler(BaseFileHandler):
         for unsafe or multiple members. Genotype rows without their column
         header count: the reader refuses them, and no model may see them.
         """
-        if not GeneticHandler._may_be_text(content_type):
+        if not GeneticHandler.may_be_text(content_type):
             return False
         return genotype_format.sniff(head) is not None or genotype_format.headerless_calls(head)
 
@@ -64,7 +64,7 @@ class GeneticHandler(BaseFileHandler):
         try:
             if GeneticHandler.is_genetic_name(file.filename):
                 return True
-            if not GeneticHandler._may_be_text(file.content_type):
+            if not GeneticHandler.may_be_text(file.content_type):
                 return False
 
             content = getattr(file, "content", None)
