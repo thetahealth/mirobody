@@ -58,6 +58,20 @@
   in #509. LOINC discourages `5671-3` because venous and capillary specimens
   have different reference ranges. [LOINC 5671-3](https://loinc.org/5671-3)
 
+- **An argument an MCP call leaves out takes the tool's own default (#485).**
+  `call_tool` started every call from the `{name: None}` list that
+  `parse_function` builds, so a parameter the caller omitted was passed
+  explicitly as `None`, which overrode the function's default. A tool a
+  deployment adds, declared `limit: int = 200` and called over `/mcp` without
+  `limit`, ran with `limit=None` and failed on the first `limit + 1`; the
+  client was told only `<tool> failed (TypeError).`. Now only a parameter with
+  no default of its own, and a name a declared `input_schema` names behind
+  `**kwargs`, is seeded as `None`; the others take the function's default. The
+  nine shipped tools were not affected: two read `None` the same as their `""`
+  default and the other seven declare none. The chat agent was not affected
+  either, since it passes only what the model sent. How to tell: calling a
+  tool with a defaulted parameter left out returns the default, where it used
+  to return `None`; `mirobody/tests/test_tool_default_arguments.py` checks this.
 - **A tool answer with `data` and other keys reaches an MCP client whole
   (#486).** `_tool_result` sent `data` alone for any dict that had a `data`
   key, so `status`, `next_cursor` and `assumptions` were dropped from
@@ -279,6 +293,16 @@
   files, where a genotype export could hide, are opened to list them, and a
   read opens its own file. How to tell:
   `test_a_library_listing_decrypts_no_document` (2026-12-28).
+- **A conversation in which the agent read photos opens quickly again (#494).**
+  Each photo a tool returned was sent to the page and stored with the answer as
+  base64, several MB apiece, which the page never draws as a photo. One stored
+  answer of about 1 KB of text took over 30 MB, and opening its conversation
+  took more than ten seconds. The page and the stored transcript now get the
+  photo's type and `"omitted": true` in its place; the model still sees the
+  photo unchanged. Conversations stored before this keep theirs and open as
+  slowly as before. How to tell: ask about a photographed report, then read
+  `/api/history` for that session; its `tool_result` has no `base64`. Found and
+  fixed by an outside contributor (2026-12-28).
 - **Deleting the open conversation no longer freezes the dialog, and it stays
   deleted.** The confirmation waited until the next conversation had loaded,
   more than ten seconds for a large one, and the sidebar was refreshed only

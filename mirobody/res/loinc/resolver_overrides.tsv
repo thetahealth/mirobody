@@ -140,6 +140,9 @@ Risk	!category
 4Kscore [Risk]	Aggressive prostate cancer risk [Likelihood] in Serum or Plasma by Calculated.4Kscore
 Hormone	!category
 Viral load	!category
+# `(Viral load)` after a named virus describes that virus's assay, so these keep their own answer (#509).
+HCV RNA (Viral load)	Hepatitis C virus RNA [Units/volume] (viral load) in Serum or Plasma by NAA with probe detection
+HIV RNA (Viral load)	HIV 1 RNA [#/volume] (viral load) in Serum or Plasma by NAA with probe detection
 Normal	!category
 Low	!category
 Reference	!category
@@ -164,7 +167,10 @@ Lead, Blood level	Lead [Moles/volume] in Blood
 Lead, Blood concentration	Lead [Moles/volume] in Blood
 Lead (Blood)	Lead [Moles/volume] in Blood
 Lead [Blood]	Lead [Moles/volume] in Blood
+Lead ( Blood )	Lead [Moles/volume] in Blood
+Lead [ Blood ]	Lead [Moles/volume] in Blood
 Lead (Whole Blood)	Lead [Moles/volume] in Blood
+Lead ( Whole Blood )	Lead [Moles/volume] in Blood
 Lead (Capillary Blood)	Lead [Mass/volume] in Capillary blood
 Lead (Venous Blood)	Lead [Mass/volume] in Venous blood
 Blood lead	Lead [Moles/volume] in Blood

@@ -1518,6 +1518,7 @@ def test_issue_497_measure_ending_with_internal_whitespace():
 ISSUE_509_BLOOD_LEAD_LABELS = (
     "Lead, Blood", "Lead (Blood)", "Lead (Whole Blood)", "Lead [Blood]", "Blood lead", "血铅",
     "Lead, Blood level", "Lead, Blood concentration",
+    "Lead ( Blood )", "Lead [ Blood ]", "Lead ( Whole Blood )",
 )
 
 
@@ -2426,6 +2427,9 @@ ISSUE_509_GENERIC_LABELS = (
         ("Risk level", "Low", None, "", "category"),
         ("4Kscore (Risk)", None, None, "90740-2", ""),
         ("4Kscore [Risk]", None, None, "90740-2", ""),
+        ("HCV RNA (Viral load)", "600", "IU/mL", "11011-4", ""),
+        ("HIV RNA (Viral load)", "600", "{copies}/mL", "20447-9", ""),
+        ("HCV RNA (Viral load)", None, None, "11011-4", ""),
         ("Normal", "35", "s", "", "category"),
         ("Mass", "70", "kg", "", "category"),
         ("Hormone level", "12", "nmol/L", "", "category"),

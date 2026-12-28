@@ -4015,6 +4015,7 @@ HCT	4544-3
 HCV 100-3 抗体	!unknown
 HCV 5-1-1 抗体	!unknown
 HCV Ab	13955-0
+HCV RNA (Viral load)	11011-4
 HCV-Ab	13955-0
 HCV抗体	13955-0
 HDL	2085-9
@@ -4124,6 +4125,7 @@ HIV 2 型抗体	!unknown
 HIV 2 型抗体（免疫印迹）	!unknown
 HIV 2 抗体	30361-0
 HIV 2 抗体（信号值/截止点）	30361-0
+HIV RNA (Viral load)	20447-9
 HIV proviral DNA [Presence] in Blood by Probe with amplification	9836-8
 HIV 前病毒 DNA	9836-8
 HIV 培养	!unknown
@@ -5018,10 +5020,13 @@ Last menstrual period start date	8665-2
 Latex IgE Ab [Units/volume] in Serum	6158-0
 Laurate (C12:0) [Moles/volume] in Serum or Plasma	35150-2
 Le(b) 抗原	!unknown
+Lead ( Blood )	14807-2
+Lead ( Whole Blood )	14807-2
 Lead (Blood)	14807-2
 Lead (Capillary Blood)	10368-9
 Lead (Venous Blood)	77307-7
 Lead (Whole Blood)	14807-2
+Lead [ Blood ]	14807-2
 Lead [Blood]	14807-2
 Lead [Mass/time] in 24 hour Urine	5677-0
 Lead [Mass/volume] in Capillary blood	10368-9
