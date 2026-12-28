@@ -485,7 +485,7 @@ axial length or pressure, for a CD4 count, a DXA T-score or fetal biometry.
 Taken back whole, the same families moved names the benchmark does not
 hold either: a fetal weight computed from four measurements answered `头围`,
 a CD4 stimulation ratio `TNF-α`. The cut now drops such codes, and
-`standardize_build/answer_snapshot.tsv` records what each of 40,570
+`standardize_build/answer_snapshot.tsv` records what each of 40,603
 vocabulary names answers (every alias and override row, every reviewed
 Chinese display name, the long name of every top-5,000 code), so a cut or
 an alias row that moves one fails `test_answer_snapshot.py` and shows in
