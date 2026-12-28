@@ -2,11 +2,12 @@
 
 ### Breaking
 
-- **An app with its own `kernel.query.HealthQuery` has one method to add and
-  one to change.** `spans(subject_id, series_ids)` answers each series' first
-  and last local day over the whole record; without it a call that names dates
-  fails. `ranges_differ` takes series ids where it took a `Selection`. Why:
-  the entry on long records below. `PostgresHealthQuery` has both.
+- **`kernel.query.HealthQuery.ranges_differ` takes series ids where it took a
+  `Selection`.** An app with its own implementation changes that one method;
+  `PostgresHealthQuery` is done. Its rows may also carry `record_days`, the
+  first and last local day of the series over the whole record: the tool reads
+  its note on what a named window leaves out from it, and leaves the note out
+  without it. Why: the entry on long records below.
 
 ### Changed
 
@@ -46,22 +47,39 @@
 
 ### Fixed
 
-- **A question about a long record no longer reads the whole record again and
-  again.** `query_health_indicators` with dates read the catalogue of
-  everything the person has, only to say which answered indicators have
-  readings outside those dates; `view=stats` and `view=trend` also matched the
-  keywords a second time. The time went up with every reading a wearable had
-  ever sent: with 300,000 readings, thirty days of heart rate as `stats` took
-  1.7 s, of which the statistics were 0.05 s. The note now reads only the
-  indicators in the answer, and what was matched once is not matched again.
-  That call takes 0.45 s, the same days as `view=day` 0.47 s (was 1.3 s) and a
-  trend of one lab value 0.2 s (was 0.4 s); 360 combinations of selection,
-  window, view and filter gave the same rows and notes before and after. The
-  note also reaches an indicator it used to skip: the catalogue stops at 200
-  names, so a series sorted after them was cut by the dates without a word.
-  How to tell: `mirobody/tests/test_postgres_regressions.py`
-  (`test_a_dated_answer_reads_the_record_once_and_names_any_series_it_cuts`),
-  2026-12-28.
+- **Questions about a long record are answered several times faster.**
+  `query_health_indicators` slowed down with every reading a wearable had ever
+  sent. It read the whole catalogue to say which indicators have readings
+  outside the dates asked for, matched the keywords twice, and sorted a
+  series' whole history on disk to find its newest reading. It now reads only
+  the indicators in the answer, matches once, and fetches the newest reading
+  by its id. With 300,000 readings, "my latest heart rate" takes 0.24 s (was
+  1.9 s), thirty days of heart rate as `stats` 0.19 s (was 1.6 s), all of it
+  as a trend 0.40 s (was 1.5 s), one lab value as a trend 0.13 s (was 0.54 s)
+  and the catalogue 0.29 s (was 0.98 s). On two synthetic records, 360
+  combinations each of selection, window, view and filter gave the same rows
+  and notes as before, except that of several readings at one instant the last
+  one written is now always the latest; it could be any of them. The note also
+  reaches an indicator it used to skip: the catalogue stops at 200 names, and
+  a series sorted after them was cut by the dates without a word. How to tell: `test_a_dated_answer_reads_the_record_once_and_names_any_series_it_cuts`
+  and `test_the_newest_reading_is_found_without_sorting_the_series`
+  (2026-12-28).
+- **A short series is no longer read with a long one's query plan.** After five
+  uses PostgreSQL could keep one plan for every value, and a lab test with four
+  results was found by scanning the whole record. Connections now set
+  `plan_cache_mode=force_custom_plan`. How to tell: `SHOW plan_cache_mode` on
+  the app's connection (2026-12-28).
+- **A message no longer loads its conversation twice.** The first load only
+  asked whether a question was waiting for an answer, and took longer the
+  longer the conversation was. The checkpoint tables are now asked that
+  directly. How to tell:
+  `test_an_open_question_is_seen_without_loading_the_conversation`
+  (2026-12-28).
+- **Listing `/library/` no longer decrypts every document in it.** `ls`, and a
+  read of one file, decrypted the text of up to 200 files. Only plain-text
+  files, where a genotype export could hide, are opened to list them, and a
+  read opens its own file. How to tell:
+  `test_a_library_listing_decrypts_no_document` (2026-12-28).
 - **Everyday spellings of units are read (#498).** `x10^3/uL`, `x10e9/L`,
   `thou/uL`, `K/cumm`, `Mg/dL`, `Mmol/L`, `mg/dl.`, `Kg`, `kgs`, `lbs.`, `Cm`,
   `KG/M2`, `mmHG`, `beats per minute`, `BPM`, `mL/min per 1.73 m2`,

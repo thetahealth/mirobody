@@ -763,6 +763,7 @@ async def test_a_dated_answer_reads_the_record_once_and_names_any_series_it_cuts
         assert [r["indicator"] for r in answer.data] == ["Zephyr"]
         assert any("leaves out readings of Zephyr (from 2026-01-01, until 2026-04-01)" in a
                    for a in answer.assumptions), view
+        assert not any("record_days" in row for row in answer.data), view
         assert sum("GROUP BY o.series_id, o.name_text" in sql for sql in statements) == 1, view
         assert not any("AS latest_value" in sql for sql in statements), view
 
@@ -771,7 +772,137 @@ async def test_a_dated_answer_reads_the_record_once_and_names_any_series_it_cuts
     [month] = (await service.envelope({"user_id": "1"}, indicators=["Zephyr"], view="stats",
                                       start="2026-03-01", end="2026-03-31")).data
     assert (whole["ranges_differ"], month["ranges_differ"]) == (True, False)
-    assert await reader.PostgresHealthQuery().spans("2", [whole["series"]]) == {}
+
+
+async def test_the_newest_reading_is_found_without_sorting_the_series(database):
+    """`latest`, a day's reading, a statistic's first and last and a series'
+    unit label were each the head of a sorted list of every reading. They are
+    now one row fetched by its place in time, so the ties and the edges the
+    sort decided are pinned here: the later id at one instant, the elected
+    reading of a day over a later one, and the newest day inside the window."""
+    from mirobody.collect import observations
+    from mirobody.collect.query import PostgresHealthQuery
+    from mirobody.kernel import query
+
+    def at(month, day, hour=0):
+        return datetime(2026, month, day, hour, tzinfo=UTC)
+
+    printed = [(at(1, 5), "70", "kg"), (at(1, 5, 9), "71", "kg"), (at(2, 7, 8), "72", "kg"), (at(2, 7, 20), "74", "kg"),
+               (at(3, 9), "75", "kg"), (at(3, 9), "76", "KG")]
+    report = await observations.ingest("1", [
+        observations.Draft(name_text="Zephyr", value_text=value, unit_text=unit, observed_start=when,
+                           source_record_id=f"r{ix}")
+        for ix, (when, value, unit) in enumerate(printed)
+    ], observations.Provenance("device-sensed", "device", "synthetic-order"), user_tz="UTC")
+    assert report.inserted == len(printed)
+    rows = await database("SELECT id, series_id, value_text FROM v_observation ORDER BY id", log_sql=False)
+    [series_id] = {r["series_id"] for r in rows}
+    elected = next(r["id"] for r in rows if r["value_text"] == "72")
+    await database("INSERT INTO th_day_authority(user_id,series_id,local_date,observation_id,rule,candidates)"
+                   " VALUES ('1',:sid,'2026-02-07',:id,'synthetic',2)", {"sid": series_id, "id": elected}, log_sql=False)
+
+    hq, sel, tz = PostgresHealthQuery(), query.Selection(indicators=("Zephyr",)), "UTC"
+
+    def days(start, end):
+        return query.resolve_window(tz, start=start, end=end, hours=1, now=datetime(2026, 12, 28, tzinfo=UTC))
+
+    whole = query.Window(0, 0, tz)
+    for window, value in ((whole, "76"), (days("2026-01-01", "2026-12-28"), "76"), (days("2026-01-01", "2026-03-08"), "72"),
+                          (days("2026-01-01", "2026-01-31"), "71")):
+        [latest] = await hq.latest("1", sel, window)
+        assert latest["value"] == value
+        assert latest["record_days"] == ("2026-01-05", "2026-03-09")
+    assert await hq.latest("1", sel, days("2026-04-01", "2026-04-30")) == []
+
+    assert [(r["period"], r["avg"]) for r in await hq.buckets("1", sel, whole, resolution="day", limit=9)] == [
+        ("2026-01-05", 71), ("2026-02-07", 72), ("2026-03-09", 76)]
+    [stats] = await hq.stats("1", sel, whole)
+    assert (stats["first"], stats["last"], stats["count"], stats["unit"]) == ("70", "76", 5, "KG")
+    assert (stats["first_date"], stats["last_date"]) == ("2026-01-05", "2026-03-09")
+    [listed] = await hq.catalog("1", None)
+    assert (listed["latest_value"], listed["count"], listed["last_date"]) == ("76", 6, "2026-03-09")
+
+
+async def test_a_library_listing_decrypts_no_document(database, monkeypatch):
+    """`ls` and a read of one file decrypted the text of all 200 files. Only a
+    type a genotype export could hide in is opened to list it, and a read opens
+    its own file."""
+    from mirobody.agent.filesystem import files_backend
+
+    genotype = "# rsid\tchromosome\tposition\tgenotype\nrs1000000001\t1\t100\tAA\nrs1000000002\t1\t200\tAG\n"
+    files = [("a.pdf", "application/pdf", "LDL 3.1 mmol/L"), ("b.pdf", "application/pdf", "HDL 1.2 mmol/L"),
+             ("notes.txt", "text/plain", "slept badly"), ("raw.txt", "text/plain", genotype)]
+    for name, mime, text in files:
+        await database("INSERT INTO th_files(user_id,file_name,file_key,file_type,original_text,text_length,created_source)"
+                       " VALUES ('1',:name,:name,:mime,:text,:size,'test')",
+                       {"name": name, "mime": mime, "text": text, "size": len(text)}, log_sql=False)
+    opened = []
+    texts = files_backend.ThFilesBackend._texts
+
+    async def recorded(self, keys):
+        opened.extend(keys)
+        return await texts(self, keys)
+
+    monkeypatch.setattr(files_backend.ThFilesBackend, "_texts", recorded)
+    library = files_backend.ThFilesBackend(user_id="1", scope="library")
+    listed = (await library.als("/")).entries
+    assert [(e["path"], e["size"]) for e in listed] == [("/a.pdf", 14), ("/b.pdf", 14), ("/notes.txt", 11)]
+    assert sorted(opened) == ["notes.txt", "raw.txt"]
+    opened.clear()
+    assert (await library.aread("/a.pdf")).file_data["content"] == "LDL 3.1 mmol/L"
+    assert "b.pdf" not in opened
+    assert {m["path"] for m in (await library.agrep("mmol")).matches} == {"/a.pdf", "/b.pdf"}
+    assert (await files_backend.ThFilesBackend(user_id="2", scope="library")._texts(["a.pdf"])) == {}
+
+
+async def test_an_open_question_is_seen_without_loading_the_conversation(database, monkeypatch):
+    """Every message loaded its whole conversation twice, the first time only
+    to learn that no question was waiting for it."""
+    from langchain_core.messages import AIMessage, HumanMessage
+    from langgraph.checkpoint.memory import InMemorySaver
+    from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+    from langgraph.graph import START, MessagesState, StateGraph
+    from langgraph.types import Command, interrupt
+
+    from mirobody.agent import hitl
+    from mirobody.agent.checkpointer import may_be_paused
+
+    def answer(state):
+        if state["messages"][-1].content != "ask me":
+            return {"messages": [AIMessage("ok")]}
+        return {"messages": [AIMessage(f"you said {interrupt({'question': 'which?'})}")]}
+
+    graph = StateGraph(MessagesState)
+    graph.add_node("answer", answer)
+    graph.add_edge(START, "answer")
+    [row] = await database("SELECT current_schema() AS s", log_sql=False)
+    from psycopg_pool import AsyncConnectionPool
+    from sqlalchemy.engine import make_url
+    async with AsyncConnectionPool(make_url(DSN).set(drivername="postgresql").render_as_string(hide_password=False),
+                                   kwargs={"options": f"-c search_path={row['s']}", "autocommit": True},
+                                   min_size=1, open=False) as pool:
+        saver = AsyncPostgresSaver(pool)
+        await saver.setup()
+        agent = graph.compile(checkpointer=saver)
+        config = {"configurable": {"thread_id": "1:synthetic"}}
+        reply = [{"role": "user", "content": "the second"}]
+        loads = AsyncMock(side_effect=agent.aget_state)
+        monkeypatch.setattr(type(agent), "aget_state", loads)
+
+        assert await hitl.pending_answer(agent, config, reply) is None
+        await agent.ainvoke({"messages": [HumanMessage("hello")]}, config)
+        assert await hitl.pending_answer(agent, config, reply) is None
+        loads.assert_not_called()
+
+        await agent.ainvoke({"messages": [HumanMessage("ask me")]}, config)
+        assert await may_be_paused(saver, "1:synthetic")
+        assert not await may_be_paused(saver, "2:synthetic")
+        assert await hitl.pending_answer(agent, config, reply) == "the second"
+        await agent.ainvoke(Command(resume="the second"), config)
+        loads.reset_mock()
+        assert await hitl.pending_answer(agent, config, reply) is None
+        loads.assert_not_called()
+    assert await may_be_paused(InMemorySaver(), "1:synthetic")
 
 
 @pytest.mark.parametrize("values", [("1", "2", "9"), ("1", "3"), ("0",), ("4", "4")])

@@ -279,9 +279,9 @@ class HealthIndicatorsService(RecordTool):
             rows = await _with_rids(CITATION_SESSION.get(), subject_id, method, request, window, rows)
 
         outside = ""
-        answered = _series_of(rows)
-        if self._outside_note and method != "catalog" and answered and (request.start or request.end):
-            outside = _outside_note(await awaited(hq.spans(subject_id, answered)), rows, window)
+        if self._outside_note and method != "catalog" and (request.start or request.end):
+            outside = _outside_note(rows, window)
+        rows = [{k: v for k, v in row.items() if k != "record_days"} for row in rows]
         return _envelope_for(method, request, window, rows, fell_back=fell_back, bucket_cap=self._bucket_cap,
                              row_cap=self._row_cap, outside=outside, elsewhere=elsewhere, unflagged=unflagged)
 
@@ -315,8 +315,12 @@ class HealthIndicatorsService(RecordTool):
             # series id, the same one `stats()` computes for its own rows
             # (`PostgresHealthQuery.ranges_differ`).
             differs = await awaited(hq.ranges_differ(subject_id, _series_of(rows), window))
+            record = {str(r.get("series") or ""): r["record_days"] for r in daily if r.get("record_days")}
             for row in rows:
-                row["ranges_differ"] = differs.get(str(row.get("series") or ""), False)
+                sid = str(row.get("series") or "")
+                row["ranges_differ"] = differs.get(sid, False)
+                if sid in record:
+                    row["record_days"] = record[sid]
             return rows
         if method == "stats":
             if not request.banded:
@@ -719,10 +723,9 @@ def _series_of(rows: Sequence[Mapping[str, Any]]) -> list[str]:
     return [sid for sid in dict.fromkeys(str(r.get("series") or "") for r in rows) if sid]
 
 
-def _outside_note(spans: Mapping[str, tuple[str, str]], rows: Sequence[Mapping[str, Any]],
-                  window: query.Window) -> str:
+def _outside_note(rows: Sequence[Mapping[str, Any]], window: query.Window) -> str:
     """One note naming each answered series that has readings before or after
-    a window the caller named, from its whole-record `spans`; "" for none.
+    a window the caller named, from its rows' `record_days`; "" for none.
     It read the whole catalogue for this, which on 300,000 readings was 1.0 s
     of a 1.7 s answer, and which stops at `CATALOG_MAX` names, so a series
     past the 200th was never mentioned (2026-12-28).
@@ -737,7 +740,7 @@ def _outside_note(spans: Mapping[str, tuple[str, str]], rows: Sequence[Mapping[s
     outside = []
     first_row = {str(r.get("series") or ""): r for r in reversed(rows)}
     for sid in _series_of(rows):
-        first, last = spans.get(sid, ("", ""))
+        first, last = first_row[sid].get("record_days") or ("", "")
         beyond = []
         if first and first < first_day:
             beyond.append(f"from {first}")

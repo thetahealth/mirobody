@@ -523,14 +523,14 @@ class GenotypeRowGuardTests(unittest.TestCase):
 
 class LegacyGenotypeReadTests(unittest.TestCase):
     def test_mislabelled_long_header_and_bgzf_are_not_mounted(self) -> None:
-        backend = ThFilesBackend(user_id="public-test", scope="uploads", file_keys=["public-file"])
+        backend = ThFilesBackend(user_id="public-test", scope="uploads", file_keys=["public-file", "public-bgzf"])
         public = PUBLIC_VCF.read_text(encoding="utf-8")
         header, calls = public.split("#CHROM", 1)
         long_text = header + "##source=1000Genomes public HG00096\n" * 5000 + "#CHROM" + calls
         rows = [
             {"file_key": "public-file", "file_name": "notes.txt", "file_type": "text/plain",
              "original_text": long_text},
-            {"file_key": "public-file", "file_name": "genome.vcf.bgz",
+            {"file_key": "public-bgzf", "file_name": "genome.vcf.bgz",
              "file_type": "application/octet-stream", "original_text": ""},
         ]
         with patch("mirobody.agent.filesystem.files_backend.execute_query",

@@ -968,9 +968,11 @@ class HealthQuery(Protocol):
     says per series id whether its readings in the window print more than one
     reference range: the tool layer merges it into ``trend_rows``, which has
     no database to ask, so an implementation without it broke every trend.
-    ``spans`` is each series' first and last local day (``YYYY-MM-DD``) over
-    the whole record, for the note on what a named window left out. Both take
-    the series ids of rows already read, never a selection to resolve again."""
+    It takes the series ids of rows already read, never a selection to
+    resolve again. A row of any leaf but the catalogue may carry
+    ``record_days``, its series' first and last local day (``YYYY-MM-DD``)
+    over the whole record: the tool reads the note on what a named window left
+    out from it, and says nothing without it."""
 
     def tz(self, subject_id: str) -> str: ...
     def on_read(self, subject_id: str) -> None: ...
@@ -982,7 +984,6 @@ class HealthQuery(Protocol):
               value_min: float | None = None, value_max: float | None = None) -> Rows: ...
     def latest(self, subject_id: str, sel: Selection, window: Window, *, flagged_only: bool = False) -> Rows: ...
     def ranges_differ(self, subject_id: str, series_ids: list[str], window: Window) -> dict[str, bool]: ...
-    def spans(self, subject_id: str, series_ids: list[str]) -> dict[str, tuple[str, str]]: ...
 
 
 __all__ = [
