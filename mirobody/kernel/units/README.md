@@ -51,6 +51,7 @@ unit_families("%")       # → frozenset({"MFr", "NFr", "AFr", "VFr", ...})  (am
 - A bare annotation is kept as written (`{ratio}`, `{M.o.M}`, `{INR}`, `{titer}`): valid UCUM for the unit 1, with no LOINC PROPERTY of its own, so `unit_family` is `None` and the unit gate reads it as no evidence
 - Value-anywhere parsing (`每分钟90次` Chinese SVO order, `mg/dL 90` unit-before-value)
 - Commas inside a number, by one rule (`numerals.py`): a decimal comma (`5,6 mmol/L`, `1,25`) and a thousands grouping (`250,000 /uL`, `1,250,000`, the lakh `2,50,000`); three digits after one comma (`1,250`) read as thousands
+- A power of ten after a number (`written_out`): part of the number (`1.811E4 IU/mL`, `2.61×10⁴`), or of the count unit it makes with what follows (`5.2×10^9/L`, `5.2E+9/L`); one with two readings (`10E4`, `2.61×104`) gives no number
 - Wearable count "units" via UCUM annotation form (`600步` → `(0, 600, {steps})`, family `Num`)
 - Imperial units (`ft` / `lb` / `oz` / `gallon` etc., normalized to bracketed UCUM `[ft_us]` / `[lb_av]` / ...)
 - Ambiguity API: `unit_family("%")` returns the primary (`MFr`); `unit_families("%")` returns every PROPERTY the gate admits `%` for

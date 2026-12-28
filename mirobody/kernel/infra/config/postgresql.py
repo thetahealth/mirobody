@@ -46,6 +46,27 @@ class LoggedAsyncConnection(psycopg.AsyncConnection):
 
 #-----------------------------------------------------------------------------
 
+def checked_pool(conninfo: str, **settings: Any) -> psycopg_pool.AsyncConnectionPool[Any]:
+    """An unopened psycopg pool that hands out no connection a PostgreSQL
+    restart has killed, and replaces all of them at the first it finds.
+
+    psycopg's own `check_connection` replaces only the one it was given, and
+    waits 1 s, 2 s, 4 s ... before it tries the next. A request that met five
+    dead connections waited 15 s, and a pool that allows 5 s gave up
+    (2026-12-28)."""
+    async def alive(conn: Any) -> None:
+        try:
+            await pool.check_connection(conn)
+        except Exception:
+            await pool.check()
+            raise
+
+    pool: psycopg_pool.AsyncConnectionPool[Any] = psycopg_pool.AsyncConnectionPool(
+        conninfo, open=False, check=alive, **settings)
+    return pool
+
+#-----------------------------------------------------------------------------
+
 class PostgreSQLConfig:
     def __init__(
         self,
@@ -83,9 +104,16 @@ class PostgreSQLConfig:
         """What every connection is opened with: the schema search path, the
         key `encrypt_content`/`decrypt_content` read, and `timeout` as libpq's
         `connect_timeout`. PG_TIMEOUT was read and applied nowhere, so an
-        unreachable database held a request for psycopg's own 130 s."""
+        unreachable database held a request for psycopg's own 130 s.
+
+        `plan_cache_mode`: psycopg prepares a statement it has sent five
+        times, and Postgres may then keep one plan for every value. One plan
+        for a series of four lab results and one of 186,000 heart rates scans
+        the whole record for both: the four took 51 ms to read against 4 with
+        their own plan (300,000 readings, 2026-12-28)."""
         return {
-            "options": f"-c search_path={self.schema} -c app.encryption_key={self.encrypt_key}",
+            "options": f"-c search_path={self.schema} -c app.encryption_key={self.encrypt_key}"
+                       " -c plan_cache_mode=force_custom_plan",
             "connect_timeout": self.timeout,
         }
 
@@ -109,15 +137,11 @@ class PostgreSQLConfig:
     #-----------------------------------------------------
 
     async def get_async_pool(self) -> psycopg_pool.AsyncConnectionPool[Any]:
-        pool = psycopg_pool.AsyncConnectionPool(
+        pool = checked_pool(
             f"host={self.host} port={self.port} dbname={self.database}",
             connection_class= LoggedAsyncConnection,
-            open            = False,
             min_size        = self.minconn,
             max_size        = self.maxconn,
-            # A connection killed by a Postgres restart is found here and
-            # replaced, not handed to a request that then answers 500.
-            check           = psycopg_pool.AsyncConnectionPool.check_connection,
             kwargs          = {"user": self.user, "password": self.password, **self._session()},
         )
         await pool.open()

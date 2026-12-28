@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from typing import Any
 
 from psycopg_pool import AsyncConnectionPool
 
@@ -64,13 +65,13 @@ def _build_pool() -> AsyncConnectionPool:
     comma-joined value must stay space-free.
     """
     from mirobody.kernel.infra.config import global_config
+    from mirobody.kernel.infra.config.postgresql import checked_pool
 
     pg = global_config().get_postgresql()
-    return AsyncConnectionPool(
+    return checked_pool(
         f"host={pg.host} port={pg.port} dbname={pg.database}",
         min_size=1,
         max_size=max(pg.maxconn // 2, 2),
-        open=False,
         # Fail FAST rather than at the pool's 30s default. Measured against an
         # unreachable database: the first chat turn stalled the full 30 seconds
         # before degrading. Memory is a nice-to-have on any single turn, so a
@@ -163,6 +164,28 @@ def thread_for(owner_id: str, session_id: str) -> str:
     before this under their first message's sender.
     """
     return f"{owner_id}:{session_id}"
+
+
+async def may_be_paused(saver: Any, thread_id: str) -> bool:
+    """Whether the thread's newest checkpoint has an interrupt written against
+    it, read without its messages. LangGraph writes one there when a node
+    interrupts, and the resumed run writes a newer checkpoint, so False means
+    no question is open. True where it cannot tell: another kind of saver."""
+    pool = getattr(saver, "conn", None)
+    if not isinstance(pool, AsyncConnectionPool):
+        return True
+    from langgraph.checkpoint.serde.types import INTERRUPT
+
+    async with pool.connection() as conn:
+        cur = await conn.execute(
+            "SELECT EXISTS (SELECT 1 FROM checkpoint_writes w"
+            " WHERE w.thread_id = %(thread)s AND w.checkpoint_ns = '' AND w.channel = %(interrupt)s"
+            "   AND w.checkpoint_id = (SELECT max(c.checkpoint_id) FROM checkpoints c"
+            "                           WHERE c.thread_id = %(thread)s AND c.checkpoint_ns = '')) AS paused",
+            {"thread": thread_id, "interrupt": INTERRUPT},
+        )
+        row = await cur.fetchone()
+    return bool(row and row[0])
 
 
 async def delete_thread(thread_id: str) -> None:

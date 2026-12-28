@@ -26,6 +26,7 @@ First discover names, then query the required view:
 ```python
 query_health_indicators(keywords=["cholesterol"])
 query_health_indicators(indicators=["<name from the result>"], view="latest")
+query_health_indicators(view="latest", flagged_only=True)
 ```
 
 | View | Result |
@@ -37,7 +38,13 @@ query_health_indicators(indicators=["<name from the result>"], view="latest")
 | `trend` | Direction and shape over the window, with a reason when the data isn't comparable. |
 
 Without `keywords` or `indicators`, the result is a catalogue, even if a view
-was requested. `start` and `end` are inclusive dates in the record owner's
+was requested. The exception is `flagged_only`, which reads the whole record
+and keeps only readings outside the reference range printed with them:
+`view=latest` for what is out of range now, `view=raw` to include earlier
+readings. An indicator recorded without a range is never listed, so its absence
+does not mean it is normal.
+
+`start` and `end` are inclusive dates in the record owner's
 timezone, so the last 7 days start six days before today; omitted
 measurement dates mean the whole recorded history. With `view=raw` (the
 default), `view=minute` or `view=hour`, `start`/`end` also take a local

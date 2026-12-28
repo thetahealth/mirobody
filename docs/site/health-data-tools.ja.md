@@ -25,6 +25,7 @@
 ```python
 query_health_indicators(keywords=["cholesterol"])
 query_health_indicators(indicators=["<結果から得た名称>"], view="latest")
+query_health_indicators(view="latest", flagged_only=True)
 ```
 
 | ビュー | 結果 |
@@ -36,6 +37,8 @@ query_health_indicators(indicators=["<結果から得た名称>"], view="latest"
 | `trend` | 期間内の変化の方向と形態。データが比較できない場合は理由を示します。 |
 
 `keywords` も `indicators` も指定しない場合、ビューを指定していてもカタログが返ります。
+例外は `flagged_only` です。記録全体を対象に、報告書に印字された基準範囲から外れた測定値だけを返します。現在外れている指標は `view=latest`、過去の測定値も含めるなら `view=raw` を使います。基準範囲のない指標は表示されないため、表示されないことは正常を意味しません。
+
 `start` と `end` は記録の持ち主のタイムゾーンでの、両端を含む日付です。たとえば「直近7日間」は6日前から始まります。
 測定値の日付を指定しなければ、記録全体が対象になります。
 `view=raw`（既定）、`view=minute`、`view=hour` では、`start` と `end` に現地時刻 `YYYY-MM-DDTHH:MM`（その分を含む）も指定できます。1日分のデータがそのビューの件数上限を超えたとき、その日の早い時間帯を取り出すために使います。

@@ -1,5 +1,14 @@
 ## Unreleased
 
+### Breaking
+
+- **`kernel.query.HealthQuery.ranges_differ` takes series ids where it took a
+  `Selection`.** An app with its own implementation changes that one method;
+  `PostgresHealthQuery` is done. Its rows may also carry `record_days`, the
+  first and last local day of the series over the whole record: the tool reads
+  its note on what a named window leaves out from it, and leaves the note out
+  without it. Why: the entry on long records below.
+
 ### Changed
 
 - **A `DASHSCOPE_API_KEY` reads documents with `qwen4-35b-a3b` (was
@@ -19,6 +28,23 @@
   key, `mirobody doctor` names `qwen-utils / qwen4-35b-a3b` for vision and
   text, and `mirobody doctor --probe` passes both (2026-12-21).
 
+### Added
+
+- **`query_health_indicators` can keep only the readings that are out of
+  range (#480).** "Which of my lab results are outside the reference range"
+  took the catalogue, then `view="latest"` with every name, then a table the
+  model filtered by `flag` itself: 4 to 11 model rounds with a small model,
+  and one answer listed a reading inside its own printed range. The new
+  `flagged_only` works on `raw` and `latest`, before the 50-row cap, and with
+  no names it reads the whole record, so the question is one call:
+  `view="latest", flagged_only=true`. `latest` still means the most recent
+  reading: an indicator back in range is left out, and `raw` lists the
+  earlier ones. The answer says that an indicator it does not list may have
+  been recorded with no range, and when nothing is flagged it names what it
+  read. Other views say the filter was not applied. How to tell: ask an MCP
+  client for that call on a record with one reading outside its printed
+  range; it returns that row and no catalogue. Reported by @saltyfishtree.
+
 ### Fixed
 
 - **A tool answer with `data` and other keys reaches an MCP client whole
@@ -33,6 +59,146 @@
   "next_cursor": "o:1"}` over `/mcp` returns all three keys in
   `structuredContent`.
 
+- **A laboratory value printed as a power of ten was stored without the
+  power (#504).** `1.811E4` IU/mL, a common way to print a viral load, was stored as
+  1.811, `<2.00E+1` as `<2.0`, and `1.811E4` copies/ml as 1.811 with the unit
+  `U`: the number ended before the `E`, and the `E` left over read as units
+  (German *Einheit*). `1.8e4`, `2.61*10^4` and `2.61×10⁴` stored no number.
+  The value parser now reads the power as part of the number (`E4`, `e4`,
+  `E+04`, `×10^4`, `*10**4`, `×10⁴`), unless it belongs to a count unit:
+  `5.2×10^9/L`, `5.2E+9/L`, and `5.2×10^9` beside a `/L` column are 5.2
+  `10*9/L`. The same split misread some counts, now fixed: `5.2E+9/L` was 5.2
+  `/L`, `450 10E4/uL` was 45010, `0.06 10E9/L 0.00-0.06` was 0.061, and an `E4`
+  with no number before it was 4. A form
+  with two readings stays text, never a number: `10E4`, `1.811 E4`,
+  `2.61×104` (a lost superscript), `4.5E9` beside a `10^9/L` column.
+  - A reference range is read the same way, beside its value: `<1.0×10^3` was
+    a bound of 1.0, so 500 IU/mL beside it was flagged high. A bound in
+    another count unit than the value is converted, and a range whose one
+    power may cover either end or both (`1.0-5.0×10^3`) gives no bounds.
+  - The check that a value is printed in its document reads powers too, so
+    the 26100 a model writes for `2.61×10⁴` is confirmed and a bare 2.61 is
+    marked unverified.
+  - `POST /api/standardize` and `standardize_reading` now read a value with
+    the parser the store uses. Both could answer another number than the row
+    stored: the route joined value and unit into one string. With a unit the
+    tables do not know, the route now answers the number with no unit code,
+    as the store does, not null.
+  - Rows stored before this keep their old number, and nothing reads them
+    again by itself: importing the same file again skips the row, and
+    `mirobody recode` codes the number that is stored. The printed text is
+    stored beside the number, so they can be found: search `value_text` and
+    `ref_text` of `v_observation` with
+    `~* '[0-9] *(e[+-]?[0-9]|[x×*·] *10)'`, which also matches the counts that
+    were right (`5.2×10^9/L`). Deleting the file and uploading it again stores
+    the right number. `mirobody migrate-observations` reads a 1.4 row it has
+    not moved yet with the new rule, and leaves one it has moved as it was.
+
+  How to tell: `parse_value("1.811E4", "IU/mL").value_num` is 18110.0 (it was
+  1.811), and `mirobody/tests/test_scientific_notation.py` holds every reader
+  of a value to one table (2026-12-23).
+
+- **Chat works at once after the database restarts.** The connections that keep
+  a conversation's memory were not checked before use, so after a PostgreSQL
+  restart as many messages failed with "The service hit an internal error" as
+  there were connections open: four in a row on a test stack. Passkey sign-in
+  and account changes did check theirs, one at a time with a growing wait, and
+  renaming an account took 14.8 s. Both now replace every dead connection at
+  the first one they meet. How to tell: chat, restart the `pg` container, chat
+  again; `test_a_pool_survives_a_database_restart` (2026-12-28).
+- **Common lab report labels now resolve to LOINC (#497).** Labels such as
+  `Creatinine, Serum`, `Hemoglobin level`, `White cell count`, and `IgG`
+  previously returned no code. The resolver now reads comma-separated
+  specimens and terminal measurement words, and recognizes additional lipid,
+  bilirubin, immunoglobulin, and random glucose spellings. `Random glucose`
+  resolves to untimed blood glucose (`2339-0`), and `Random plasma glucose`
+  resolves to untimed serum or plasma glucose (`2345-7`). To reproduce, run
+  `resolve("Creatinine, Serum").loinc` and check for `2160-0`. Timing and
+  units now preserve the printed specimen and concentration constraints, and
+  labels with conflicting or repeated specimens stay unresolved. For example,
+  `Glucose (Blood), Serum` stays unresolved, and both word orders of
+  `Neutrophils, Blood concentration` report a unit conflict with `%`.
+  `Inhaled oxygen concentration` with `%` and stool parasite tests using
+  concentration keep their codes. `IgG (Serum)` resolves to `2465-3`, and
+  `Creatinine, ſerum` resolves to the same code as `Creatinine, Serum`.
+
+- **ACTH, PAC, PRA and MAP resolve to the measurements printed on the report
+  (#495).** Short names could pick a cortisol challenge, para-aminobenzoate,
+  an HLA antibody identifier or a ventilator reading. ACTH and PAC now resolve
+  to corticotropin and aldosterone. The full name resolves plasma renin activity
+  and mean arterial pressure. Bare PRA and MAP report both candidate codes
+  when the reading lacks a distinguishing unit. To check, resolve `ACTH` with
+  `pg/mL` (2141-0) or `pmol/L` (14674-6), `PRA` with `ng/mL/h` (2915-7)
+  or `%` (45153-4), and `MAP` with `mmHg` (8478-0) or `cm[H2O]` (20056-8).
+  `PRA` with `ng/mL` stays ambiguous, and the full activity name reports
+  a unit conflict. Punctuation preserves the ambiguity rules, and qualifiers
+  such as `PRA (Activity)` that identify neither test leave the choice open.
+  The full name constrains MAP and PRA in either order: `Airway pressure (MAP)`
+  and `MAP (Airway pressure)` at `12 mmHg` resolve to 20056-8, `MAP (arterial)`
+  to 8478-0, and `Aldosterone (PRA)` keeps aldosterone (1763-2) instead of
+  letting a `%` pick the HLA reading.
+  `Adrenocorticotropin` and `Adrenocorticotrophic hormone` resolve to
+  corticotropin in `pg/mL` (2141-0). `Cortisol 1 hr post ACTH` and
+  `Cortisol 60 min post ACTH` both resolve to 26528-0.
+
+- **Everyday spellings of units are read (#498).** `x10^3/uL`, `x10e9/L`,
+  `thou/uL`, `K/cumm`, `Mg/dL`, `Mmol/L`, `mg/dl.`, `Kg`, `kgs`, `lbs.`, `Cm`,
+  `KG/M2`, `mmHG`, `beats per minute`, `BPM`, `mL/min per 1.73 m2`,
+  `mg/g Cr`, `ng/mL/hour`, `cm/second`, `ml/kg/min` and the like answered
+  `None`, so the value was not converted and the code was picked without the
+  unit. `1000/uL` answered `/uL`, a thousandth of the count, because the
+  `1000` was taken for a value. `uU/mL` is now a unit of its own, beside
+  `mU/L`; it does not convert to `u[IU]/mL`. Readings already stored with one
+  of these units change after `mirobody recode`. How to tell:
+  `mirobody/tests/test_unit_spellings.py` (2026-12-26).
+- **An empty window with clock times no longer answers for the whole day.**
+  `view=raw`, `minute` and `hour` take `start`/`end` with a time of day, and
+  a call that found nothing named only the days: with a glucose out of range
+  at 08:00, a question about 10:00 to 11:00 was answered "0 readings between
+  2026-01-03 and 2026-01-03", and with `flagged_only` that none of that day's
+  readings had a flag. The note now gives the times that were read, and with
+  `flagged_only` says that a reading outside them was not checked. How to
+  tell: ask `view=raw` for an hour that holds no reading, on a day that has
+  one.
+
+- **The readings tool no longer tells a model it has no reference ranges
+  (#480).** Its description said not to use it "for general medical knowledge
+  or reference ranges", so a model opened the person's original files for a
+  range the `ref` column already carries and compared the values again. It now
+  excludes only general medical knowledge, such as typical reference values,
+  and says that `ref` is the printed range and `flag` already judges each
+  reading against it. How to tell: the tool's description in `tools/list`.
+- **Fibrinogen and high-sensitivity CRP spellings resolve consistently (#496).**
+  Routine fibrinogen labels could split between the coagulation assay and a
+  calculated blood result. Spelled-out high-sensitivity CRP labels could
+  resolve as ordinary CRP or go unresolved. For example, `Fibrinogen (FIB)`
+  at 3.1 g/L resolves to `3255-7` and `High-sensitivity CRP` at 0.5 mg/L
+  resolves to `30522-7`. At 3.1 g/L, `Fibrinogen (calculated)` and
+  `Fibrinogen (by calculation)` still resolve to `97016-0`.
+  On a database deployment, `mirobody recode --user <id>` replays
+  stored labels under the installed rules, including eligible fibrinogen
+  rows formerly coded `97016-0` and high-sensitivity CRP rows formerly coded
+  as ordinary CRP.
+- **Garmin daily summaries keep their heart-rate curve (#490).** Map-shaped
+  samples were dropped while daily totals were imported. Reprocessing a
+  summary with a valid start time emits heart-rate points at the summary's
+  start epoch plus each sample offset.
+- **A cough that brings up phlegm is coded as a cough (#491).** `咳痰` and
+  `coughing up phlegm` resolved to RS15, abnormal sputum, while `咳嗽` resolved
+  to RS07, so one complaint became two symptoms in a record. ICPC-3 excludes
+  "cough with sputum" from RS15 and lists "moist cough" under RS07. Phrases
+  that name only the sputum (`痰多`, `phlegm`) stay on RS15. Entries already
+  stored as RS15 for these two phrases change after `mirobody recode`. How to
+  tell: `mirobody/tests/test_icpc3_productive_cough.py` holds both sides
+  (2026-12-25).
+- **Apple Health glucose in mmol/L is imported (#489).** HealthKit puts
+  glucose's molar mass inside the unit, `mmol<180.1558800000541>/L`, and the
+  Apple decoder skipped every record written that way, from `export.zip` and
+  from the push endpoint alike. It now reads `mol<molar mass>` as `mol`; a unit
+  it does not know is still skipped. People whose Apple Health holds glucose in
+  mmol/L need to import again to get those readings. How to tell: a record of
+  5.6 in that unit decodes to 100.9 mg/dL, the same as plain `mmol/L`
+  (2026-12-25).
 - **A tool a deployment adds reads as the signed-in account, whatever the
   model sends (#483).** The agent bound a tool's `user_info` with
   `functools.partial`, which only sets a default: a `user_info` among the
@@ -69,6 +235,47 @@
   `mirobody/tests/test_gemini_tool_schemas.py` checks the request without a
   key.
 
+- **Questions about a long record are answered several times faster.**
+  `query_health_indicators` slowed down with every reading a wearable had ever
+  sent. It read the whole catalogue to say which indicators have readings
+  outside the dates asked for, matched the keywords twice, and sorted a
+  series' whole history on disk to find its newest reading. It now reads only
+  the indicators in the answer, matches once, and fetches the newest reading
+  by its id. With 300,000 readings, "my latest heart rate" takes 0.24 s (was
+  1.9 s), thirty days of heart rate as `stats` 0.19 s (was 1.6 s), all of it
+  as a trend 0.40 s (was 1.5 s), one lab value as a trend 0.13 s (was 0.54 s)
+  and the catalogue 0.29 s (was 0.98 s). On two synthetic records, 360
+  combinations each of selection, window, view and filter gave the same rows
+  and notes as before, except that of several readings at one instant the last
+  one written is now always the latest; it could be any of them. The note also
+  reaches an indicator it used to skip: the catalogue stops at 200 names, and
+  a series sorted after them was cut by the dates without a word. How to tell:
+  `test_a_dated_answer_reads_the_record_once_and_names_any_series_it_cuts` and
+  `test_the_newest_reading_is_found_without_sorting_the_series` (2026-12-28).
+- **A short series is no longer read with a long one's query plan.** After five
+  uses PostgreSQL could keep one plan for every value, and a lab test with four
+  results was found by scanning the whole record. Connections now set
+  `plan_cache_mode=force_custom_plan`. How to tell: `SHOW plan_cache_mode` on
+  the app's connection (2026-12-28).
+- **A message no longer loads its conversation twice.** The first load only
+  asked whether a question was waiting for an answer, and took longer the
+  longer the conversation was. The checkpoint tables are now asked that
+  directly. How to tell:
+  `test_an_open_question_is_seen_without_loading_the_conversation`
+  (2026-12-28).
+- **Listing `/library/` no longer decrypts every document in it.** `ls`, and a
+  read of one file, decrypted the text of up to 200 files. Only plain-text
+  files, where a genotype export could hide, are opened to list them, and a
+  read opens its own file. How to tell:
+  `test_a_library_listing_decrypts_no_document` (2026-12-28).
+- **Deleting the open conversation no longer freezes the dialog, and it stays
+  deleted.** The confirmation waited until the next conversation had loaded,
+  more than ten seconds for a large one, and the sidebar was refreshed only
+  after that. The dialog now closes once the server has deleted it
+  (thetahealth/mirobody-web#48, found and first fixed by an outside
+  contributor), and the deleted row leaves the sidebar at the same moment
+  instead of coming back while the next conversation loads. To check: delete
+  the open conversation when the next one is long (2026-12-28).
 - **The answer check misread a number with more than one comma, or with a
   comma and a point (#474).** `kernel.citations.numbers` took one comma per
   number, so `1,250,000` was 1250 and 0, the lakh grouping `2,50,000` was

@@ -27,7 +27,7 @@ from mirobody.collect.files.services.table_indicators import printed_flag, same_
 from mirobody.collect.sentence import blood_pressure
 from mirobody.kernel.ops import is_driver_exception
 from mirobody.standardize import RANGE_SEPARATOR, name_key, parse_range, parse_value
-from mirobody.kernel.units import normalize_unit, numerals, unit_family
+from mirobody.kernel.units import normalize_unit, numerals, unit_family, written_out
 from mirobody.kernel.zh_fold import fold_to_hans
 
 logger = logging.getLogger(__name__)
@@ -47,6 +47,8 @@ FINDING_METHODS = ("Imaging", "Pathological", "Examination")
 # `125--350` ends at 350, while `-5---1` ends at -1.
 _NUMERIC_TOKEN = r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?"
 _NUMBER = re.compile(rf"(?<![\d.])({_NUMERIC_TOKEN})(?:\s*(?:{RANGE_SEPARATOR}|to)\s*({_NUMERIC_TOKEN}))?")
+# The power of ten of a count, before the divisor of its unit: `45.2×10^6/mL`.
+_COUNT_POWER = re.compile(rf"{numerals.POWER}(?=[ \t]*/)")
 # The comparator and number a value opens with; what follows is its unit or
 # prose. Two-character comparators are the ones `standardize.parse_value`
 # reads: with only `>` here, `>=97%` lost its head and an `Examination` SpO2
@@ -103,9 +105,10 @@ def _is_prose(value: str) -> bool:
     return len(v) > _SHORT_WORD and not _NUMBER.search(v)
 
 
-def text_bears_out(text: str) -> Callable[[str], bool | None]:
-    """A check of one extracted value against the document's text: True when
-    the text prints it, False when it does not, None when this cannot say.
+def text_bears_out(text: str) -> Callable[..., bool | None]:
+    """A check of one extracted value (and the unit read beside it) against
+    the document's text: True when the text prints it, False when it does
+    not, None when this cannot say.
     Numbers compare by value (`5.6` is the printed `5.60`); a short word such
     as `阴性` or `++` by its letters; prose word for word (`text_holds`). A
     model can write a value no line of the page holds, and the text is the
@@ -115,11 +118,20 @@ def text_bears_out(text: str) -> Callable[[str], bool | None]:
     the verdict is about the number stored: `250,000` was stored as 250 and
     found printed as 250000. A comma the rule reads as a decimal mark may
     also separate two numbers in running text or CSV (`2026-08-01,72`), so
-    the text is credited with both readings; a grouping is one number."""
-    nfkc = unicodedata.normalize("NFKC", text or "").replace("−", "-")
-    folded = numerals.fold(nfkc)
+    the text is credited with both readings; a grouping is one number.
+
+    A power of ten is read by `units.written_out` for the same reason: a
+    model's `26100` or `2.61*10^4` is the printed `2.61×10⁴`, and its bare
+    `2.61` is not. Before a divisor the power may be a count unit's that the
+    tables do not know (`45.2×10^6/mL`), so there the 45.2 is printed too.
+    Powers are read before NFKC, which makes `10⁴` a 104."""
+    def folds(t: str) -> set[str]:
+        nfkc = unicodedata.normalize("NFKC", t).replace("−", "-")
+        return {numerals.fold(nfkc), numerals.fold(nfkc, separators=True)}
+
+    folded = numerals.fold(unicodedata.normalize("NFKC", text or "").replace("−", "-"))
     try:
-        printed = {Decimal(n) for t in {folded, numerals.fold(nfkc, separators=True)}
+        printed = {Decimal(n) for t in folds(written_out(text or "")) | folds(written_out(_COUNT_POWER.sub(" ", text or "")))
                    for pair in _NUMBER.findall(t) for n in pair if n}
     except InvalidOperation:
         # An unreadable exponent in one OCR token must not discard a report.
@@ -127,8 +139,8 @@ def text_bears_out(text: str) -> Callable[[str], bool | None]:
     letters = _SPACE.sub("", folded).casefold()
     holds = text_holds(text)
 
-    def check(value: str) -> bool | None:
-        v = numerals.fold(unicodedata.normalize("NFKC", value or "").replace("−", "-")).strip()
+    def check(value: str, unit: str = "") -> bool | None:
+        v = numerals.fold(unicodedata.normalize("NFKC", written_out(value or "", unit)).replace("−", "-")).strip()
         if not v or not letters:
             return None
         numbers = [n for pair in _NUMBER.findall(v) for n in pair if n]
@@ -281,8 +293,9 @@ def value_and_flag(indicator: dict[str, Any]) -> tuple[str, str]:
     ref = str(indicator.get("reference_range") or "")
     value, printed = split_flag(str(indicator.get("value") or ""), ref)
     is_finding = row_kind(indicator, value) == observations.KIND_FINDING
-    numeric_judgment = (not is_finding and parse_value(value, str(indicator.get("unit") or "")).value_kind == "quantity"
-                        and parse_range(ref) != (None, None))
+    unit = str(indicator.get("unit") or "")
+    numeric_judgment = (not is_finding and parse_value(value, unit).value_kind == "quantity"
+                        and parse_range(ref, value, unit) != (None, None))
     judged = is_finding or (bool(ref.strip()) and not numeric_judgment)
     copied = str(indicator.get("_printed_flag") or "")
     flag = printed_flag(printed or copied or (str(indicator.get("status") or "") if judged else ""))
@@ -619,7 +632,8 @@ async def save_indicators_to_db(
         prose = kind == observations.KIND_FINDING or _is_prose(value)
         verbatim = holds(value) if holds is not None and prose else None
         transcribed_count += verbatim is False
-        if bears_out is not None and not prose and kind == observations.KIND_MEASUREMENT and bears_out(value) is False:
+        if bears_out is not None and not prose and kind == observations.KIND_MEASUREMENT \
+                and bears_out(value, str(indicator.get("unit") or "")) is False:
             # Whether the value is trustworthy outranks which vocabulary
             # codes it: an unconfirmed wearable reading is still unverified,
             # not quietly filed as a confirmed device one.

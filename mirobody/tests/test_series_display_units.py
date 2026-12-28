@@ -268,13 +268,13 @@ class _MemoryHealthQuery:
             }, su))
         return out[:limit]
 
-    def ranges_differ(self, subject_id: str, sel: query.Selection, window: query.Window) -> dict[str, bool]:
+    def ranges_differ(self, subject_id: str, series_ids: list[str], window: query.Window) -> dict[str, bool]:
         """`PostgresHealthQuery.ranges_differ` over these rows: the same
         `low|high|unit|code|system` variants its SQL aggregates, judged by
         the same `_ranges_differ`."""
         unit_of = self.series_units()
         variants: dict[str, set[str]] = {}
-        for r in self._select(sel, window):
+        for r in self._select(query.Selection(indicators=tuple(series_ids)), window):
             if r.get("ref_low") is None and r.get("ref_high") is None:
                 continue
             low = "" if r.get("ref_low") is None else str(r["ref_low"])

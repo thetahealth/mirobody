@@ -61,8 +61,9 @@ from .zh_fold import fold_to_hans
 from .lexical import (
     SIDE_LEFT, SIDE_RIGHT, SPECIMEN_SYSTEMS, antibody_class, fold_ocr_immunoglobulin, fold_plural, hpv_genotype,
     index_fold, is_component_suffix, join_cjk_spaces, measure_stems, measure_synonyms, printed_side, says_antibody, split_camel,
-    split_specimen_prefix, split_trailing_hyphen, split_timing, split_trailing_latin, split_trailing_parenthetical,
-    split_trailing_space_acronym, says_testing, strip_report_marks, surface_variants, Timing,
+    split_measure_ending, split_specimen_prefix, split_specimen_suffix, split_trailing_hyphen,
+    split_timing, split_trailing_latin, split_trailing_parenthetical,
+    split_trailing_space_acronym, says_testing, strip_report_marks, surface_variants, Timing, word_tokens,
 )
 
 if TYPE_CHECKING:  # `_posting` names np.ndarray in its annotation; numpy itself
@@ -107,10 +108,20 @@ _DEVICE_METADATA_PROPERTIES = frozenset({"Type", "ID"})
 # `_switch_from_predicted` then leaves alone. `推算` is LOINC's Chinese for it.
 _SAYS_PREDICTED = re.compile(r"pred|预计|预测|推算", re.I)
 
-# Bare abbreviations the raw index ties between two different analytes at
-# the SAME commonness rank, where neither reading dominates enough for a
-# CA/PT/MG-style "answer the widespread one" row: `resolve()` checks this
-# before the index, `resolve_reading` arbitrates by the unit.
+# Printed names with two established meanings. The raw index can favor
+# either one or even a third test, so `resolve_reading` checks the measurement.
+_MAP_BY_UNIT = {"mm[Hg]": "8478-0", "cm[H2O]": "20056-8"}
+_PLASMA_RENIN_ACTIVITY = "2915-7"
+# A name that says the activity assay was run. Plain `Renin` does not: direct
+# renin is printed under it in pg/mL or mIU/L, and the unit picks that code.
+_SAYS_RENIN_ACTIVITY = re.compile(r"activity|活性|(?<![A-Za-z])PRA(?![A-Za-z])", re.I)
+_MAP_PRA_TIES = ("map", "pra")
+# Words in a name printed beside MAP that say which pressure it is.
+_MAP_BY_NAME = (
+    ("20056-8", re.compile(r"airway|ventilat|气道|呼吸", re.I)),
+    ("8478-0", re.compile(r"arter|blood|动脉|血压", re.I)),
+)
+
 _KNOWN_TIES: dict[str, tuple[str, str]] = {
     "pct": ("33959-8", "51637-7"),  # Procalcitonin, Plateletcrit
     # #357: `TLC` answered taurolithocholate; a blood count means leukocytes
@@ -130,7 +141,10 @@ _KNOWN_TIES: dict[str, tuple[str, str]] = {
     # or in moles, so no unit separates them: a bare `PBG` stays refused with
     # any unit, and a name printed beside it decides.
     "pbg": ("16915-1", "2811-8"),  # Glucose post meal, Porphobilinogen in Urine
+    "map": (_MAP_BY_UNIT["mm[Hg]"], _MAP_BY_UNIT["cm[H2O]"]),  # Arterial, airway pressure
+    "pra": (_PLASMA_RENIN_ACTIVITY, "34960-5"),  # Plasma renin activity, panel reactive HLA antibody
 }
+
 
 # A chemical symbol glued to its element's name, read only against the stem
 # (`_resolve_seam`): symbol, casefolded -> the analyte `_analyte_of` gives.
@@ -334,6 +348,7 @@ _HPV_PREFERENCE = (("XXX", "Probe.amp.tar"), ("Cvx", "Probe.amp.tar"))
 # dexamethasone`) or an ordinal specimen (`3rd specimen post xxx
 # challenge`). `post cfst` (fasting), `trough` and `peak` name a state.
 _TIMED_CHALLENGE = re.compile(r"\b\d+(?:\.\d+)?[mhd]\b|\b\d+(?:st|nd|rd|th) specimen\b", re.I)
+_POST_ACTH = re.compile(r"\s+(?:post|after)\s+ACTH$", re.I)
 
 
 def _specimen_tokens(system: str) -> frozenset[str]:
@@ -521,6 +536,36 @@ class UnitVerdict:
     axes: tuple[str, str, str] = ("", "", "")
     rejected_code: str = ""
     rejected_reason: str = ""
+
+
+def _known_tie_key(term: str) -> str:
+    key = index_fold(term)
+    if key in _KNOWN_TIES:
+        return key
+    # Lookup tokenizes `PRA:` to `pra`. Other ties can carry a measurement
+    # in their punctuation, as in the curated `Body Fat (%)`.
+    key = " ".join(word_tokens(term))
+    return key if key in _MAP_PRA_TIES else ""
+
+
+def _map_code_by_name(name: str) -> str:
+    """The MAP reading a name printed beside the abbreviation points at."""
+    return next((code for code, words in _MAP_BY_NAME if words.search(name)), "")
+
+
+def _tie_refusal(term: str, key: str) -> Resolution:
+    code, tied = _KNOWN_TIES[key]
+    return Resolution(
+        term=term,
+        method="refused",
+        ambiguous=(code, tied),
+        reason_kind="ambiguous",
+        # PBG's pair shares units, so it needs the full name.
+        rejected_reason=(
+            f"{term!r} names {code} or {tied}; a unit only one of them takes, "
+            "or the full name, says which"
+        ),
+    )
 
 
 class OfflineResolver:
@@ -1115,22 +1160,8 @@ class OfflineResolver:
         # is a named exception instead, the CA/PT/MG rows' opposite case:
         # neither reading dominates, so it refuses by name and lets
         # `resolve_reading` arbitrate by the unit.
-        key = self._normalize(term)
-        if key in _KNOWN_TIES:
-            code, tied = _KNOWN_TIES[key]
-            return Resolution(
-                term=term,
-                method="refused",
-                ambiguous=(code, tied),
-                reason_kind="ambiguous",
-                # Not "only a unit can say which": `PBG`'s two readings take
-                # the same units, and a person told that would add one and be
-                # refused again.
-                rejected_reason=(
-                    f"{term!r} names {code} or {tied}; a unit only one of them takes, "
-                    "or the full name, says which"
-                ),
-            )
+        if key := _known_tie_key(term):
+            return _tie_refusal(term, key)
 
         # One genotype per row is how a genotyping report prints, and the index
         # answered most of them with a multi-type pool (`HPV26` the 16-type
@@ -1160,19 +1191,32 @@ class OfflineResolver:
                 return replace(whole, term=term) if whole is not None else Resolution(term=term)
             return replace(hit, term=term)
 
-        timed = self._resolve_timed(term)
-        if timed is not None:
-            return timed
-
-        hit = self._lookup(term)
-        if hit is not None:
-            return self._in_printed_specimen(term, hit)
-
-        specimen = self._resolve_specimen_prefix(term)
+        stem, ending = split_measure_ending(term) or (term, "")
+        # Timing treats venipuncture specimens as interchangeable. A comma
+        # makes the specimen explicit even in `Fasting glucose, Blood level`.
+        specimen = split_specimen_suffix(stem)
         if specimen is not None:
-            return specimen
+            kind, name = specimen
+            return self._resolve_specimen_suffix(term, kind, name, concentration=ending == "concentration")
 
-        return self._resolve_seam(term)
+        hit = self._resolve_timed(term)
+        if hit is None:
+            hit = self._lookup(term)
+            if hit is not None:
+                return self._in_printed_specimen(term, hit)
+            hit = self._resolve_specimen_prefix(term) or self._resolve_seam(term)
+
+        # MCHC and timed drug levels already have answers as printed.
+        if hit.method or hit.rejected_code or not ending or split_measure_ending(stem) is not None:
+            return hit
+        base = self.resolve(stem)
+        if base.loinc:
+            if ending == "concentration" and not base.axes[0].endswith("Cnc"):
+                return hit
+            prefix = split_specimen_prefix(stem)
+            if prefix is not None and base.axes[2] not in SPECIMEN_SYSTEMS[prefix[0]]:
+                return hit
+        return replace(base, term=term)
 
     def _resolve_hpv_genotype(self, term: str, genotype: str) -> Resolution:
         """The single-genotype DNA code for `genotype`, or a refusal naming
@@ -1432,6 +1476,42 @@ class OfflineResolver:
         sibling = self._specimen_sibling(base.loinc, systems)
         return self._as_specimen(term, sibling) if sibling else None
 
+    def _resolve_specimen_suffix(self, term: str, kind: str, stem: str, *, concentration: bool) -> Resolution:
+        """Require a code in the specimen printed after the comma."""
+        systems = _suffix_systems(kind, stem)
+        if not systems:
+            return Resolution(
+                term=term, method="refused", reason_kind="ambiguous",
+                rejected_reason=f"{term!r} prints more than one specimen",
+            )
+        whole = self._lookup(term)
+        if whole is not None:
+            if whole.method == "refused":
+                return whole
+            if whole.axes[2] in systems and (not concentration or whole.axes[0].endswith("Cnc")):
+                return whole
+        base = self.resolve(stem)
+        if not base.loinc:
+            return replace(base, term=term)
+        if concentration and not base.axes[0].endswith("Cnc"):
+            return Resolution(term=term)
+        bare = strip_report_marks(stem) or stem
+        if _LEADING_BLOOD.match(bare) and base.axes[2] in SPECIMEN_SYSTEMS["blood"] and base.axes[2] not in systems:
+            return Resolution(
+                term=term, method="refused", reason_kind="ambiguous",
+                rejected_reason=f"{term!r} prints more than one specimen",
+            )
+        if base.axes[2] in systems:
+            return replace(base, term=term, evidence=tuple(dict.fromkeys((*base.evidence, "specimen"))))
+        sibling = self._specimen_sibling(base.loinc, systems)
+        if sibling:
+            return self._as_specimen(term, sibling)
+        # `Hemoglobin, Serum`: a known analyte with no code in that specimen.
+        return Resolution(
+            term=term, method="refused", reason_kind="uncoded",
+            rejected_reason=f"{stem!r} has no LOINC code measured in {kind}",
+        )
+
     def _resolve_timed(self, term: str) -> Resolution | None:
         """A name that says when its sample was drawn (`空腹C肽`,
         `胰岛素(120min)`, `Vancomycin trough`), answered with the analyte's
@@ -1449,11 +1529,25 @@ class OfflineResolver:
         the time. It never reaches `_resolve_seam`, whose label would be
         the time.
         """
-        split = split_timing(term)
+        # In "Cortisol 60 min post ACTH", ACTH is the drug given. A draw
+        # without an elapsed time does not identify a cortisol challenge code.
+        acth = _POST_ACTH.search(term)
+        split = split_timing(term[:acth.start()] if acth else term)
+        if acth and (split is None or split[1].kind != "after_challenge"):
+            return Resolution(
+                term=term, method="refused", reason_kind="timing",
+                rejected_reason="the ACTH challenge does not specify an elapsed draw time",
+            )
         if split is None:
             return None
         stem, timing = split
-        whole = self._lookup(term)
+        specimen = split_specimen_suffix(stem)
+        systems = _suffix_systems(*specimen) if specimen is not None else None
+        if systems is not None and not systems:
+            return Resolution(term=term)
+        whole = self._lookup(term) if not acth else None
+        if whole is not None and whole.loinc and systems is not None and whole.axes[2] not in systems:
+            whole = None
         # A row written for this exact spelling is someone's decision about
         # it (`餐后血糖`, `Glukoz (açlık)`); it stands.
         if whole is not None and self._src.get(self._normalize(term)):
@@ -1471,9 +1565,15 @@ class OfflineResolver:
             or self._time_of(whole.loinc) != self._time_of(base.loinc)
         ):
             return whole
-        row = self._timed_sibling(base.loinc, _loinc_challenges(timing))
+        challenges = _loinc_challenges(timing, "dose corticotropin" if acth else "xxx challenge")
+        row = self._timed_sibling(base.loinc, challenges)
         if row >= 0:
             code, _component, prop, scale, system, _method, lcn = self._axis_row(row)
+            if systems is not None and system not in systems:
+                # The specimen fallback keeps the draw and property in
+                # either word order.
+                sibling = self._specimen_sibling(code, systems)
+                return self._as_specimen(term, sibling) if sibling else Resolution(term=term)
             return Resolution(
                 term=term, canonical=lcn, loinc=code, candidates=base.candidates, resolved=True,
                 method="lexical", evidence=("name",), axes=(prop, scale, system),
@@ -1610,16 +1710,40 @@ class OfflineResolver:
         if kind:
             return Resolution(term=term, method="refused", reason_kind=kind)
 
-        stem_hit = self._lookup(stem) if stem else None
-        label_hit = self._lookup(label) if label else None
+        # A class marker alone would turn `抗双链 DNA 抗体（IgG）` into total IgG.
+        total_ig = {"igg", "igm", "ige"}
+        stem_key, label_key = self._normalize(stem), self._normalize(label)
+        # `IgG (Serum)` names the total protein in a specimen.
+        if shape == "bracket" and stem_key in total_ig and (systems := SPECIMEN_SYSTEMS.get(label.casefold())):
+            hit = self._lookup(stem)
+            if hit is not None and hit.axes[2] in systems:
+                return replace(hit, term=term)
+        stem_hit = self._lookup(stem) if stem and stem_key not in total_ig else None
+        label_hit = self._lookup(label) if label and label_key not in total_ig else None
+        # An unknown stem can name a different analyte measured after ACTH.
+        if stem_hit is None and label_key == "acth":
+            return Resolution(term=term)
         # A half in `_KNOWN_TIES` is read by the other half, never by row
         # order: `血小板压积(PCT)` refused because the bare `PCT` lookup
         # answered procalcitonin, and `Liquid-based cytology (TCT)` took the
         # thrombin-time code from its label alone.
-        if label and self._normalize(label) in _KNOWN_TIES:
-            label_hit = self._tied_half(self._normalize(label), stem_hit)
-        if stem and self._normalize(stem) in _KNOWN_TIES:
-            stem_hit = self._tied_half(self._normalize(stem), label_hit)
+        # A trailing MAP must not turn "Mean airway pressure (MAP)" into
+        # blood pressure just because the report uses mmHg.
+        if label_key := _known_tie_key(label):
+            named = stem_hit
+            label_hit = self._tied_half(label_key, stem_hit)
+            # `平均气道压(MAP)`: the index does not hold the name, and the name
+            # still says which pressure. Any other unknown name stays unread.
+            says_which = label_key == "map" and stem_hit is None and _map_code_by_name(stem)
+            if label_hit is None and (label_key == "pra" or says_which):
+                return self._name_beside_tie(term, label_key, stem, named)
+        # In "PRA (Activity)" and "MAP (arterial)", neither candidate agrees
+        # with the qualifier's index hit, so it cannot answer on its own.
+        if stem_key := _known_tie_key(stem):
+            named = label_hit
+            stem_hit = self._tied_half(stem_key, label_hit)
+            if stem_hit is None and stem_key in _MAP_PRA_TIES:
+                return self._name_beside_tie(term, stem_key, label, named)
         # `钾K`, `钠Na`, `磷P`: an element's name and its chemical symbol. A
         # bare `K` is not a test anyone should guess and resolves to nothing,
         # so the CJK shape's both-halves rule left these uncoded while `钙Ca`
@@ -1748,6 +1872,35 @@ class OfflineResolver:
             return bool(analyte) and _ELEMENT_SYMBOLS.get(label.casefold()) == analyte
         return bool(analyte) and analyte == self._analyte_of(label_hit.loinc)
 
+    def _name_beside_tie(self, term: str, key: str, name: str, named: Resolution | None) -> Resolution:
+        """MAP or PRA printed beside a name that matches neither tied reading.
+
+        The name constrains the answer in either order: `Aldosterone (PRA)`
+        keeps aldosterone instead of letting a `%` pick the HLA reading,
+        and `MAP (Airway pressure)` stays airway pressure at 12 mmHg (#495).
+        A name that resolves to a real analyte answers; a MAP qualifier that
+        says airway or arterial picks that half; anything else is refused.
+        """
+        if named is not None and named.resolved and self._names_its_analyte(name, named.loinc):
+            return replace(named, term=term)
+        if key == "map":
+            code = _map_code_by_name(name)
+            if code:
+                found, _component, prop, scale, system, _method, lcn = self._axis_row(self._row_for_code(code))
+                return Resolution(
+                    term=term, canonical=lcn, loinc=found, candidates=1, resolved=True,
+                    method="lexical", evidence=("name",), axes=(prop, scale, system),
+                )
+        return _tie_refusal(term, key)
+
+    def _names_its_analyte(self, name: str, code: str) -> bool:
+        """Whether `name` spells out the analyte `code` measures. A bare
+        qualifier like `Activity` or `arterial` still finds some row in
+        the index (exercise duration, shunt volume), but it does not print
+        that row's analyte, so it cannot outvote the tie."""
+        words = {w for w in re.split(r"[^a-z]+", (self._analyte_of(code) or "").casefold()) if len(w) >= 4}
+        return any(w in name.casefold() for w in words)
+
     def _tied_half(self, key: str, other: Resolution | None) -> Resolution | None:
         """The code of a `_KNOWN_TIES` pair that shares `other`'s analyte, as
         a hit for that half of a glued name, or None when `other` is missing
@@ -1815,7 +1968,10 @@ class OfflineResolver:
             and self._axis.field(i, _TIME) == time
         )
 
-    def variant_for_reading(self, loinc: str, value: str | None, unit: str | None) -> UnitVerdict:
+    def variant_for_reading(
+        self, loinc: str, value: str | None, unit: str | None, *,
+        systems: frozenset[str] | None = None, concentration: bool = False, keep_assay: bool = False,
+    ) -> UnitVerdict:
         """The code for the SAME measurement, in the form this reading took.
 
         LOINC gives one code per (analyte, property, scale, specimen, method),
@@ -1889,9 +2045,12 @@ class OfflineResolver:
         if current is None:
             return UnitVerdict(code=loinc, outcome="no-signal", unit_ucum=ucum or "", axes=axes)
 
+        def matches_name(prop: str, system: str) -> bool:
+            return (systems is None or system in systems) and (not concentration or prop.endswith("Cnc"))
+
         prop_ok = (not families) or _gate_property(current) in families
         scale_ok = (not scales) or current[3] in scales
-        if prop_ok and scale_ok:
+        if prop_ok and scale_ok and matches_name(current[2], current[4]):
             return UnitVerdict(
                 code=loinc,
                 outcome="agreed",
@@ -1918,9 +2077,14 @@ class OfflineResolver:
                 if ((not families) or _gate_property(r) in families)
                 and ((not scales) or r[3] in scales)
                 and (not keep or _method_identity(r[5]) == keep)
+                and matches_name(r[2], r[4])
             ]
 
-        siblings = _matching(current[1].encode("utf-8"), same_test=True)
+        # Renin activity and direct renin concentration share a COMPONENT,
+        # but ng/mL cannot turn the activity assay into the direct assay.
+        # `keep_assay` says the printed name fixed the assay: the unit then
+        # confirms this code or conflicts with it, and picks no sibling.
+        siblings = [] if keep_assay else _matching(current[1].encode("utf-8"), same_test=True)
         same_test = bool(siblings)
         if not siblings:
             # A differential percentage and a differential count are two
@@ -1977,7 +2141,7 @@ class OfflineResolver:
                 rejected_code=loinc,
                 rejected_reason=(
                     f"{loinc} is {current[2]}/{current[3]}; the reading needs {want}, "
-                    "and no code for this analyte carries it"
+                    "and no compatible code for this analyte carries it"
                 ),
             )
         same_system = [r for r in siblings if r[4] == current[4]]
@@ -2210,7 +2374,7 @@ def unresolved_reason(resolution: Resolution) -> str:
     return resolution.rejected_reason or _REASON_SENTENCES[unresolved_kind(resolution)]
 
 
-def _loinc_challenges(timing: Timing) -> tuple[str, ...]:
+def _loinc_challenges(timing: Timing, challenge: str = "xxx challenge") -> tuple[str, ...]:
     """LOINC's challenge spellings for a printed draw, in the order to try.
 
     A timed draw with no challenge named is LOINC's own unspecified one
@@ -2226,10 +2390,56 @@ def _loinc_challenges(timing: Timing) -> tuple[str, ...]:
         return (timing.kind,)
     if timing.minutes is None:
         return ("post meal",)
-    after = "post meal" if timing.kind == "post_meal" else "post xxx challenge"
+    after = "post meal" if timing.kind == "post_meal" else f"post {challenge}"
     minutes = timing.minutes
     clocks = ([f"{minutes / 60:g}h"] if minutes >= 60 and minutes % 15 == 0 else []) + [f"{minutes}m"]
     return tuple(f"{clock} {after}" for clock in clocks)
+
+
+def _suffix_systems(kind: str, stem: str) -> frozenset[str]:
+    bare = stem
+    # A mark can sit before a measurement ending or a draw time
+    # (`Glucose, Blood* level, Blood`), so peel them in turn. Bounded: each
+    # pass removes at most one of each.
+    for _ in range(3):
+        bare = strip_report_marks(bare) or bare
+        bare = (split_measure_ending(bare) or (bare, ""))[0]
+        bare = (split_timing(bare) or (bare, None))[0]
+    bare = strip_report_marks(bare) or bare
+    # A second comma qualifier would send the suffix fallback back through
+    # resolve() for each copy.
+    if split_specimen_suffix(bare) is not None:
+        return frozenset()
+    prefix = split_specimen_prefix(bare)
+    systems = SPECIMEN_SYSTEMS[kind]
+    if prefix:
+        systems &= SPECIMEN_SYSTEMS[prefix[0]]
+    # `Glucose (Blood), Serum` and `Glucose (Whole Blood), Serum` name two
+    # different specimens.
+    _, label = split_trailing_parenthetical(bare)
+    label = _WHOLE_BLOOD.sub("blood", label.strip()).casefold()
+    return systems & SPECIMEN_SYSTEMS.get(label, systems)
+
+
+_WHOLE_BLOOD = re.compile(r"^whole\s+blood$", re.I)
+# `Blood glucose` names the whole-blood reading; `Blood urea nitrogen` is an
+# analyte's own name. Only the first conflicts with a `, Serum` suffix, so
+# the word counts as a specimen only when the stem resolves in blood.
+_LEADING_BLOOD = re.compile(r"^(?:whole\s+)?blood\s+\S", re.I)
+
+
+def _reading_name_constraints(term: str) -> tuple[frozenset[str] | None, bool]:
+    bare = strip_report_marks(term) or term
+    stem, ending = split_measure_ending(bare) or (bare, "")
+    specimen = split_specimen_suffix(stem)
+    if specimen is None and "," in stem and (timed := split_timing(stem)):
+        specimen = split_specimen_suffix(timed[0])
+    if specimen is not None:
+        kind, name = specimen
+        inner = split_measure_ending(strip_report_marks(name) or name)
+        return _suffix_systems(kind, name), ending == "concentration" or bool(inner and inner[1] == "concentration")
+    prefix = split_specimen_prefix(stem) if ending else None
+    return (SPECIMEN_SYSTEMS[prefix[0]] if prefix else None), ending == "concentration"
 
 
 def _arbitrate_by_measurement(resolver: OfflineResolver, hit: Resolution, value: str | None, unit: str | None) -> Resolution | None:
@@ -2248,8 +2458,27 @@ def _arbitrate_by_measurement(resolver: OfflineResolver, hit: Resolution, value:
     that fits nothing) stays refused, same as today -- a measurement that
     cannot decide is not evidence for either side.
     """
-    verdicts = [(code, resolver.variant_for_reading(code, value, unit)) for code in hit.ambiguous]
+    # A refusal inherited from `PCT, Serum` must not take the plateletcrit
+    # code in whole blood just because it accepts the unit `%`.
+    systems, concentration = _reading_name_constraints(hit.term)
+    # A bare `PRA` is the activity assay or the HLA reading, never direct renin.
+    activity = _PLASMA_RENIN_ACTIVITY if hit.ambiguous == _KNOWN_TIES["pra"] else ""
+    verdicts = [
+        (code, resolver.variant_for_reading(
+            code, value, unit, systems=systems, concentration=concentration, keep_assay=code == activity,
+        ))
+        for code in hit.ambiguous
+    ]
     compatible = [(code, v) for code, v in verdicts if v.outcome in ("agreed", "switched")]
+    if hit.ambiguous == _KNOWN_TIES["map"]:
+        # Both pressures have property Pres and accept either unit. Reports
+        # conventionally print arterial pressure in mmHg and ventilator
+        # pressure in cm[H2O] (#495).
+        compatible = [(code, v) for code, v in compatible if code == _MAP_BY_UNIT.get(v.unit_ucum)]
+    elif hit.ambiguous == _KNOWN_TIES["pra"]:
+        # A nominal result alone would select the HLA identifier. The bare
+        # abbreviation needs a unit to establish which test was run.
+        compatible = [(code, v) for code, v in compatible if v.unit_ucum]
     if len({v.code for _, v in compatible}) != 1:
         return None
     verdict = compatible[0][1]
@@ -2367,7 +2596,15 @@ def _resolve_reading(resolver: OfflineResolver, name: str, value: str | None, un
     hit = _settle_allergen(resolver, hit, value, unit)
     if not hit.loinc:
         return hit
-    verdict = resolver.variant_for_reading(hit.loinc, value, unit)
+    systems, concentration = _reading_name_constraints(hit.term)
+    # `Concentration` can name a fraction (inhaled oxygen) or a lab method
+    # (stool microscopy). Preserve the property constraint for count, mass,
+    # and other concentration codes.
+    concentration = concentration and hit.axes[0].endswith("Cnc")
+    keep_assay = hit.loinc == _PLASMA_RENIN_ACTIVITY and bool(_SAYS_RENIN_ACTIVITY.search(name))
+    verdict = resolver.variant_for_reading(
+        hit.loinc, value, unit, systems=systems, concentration=concentration, keep_assay=keep_assay,
+    )
 
     # `evidence` records which axes actually corroborated the answer. It is
     # built here rather than inside the verdict because only this function knows
