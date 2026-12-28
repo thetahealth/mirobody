@@ -10,6 +10,142 @@ from mirobody import standardize
 from mirobody.kernel.resolver import get_resolver, resolve_reading
 
 
+@pytest.mark.parametrize(
+    "name,value,unit,code",
+    [
+        ("ACTH", "25", "pg/mL", "2141-0"),
+        ("ACTH", "5.5", "pmol/L", "14674-6"),
+        ("Plasma ACTH", "25", "pg/mL", "2141-0"),
+        ("血浆ACTH", "25", "pg/mL", "2141-0"),
+        ("促肾上腺皮质激素", "25", "pg/mL", "2141-0"),
+        ("Adrenocorticotropin", "25", "pg/mL", "2141-0"),
+        ("Adrenocorticotrophic hormone", "25", "pg/mL", "2141-0"),
+        ("Adrenocorticotropic hormone (ACTH)", "25", "pg/mL", "2141-0"),
+        ("PAC", "100", "pg/mL", "1763-2"),
+        ("Plasma aldosterone (PAC)", "100", "pg/mL", "1763-2"),
+        ("Plasma aldosterone concentration (PAC)", "100", "pg/mL", "1763-2"),
+        ("PRA", "1.0", "ng/mL/h", "2915-7"),
+        ("PRA", "60", "%", "45153-4"),
+        ("Plasma renin activity (PRA)", "1.0", "ng/mL/h", "2915-7"),
+        ("Renin [Mass/volume] in Plasma", "1.0", "ng/mL", "35570-1"),
+        ("MAP", "90", "mmHg", "8478-0"),
+        ("MAP.", "90", "mmHg", "8478-0"),
+        ("MAP", "12", "cm[H2O]", "20056-8"),
+        ("MAP", "90 mmHg", None, "8478-0"),
+        ("MBP", "90", "mmHg", "8478-0"),
+        ("Mean arterial pressure (MAP)", "90", "mmHg", "8478-0"),
+        ("Mean blood pressure (MAP)", "90", "mmHg", "8478-0"),
+        ("Airway pressure (MAP)", "12", "mmHg", "20056-8"),
+        ("Mean airway pressure (MAP)", "12", "mmHg", "60949-5"),
+        # The full name constrains MAP and PRA in either order.
+        ("MAP (Airway pressure)", "12", "mmHg", "20056-8"),
+        ("MAP (Mean airway pressure)", "12", "mmHg", "60949-5"),
+        ("MAP (arterial)", "90", "mmHg", "8478-0"),
+        ("Aldosterone (PRA)", "100", "pg/mL", "1763-2"),
+        ("PRA (Aldosterone)", "100", "pg/mL", "1763-2"),
+    ],
+)
+def test_lab_and_pressure_abbreviations_keep_their_identity(name, value, unit, code):
+    assert resolve_reading(name, value, unit).loinc == code
+
+
+@pytest.mark.parametrize(
+    "name,codes",
+    [
+        ("MAP", ("8478-0", "20056-8")),
+        ("PRA", ("2915-7", "34960-5")),
+        ("PRA:", ("2915-7", "34960-5")),
+        ("PRA (Activity)", ("2915-7", "34960-5")),
+    ],
+)
+def test_lab_and_pressure_abbreviations_report_both_meanings_without_units(name, codes):
+    name_only = get_resolver().resolve(name)
+    for hit in (name_only, resolve_reading(name, "90"), resolve_reading(name, "positive")):
+        assert not hit.resolved
+        assert not hit.loinc
+        assert hit.reason_kind == "ambiguous"
+        assert hit.ambiguous == codes
+        assert all(code in hit.rejected_reason for code in codes)
+
+
+@pytest.mark.parametrize("unit", ["kPa", "mg/dL", "unknown unit"])
+def test_map_stays_ambiguous_when_the_unit_cannot_distinguish_pressures(unit):
+    hit = resolve_reading("MAP", "12", unit)
+    assert not hit.resolved
+    assert hit.ambiguous == ("8478-0", "20056-8")
+
+
+def test_full_names_disambiguate_renin_and_arterial_pressure():
+    resolver = get_resolver()
+    assert resolver.resolve("Plasma renin activity (PRA)").loinc == "2915-7"
+    assert resolver.resolve("Mean arterial pressure (MAP)").loinc == "8478-0"
+    assert resolver.resolve("Mean blood pressure (MAP)").loinc == "8478-0"
+    assert not resolve_reading("Plasma renin activity (PRA)", "60", "%").resolved
+
+
+@pytest.mark.parametrize(
+    "name,reason",
+    [("PRA", "ambiguous"), ("Plasma renin activity (PRA)", "unit_conflict")],
+)
+def test_mass_concentration_does_not_turn_pra_into_direct_renin(name, reason):
+    hit = resolve_reading(name, "1.0", "ng/mL")
+    assert not hit.resolved
+    assert not hit.loinc
+    assert hit.reason_kind == reason
+
+
+@pytest.mark.parametrize(
+    "name,value,unit,code",
+    [
+        ("Renin", "10", "pg/mL", "35570-1"),
+        ("肾素", "10", "pg/mL", "35570-1"),
+        ("Plasma renin", "10", "pg/mL", "35570-1"),
+        ("Renin", "20", "mIU/L", "30895-7"),
+        ("Renin", "1.0", "ng/mL/h", "2915-7"),
+    ],
+)
+def test_renin_without_the_word_activity_follows_its_unit(name, value, unit, code):
+    """Direct renin is printed under the plain name in pg/mL or mIU/L. Only
+    a name that says activity, or PRA, holds the activity code against a
+    concentration unit."""
+    assert resolve_reading(name, value, unit).loinc == code
+
+
+def test_a_name_that_says_activity_is_not_turned_into_direct_renin():
+    hit = resolve_reading("Plasma renin activity", "1.0", "ng/mL")
+    assert not hit.loinc
+    assert hit.reason_kind == "unit_conflict"
+
+
+@pytest.mark.parametrize("name", ["平均气道压(MAP)", "平均气道压（MAP）", "气道压(MAP)"])
+def test_a_chinese_airway_name_beside_map_keeps_the_airway_code(name):
+    """MAP in brackets after a name the index does not hold: the name still
+    says which pressure it is, as it does when MAP comes first."""
+    assert resolve_reading(name, "12", "cmH2O").loinc == "20056-8"
+
+
+def test_an_unknown_name_beside_map_is_not_settled_by_the_unit_alone():
+    """#495: an abbreviation is not accepted unchecked when the name beside
+    it resolves to nothing, even where the unit would pick one reading."""
+    assert not resolve_reading("Unknownthing (MAP)", "90", "mmHg").loinc
+
+
+@pytest.mark.parametrize("elapsed", ["1 hour", "1h", "1 hr", "60 min"])
+def test_acth_in_a_timed_cortisol_challenge_names_the_drug_given(elapsed):
+    assert resolve_reading(f"Cortisol {elapsed} post ACTH", "10", "ug/dL").loinc == "26528-0"
+
+
+@pytest.mark.parametrize("name", ["Aldosterone (PRA)", "PRA (Aldosterone)"])
+def test_a_named_analyte_beside_pra_is_not_traded_for_the_hla_reading(name):
+    hit = resolve_reading(name, "20", "%")
+    assert not hit.resolved
+    assert hit.loinc != "45153-4"
+
+
+def test_cortisol_challenge_without_elapsed_time_stays_uncoded():
+    assert not resolve_reading("Cortisol post ACTH", "10", "ug/dL").resolved
+
+
 def _coding(name: str, value: str, unit: str) -> standardize.Coding:
     parsed = standardize.parse_value(value, unit)
     name_key = standardize.name_key(name)

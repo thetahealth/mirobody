@@ -38,6 +38,25 @@
 
 ### Fixed
 
+- **ACTH, PAC, PRA and MAP resolve to the measurements printed on the report
+  (#495).** Short names could pick a cortisol challenge, para-aminobenzoate,
+  an HLA antibody identifier or a ventilator reading. ACTH and PAC now resolve
+  to corticotropin and aldosterone. The full name resolves plasma renin activity
+  and mean arterial pressure. Bare PRA and MAP report both candidate codes
+  when the reading lacks a distinguishing unit. To check, resolve `ACTH` with
+  `pg/mL` (2141-0) or `pmol/L` (14674-6), `PRA` with `ng/mL/h` (2915-7)
+  or `%` (45153-4), and `MAP` with `mmHg` (8478-0) or `cm[H2O]` (20056-8).
+  `PRA` with `ng/mL` stays ambiguous, and the full activity name reports
+  a unit conflict. Punctuation preserves the ambiguity rules, and qualifiers
+  such as `PRA (Activity)` that identify neither test leave the choice open.
+  The full name constrains MAP and PRA in either order: `Airway pressure (MAP)`
+  and `MAP (Airway pressure)` at `12 mmHg` resolve to 20056-8, `MAP (arterial)`
+  to 8478-0, and `Aldosterone (PRA)` keeps aldosterone (1763-2) instead of
+  letting a `%` pick the HLA reading.
+  `Adrenocorticotropin` and `Adrenocorticotrophic hormone` resolve to
+  corticotropin in `pg/mL` (2141-0). `Cortisol 1 hr post ACTH` and
+  `Cortisol 60 min post ACTH` both resolve to 26528-0.
+
 - **Everyday spellings of units are read (#498).** `x10^3/uL`, `x10e9/L`,
   `thou/uL`, `K/cumm`, `Mg/dL`, `Mmol/L`, `mg/dl.`, `Kg`, `kgs`, `lbs.`, `Cm`,
   `KG/M2`, `mmHG`, `beats per minute`, `BPM`, `mL/min per 1.73 m2`,

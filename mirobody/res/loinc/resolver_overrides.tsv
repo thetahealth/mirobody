@@ -36,6 +36,25 @@
 # rather than shipping.
 
 # ══ English ═══════════════════════════════════════════════════════════════
+# ACTH appears in cortisol challenge names as the drug given, and PAC
+# answered para-aminobenzoate. Neither code measures the hormone printed
+# on the report. The whole MAP phrase is an index key for supine pressure,
+# so it needs its own row before the name/abbreviation split (#495).
+ACTH	Corticotropin [Mass/volume] in Plasma
+Plasma ACTH	Corticotropin [Mass/volume] in Plasma
+血浆ACTH	Corticotropin [Mass/volume] in Plasma
+Adrenocorticotropic hormone	Corticotropin [Mass/volume] in Plasma
+Adrenocorticotropin	Corticotropin [Mass/volume] in Plasma
+Adrenocorticotrophic hormone	Corticotropin [Mass/volume] in Plasma
+促肾上腺皮质激素	Corticotropin [Mass/volume] in Plasma
+PAC	Aldosterone [Mass/volume] in Serum or Plasma
+Plasma aldosterone concentration	Aldosterone [Mass/volume] in Serum or Plasma
+MBP	Mean blood pressure
+Mean arterial pressure	Mean blood pressure
+Mean arterial pressure (MAP)	Mean blood pressure
+# The pressure unit alone sends this ventilator reading to mean blood pressure (#495).
+Airway pressure (MAP)	Airway pressure --at mean expiratory flow on ventilator
+
 # ── category-only terms ---------------------------------------------------
 # These names describe a family, specimen or treatment rather than one
 # observation. The lexical index can still find a narrow assay whose name
