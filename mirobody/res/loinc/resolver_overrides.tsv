@@ -657,6 +657,12 @@ ache	!condition
 平均血小板体积	MPV
 血小板平均体积	MPV
 超敏C反应蛋白	hs-CRP
+# The spelled-out labels fell back to ordinary CRP or went unresolved (#496).
+High-sensitivity CRP	C reactive protein [Mass/volume] in Serum or Plasma by High sensitivity method
+High sensitivity CRP	C reactive protein [Mass/volume] in Serum or Plasma by High sensitivity method
+High-sensitivity C-reactive protein	C reactive protein [Mass/volume] in Serum or Plasma by High sensitivity method
+High sensitivity C-reactive protein	C reactive protein [Mass/volume] in Serum or Plasma by High sensitivity method
+C-reactive protein, high sensitivity	C reactive protein [Mass/volume] in Serum or Plasma by High sensitivity method
 
 # ══ Printed on the page, not a reading of the person ═════════════════════
 # A report's header and column titles, an identifier, a scanner's setting, a
@@ -1027,6 +1033,9 @@ HDLコレステロール	HDL-C
 血清鉄	Iron
 鉄	Iron
 フェリチン	Ferritin
+# Neither Japanese fibrinogen spelling resolved (#496).
+フィブリノゲン	Fibrinogen [Mass/volume] in Platelet poor plasma by Coagulation assay
+フィブリノーゲン	Fibrinogen [Mass/volume] in Platelet poor plasma by Coagulation assay
 
 # HRV is heart rate variability. It is also the abbreviation for human
 # rhinovirus, and the index preferred that reading: `HRV` answered 40991-2
@@ -1050,10 +1059,27 @@ HRV SDNN	Heart rate variability SDNN
 # (凝血四项/血凝常规 print PT/APTT/TT/FIB together); the bare word answered
 # 76615-4, lysosomal acid lipase measured on cultured fibroblasts, sharing
 # "FIB" with no overlap in meaning at all. Targets the Clauss (clotting)
-# assay, the routine method a coagulation panel reports, in Platelet poor
-# plasma -- not `Fibrinogen` alone, which the commonness prior resolves to
-# 97016-0, a CALCULATED Blood value, a different row for the same analyte.
+# assay in platelet poor plasma, the routine method a coagulation panel
+# reports. Bare `Fibrinogen` and the Chinese spellings below reached 97016-0, a
+# calculated blood value, and split the series from FIB (#496).
 FIB	Fibrinogen [Mass/volume] in Platelet poor plasma by Coagulation assay
+Fibrinogen	Fibrinogen [Mass/volume] in Platelet poor plasma by Coagulation assay
+纤维蛋白原	Fibrinogen [Mass/volume] in Platelet poor plasma by Coagulation assay
+纖維蛋白原	Fibrinogen [Mass/volume] in Platelet poor plasma by Coagulation assay
+# Without explicit overrides, stripping the method in parentheses sends these reports to 3255-7.
+Fibrinogen (calculated)	Fibrinogen [Mass/volume] in Blood by calculation
+Fibrinogen (by calculation)	Fibrinogen [Mass/volume] in Blood by calculation
+Fibrinogen (PT-derived)	Fibrinogen [Mass/volume] in Blood by calculation
+Fibrinogen (PT derived)	Fibrinogen [Mass/volume] in Blood by calculation
+Fibrinogen (derived)	Fibrinogen [Mass/volume] in Blood by calculation
+Derived fibrinogen	Fibrinogen [Mass/volume] in Blood by calculation
+Calculated fibrinogen	Fibrinogen [Mass/volume] in Blood by calculation
+纤维蛋白原（计算）	Fibrinogen [Mass/volume] in Blood by calculation
+纤维蛋白原(计算)	Fibrinogen [Mass/volume] in Blood by calculation
+纤维蛋白原（计算值）	Fibrinogen [Mass/volume] in Blood by calculation
+纤维蛋白原(计算值)	Fibrinogen [Mass/volume] in Blood by calculation
+纖維蛋白原（計算）	Fibrinogen [Mass/volume] in Blood by calculation
+纖維蛋白原(計算)	Fibrinogen [Mass/volume] in Blood by calculation
 # `D-D`: the same panel's own abbreviation for D-dimer (`D-二聚体`, which
 # already resolves). Chinese reports write both `D-D` and `D-二聚体`; `D-D`
 # alone had no alias. Targets the exact LCN, not `D-dimer`: that redirect's
@@ -2209,7 +2235,7 @@ HP Ab	Helicobacter pylori Ab [Presence] in Serum
 幽门螺杆菌抗体	Helicobacter pylori Ab [Presence] in Serum
 血清淀粉酶	Amylase [Enzymatic activity/volume] in Serum or Plasma
 血清胆固醇	Cholesterol [Mass/volume] in Serum or Plasma
-凝血因子Ⅰ	Fibrinogen [Mass/volume] in Blood by calculation
+凝血因子Ⅰ	Fibrinogen [Mass/volume] in Platelet poor plasma by Coagulation assay
 游离三碘甲腺原氨酸	Triiodothyronine (T3) Free [Mass/volume] in Serum or Plasma
 游离四碘甲腺原氨酸	Thyroxine (T4) free [Mass/volume] in Serum or Plasma
 hs-cTnI（超敏）	Troponin I.cardiac [Mass/volume] in Serum or Plasma by High sensitivity method

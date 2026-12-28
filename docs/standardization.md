@@ -380,7 +380,7 @@ Standardization here is not a lookup table but a complete terminology-normalizat
   usage picks different words, and folding `血紅素` yields the HbA1c code. Those
   terms are curated under their Traditional spelling, and a curated row always
   beats a fold.
-- **Units** normalized against 345 UCUM units over 60 PROPERTY families,
+- **Units** normalized against 346 UCUM units over 60 PROPERTY families,
   with dimensional analysis, a molar-mass bridge keyed by analyte (166 of
   them, reached from 4,156 LOINC codes), and an
   explicit refusal for `%` vs `10*9/L`. A unit is read as UCUM writes it: an

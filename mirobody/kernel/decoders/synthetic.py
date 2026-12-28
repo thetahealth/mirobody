@@ -47,10 +47,10 @@ def _garmin(rng: random.Random, d: date, tz: str) -> list[tuple[str, dict]]:
     day_start_s = day_start_ms // MS
     steps = int(rng.gauss(8000, 2500))
     rhr = int(rng.gauss(58, 5))
-    hr_samples = [
-        {"timestampOffsetInSeconds": off, "heartRateInBeatsPerMinute": max(45, int(rng.gauss(rhr + 15, 12)))}
+    hr_samples = {
+        str(off): max(45, int(rng.gauss(rhr + 15, 12)))
         for off in range(0, 86400, 900)
-    ]
+    }
     sleep_start = day_start_s - 3600 * 1  # 23:00 the evening before
     asleep = int(rng.gauss(7 * 3600, 2400))
     awake = int(abs(rng.gauss(1500, 600)))

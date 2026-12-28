@@ -2274,6 +2274,7 @@ C 肽（基线）	!ambiguous
 C 肽（糖负荷后 2 小时）	!unknown
 C 肽（给予葡萄糖后 1 小时）	!unknown
 C-Pep	1986-9
+C-reactive protein, high sensitivity	30522-7
 C3 肾炎因子	!unknown
 C4 肾炎因子	!unknown
 CA	17861-6
@@ -2477,6 +2478,7 @@ Calcium.ionized [Moles/volume] in Serum or Plasma by Ion-selective membrane elec
 Calcium.ionized [Moles/volume] in Venous blood	41645-3
 Calcium.ionized/Calcium.total corrected for albumin in Blood	49936-8
 Calcium/Creatinine [Mass Ratio] in Urine	9321-1
+Calculated fibrinogen	97016-0
 Calculus analysis [Interpretation] in Stone	14638-1
 California Walnut IgE Ab [Units/volume] in Serum	6274-5
 California Walnut Pollen IgE Ab [Presence] in Serum by Radioallergosorbent test (RAST)	102651-7
@@ -3181,6 +3183,7 @@ Delta表面诱导型凝血过程	96267-0
 Deoxycholate [Moles/volume] in Serum or Plasma	30520-1
 Deoxyhemoglobin/Hemoglobin.total in Venous blood	19227-8
 Depth	!not_reading
+Derived fibrinogen	97016-0
 Desethylamiodarone [Mass/volume] in Serum or Plasma	6774-4
 Desipramine [Mass/volume] in Urine	3534-5
 Desipramine [Presence] in Urine by Confirmatory method	61412-3
@@ -3616,6 +3619,12 @@ Fibrin D-dimer [Mass/volume] in Platelet poor plasma by Immunoassay.DDU	48058-2
 Fibrin D-dimer [Mass/volume] in Platelet poor plasma by Immunoassay.FEU	48067-3
 Fibrin D-dimer [Presence] in Platelet poor plasma	15179-5
 Fibrin+Fibrinogen fragments [Mass/volume] in Platelet poor plasma	30226-5
+Fibrinogen	3255-7
+Fibrinogen (PT derived)	97016-0
+Fibrinogen (PT-derived)	97016-0
+Fibrinogen (by calculation)	97016-0
+Fibrinogen (calculated)	97016-0
+Fibrinogen (derived)	97016-0
 Fibrinogen [Mass/volume] in Platelet poor plasma by Coagulation assay	3255-7
 Fibrinogen [Presence] in Platelet poor plasma	16859-1
 Fibronectin.fetal [Presence] in Specimen	48039-2
@@ -4539,7 +4548,11 @@ Heterophile Ab [Titer] in Serum by Agglutination	6424-6
 Heterophile Ab [Units/volume] in Serum	11610-3
 Hexadecenoate (C16:1w9) [Moles/volume] in Serum or Plasma	35155-1
 Hexanoylcarnitine (C6) [Moles/volume] in Serum or Plasma	30358-6
+High sensitivity C-reactive protein	30522-7
+High sensitivity CRP	30522-7
 High-Density Lipoprotein	2085-9
+High-sensitivity C-reactive protein	30522-7
+High-sensitivity CRP	30522-7
 Histamine H1 receptor antagonist [Presence] in Urine by Confirmatory method	18335-0
 Histamine [Moles/volume] in Blood	46436-2
 Histamine [Moles/volume] in Serum or Plasma	34316-0
@@ -9885,6 +9898,8 @@ wrist temperature	61008-9
 チロトロピン	3016-3
 ナトリウム	2951-2
 ビタミンD	1989-3
+フィブリノゲン	3255-7
+フィブリノーゲン	3255-7
 フェリチン	20567-4
 ヘマトクリット	4544-3
 ヘモグロビン	718-7
@@ -13240,7 +13255,7 @@ wrist temperature	61008-9
 凝血因子 XIII 活性	27815-0
 凝血因子 XIII 活性实测/正常比值	!unknown
 凝血因子 XIII 血凝块溶解试验	!unknown
-凝血因子Ⅰ	97016-0
+凝血因子Ⅰ	3255-7
 凝血因子抑制剂	13591-3
 凝血实测/正常比值（PIVKA 敏感型）	!unknown
 凝血指数	66760-0
@@ -30601,9 +30616,11 @@ wrist temperature	61008-9
 纖維攝入組套	81057-2
 纖維蛋白	71427-9
 纖維蛋白二聚體	71427-9
-纖維蛋白原	97016-0
+纖維蛋白原	3255-7
+纖維蛋白原(計算)	97016-0
 纖維蛋白原片段	27990-1
 纖維蛋白原組套	!unknown
+纖維蛋白原（計算）	97016-0
 纖維蛋白單體	3250-8
 纖維蛋白形成速率	96694-5
 纖維蛋白條索	32778-3
@@ -30835,13 +30852,17 @@ wrist temperature	61008-9
 纤维蛋白+纤维蛋白原片段	30226-5
 纤维蛋白二聚体	71427-9
 纤维蛋白单体	3250-8
-纤维蛋白原	97016-0
+纤维蛋白原	3255-7
+纤维蛋白原(计算)	97016-0
+纤维蛋白原(计算值)	97016-0
 纤维蛋白原抗原	!unknown
 纤维蛋白原抗原/纤维蛋白原比值	!unknown
 纤维蛋白原片段	27990-1
 纤维蛋白原片段抗原	!unknown
 纤维蛋白原组套	!unknown
-纤维蛋白原（FIB）	97016-0
+纤维蛋白原（FIB）	3255-7
+纤维蛋白原（计算值）	97016-0
+纤维蛋白原（计算）	97016-0
 纤维蛋白形成速率	96694-5
 纤维蛋白条索	32778-3
 纤维蛋白片段	3249-0

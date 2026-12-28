@@ -132,17 +132,33 @@ _SPELLING_REPAIRS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"(?<=[A-Za-z/])1$"), "L"),
     # `mlU/ml`, `μlU/mL`: a lower-case l typed for the capital I of IU.
     (re.compile(r"^([mu])lU"), r"\1IU"),
-    # `X10^9/L`: a capital X for the multiplication sign.
-    (re.compile(r"^X(?=10)"), "x"),
+    # `x10^3/uL`, `×10^3/μL`, `X10e9/L`, `x1000/uL`: the multiplication sign
+    # printed in front of a count unit (`×` is `x` by now).
+    (re.compile(r"^[xX](?=10)"), ""),
     # `E+9/L`: the exponent printed without its base.
     (re.compile(r"^E\+?(?=\d)"), "10^"),
+    # `1000/uL` is the count unit 10^3/uL. Not an alias: `parse_value_unit` reads
+    # `1000 /uL` as a count of 1000 per microlitre, and goes on doing so.
+    (re.compile(r"^1000(?=/u[Ll]$)"), "10^3"),
+    # `mg/dl.`, `lbs.`: a full stop behind the unit. Two characters must come
+    # before it, so `D.` and `S.` are not read as diopter and second.
+    (re.compile(r"(?<=[A-Za-z0-9]{2})\.$"), ""),
+    # `beats per minute`, `mL/min per 1.73 m2`, `ng/mL/hour`, `cm/second`.
+    (re.compile(r"per"), "/"),
+    (re.compile(r"(?<=/)minute$"), "min"),
+    (re.compile(r"(?<=/)hour$"), "h"),
+    (re.compile(r"(?<=/)second$"), "s"),
+    # `mg/g Cr`, `mg/mmolCre`: the ratio names its creatinine denominator.
+    (re.compile(r"(?:(?<=/g)|(?<=/mg)|(?<=/mmol))Cre?$"), ""),
 )
 
 
 def _repair_spelling(cleaned: str) -> str | None:
+    repaired = cleaned
     for pattern, replacement in _SPELLING_REPAIRS:
-        repaired = pattern.sub(replacement, cleaned, count=1)
-        if repaired != cleaned:
+        # Repairs add up: `beats per minute` needs two of them.
+        repaired, changed = pattern.subn(replacement, repaired, count=1)
+        if changed:
             hit = _resolve_strict(repaired)
             if hit is not None:
                 return hit
