@@ -150,6 +150,21 @@
   `mirobody/tests/test_printed_commas.py` that tracked the difference are
   gone. Contributed by @arun-khatua (#474).
 
+- **A question about heart rate no longer brings back uric acid.**
+  `query_health_indicators(keywords=["heart rate"])` matched a word anywhere
+  in a name's letters, and `Urate` holds "rate". So did `carbohydrates`; and
+  "AST" found `FastingBloodGlucose`, 体重 ("body") hepatitis B antibodies, and
+  "ratio" every sleep duration. Such a name could take one of the 12 places,
+  or keep the code lookup from running at all. A keyword's word now matches
+  where a word of the name starts (`temp` in `bodyTemperature`), where a
+  longer one ends if it has five letters or more (`albumin` in
+  `Microalbumin`), or as an abbreviation behind one or two capitals (`BP` in
+  `SBP`), and a number from its first digit (25 is not in `CA125`). Chinese
+  words match as before. A name written in lower case with no break, such as
+  `dailysteps`, is now found by its first word, or by a last word of five
+  letters or more; no name in the catalogue is written that way. How to tell:
+  `mirobody/tests/test_keyword_recall.py` (2026-12-28).
+
 ## 1.6.6
 
 ### Breaking
