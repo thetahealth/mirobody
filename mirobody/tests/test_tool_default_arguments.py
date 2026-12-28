@@ -12,6 +12,10 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
+
+pytest.importorskip("mcp")
+
 from mirobody.mcp import tool as mcp_tool
 
 
