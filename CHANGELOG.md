@@ -38,6 +38,22 @@
 
 ### Fixed
 
+- **Common lab report labels now resolve to LOINC (#497).** Labels such as
+  `Creatinine, Serum`, `Hemoglobin level`, `White cell count`, and `IgG`
+  previously returned no code. The resolver now reads comma-separated
+  specimens and terminal measurement words, and recognizes additional lipid,
+  bilirubin, immunoglobulin, and random glucose spellings. `Random glucose`
+  resolves to untimed blood glucose (`2339-0`), and `Random plasma glucose`
+  resolves to untimed serum or plasma glucose (`2345-7`). To reproduce, run
+  `resolve("Creatinine, Serum").loinc` and check for `2160-0`. Timing and
+  units now preserve the printed specimen and concentration constraints, and
+  labels with conflicting or repeated specimens stay unresolved. For example,
+  `Glucose (Blood), Serum` stays unresolved, and both word orders of
+  `Neutrophils, Blood concentration` report a unit conflict with `%`.
+  `Inhaled oxygen concentration` with `%` and stool parasite tests using
+  concentration keep their codes. `IgG (Serum)` resolves to `2465-3`, and
+  `Creatinine, ſerum` resolves to the same code as `Creatinine, Serum`.
+
 - **ACTH, PAC, PRA and MAP resolve to the measurements printed on the report
   (#495).** Short names could pick a cortisol challenge, para-aminobenzoate,
   an HLA antibody identifier or a ventilator reading. ACTH and PAC now resolve
