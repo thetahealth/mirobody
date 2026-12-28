@@ -1,5 +1,32 @@
 ## Unreleased
 
+### Security
+
+- **An OAuth client's redirect URI could run script in this origin.**
+  `/oauth/register` answers anyone and stored each `redirect_uris` entry as
+  given, and `/oauth/authorize` only compared the request's `redirect_uri`
+  with what was stored. A client registered with
+  `javascript:alert(document.domain)//` could send a person a genuine
+  authorization link; once they signed in at `/mcplogin`, the server answered
+  `location: javascript:…//?code=…`, the web client assigned it to
+  `window.location.href`, and the script ran in this origin, where it could
+  read the session token from localStorage. Registration now refuses, with
+  RFC 7591's `invalid_redirect_uri`, a URI that is not https, http to a
+  loopback host, or an app's own scheme, or that carries a fragment;
+  `javascript:`, `data:`, `vbscript:`, `file:`, `blob:` and `about:` are
+  refused by name, and Cursor's `cursor://` fallback still registers. Plain
+  http to any other host is refused too, which is the MCP authorization
+  spec's "localhost or HTTPS": a client that registered `http://lan-host/cb`
+  must use https or a loopback address. `/oauth/authorize` applies the same
+  rule to clients stored earlier, so a store that already holds such a client
+  needs no clean-up. The bundled web client checks the scheme as well before
+  it follows a location, and goes to the data page instead. How to tell:
+  registering
+  `{"redirect_uris": ["javascript:alert(1)//"]}` answers 400
+  `invalid_redirect_uri` (it answered 201), and
+  `mirobody/tests/test_oauth_redirect_uris.py` checks both steps. Reported by
+  Ugur Celik.
+
 ### Changed
 
 - **A `DASHSCOPE_API_KEY` reads documents with `qwen4-35b-a3b` (was
