@@ -65,13 +65,13 @@ def _build_pool() -> AsyncConnectionPool:
     comma-joined value must stay space-free.
     """
     from mirobody.kernel.infra.config import global_config
+    from mirobody.kernel.infra.config.postgresql import checked_pool
 
     pg = global_config().get_postgresql()
-    return AsyncConnectionPool(
+    return checked_pool(
         f"host={pg.host} port={pg.port} dbname={pg.database}",
         min_size=1,
         max_size=max(pg.maxconn // 2, 2),
-        open=False,
         # Fail FAST rather than at the pool's 30s default. Measured against an
         # unreachable database: the first chat turn stalled the full 30 seconds
         # before degrading. Memory is a nice-to-have on any single turn, so a
