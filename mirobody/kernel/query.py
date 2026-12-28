@@ -10,9 +10,10 @@ read through the same tool: same table, same series, coded on ICPC-3 instead
 of LOINC. Medications are a different data class with a different grammar and
 their own tool: :mod:`mirobody.kernel.meds`.
 
-Five parameters, each one a decision only the question can make: what to
-read (``keywords`` or ``indicators``), when (``start``/``end``), and in what
-shape (``view``). The rest is decided by the system, not the model. Whose
+Each parameter is a decision only the question can make: what to read
+(``keywords`` or ``indicators``), when (``start``/``end``), in what shape
+(``view``), and which rows it asks about (``value_min``/``value_max``,
+``flagged_only``). The rest is decided by the system, not the model. Whose
 record is the call's authentication, one person per call. How many rows is
 this tool's budget (:data:`ROW_CAP`). Which values a statistic counts is the
 write side's election (see ``collect/query.py::stats``). A baseline is
@@ -641,6 +642,11 @@ ROW_CAP = 50
 #: evaluation asked for is never cut, and a year is.
 BUCKET_CAP = 92
 
+#: Views whose rows are single readings, each carrying the ``flag`` that
+#: ``flagged_only`` keeps rows by. A bucket, a statistic or a trend combines
+#: readings that may each have been printed with a range of their own.
+FLAG_VIEWS = ("raw", "latest")
+
 TOOL_NAME = "query_health_indicators"
 
 #: How "the last N days" maps onto an inclusive `start`, quoted in the `start`
@@ -655,8 +661,9 @@ LAST_N_DAYS_EXAMPLE = (
     "days are start=2026-03-04 (2026-03-03 would read 8 days)."
 )
 
-#: The one schema both the chat tool and the MCP tool publish. Flat, five
-#: parameters, every one applicable to every call. `view` is one enum rather
+#: The one schema both the chat tool and the MCP tool publish. Flat, and a
+#: row filter given to a view it does not reach is answered and said, never
+#: refused (`band_unapplied`, `flag_unapplied`). `view` is one enum rather
 #: than `resolution` × `aggregate`: two of those eighteen cells were refused,
 #: `limit` applied to one of them, and the prompt spent two paragraphs teaching
 #: which was which.
@@ -668,7 +675,7 @@ TOOL_SCHEMA: dict[str, object] = {
             "type": "array",
             "items": {"type": "string"},
             "maxItems": 20,
-            "description": "Free-text terms to match against the person's catalogue, any language (e.g. [\"blood pressure\", \"血压\"], or a symptom: [\"headache\"] also finds an entry written 头疼). Use when you do not know the exact indicator names. Omit both keywords and indicators to get the catalogue.",
+            "description": "Free-text terms to match against the person's catalogue, any language (e.g. [\"blood pressure\", \"血压\"], or a symptom: [\"headache\"] also finds an entry written 头疼). Use when you do not know the exact indicator names. Omit both keywords and indicators to get the catalogue (or, with flagged_only, the whole record).",
         },
         "indicators": {
             "type": "array",
@@ -705,6 +712,15 @@ TOOL_SCHEMA: dict[str, object] = {
             "type": "number",
             "description": "With view=stats: count the readings at or below this value; combine "
                            "with value_min for a band.",
+        },
+        "flagged_only": {
+            "type": "boolean",
+            "default": False,
+            "description": "With view=latest or view=raw: keep only the readings outside the reference "
+                           "range printed with them (flag is high or low). Omit keywords and "
+                           "indicators to check the whole record in one call: 'which of my results "
+                           "are out of range' is view=latest with flagged_only=true, and view=raw "
+                           "adds the earlier ones. Other views ignore it.",
         },
         "view": {
             "type": "string",
@@ -743,10 +759,28 @@ class QueryRequest:
     #: does not do (PHIA's objective set, 2026-10-28).
     value_min: float | None = None
     value_max: float | None = None
+    #: Only the readings outside their own printed range. Left to the model,
+    #: "which of my results are out of range" was a catalogue, then every
+    #: name back in one call, then a table filtered by eye, and a small model
+    #: listed a reading that sat inside its range (#480).
+    flagged_only: bool = False
+
+    @property
+    def flagged(self) -> bool:
+        """``flagged_only`` on a view whose rows carry a flag."""
+        return self.flagged_only and self.view in FLAG_VIEWS
+
+    @property
+    def flag_unapplied(self) -> bool:
+        """``flagged_only`` on a view that combines readings: answered as
+        asked, and said, as `band_unapplied` is."""
+        return self.flagged_only and not self.flagged
 
     @property
     def method(self) -> str:
-        if self.selection.kind == "catalog":
+        # The flag selects rows by itself, so it needs no names: the flagged
+        # readings of a whole record are a table, not a list to choose from.
+        if self.selection.kind == "catalog" and not self.flagged:
             return "catalog"
         return DISPATCH[self.view]
 
@@ -754,7 +788,7 @@ class QueryRequest:
     def view_unapplied(self) -> bool:
         """A view was named with nothing selected: the catalogue answers, and
         the caller should say the view waits for the names it lists."""
-        return self.selection.kind == "catalog" and self.view != "raw"
+        return self.method == "catalog" and self.view != "raw"
 
     @property
     def banded(self) -> bool:
@@ -860,10 +894,19 @@ def reject_bounds(args: Mapping[str, object]) -> list[Rejection]:
     return out
 
 
+def _as_bool(value: object) -> bool | None:
+    """A yes/no argument as a bool: False when absent, None when it is
+    neither. ``"true"`` counts, a form models and MCP clients write; read by
+    truthiness instead, ``"false"`` would have turned the filter on."""
+    if value in (None, ""):
+        return False
+    return {"true": True, "false": False}.get(str(value).strip().lower())
+
+
 def validate_request(args: Mapping[str, object]) -> tuple[Rejection, ...]:
     """Everything wrong with the raw arguments, in a stable order. Empty
     means :func:`parse_request` will succeed. Checks the enums, the selection
-    rule, the dates and the value band.
+    rule, the dates, the value band and the flag filter.
 
     A view with no selection is not refused: it is a catalogue call
     (:attr:`QueryRequest.view_unapplied`). Refused, MiniCPM5-2B opened with
@@ -878,6 +921,8 @@ def validate_request(args: Mapping[str, object]) -> tuple[Rejection, ...]:
         out.append(Rejection("keywords+indicators", "give keywords or indicators — not both"))
     out.extend(reject_dates(args, subday_views=SUBDAY_VIEWS, default_view="raw"))
     out.extend(reject_bounds(args))
+    if _as_bool(args.get("flagged_only")) is None:
+        out.append(Rejection("flagged_only", "must be true or false"))
     return tuple(out)
 
 
@@ -898,6 +943,7 @@ def parse_request(args: Mapping[str, object]) -> QueryRequest:
         view=str(args.get("view") or "raw"),
         value_min=_as_float(args.get("value_min")),
         value_max=_as_float(args.get("value_max")),
+        flagged_only=bool(_as_bool(args.get("flagged_only"))),
     )
 
 
@@ -914,7 +960,11 @@ class HealthQuery(Protocol):
     authority: the same numbers a dashboard shows, by construction; raw
     rows are newest first; buckets are the newest ``limit`` per series,
     oldest first; both carry ``total`` per series so a cut can say so;
-    ``latest`` is the most recent value *inside the window*. ``ranges_differ``
+    ``latest`` is the most recent value *inside the window*. With
+    ``flagged_only`` both of those keep only rows with a ``flag``, before any
+    limit or ``total``, and an empty ``sel`` is the whole record; ``latest``
+    still picks the most recent value first, so a series back in range is
+    absent rather than answered by an older reading. ``ranges_differ``
     says per series id whether its readings in the window print more than one
     reference range: the tool layer merges it into ``trend_rows``, which has
     no database to ask, so an implementation without it broke every trend."""
@@ -922,11 +972,12 @@ class HealthQuery(Protocol):
     def tz(self, subject_id: str) -> str: ...
     def on_read(self, subject_id: str) -> None: ...
     def catalog(self, subject_id: str, window: Window | None) -> Rows: ...
-    def readings(self, subject_id: str, sel: Selection, window: Window, *, limit: int) -> Rows: ...
+    def readings(self, subject_id: str, sel: Selection, window: Window, *, limit: int,
+                 flagged_only: bool = False) -> Rows: ...
     def buckets(self, subject_id: str, sel: Selection, window: Window, *, resolution: str, limit: int) -> Rows: ...
     def stats(self, subject_id: str, sel: Selection, window: Window, *,
               value_min: float | None = None, value_max: float | None = None) -> Rows: ...
-    def latest(self, subject_id: str, sel: Selection, window: Window) -> Rows: ...
+    def latest(self, subject_id: str, sel: Selection, window: Window, *, flagged_only: bool = False) -> Rows: ...
     def ranges_differ(self, subject_id: str, sel: Selection, window: Window) -> dict[str, bool]: ...
 
 
@@ -934,6 +985,7 @@ __all__ = [
     "BUCKETS",
     "BUCKET_CAP",
     "DISPATCH",
+    "FLAG_VIEWS",
     "HealthQuery",
     "LAST_N_DAYS_EXAMPLE",
     "QueryRequest",

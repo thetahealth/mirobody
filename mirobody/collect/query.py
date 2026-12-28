@@ -199,6 +199,18 @@ _STAT_BAND = (
 _STAT_MEDIAN = "PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY value_std)"
 _STAT_STDDEV = "STDDEV_SAMP(value_std)"
 
+#: Whether `_flag_of` gives a row a flag, in SQL, branch for branch: the
+#: stored value against its own stored range where both are numbers, else the
+#: flag that was printed. SQL, because a raw answer keeps `query.ROW_CAP` rows
+#: per series: filtered after that cut, a series whose newest 50 readings are
+#: in range answered that it had never been out of it. One set of rows runs
+#: through both rules in `test_postgres_regressions.py`.
+_FLAGGED = (
+    "(CASE WHEN o.value_num IS NULL OR o.comparator <> '' OR (o.ref_low IS NULL AND o.ref_high IS NULL)"
+    " THEN o.flag_text <> ''"
+    " ELSE COALESCE(o.value_num > o.ref_high, false) OR COALESCE(o.value_num < o.ref_low, false) END)"
+)
+
 # Propagate the evidence status of the rows actually used by each result:
 # an out-of-window or unelected reading must not taint an unrelated answer.
 _UNVERIFIED_ROW = f"o.modality = '{MODALITY_UNVERIFIED}' AS unverified"
@@ -352,8 +364,8 @@ class PostgresHealthQuery:
     stays possible, and `HealthIndicatorsService` awaits whatever it gets back.
 
     `reported=False` leaves out what the person reported. The kind filter sits
-    where a series is FOUND (the catalogue, `_by_names`, `_labels`), so no
-    later statement can receive one.
+    where a series is FOUND (the catalogue, `_by_names`, `_labels`,
+    `_with_a_flag`), so no later statement can receive one.
     """
 
     def __init__(self, *, reported: bool = True) -> None:
@@ -616,7 +628,7 @@ class PostgresHealthQuery:
         return [_catalog_row(r, unit_of.get(r["series_id"])) for r in rows]
 
     async def readings(
-        self, subject_id: str, sel: query.Selection, window: query.Window, *, limit: int
+        self, subject_id: str, sel: query.Selection, window: query.Window, *, limit: int, flagged_only: bool = False
     ) -> list[dict]:
         """Individual readings, newest first, capped per series. `total` per
         series comes from the same statement. `file_key` is the handle back
@@ -625,15 +637,18 @@ class PostgresHealthQuery:
         `raw` is one of `query.SUBDAY_VIEWS`, so `window` may carry a local
         date-time bound: `_subday_window_clause` keeps `_window_clause`'s
         day filter for every bound and narrows further, by each row's own
-        local wall clock, only when one does (#303)."""
-        names = await self._resolve(subject_id, sel, window)
+        local wall clock, only when one does (#303).
+
+        `flagged_only` keeps the rows `_flag_of` flags, before the cap and
+        `total`, so both count flagged readings."""
+        names = await self._resolve(subject_id, sel, window, flagged_only=flagged_only)
         if not names:
             return []
         params: dict[str, Any] = {
             "uid": str(subject_id), "names": names, "limit": max(1, int(limit)),
             "reported": REPORTED_KINDS,
         }
-        where = _subday_window_clause(params, window)
+        where = _subday_window_clause(params, window) + (f" AND {_FLAGGED}" if flagged_only else "")
         rows = await execute_query(
             f"""
             SELECT * FROM (
@@ -778,13 +793,18 @@ class PostgresHealthQuery:
         return {str(r["series_id"]): _ranges_differ(r.get("ref_variants") or [], unit_of.get(str(r["series_id"])))
                 for r in rows}
 
-    async def latest(self, subject_id: str, sel: query.Selection, window: query.Window) -> list[dict]:
+    async def latest(self, subject_id: str, sel: query.Selection, window: query.Window, *,
+                     flagged_only: bool = False) -> list[dict]:
         """The most recent value per series INSIDE the window: the newest
         local day first, and that day's elected reading where it has one.
         Election only ranks readings of the same day; ranked first across
         days, an elected value from last month beat an unelected one from
-        today, which `stats()` called the last."""
-        names = await self._resolve(subject_id, sel, window)
+        today, which `stats()` called the last.
+
+        `flagged_only` drops the series whose most recent value has no flag.
+        Applied to the readings instead, it would answer "what is out of
+        range now" with last year's cholesterol, back in range since."""
+        names = await self._resolve(subject_id, sel, window, flagged_only=flagged_only)
         if not names:
             return []
         params: dict[str, Any] = {"uid": str(subject_id), "names": names, "reported": REPORTED_KINDS}
@@ -807,18 +827,33 @@ class PostgresHealthQuery:
             log_sql=False,
         ) or []
         unit_of = await self.series_units(subject_id, names)
-        return [_latest_row(r, unit_of.get(r["series_id"])) for r in rows]
+        out = [_latest_row(r, unit_of.get(r["series_id"])) for r in rows]
+        return [row for row in out if row["flag"]] if flagged_only else out
 
     # --- helpers -------------------------------------------------------------
 
-    async def _resolve(self, subject_id: str, sel: query.Selection, window: query.Window | None) -> list[str]:
+    async def _resolve(self, subject_id: str, sel: query.Selection, window: query.Window | None, *,
+                       flagged_only: bool = False) -> list[str]:
         """A `Selection` to the series ids this person HAS. Never the global
-        vocabulary: "do I have HbA1c" is about this person's record."""
+        vocabulary: "do I have HbA1c" is about this person's record. Nothing
+        selected is no series, or with `flagged_only` every one that has a
+        flagged reading in `window`."""
         if sel.indicators:
             return await self._by_names(subject_id, list(sel.indicators))
         if sel.keywords:
             return await self._by_keywords(subject_id, sel.keywords, window)
-        return []
+        return await self._with_a_flag(subject_id, window) if flagged_only else []
+
+    async def _with_a_flag(self, subject_id: str, window: query.Window | None) -> list[str]:
+        """The series of the whole record holding a flagged reading in `window`."""
+        params: dict[str, Any] = {"uid": str(subject_id)}
+        where = self._kinds(params) + _window_clause(params, window)
+        rows = await execute_query(
+            f"SELECT DISTINCT o.series_id FROM v_observation o WHERE o.user_id = :uid AND {_FLAGGED} {where}",
+            params,
+            log_sql=False,
+        ) or []
+        return sorted(str(r["series_id"]) for r in rows)
 
     async def _by_names(self, subject_id: str, names: list[str]) -> list[str]:
         """Exact selectors: a series id, a code, a display name, a printed name,
@@ -1402,7 +1437,10 @@ def _flag_of(r: dict) -> str:
     other column here already reads off, and a flag glyph OCR can drop
     outright (this fix's other piece of evidence: a triglyceride's printed
     `↑` lost, storing no flag although its value and range both stored
-    cleanly) is no less likely to misread than invert."""
+    cleanly) is no less likely to misread than invert.
+
+    `_FLAGGED` is this rule in SQL, for a query that keeps flagged rows only:
+    change the two together."""
     value, comparator = number(r.get("value_num")), str(r.get("comparator") or "")
     low, high = number(r.get("ref_low")), number(r.get("ref_high"))
     if value is None or comparator or (low is None and high is None):
