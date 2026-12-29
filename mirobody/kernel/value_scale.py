@@ -65,9 +65,10 @@ _VALUE_ORD_RE = re.compile(
 # "-2.5", "1.2e-3", "<10", ">100", "20 mg/dL", "5.0×10^6/L". The comparator is
 # for below- and above-limit reports, which are numbers with an edge, not
 # prose. A bare "+" or "-" never gets here: the ordinal test runs first.
+# ".5" is a number printed without its zero; ".5.5" is not one.
 _VALUE_QN_RE = re.compile(
     r"^\s*[<>≤≥]?\s*[-+]?"
-    r"\d+(?:\.\d+)?(?:[eE][+-]?\d+)?"
+    r"(?:\d+(?:\.\d+)?|\.\d+(?!\.))(?:[eE][+-]?\d+)?"
     r"(?:\s*[×x*]\s*10[\^]?[+-]?\d+)?"
     r"(?:\s*[^\d].*)?$"              # any trailing unit/text
 )

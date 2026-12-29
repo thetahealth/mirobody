@@ -40,8 +40,10 @@ ABSENT_UNKNOWN = "unknown"
 _COMPARATORS = {"<": "<", "<=": "<=", "≤": "<=", ">": ">", ">=": ">=", "≥": ">="}
 _SCALE_TO_KIND = {"qn": KIND_QUANTITY, "ord": KIND_ORDINAL, "nom": KIND_NOMINAL, "nar": KIND_NARRATIVE}
 
-#: A number whose commas `numerals.fold` has already read.
-_NUM = r"[-+]?\d+(?:\.\d+)?"
+#: A number whose commas `numerals.fold` has already read. With no zero before
+#: its point (`.5-1.5`, `<.5`) and with a typographic minus (`−2.0–2.0`) it
+#: was no range.
+_NUM = r"[-+−]?(?:\d+(?:\.\d+)?|\.\d+)"
 #: What a printed range puts between its two ends, as a regex alternation:
 #: dashes and tildes in both widths, and 至. A doubled dash is one separator:
 #: check-up books print "120--200", and with a single dash the second number
@@ -61,7 +63,7 @@ _UNREAD_POWER = re.compile(r"^(?:[xX×*·⋅]\s*10|[eE][-+−]?\d)")
 #: cell with its powers of ten written out (`units.written_out`) and its
 #: commas as printed: without them `250,000 /uL` kept `,000 /uL` as its
 #: printed unit.
-_NUMBER_HEAD = re.compile(rf"^\s*[-<>=+~≤≥≈]*\s*[-+]?{numerals.DIGITS}")
+_NUMBER_HEAD = re.compile(rf"^\s*[-<>=+~≤≥≈]*\s*[-+−–]?{numerals.DIGITS}")
 _CONTINUES_UNIT = re.compile(r"^(?:[/^·×]|[*.](?=[0-9A-Za-z{(]))")
 
 
@@ -175,7 +177,7 @@ def _ends(m: re.Match[str], after: str, value_text: str, unit_text: str) -> list
     (5200 /uL). Any other is the number's own, except a factor printed once,
     after both ends: `1.0-5.0×10^3` may scale one of them or both."""
     ranged = m.re is _RANGE
-    printed = [m.group("first"), m.group("last")] if ranged else [m.group("last")]
+    printed = [n.replace("−", "-") for n in ([m.group("first"), m.group("last")] if ranged else [m.group("last")])]
     marks = [m.group("first_power"), m.group("power")] if ranged else [m.group("power")]
     unread = not marks[-1] and _UNREAD_POWER.match(after) is not None
     if not any(marks) and not unread:
