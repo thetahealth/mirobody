@@ -347,7 +347,7 @@ async def delete_all_files_from_message(
 
     try:
         cancelled = await cancel(user_id, message_id)
-        files = await FileDbService.get_files_by_source(user_id=user_id, created_source_id=message_id)
+        files = await FileDbService.get_files_by_source(user_id=user_id, created_source_ids=[message_id])
         file_keys = [f.get("file_key") for f in files if f.get("file_key")]
         if not file_keys:
             if cancelled:

@@ -288,10 +288,26 @@
   answer of about 1 KB of text took over 30 MB, and opening its conversation
   took more than ten seconds. The page and the stored transcript now get the
   photo's type and `"omitted": true` in its place; the model still sees the
-  photo unchanged. Conversations stored before this keep theirs and open as
-  slowly as before. How to tell: ask about a photographed report, then read
-  `/api/history` for that session; its `tool_result` has no `base64`. Found and
-  fixed by an outside contributor (2026-12-28).
+  photo unchanged. A conversation stored before this is read the same way:
+  its rows keep their copies, and `/api/history` leaves them out, so one with
+  six 3 MB photos answers with 0.01 MB where it sent 24. How to tell: ask
+  about a photographed report, or open an old conversation about one, then
+  read `/api/history` for that session; its `tool_result` has no `base64`.
+  Found, and fixed for new conversations, by an outside contributor
+  (2026-12-28).
+- **A reopened conversation shows the photos and files the person sent.** A
+  turn saved the question's words in `th_messages` and filed its attachments
+  in `th_files`, and `/api/history` read only the first: once reopened, a
+  question about a photo had neither the photo nor its name, though the file
+  was still stored. The history now puts a `file` message ahead of each
+  question that had attachments, read from `th_files`, so earlier
+  conversations get theirs back too; the page already draws it. A file keeps
+  the name it was sent under, and one the person deleted is not shown. Nor is
+  one filed for a family member who has stopped sharing since, the rule
+  opening the file already follows. A shared link does not carry them:
+  whoever opens it gets what was said, not the documents. How to tell: attach
+  a photo to a question, reload the conversation, and its thumbnail is above
+  the question (2026-12-28).
 - **Deleting the open conversation no longer freezes the dialog, and it stays
   deleted.** The confirmation waited until the next conversation had loaded,
   more than ten seconds for a large one, and the sidebar was refreshed only
