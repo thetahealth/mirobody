@@ -16,6 +16,7 @@ from mirobody.agent.wire.blocks import answer_text, upgrade
 from mirobody.collect import FileDbService, regenerate_file_url
 from mirobody.kernel.ops import is_driver_exception
 from mirobody.kernel.infra import execute_query
+from mirobody.user.care_circle import CareCircleDenied, resolve_subject
 
 logger = logging.getLogger(__name__)
 
@@ -191,6 +192,14 @@ async def _refresh_file_urls_in_content(content_json_obj: Any) -> None:
 
 #-----------------------------------------------------------------------------
 
+async def _may_read(user_id: str, record: str) -> bool:
+    try:
+        await resolve_subject(user_id, record)
+    except CareCircleDenied:
+        return False
+    return True
+
+
 async def _attachment_bubbles(user_id: str, questions: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     """The files each question was sent with, as a `file` message by question id.
 
@@ -199,6 +208,10 @@ async def _attachment_bubbles(user_id: str, questions: list[dict[str, Any]]) -> 
     first alone, so a question about a photo came back without the photo, or
     even its name. Read from `th_files` rather than copied into the
     transcript: a file the person deletes leaves the conversation too.
+
+    So does one filed for somebody who has stopped sharing since: a file is
+    part of the record it was filed under, whoever uploaded it, and `/files/`
+    goes by the same rule.
     """
     # 1.0.x saved an upload as a message of its own, which is still returned.
     already_shown = {
@@ -210,8 +223,11 @@ async def _attachment_bubbles(user_id: str, questions: list[dict[str, Any]]) -> 
     }
     files: dict[str, list[dict[str, Any]]] = {}
     asked = [m["id"] for m in questions if m.get("messageType") == "text"]
-    for row in await FileDbService.get_files_by_source(user_id, asked):
-        if row["file_key"] not in already_shown:
+    rows = await FileDbService.get_files_by_source(user_id, asked)
+    records = {str(row["query_user_id"] or row["user_id"]) for row in rows}
+    readable = {record for record in records if await _may_read(user_id, record)}
+    for row in rows:
+        if str(row["query_user_id"] or row["user_id"]) in readable and row["file_key"] not in already_shown:
             files.setdefault(row["created_source_id"], []).append({
                 "file_key": row["file_key"],
                 # As the person sent it: extraction renames the file to what

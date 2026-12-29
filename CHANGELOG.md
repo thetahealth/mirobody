@@ -302,10 +302,12 @@
   was still stored. The history now puts a `file` message ahead of each
   question that had attachments, read from `th_files`, so earlier
   conversations get theirs back too; the page already draws it. A file keeps
-  the name it was sent under, and one the person deleted is not shown. A
-  shared link does not carry them: whoever opens it gets what was said, not
-  the documents. How to tell: attach a photo to a question, reload the
-  conversation, and its thumbnail is above the question (2026-12-28).
+  the name it was sent under, and one the person deleted is not shown. Nor is
+  one filed for a family member who has stopped sharing since, the rule
+  opening the file already follows. A shared link does not carry them:
+  whoever opens it gets what was said, not the documents. How to tell: attach
+  a photo to a question, reload the conversation, and its thumbnail is above
+  the question (2026-12-28).
 - **Deleting the open conversation no longer freezes the dialog, and it stays
   deleted.** The confirmation waited until the next conversation had loaded,
   more than ten seconds for a large one, and the sidebar was refreshed only

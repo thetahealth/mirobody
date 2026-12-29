@@ -3688,14 +3688,16 @@ async def test_the_text_of_a_file_deleted_while_it_was_read_is_not_written(datab
         "deleted.txt": (None, 0), "kept.txt": ("LDL 3.1 mmol/L", 14)}
 
 
-async def _asked_with_files(database, question_id, keys, *, user_id="1", session_id="s-files", minute=0):
+async def _asked_with_files(database, question_id, keys, *, user_id="1", subject_id=None, session_id="s-files",
+                            minute=0):
     """A turn as `chat/turn.py` stores it: the words, the files, the answer."""
     from mirobody.agent.chat.message import save_message
     from mirobody.collect import SOURCE_ASK, FileDbService
 
     await FileDbService.insert_files_batch(user_id, [
         {"file_key": key, "file_name": key.rsplit("/", 1)[-1], "file_type": "image/jpeg", "file_size": 1024}
-        for key in keys], scene="report", created_source=SOURCE_ASK, created_source_id=question_id)
+        for key in keys], scene="report", created_source=SOURCE_ASK, created_source_id=question_id,
+        query_user_id=subject_id)
     await save_message(user_id, user_id, f"about {question_id}", "user", session_id, "web", msg_id=question_id)
     await save_message(user_id, user_id, [{"type": "text", "text": "read"}], "assistant", session_id, "web",
                        msg_id=f"{question_id}-answer", question_id=question_id)
@@ -3735,6 +3737,49 @@ async def test_a_reopened_conversation_shows_the_files_each_question_was_sent_wi
         "file_name": "b.jpg", "type": "image/jpeg", "file_size": 1024,
         "url_full": "/files/uploads/b.jpg?as=image/jpeg"}
     assert history[0]["timestamp"] == history[1]["timestamp"]
+
+
+async def test_a_file_filed_for_someone_who_stopped_sharing_is_not_shown(database, monkeypatch):
+    """A carer's question can file a report under the person they care for,
+    and it is that person's from then on. The history chose files by who
+    uploaded them, so once the person stopped sharing, `/files/` refused the
+    carer the report and the reopened conversation went on signing a link to
+    it."""
+    from mirobody.agent.chat import message
+    from mirobody.server.routers.file_router import _authorize_file_read
+    from mirobody.user import care_circle as cc
+
+    signed = AsyncMock(return_value="/files/signed")
+    monkeypatch.setattr(message, "regenerate_file_url", signed)
+    carer, mom = await _account(database, "carer@example.invalid"), await _account(database, "mom@example.invalid")
+    circle = await cc.create_circle(carer)
+    await cc.force_accept_managed_member(circle, mom)
+    await _asked_with_files(database, "q-mom", ["uploads/mom.jpg", "uploads/mom2.jpg"], user_id=str(carer),
+                            subject_id=str(mom))
+    await _asked_with_files(database, "q-own", ["uploads/own.jpg"], user_id=str(carer), minute=1)
+
+    async def opened():
+        signed.reset_mock()
+        history = await message.get_chat_history(str(carer), "s-files")
+        shown = [f["file_key"] for m in history if m["messageType"] == "file" for f in m["content_dict"]["files"]]
+        assert signed.await_count == len(shown)
+        # What was said stays, whatever becomes of the files.
+        assert [m["id"] for m in history if m["messageType"] == "text"] == [
+            "q-mom", "q-mom-answer", "q-own", "q-own-answer"]
+        # One rule for both ways to a file.
+        for key in ("uploads/mom.jpg", "uploads/mom2.jpg", "uploads/own.jpg"):
+            assert await _authorize_file_read(key, str(carer)) is (key in shown)
+        return shown
+
+    everything = ["uploads/mom.jpg", "uploads/mom2.jpg", "uploads/own.jpg"]
+    assert await opened() == everything
+    assert await cc.set_health_access(mom, circle, cc.ACCESS_NONE)
+    assert await opened() == ["uploads/own.jpg"]
+    assert await cc.set_health_access(mom, circle, cc.ACCESS_VIEW)
+    assert await opened() == everything
+    [member] = await database("SELECT id FROM care_circle_members WHERE user_id = :u", {"u": mom}, log_sql=False)
+    assert await cc.remove_member(int(member["id"]))
+    assert await opened() == ["uploads/own.jpg"]
 
 
 async def test_a_file_a_1_0_transcript_already_shows_is_not_shown_twice(database, monkeypatch):
