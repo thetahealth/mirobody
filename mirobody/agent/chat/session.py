@@ -400,7 +400,7 @@ async def get_shared_session_history(share_session_id: str) -> dict:
 
         from .message import get_chat_history
 
-        history = await get_chat_history(user_id, session_id)
+        history = await get_chat_history(user_id, session_id, attachments=False)
         logger.info("shared history read: session_id=%s message_count=%d", session_id, len(history))
         return {"code": 0, "msg": "ok", "data": {"history": history}}
 

@@ -1,5 +1,60 @@
 ## Unreleased
 
+### Fixed
+
+- **Generic report labels and blood lead spellings (Refs #509).** Labels such as
+  `Energy level` could select unrelated tests and now return `category`.
+  `4Kscore (Risk)` and `4Kscore [Risk]` resolve to `90740-2`.
+  `Lead (Blood)`, `Lead [Blood]`, `Lead (Whole Blood)`, `Lead, Blood level`,
+  and `Lead, Blood concentration` at `0.24 umol/L` resolve to `14807-2`.
+  At `5 ug/dL`, `Lead (Venous Blood)` resolves to `77307-7` and
+  `Lead (Capillary Blood)` resolves to `10368-9`. Whole-blood mass concentration
+  with an unspecified draw type returns `unit_conflict`. That case remains open
+  in #509. LOINC discourages `5671-3` because venous and capillary specimens
+  have different reference ranges. [LOINC 5671-3](https://loinc.org/5671-3)
+
+## 1.6.7
+
+### Security
+
+- **An OAuth client's redirect URI could run script in this origin.**
+  `/oauth/register` answers anyone and stored each `redirect_uris` entry as
+  given, and `/oauth/authorize` only compared the request's `redirect_uri`
+  with what was stored. A client registered with
+  `javascript:alert(document.domain)//` could send a person a genuine
+  authorization link; once they signed in at `/mcplogin`, the server answered
+  `location: javascript:…//?code=…`, the web client assigned it to
+  `window.location.href`, and the script ran in this origin, where it could
+  read the session token from localStorage. Registration now refuses, with
+  RFC 7591's `invalid_redirect_uri`, a URI that is not https, http to a
+  loopback host, or an app's own scheme, or that carries a fragment;
+  `javascript:`, `data:`, `vbscript:`, `file:`, `blob:` and `about:` are
+  refused by name, and Cursor's `cursor://` fallback still registers. Plain
+  http to any other host is refused too, which is the MCP authorization
+  spec's "localhost or HTTPS": a client that registered `http://lan-host/cb`
+  must use https or a loopback address. `/oauth/authorize` applies the same
+  rule to clients stored earlier, so a store that already holds such a client
+  needs no clean-up. The bundled web client checks the scheme as well before
+  it follows a location, and goes to the data page instead. How to tell:
+  registering
+  `{"redirect_uris": ["javascript:alert(1)//"]}` answers 400
+  `invalid_redirect_uri` (it answered 201), and
+  `mirobody/tests/test_oauth_redirect_uris.py` checks both steps. Reported by
+  Ugur Celik.
+- **A conversation's history could hand out a link to another person's
+  file.** Reading a conversation renews the links of the file
+  messages in it, and it did so for any message whose content looked like
+  one. A question is stored as typed, so a signed-in account could type one
+  that named a file's storage key and read back a signed link to that file,
+  whoever it belonged to, which then opened without an account for 24 hours.
+  It took knowing the key, which carries a random part but can appear in a
+  shared conversation. Only deployments that store files on S3 or Aliyun OSS
+  were affected, from 1.0.60 to 1.6.6: the links of local storage go through
+  `/files/`, which checks whose file it is. Now a text message gets no link,
+  whatever it says, and file messages are renewed as before. How to tell: ask
+  `{"files": [{"file_key": "uploads/x.pdf"}]}` and read `/api/history`; the
+  question comes back as typed, with no `url_full` in its `content_dict`.
+
 ### Breaking
 
 - **`kernel.query.HealthQuery.ranges_differ` takes series ids where it took a
@@ -8,6 +63,33 @@
   first and last local day of the series over the whole record: the tool reads
   its note on what a named window leaves out from it, and leaves the note out
   without it. Why: the entry on long records below.
+
+### Upgrade notes
+
+- **No table changes; run `mirobody recode` once.** Upgrade a Docker install
+  with `git pull` and `./deploy.sh`, with the same `COMPOSE_PROFILES` it was
+  started with; it pulls `thetahealth4mirobody/mirobody:1.6.7`. A folder made
+  with `mirobody init` upgrades as the quick start says: `docker pull
+  thetahealth4mirobody/mirobody`, the same `init` again, `docker compose up
+  -d`. The schema replay at start changes no table. Then `docker compose
+  exec mirobody mirobody recode` (`mirobody recode` in a source install)
+  codes the stored readings with this release's rules. Measured in a source
+  install on a database that 1.6.6 from PyPI built, holding two 400-day Apple
+  exports and sixteen lab readings written through `POST /api/data`: starting
+  1.6.7 on it changed no row, the first run recoded seven of the lab readings
+  and moved no daily figure or row count, and a second run changed nothing.
+  The seven: an HCV RNA and a CMV DNA in copies/mL took the code of a count
+  (#514), `Fibrinogen (FIB)` moved to 3255-7 and `High-sensitivity CRP` to
+  30522-7 (#496), `Creatinine, Serum` and `Hemoglobin level` gained a code
+  (#497), and `ACTH` in pg/mL moved from a cortisol challenge to 2141-0
+  (#495). `recode` codes what is stored and reads no value or unit again: a
+  number stored without its power of ten (#504), a unit 1.6.6 did not read
+  (#498, #514) and a value stored as text stay as they are until the file is
+  deleted and uploaded again.
+- **Apple Health glucose in mmol/L: import the export again (#489).** On the
+  same database, 1.6.6 had skipped the 90 glucose records of a 30-day export.
+  Importing that file again with 1.6.7 stored them and added nothing else,
+  and a third import added nothing.
 
 ### Changed
 
@@ -47,16 +129,22 @@
 
 ### Fixed
 
-- **Generic report labels and blood lead spellings (Refs #509).** Labels such as
-  `Energy level` could select unrelated tests and now return `category`.
-  `4Kscore (Risk)` and `4Kscore [Risk]` resolve to `90740-2`.
-  `Lead (Blood)`, `Lead [Blood]`, `Lead (Whole Blood)`, `Lead, Blood level`,
-  and `Lead, Blood concentration` at `0.24 umol/L` resolve to `14807-2`.
-  At `5 ug/dL`, `Lead (Venous Blood)` resolves to `77307-7` and
-  `Lead (Capillary Blood)` resolves to `10368-9`. Whole-blood mass concentration
-  with an unspecified draw type returns `unit_conflict`. That case remains open
-  in #509. LOINC discourages `5671-3` because venous and capillary specimens
-  have different reference ranges. [LOINC 5671-3](https://loinc.org/5671-3)
+- **A viral load in copies and a culture in CFU keep their number and unit
+  (#514).** `copies/mL`, `cp/mL`, `拷贝/mL` and `CFU/mL` were not in the unit
+  tables. With the unit in its own column the reading had no unit code, and
+  `2000000 copies/mL` in one cell was stored as text. They read as `/mL` now,
+  the count per volume `cells/uL` already is. `log10 copies/mL` stays without
+  a unit. A power printed as a superscript apart from its number was glued to
+  it: `2.5 10³ IU/mL` was 2.5103. It has no reading now, as `2.5 10^3 IU/mL`
+  has none; `2.5×10³ IU/mL` is 2500 as before, and `450 10⁴/μL` is still 450
+  `10*4/uL`. A test with one code for IU/mL and another for copies now takes
+  the one its unit names: an HCV RNA in copies/mL is 20416-4 (it was 11011-4,
+  the IU/mL code) and a CMV DNA 30247-1 (it was 72493-0). A reading already
+  stored with one of these units in its own column moves to that code after
+  `mirobody recode`; its unit code stays empty, and a reading stored as text
+  keeps no number. Deleting the file and uploading it again stores the number
+  and the unit. How to tell: `parse_value("2000000 copies/mL")` answers
+  2000000.0 and `/mL`.
 
 - **An argument an MCP call leaves out takes the tool's own default (#485).**
   `call_tool` started every call from the `{name: None}` list that
@@ -173,9 +261,12 @@
   `None`, so the value was not converted and the code was picked without the
   unit. `1000/uL` answered `/uL`, a thousandth of the count, because the
   `1000` was taken for a value. `uU/mL` is now a unit of its own, beside
-  `mU/L`; it does not convert to `u[IU]/mL`. Readings already stored with one
-  of these units change after `mirobody recode`. How to tell:
-  `mirobody/tests/test_unit_spellings.py` (2026-12-26).
+  `mU/L`; it does not convert to `u[IU]/mL`. A reading stored before this
+  with one of these units keeps the empty unit code it was stored with, and
+  `mirobody recode` does not fill it in: a glucose in `Mg/dL` still asks for
+  its unit, and a count in `K/cumm` or a weight in `Kg` keeps its code with no
+  converted value. Deleting the file and uploading it again stores the unit.
+  How to tell: `mirobody/tests/test_unit_spellings.py` (2026-12-26).
 - **An empty window with clock times no longer answers for the whole day.**
   `view=raw`, `minute` and `hour` take `start`/`end` with a time of day, and
   a call that found nothing named only the days: with a glucose out of range
@@ -299,10 +390,26 @@
   answer of about 1 KB of text took over 30 MB, and opening its conversation
   took more than ten seconds. The page and the stored transcript now get the
   photo's type and `"omitted": true` in its place; the model still sees the
-  photo unchanged. Conversations stored before this keep theirs and open as
-  slowly as before. How to tell: ask about a photographed report, then read
-  `/api/history` for that session; its `tool_result` has no `base64`. Found and
-  fixed by an outside contributor (2026-12-28).
+  photo unchanged. A conversation stored before this is read the same way:
+  its rows keep their copies, and `/api/history` leaves them out, so one with
+  six 3 MB photos answers with 0.01 MB where it sent 24. How to tell: ask
+  about a photographed report, or open an old conversation about one, then
+  read `/api/history` for that session; its `tool_result` has no `base64`.
+  Found, and fixed for new conversations, by an outside contributor
+  (2026-12-28).
+- **A reopened conversation shows the photos and files the person sent.** A
+  turn saved the question's words in `th_messages` and filed its attachments
+  in `th_files`, and `/api/history` read only the first: once reopened, a
+  question about a photo had neither the photo nor its name, though the file
+  was still stored. The history now puts a `file` message ahead of each
+  question that had attachments, read from `th_files`, so earlier
+  conversations get theirs back too; the page already draws it. A file keeps
+  the name it was sent under, and one the person deleted is not shown. Nor is
+  one filed for a family member who has stopped sharing since, the rule
+  opening the file already follows. A shared link does not carry them:
+  whoever opens it gets what was said, not the documents. How to tell: attach
+  a photo to a question, reload the conversation, and its thumbnail is above
+  the question (2026-12-28).
 - **Deleting the open conversation no longer freezes the dialog, and it stays
   deleted.** The confirmation waited until the next conversation had loaded,
   more than ten seconds for a large one, and the sidebar was refreshed only
@@ -328,6 +435,31 @@
   `[1250.0, 0.0]`), and the five strict xfails in
   `mirobody/tests/test_printed_commas.py` that tracked the difference are
   gone. Contributed by @arun-khatua (#474).
+
+- **A question about heart rate no longer brings back uric acid.**
+  `query_health_indicators(keywords=["heart rate"])` matched a word anywhere
+  in a name's letters, and `Urate` holds "rate". So did `carbohydrates`; and
+  "AST" found `FastingBloodGlucose`, 体重 ("body") hepatitis B antibodies, and
+  "ratio" every sleep duration. Such a name could take one of the 12 places,
+  or keep the code lookup from running at all. A keyword's word now matches
+  where a word of the name starts (`temp` in `bodyTemperature`), where a
+  longer one ends if it has five letters or more (`albumin` in
+  `Microalbumin`), or as an abbreviation behind one or two capitals (`BP` in
+  `SBP`), and a number from its first digit (25 is not in `CA125`). Chinese
+  words match as before. A name written in lower case with no break, such as
+  `dailysteps`, is now found by its first word, or by a last word of five
+  letters or more; no name in the catalogue is written that way. How to tell:
+  `mirobody/tests/test_keyword_recall.py` (2026-12-28).
+
+- **The keyword `BP` finds `24hSBP`, `avgSBP` and `dSBP` again (#523).** #507
+  restricted the abbreviation rule in `kernel.query._occurs` to reject any
+  letter before the one or two leading capitals, so lowercase prefixes from
+  ambulatory blood pressure reports and device exports no longer matched. It
+  now rejects only another capital (`(?<![A-Z])`), keeping `IGFBP` and
+  `arrhythmiaAfibPercentage` excluded while matching camel-case and prefixed
+  abbreviations. How to tell: `rank_catalog("BP", ["SBP", "24hSBP", "avgSBP",
+  "dSBP", "IGFBP", "arrhythmiaAfibPercentage"])` returns `('24hSBP', 'SBP',
+  'avgSBP', 'dSBP')` (`mirobody/tests/test_keyword_recall.py`).
 
 ## 1.6.6
 

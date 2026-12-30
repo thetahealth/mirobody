@@ -425,14 +425,17 @@ class FileDbService:
             raise RuntimeError("Failed to get uploaded files") from e
 
     @staticmethod
-    async def get_files_by_source(user_id: str, created_source_id: str) -> list[dict[str, Any]]:
-        """The caller's live files attached to one message.
+    async def get_files_by_source(user_id: str, created_source_ids: list[str]) -> list[dict[str, Any]]:
+        """The caller's live files attached to these messages, in the order
+        they were filed.
 
         Not filtered by `created_source`: the one caller passed "file_upload",
         which nothing wrote, so "delete every file of this message" matched
         nothing and reported success while the files stayed. The message id
         names the files and `user_id` scopes them to their owner.
         """
+        if not created_source_ids:
+            return []
         try:
             sql = """
                 SELECT id, user_id, query_user_id,
@@ -442,10 +445,11 @@ class FileDbService:
                        created_at, updated_at
                 FROM th_files
                 WHERE user_id = :user_id
-                  AND created_source_id = :created_source_id
+                  AND created_source_id = ANY(:created_source_ids)
                   AND is_del = false
+                ORDER BY id
             """
-            params: dict[str, Any] = {"user_id": str(user_id), "created_source_id": created_source_id}
+            params: dict[str, Any] = {"user_id": str(user_id), "created_source_ids": list(created_source_ids)}
             
             result = await execute_query(query=sql, params=params)
             
@@ -457,7 +461,7 @@ class FileDbService:
             return files
             
         except Exception as e:
-            logger.error("listing a message's files failed: created_source_id=%s error_type=%s", created_source_id,
+            logger.error("listing messages' files failed: message_count=%d error_type=%s", len(created_source_ids),
                          type(e).__name__, exc_info=not is_driver_exception(e))
             return []
     

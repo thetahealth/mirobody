@@ -273,7 +273,8 @@ async def test_real_harness_streams_work_separately_from_its_final_answer():
 
 
 def test_tool_result_strips_inline_base64_media_without_mutating_source():
-    from mirobody.agent.wire.events_bridge import strip_inline_media, tool_result_event
+    from mirobody.agent.wire.blocks import strip_inline_media
+    from mirobody.agent.wire.events_bridge import tool_result_event
 
     payload = "A" * 1000
     original = [
@@ -308,3 +309,16 @@ def test_tool_result_strips_inline_base64_media_without_mutating_source():
     assert payload not in event.content[0].text
     assert '"omitted": true' in event.content[0].text
     assert '"mime_type": "image/jpeg"' in event.content[0].text
+
+
+def test_a_stored_transcript_is_read_without_the_images_a_tool_returned():
+    """Up to 1.6.6 a photo the agent read was saved in the answer as base64."""
+    from mirobody.agent.wire.blocks import upgrade
+
+    photo = [{"type": "text", "text": "page 1"}, {"type": "image", "base64": "A" * 1000, "mime_type": "image/jpeg"}]
+    want = [{"type": "text", "text": "page 1"}, {"type": "image", "mime_type": "image/jpeg", "omitted": True}]
+    for stored in ({"type": "tool_result", "tool_call_id": "t", "content": photo, "status": "ok"},
+                   {"type": "queryDetail", "tool_id": "t", "content": photo, "status": "ok"}):  # before 1.4.4
+        assert upgrade([stored]) == [{"type": "tool_result", "tool_call_id": "t", "content": want, "status": "ok"}]
+    text = {"type": "tool_result", "tool_call_id": "t", "content": "LDL 3.1 mmol/L"}
+    assert upgrade([dict(text)]) == [text]

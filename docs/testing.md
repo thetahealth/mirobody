@@ -12,43 +12,45 @@ long-lived venv:
 
 | install | packages | tests |
 | --- | --- | --- |
-| `'.[test]'` | 20 | 3277 passed, 408 skipped, 11 xfailed |
-| `'.[test,parse]'` | 69 | 3537 passed, 379 skipped, 11 xfailed |
-| `'.[test,app]'` | 147 | 4451 passed, 222 skipped, 11 xfailed |
+| `'.[test]'` | 20 | 3615 passed, 478 skipped, 11 xfailed |
+| `'.[test,parse]'` | 69 | 3877 passed, 449 skipped, 11 xfailed |
+| `'.[test,app]'` | 147 | 4887 passed, 233 skipped, 11 xfailed |
 
 The extras change less of what a clone can run than the package counts
-suggest. A hundred and nine public modules are kept in `mirobody/tests`,
+suggest. A hundred and seventeen public modules are kept in `mirobody/tests`,
 described below, and most need no extra, so every install runs them in a
-clone. `[parse]` adds 260 tests, most of them the capability probes (48),
+clone. `[parse]` adds 262 tests, most of them the capability probes (48),
 which import the parser's dependencies, the benchmark jury (42), the machine's
 size suggestion (30), which imports the configuration package, the
 scanned-page OCR routing (24), which builds PDFs, the profile refresh (22),
 which imports the model client's, and the local model's readiness checks
 (18); the medication row ids (9), the flagged-readings filter (9), sub-day bounds (8), the answer gate (7),
 image downscaling (7), Apple medication orders (5), configuration precedence
-(5), a host model server's key (5), the absence semantics (4), a model that
+(5), a host model server's key (5), the absence semantics (6), a model that
 answers nothing (4), the value-range filter (4), the last-N-days window (3),
 a reading's side of the body (2) and four single cases make up the rest.
-`[app]` adds 914 more, the ones that need FastAPI, the MCP SDK, a YAML
+`[app]` adds 1010 more, the ones that need FastAPI, the MCP SDK, a YAML
 reader or the agent framework and skip without them
 (`pytest.importorskip`): the extraction (279), security-gate (90), collection
 (76) and plugin-directory (22) regressions, the OAuth token grants (77), a
+value printed as a power of ten (57), the OAuth redirect URIs (35), a
 finding's printed fields (43) and its word-for-word check (14), the private
 upstream methods the agent overrides (24), the prompt-cache breakpoints (19),
 the tool schemas a Gemini model is sent (19),
 the upload inputs refused at the edge (25), a journal's complaints (18), the
 upload socket (20), a file that leaves no reading (15), the routers' envelope
-statuses (14), the setup page's load order (14), the MCP answers (12), a
+statuses (14), the setup page's load order (14), the MCP answers (13), a
 Claude model under a gateway's name (12), the Apple record day (11), the Files
 page's type words (11), a dropped part of a document (9), a tool call written
 as text (9), the calculator's rows (8), a provider's link type (8), a pulled
-Oura or WHOOP package (8), the trend service (8), what makes two rows the same
+Oura or WHOOP package (8), the trend service (9), what makes two rows the same
 reading (7), the Chinese names (6), the confirmation route checks (5), a host
 model server's key (5), a model that declines (5), the citation endpoint (4),
 the machine's size suggestion (4), an upload while the model loads (4), the
 calculator saying why it has nothing to compute (3), every setup size being a
-preset section (2), the account a chat tool reads as (2), the chat turn's
-citation repair (1) and the MCP tools' reference unit (1). The 222 database cases (209 PostgreSQL regressions, 12
+preset section (2), the account a chat tool reads as (2), an argument a tool
+call leaves out (2), the chat turn's
+citation repair (1) and the MCP tools' reference unit (1). The 233 database cases (220 PostgreSQL regressions, 12
 Apple transport election, one Apple daily-figure catalogue) skip on every
 install until `MIROBODY_TEST_POSTGRES_DSN` names a database (see below); CI
 supplies one.
@@ -58,19 +60,12 @@ directory. The 11 xfails are the known cross-language splits, described
 below. What the extras still decide is what the SERVER needs, which is what
 the package counts are for.
 
-<sub>Measured 2026-12-18, 1.6.6 with the fix for #475, on a clone-shaped
+<sub>Measured 2026-12-30, 1.6.7, on a clone-shaped
 tree, each install in a fresh venv: packages are `uv pip freeze` lines, tests
-`pytest -q mirobody/tests`. The fix for #474 then added three cases to a
-library-only module and turned five strict xfails into passes, so every row
-above counts 8 more passed and 5 fewer xfailed than that run. The check
-that a chat tool reads as the signed-in account added two cases that need
-the agent framework and are one skip without it, and the flag filter of #480
-added 31 cases, 22 of them library-only, and two database cases, each
-measured on every install. A third database case, for a window with clock
-times, is added to each row as the one skip it is without a database
-(4684 collected with `[app]`; plain `pytest -q`, which also collects the
-published modules under `tests/`, finds 5207: 4974 passed, 222 skipped,
-11 xfailed; with a database DSN 5196 pass and none skip on a machine that has
+`pytest -q mirobody/tests`
+(5131 collected with `[app]`; plain `pytest -q`, which also collects the
+published modules under `tests/`, finds 5656: 5409 passed, 236 skipped,
+11 xfailed; with a database DSN 5642 pass and three skip on a machine without
 the local Python image, which the three Python-analysis execution cases below
 need). The table counts `mirobody/tests` only; the published Python-analysis
 checks below live in `tests/`. `pytest` in a checkout with the remaining
