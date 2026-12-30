@@ -1,4 +1,4 @@
-## Unreleased
+## 1.6.7
 
 ### Security
 
@@ -48,6 +48,33 @@
   first and last local day of the series over the whole record: the tool reads
   its note on what a named window leaves out from it, and leaves the note out
   without it. Why: the entry on long records below.
+
+### Upgrade notes
+
+- **No table changes; run `mirobody recode` once.** Upgrade a Docker install
+  with `git pull` and `./deploy.sh`, with the same `COMPOSE_PROFILES` it was
+  started with; it pulls `thetahealth4mirobody/mirobody:1.6.7`. A folder made
+  with `mirobody init` upgrades as the quick start says: `docker pull
+  thetahealth4mirobody/mirobody`, the same `init` again, `docker compose up
+  -d`. The schema replay at start changes no table. Then `docker compose
+  exec mirobody mirobody recode` (`mirobody recode` in a source install)
+  codes the stored readings with this release's rules. Measured in a source
+  install on a database that 1.6.6 from PyPI built, holding two 400-day Apple
+  exports and sixteen lab readings written through `POST /api/data`: starting
+  1.6.7 on it changed no row, the first run recoded seven of the lab readings
+  and moved no daily figure or row count, and a second run changed nothing.
+  The seven: an HCV RNA and a CMV DNA in copies/mL took the code of a count
+  (#514), `Fibrinogen (FIB)` moved to 3255-7 and `High-sensitivity CRP` to
+  30522-7 (#496), `Creatinine, Serum` and `Hemoglobin level` gained a code
+  (#497), and `ACTH` in pg/mL moved from a cortisol challenge to 2141-0
+  (#495). `recode` codes what is stored and reads no value or unit again: a
+  number stored without its power of ten (#504), a unit 1.6.6 did not read
+  (#498, #514) and a value stored as text stay as they are until the file is
+  deleted and uploaded again.
+- **Apple Health glucose in mmol/L: import the export again (#489).** On the
+  same database, 1.6.6 had skipped the 90 glucose records of a 30-day export.
+  Importing that file again with 1.6.7 stored them and added nothing else,
+  and a third import added nothing.
 
 ### Changed
 
@@ -219,9 +246,12 @@
   `None`, so the value was not converted and the code was picked without the
   unit. `1000/uL` answered `/uL`, a thousandth of the count, because the
   `1000` was taken for a value. `uU/mL` is now a unit of its own, beside
-  `mU/L`; it does not convert to `u[IU]/mL`. Readings already stored with one
-  of these units change after `mirobody recode`. How to tell:
-  `mirobody/tests/test_unit_spellings.py` (2026-12-26).
+  `mU/L`; it does not convert to `u[IU]/mL`. A reading stored before this
+  with one of these units keeps the empty unit code it was stored with, and
+  `mirobody recode` does not fill it in: a glucose in `Mg/dL` still asks for
+  its unit, and a count in `K/cumm` or a weight in `Kg` keeps its code with no
+  converted value. Deleting the file and uploading it again stores the unit.
+  How to tell: `mirobody/tests/test_unit_spellings.py` (2026-12-26).
 - **An empty window with clock times no longer answers for the whole day.**
   `view=raw`, `minute` and `hour` take `start`/`end` with a time of day, and
   a call that found nothing named only the days: with a glucose out of range
