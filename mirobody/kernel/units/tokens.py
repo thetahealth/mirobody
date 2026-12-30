@@ -165,6 +165,10 @@ ALIASES: dict[str, list[str]] = {
     'ug': ['MCG', 'mcg', 'ug'],
     'wk': ['WK', 'wk'],
     '/uL': ['/ul', '/μL', '/uL', 'cells/uL', 'cells/μL', 'Cells/uL', '/mm3', '/mm³', 'cells/mm3', '个/μL', '個/μL'],
+    # A viral load in copies and a culture in colony-forming units: a count per
+    # volume, like `cells/uL`. Neither was known, so `2000000 copies/mL` in one
+    # cell stayed text and lost its number.
+    '/mL': ['copies/mL', 'copies/ml', 'copies per mL', 'Copies/mL', 'Copies/ml', 'cp/mL', 'cp/ml', '拷贝/mL', '拷贝/ml', '拷贝/毫升', '拷貝/mL', '拷貝/ml', '拷貝/毫升', 'CFU/mL', 'CFU/ml', 'cfu/mL', 'cfu/ml'],
     '10*3/uL': ['1000 cell/uL', '1000 cells/uL', 'thousand cells/uL', '10^3/uL', '10^3/ul', '10^3/μL', '×10³/uL', '10³/uL', '10*3/ul', 'K/uL', 'k/uL', 'Thousand/uL', 'thousand/uL', 'Thousand/μL', 'K/μL', 'x10E3/uL', '10E3/uL', 'x10e3/uL', '10^3/mm3', 'K/mm3', 'thou/uL', 'K/cumm'],
     '10*6/uL': ['million cells/uL', 'Million cells/uL', '10^6/uL', '10^6/μL', '×10⁶/uL', '10⁶/uL', 'M/uL', 'Million/uL', 'million/uL', 'Million/μL', 'M/μL', 'x10E6/uL', '10E6/uL', '10^6/mm3'],
     'Cel': ['°C', 'degC', 'celsius', 'Celsius', '摄氏度', '攝氏度', '摄氏', '攝氏', '摂氏', '섭씨', '°С', 'градус Цельсия', 'градусов Цельсия', 'Grad Celsius', 'degrés Celsius', 'grados Celsius'],
