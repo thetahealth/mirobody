@@ -55,7 +55,13 @@
   a unit. A power printed as a superscript apart from its number was glued to
   it: `2.5 10³ IU/mL` was 2.5103. It has no reading now, as `2.5 10^3 IU/mL`
   has none; `2.5×10³ IU/mL` is 2500 as before, and `450 10⁴/μL` is still 450
-  `10*4/uL`. How to tell: `parse_value("2000000 copies/mL")` answers
+  `10*4/uL`. A test with one code for IU/mL and another for copies now takes
+  the one its unit names: an HCV RNA in copies/mL is 20416-4 (it was 11011-4,
+  the IU/mL code) and a CMV DNA 30247-1 (it was 72493-0). A reading already
+  stored with one of these units in its own column moves to that code after
+  `mirobody recode`; its unit code stays empty, and a reading stored as text
+  keeps no number. Deleting the file and uploading it again stores the number
+  and the unit. How to tell: `parse_value("2000000 copies/mL")` answers
   2000000.0 and `/mL`.
 
 - **An argument an MCP call leaves out takes the tool's own default (#485).**
