@@ -1,3 +1,18 @@
+## Unreleased
+
+### Fixed
+
+- **Generic report labels and blood lead spellings (Refs #509).** Labels such as
+  `Energy level` could select unrelated tests and now return `category`.
+  `4Kscore (Risk)` and `4Kscore [Risk]` resolve to `90740-2`.
+  `Lead (Blood)`, `Lead [Blood]`, `Lead (Whole Blood)`, `Lead, Blood level`,
+  and `Lead, Blood concentration` at `0.24 umol/L` resolve to `14807-2`.
+  At `5 ug/dL`, `Lead (Venous Blood)` resolves to `77307-7` and
+  `Lead (Capillary Blood)` resolves to `10368-9`. Whole-blood mass concentration
+  with an unspecified draw type returns `unit_conflict`. That case remains open
+  in #509. LOINC discourages `5671-3` because venous and capillary specimens
+  have different reference ranges. [LOINC 5671-3](https://loinc.org/5671-3)
+
 ## 1.6.7
 
 ### Security

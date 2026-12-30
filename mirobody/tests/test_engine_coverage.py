@@ -1515,6 +1515,36 @@ def test_issue_497_measure_ending_with_internal_whitespace():
     assert split_measure_ending(term + "concentrations") is None
 
 
+ISSUE_509_BLOOD_LEAD_LABELS = (
+    "Lead, Blood", "Lead (Blood)", "Lead (Whole Blood)", "Lead [Blood]", "Blood lead", "血铅",
+    "Lead, Blood level", "Lead, Blood concentration",
+    "Lead ( Blood )", "Lead [ Blood ]", "Lead ( Whole Blood )",
+)
+
+
+@pytest.mark.parametrize(
+    "term,value,unit,code,reason",
+    [
+        *((term, None, None, "14807-2", "") for term in ISSUE_509_BLOOD_LEAD_LABELS),
+        *((term, "0.24", "umol/L", "14807-2", "") for term in ISSUE_509_BLOOD_LEAD_LABELS),
+        *((term, "5", "ug/dL", "", "unit_conflict") for term in ISSUE_509_BLOOD_LEAD_LABELS),
+        ("Lead", "5", "ug/dL", "10912-4", ""),
+        ("Lead [Mass/volume] in Capillary blood", "5", "ug/dL", "10368-9", ""),
+        ("Lead [Mass/volume] in Venous blood", "5", "ug/dL", "77307-7", ""),
+        ("Lead (Venous Blood)", "5", "ug/dL", "77307-7", ""),
+        ("Lead (Capillary Blood)", "5", "ug/dL", "10368-9", ""),
+    ],
+)
+def test_issue_509_blood_lead_readings(term, value, unit, code, reason):
+    """The printed specimen must govern both the name and the unit check."""
+    from mirobody.kernel.resolver import resolve, resolve_reading
+
+    hit = resolve(term) if value is None else resolve_reading(term, value, unit)
+    assert (hit.loinc, hit.reason_kind) == (code, reason)
+    if code == "14807-2":
+        assert hit.axes == ("SCnc", "Qn", "Bld")
+
+
 def test_resolve_reading_without_a_unit_matches_resolve():
     """No unit means no constraint, not a different answer."""
     from mirobody.kernel.resolver import resolve, resolve_reading
@@ -2379,6 +2409,42 @@ def test_a_category_word_never_lands_on_a_specific_analyte():
     assert not resolve("电解质").resolved            # was 19096-7, a 24h urine narrative
 
 
+ISSUE_509_GENERIC_LABELS = (
+    "Energy", "Risk", "Hormone", "Viral load", "Normal", "Low", "Reference",
+    "Peak", "Mass", "Light", "Test", "Score", "Index", "Date", "Time",
+    "Range", "Specimen", "Patient", "Concentration",
+)
+
+
+@pytest.mark.parametrize(
+    "term,value,unit,code,reason",
+    [
+        *((term, None, None, "", "category") for term in ISSUE_509_GENERIC_LABELS),
+        *((f"{term} level", None, None, "", "category") for term in ISSUE_509_GENERIC_LABELS),
+        ("Serum concentration", None, None, "", "category"),
+        ("Plasma concentration", None, None, "", "category"),
+        ("Energy level", "75", None, "", "category"),
+        ("Risk level", "Low", None, "", "category"),
+        ("4Kscore (Risk)", None, None, "90740-2", ""),
+        ("4Kscore [Risk]", None, None, "90740-2", ""),
+        ("HCV RNA (Viral load)", "600", "IU/mL", "11011-4", ""),
+        ("HIV RNA (Viral load)", "600", "{copies}/mL", "20447-9", ""),
+        ("HCV RNA (Viral load)", None, None, "11011-4", ""),
+        ("Normal", "35", "s", "", "category"),
+        ("Mass", "70", "kg", "", "category"),
+        ("Hormone level", "12", "nmol/L", "", "category"),
+        ("Hemoglobin level", None, None, "718-7", ""),
+        ("Vancomycin trough level", None, None, "4092-3", ""),
+    ],
+)
+def test_issue_509_generic_labels_refuse(term, value, unit, code, reason):
+    """A result cell cannot supply the analyte missing from a report header."""
+    from mirobody.kernel.resolver import resolve, resolve_reading
+
+    hit = resolve(term) if value is None else resolve_reading(term, value, unit)
+    assert (hit.loinc, hit.reason_kind) == (code, reason)
+
+
 def _override_rows() -> list[tuple[int, str, str]]:
     """`(line number, term, target)` for every data row of the overrides file
     the resolver reads at runtime."""
@@ -2395,8 +2461,8 @@ def _override_rows() -> list[tuple[int, str, str]]:
 
 
 def test_a_blocked_category_word_stays_blocked_inside_a_longer_name(resolver):
-    """A refusal written for a category word holds for every name derived
-    from it. `resolve` checked the block on the name as written, and the stems
+    """A category refusal holds for derived names that lack their own index
+    key. `resolve` checked the block on the name as written, and the stems
     it derives then looked the category word up as an ordinary index key:
     `Stool OB` answered a budgerigar-droppings IgE, `电解质计数` an
     electrolytes panel and `流感 FLU` an influenza assay."""
@@ -2406,7 +2472,7 @@ def test_a_blocked_category_word_stays_blocked_inside_a_longer_name(resolver):
         name
         for term in blocked
         for name in (f"Serum {term}", f"{term} count")
-        if resolver.resolve(name).resolved
+        if name != "Specimen count" and resolver.resolve(name).resolved
     ]
     assert not leaks, leaks[:10]
     for name in ("Stool OB", "流感 FLU", "电解质计数"):
@@ -2414,9 +2480,9 @@ def test_a_blocked_category_word_stays_blocked_inside_a_longer_name(resolver):
     # A blocked word at the END names the category too, so it is no
     # abbreviation to strip: stripped, `Glucose STOOL` answers blood glucose.
     assert not resolver.resolve("Glucose STOOL").resolved
-    # A name that is an index key of its own is not a derived form: `呕吐`
-    # is blocked and `呕吐计数` is LOINC's emesis count.
+    # Both `呕吐计数` and `Specimen count` have their own LOINC index keys.
     assert resolver.resolve("呕吐计数").loinc == "94070-0"
+    assert resolver.resolve("Specimen count").loinc == "111533-6"
 
 
 def test_every_override_row_does_its_job(resolver):

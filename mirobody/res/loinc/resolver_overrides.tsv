@@ -133,6 +133,48 @@ Rh	!category
 四肢	!category
 口腔	!category
 外科	!category
+# Report headers such as Energy and Risk level reached unrelated assays through the alias index (#509).
+Energy	!category
+Risk	!category
+4Kscore (Risk)	Aggressive prostate cancer risk [Likelihood] in Serum or Plasma by Calculated.4Kscore
+4Kscore [Risk]	Aggressive prostate cancer risk [Likelihood] in Serum or Plasma by Calculated.4Kscore
+Hormone	!category
+Viral load	!category
+# `(Viral load)` after a named virus describes that virus's assay, so these keep their own answer (#509).
+HCV RNA (Viral load)	Hepatitis C virus RNA [Units/volume] (viral load) in Serum or Plasma by NAA with probe detection
+HIV RNA (Viral load)	HIV 1 RNA [#/volume] (viral load) in Serum or Plasma by NAA with probe detection
+Normal	!category
+Low	!category
+Reference	!category
+Peak	!category
+Mass	!category
+Light	!category
+Test	!category
+Score	!category
+Index	!category
+Date	!category
+Time	!category
+Range	!category
+Specimen	!category
+Patient	!category
+Concentration	!category
+Serum concentration	!category
+Plasma concentration	!category
+
+# Bare Lead starts from serum/plasma mass concentration, which cannot reach the blood molar sibling (#509).
+Lead, Blood	Lead [Moles/volume] in Blood
+Lead, Blood level	Lead [Moles/volume] in Blood
+Lead, Blood concentration	Lead [Moles/volume] in Blood
+Lead (Blood)	Lead [Moles/volume] in Blood
+Lead [Blood]	Lead [Moles/volume] in Blood
+Lead ( Blood )	Lead [Moles/volume] in Blood
+Lead [ Blood ]	Lead [Moles/volume] in Blood
+Lead (Whole Blood)	Lead [Moles/volume] in Blood
+Lead ( Whole Blood )	Lead [Moles/volume] in Blood
+Lead (Capillary Blood)	Lead [Mass/volume] in Capillary blood
+Lead (Venous Blood)	Lead [Mass/volume] in Venous blood
+Blood lead	Lead [Moles/volume] in Blood
+血铅	Lead [Moles/volume] in Blood
 
 # ── lipid panel ──────────────────────────────────────────────────────────
 total cholesterol	Cholesterol
