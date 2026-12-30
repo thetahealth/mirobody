@@ -90,6 +90,11 @@ _FOLD_TABLE = str.maketrans(_SYMBOL_FOLD)
 _BARE_ANNOTATION = re.compile(r"\{[!-z|~]+\}")
 
 
+# The exponent of a printed ``10³``. NFKC makes it a plain digit, and ``2.5 10³ IU/mL``
+# was then 2.5103 IU/mL. Written with a caret it reads as ``10^3`` does.
+_SUPERSCRIPT_POWER = re.compile(r"(?<=10)[⁰¹²³⁴⁵⁶⁷⁸⁹]{1,2}")
+
+
 def _clean(s: str) -> str:
     """Unicode-normalize and symbol-fold without case changes."""
     # NFKC is the identity on ASCII, and space and tab are the only ASCII
@@ -99,6 +104,7 @@ def _clean(s: str) -> str:
     # per-character fold table.
     if s.isascii():
         return s.strip().replace(" ", "").replace("\t", "").replace("**", "^")
+    s = _SUPERSCRIPT_POWER.sub(r"^\g<0>", s)
     return unicodedata.normalize("NFKC", s).strip().translate(_FOLD_TABLE).replace("**", "^")
 
 

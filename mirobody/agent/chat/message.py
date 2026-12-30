@@ -302,8 +302,13 @@ async def get_chat_history(user_id: str, session_id: str, *, attachments: bool =
             if isinstance(content_json_obj, list) and msg.get("message_type") == "text":
                 content = answer_text(content_json_obj)
 
+            # Never on a `text` row: a question is stored as typed, so one
+            # spelled `{"files": [{"file_key": ...}]}` names any key the
+            # person likes, and a signed URL opens it without asking whose it
+            # is. The other types were only ever written by the server.
             try:
-                await _refresh_file_urls_in_content(content_json_obj)
+                if msg.get("message_type") != "text":
+                    await _refresh_file_urls_in_content(content_json_obj)
             except Exception as e:
                 message_id = msg.get("id")
                 logger.error("re-signing file URLs failed: message_id=%s error_type=%s", message_id,

@@ -206,6 +206,30 @@ async def _title(database, session_id):
                           {"s": session_id})
 
 
+async def test_a_question_never_gets_a_link_to_the_file_it_names(database, monkeypatch):
+    """The history signs the links of an uploaded file's message. It signed
+    any content that parsed to one, and a question is whatever was typed: one
+    spelled like that message came back with a link to the key it named,
+    whoever the file belonged to."""
+    import json
+
+    from mirobody.agent.chat import message
+
+    signed = AsyncMock(return_value="https://storage.invalid/signed")
+    monkeypatch.setattr(message, "regenerate_file_url", signed)
+    typed = json.dumps({"files": [{"file_key": "uploads/not-mine.pdf", "file_name": "x.pdf"}], "url_full": []})
+    await message.save_message("1", "1", typed, "user", "s-typed", "web", msg_id="q-typed")
+    await message.save_message("1", "1", {"files": [{"file_key": "uploads/mine.pdf", "file_name": "mine.pdf"}]},
+                               "user", "s-typed", "web", msg_id="u-1", message_type="file")
+
+    history = {m["id"]: m for m in await message.get_chat_history("1", "s-typed")}
+
+    assert history["q-typed"]["content"] == typed
+    assert "storage.invalid" not in str(history["q-typed"])
+    assert history["u-1"]["content_dict"]["files"][0]["url_full"] == "https://storage.invalid/signed"
+    assert [c.args[0] for c in signed.await_args_list] == ["uploads/mine.pdf"]
+
+
 async def test_a_session_keeps_the_first_title_it_is_given(database):
     """`/api/session` makes the row untitled; the first title fills it and a
     later one does not replace it. No row is made where there was none."""
