@@ -77,6 +77,9 @@ _SYMBOL_FOLD: dict[str, str] = {
     "\t": "",
 }
 _FOLD_TABLE = str.maketrans(_SYMBOL_FOLD)
+_FOLD_KEEP_SPACE_TABLE = str.maketrans(
+    {k: v for k, v in _SYMBOL_FOLD.items() if k not in (" ", "\t")}
+)
 
 
 # UCUM annotations ``{xxx}`` carry semantic meaning only, they do not
@@ -106,6 +109,14 @@ def _clean(s: str) -> str:
         return s.strip().replace(" ", "").replace("\t", "").replace("**", "^")
     s = _SUPERSCRIPT_POWER.sub(r"^\g<0>", s)
     return unicodedata.normalize("NFKC", s).strip().translate(_FOLD_TABLE).replace("**", "^")
+
+
+def _clean_spaced(s: str) -> str:
+    """Like :func:`_clean`, preserving spaces and tabs to detect glued digits."""
+    if s.isascii():
+        return s.strip().replace("**", "^")
+    s = _SUPERSCRIPT_POWER.sub(r"^\g<0>", s)
+    return unicodedata.normalize("NFKC", s).strip().translate(_FOLD_KEEP_SPACE_TABLE).replace("**", "^")
 
 
 # Leading value pattern with capture groups. ``.sub("", s)`` strips the
@@ -547,6 +558,13 @@ def parse_value_unit(text: str | None, unit_text: str = "") -> ParsedQuantity:
     # ── Path C: value anywhere (Chinese SVO: "每分钟90次") ───────────
     nm = _VALUE_ANYWHERE.search(cleaned)
     if nm:
+        # `_clean` strips spaces and tabs, which glues a trailing digit in a
+        # test name onto the reading (`T3 1.2 nmol/L` -> `T31.2nmol/L`, read as
+        # 31.2). Refuse when the matched number crossed whitespace in the
+        # printed text (#522).
+        spaced_nm = _VALUE_ANYWHERE.search(_clean_spaced(text))
+        if spaced_nm is None or spaced_nm.group(0) != nm.group(0):
+            return empty
         reading = plain(nm.group(0))
         value = None if reading is None else float(reading)
         left = cleaned[:nm.start()]
