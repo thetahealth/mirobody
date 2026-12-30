@@ -114,8 +114,9 @@ def _clean(s: str) -> str:
 # Canonical UCUM forms that legitimately start with digits (``10*9/L``,
 # ``10*12/L``) hit the alias table before this pattern runs, so they're not
 # clobbered. A comma in the number is read by :func:`.numerals.plain`; an
-# exponent is already in the number, put there by :func:`written_out`.
-_VALUE_PREFIX = re.compile(rf"^([<>=~≤≥≈]*[-+]?)({DIGITS})")
+# exponent is already in the number, put there by :func:`written_out`. A
+# U+2212 minus or en dash before it is its sign: `−2.5` was stored as 2.5.
+_VALUE_PREFIX = re.compile(rf"^([<>=~≤≥≈]*[-+−–]?)({DIGITS})")
 
 # A power-of-ten COUNT unit (``10*9/L``, ``10^4/uL``, ``10⁴/μL`` once NFKC has
 # folded the superscript to a digit) must never reach ``_VALUE_PREFIX``, whose
@@ -437,7 +438,20 @@ def written_out(text: str, unit_text: str = "") -> str:
     return _POWERED.sub(one, text)
 
 
-_VALUE_ANYWHERE = re.compile(DIGITS)
+# The first number that starts with a digit. One right after a point may be the
+# fraction of a number printed without its zero (`WBC .5 mg/dL`, spaces gone
+# by now), and was stored as a whole 5, so it is no value. Neither is a later
+# number in its place: that read `.5-1.5 mg/dL` as 1.5. `Ca.2.5 mmol/L` has a
+# point of its own, so the one before it ends a word.
+_VALUE_ANYWHERE = re.compile(rf"(?!\.){DIGITS}")
+_WORD_POINT = re.compile(r"[^\W\d_]\.$")
+
+
+def _value_anywhere(cleaned: str) -> re.Match[str] | None:
+    m = _VALUE_ANYWHERE.search(cleaned)
+    if m is None or cleaned[m.start() - 1:m.start()] != ".":
+        return m
+    return m if "." in m.group(0) and _WORD_POINT.search(cleaned[:m.start()]) else None
 
 
 def _number(m: re.Match[str] | None) -> re.Match[str] | None:
@@ -455,7 +469,7 @@ def _comparator_and_value(raw_cmp: str, raw_num: str) -> tuple[str, float | None
     and ``+2.5``).
     """
     sign = ""
-    if raw_cmp.endswith("-"):
+    if raw_cmp.endswith(("-", "−", "–")):
         sign, raw_cmp = "-", raw_cmp[:-1]
     elif raw_cmp.endswith("+"):
         raw_cmp = raw_cmp[:-1]
@@ -545,7 +559,7 @@ def parse_value_unit(text: str | None, unit_text: str = "") -> ParsedQuantity:
         # a half-parsed (value-only) result for inputs like "5.6/3.2".
 
     # ── Path C: value anywhere (Chinese SVO: "每分钟90次") ───────────
-    nm = _VALUE_ANYWHERE.search(cleaned)
+    nm = _value_anywhere(cleaned)
     if nm:
         reading = plain(nm.group(0))
         value = None if reading is None else float(reading)

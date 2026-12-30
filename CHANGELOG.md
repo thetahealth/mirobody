@@ -1,3 +1,19 @@
+## Unreleased
+
+### Fixed
+
+- **A result printed without the zero before its point keeps its value.**
+  `numerals.DIGITS` needed a digit before the point, so the value-anywhere
+  fallback of `parse_value_unit` took the digits after it and dropped the
+  point, the sign and the comparator: `.5 mg/dL` was stored as 5.0,
+  `<.01 ng/mL` as 1.0, `-.5 mmol/L` as plus 5.0. It dropped a typographic
+  minus the same way, so a base excess printed `−2.5 mmol/L` was plus 2.5.
+  With the unit in its own column these values were text with no number,
+  and a range such as `.5-1.5`, `<.5` or `−2.0–2.0` was no range. How to
+  tell: `standardize.parse_value("<.01 ng/mL")` gives `<` 0.01 ng/mL,
+  `parse_value("−2.5", "mmol/L")` gives -2.5, `parse_range(".5-1.5")` gives
+  `(0.5, 1.5)`, and `parse_value_unit("No.5 mg")` gives no value.
+
 ## 1.6.7
 
 ### Security

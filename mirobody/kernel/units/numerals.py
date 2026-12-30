@@ -48,9 +48,12 @@ from decimal import Decimal
 __all__ = ["DIGITS", "POWER", "exponent", "fold", "is_factor", "plain", "scaled"]
 
 #: One printed number without its sign: digit runs joined by commas, then an
-#: optional decimal point and fraction. A regex fragment for callers that put
-#: their own sign, comparator or exponent around it; `plain` reads a match.
-DIGITS = r"[0-9]+(?:,[0-9]+)*(?:\.[0-9]+)?"
+#: optional decimal point and fraction; or the point and fraction alone, as a
+#: report prints `.5 mg/dL` and `<.01 ng/mL`: without it the value did not
+#: match, and the `5` after the point was read as the number. A regex fragment
+#: for callers that put their own sign, comparator or exponent around it;
+#: `plain` reads a match.
+DIGITS = r"(?:[0-9]+(?:,[0-9]+)*(?:\.[0-9]+)?|\.[0-9]+)"
 
 _POWER_END = r"(?![0-9]|[.,][0-9])"
 # `×10^4`, `*10**4`, `x 10⁴`: a power printed as a factor.
