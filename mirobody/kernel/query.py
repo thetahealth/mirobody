@@ -261,9 +261,9 @@ def _occurs(word: str, name: str, tokens: set[str]) -> bool:
     A Latin word matches where a word of the name starts (`temp` in
     `temperature`, `hr` in `HRV`), where a longer one ends if it has
     `_MIN_WORD_END` letters (`calories` in an unsplit `activecalories`), and as
-    an abbreviation behind one or two capitals (`bp` in `SBP`, `tsh` in
-    `HTSH`). Never in the middle, where 3% name the same test: `ratio` is in
-    `duration`, `ast` in `fasting`.
+    an abbreviation behind one or two capitals not preceded by another capital
+    (`bp` in `SBP` or `avgSBP`, `tsh` in `HTSH`). Never in the middle, where 3%
+    name the same test: `ratio` is in `duration`, `ast` in `fasting`.
 
     A number matches from its first digit: 25 is not in `CA125`, 19 is in
     `CA199`. Anything else is a plain substring: Chinese is written without
@@ -278,7 +278,7 @@ def _occurs(word: str, name: str, tokens: set[str]) -> bool:
     folded = lexical.fold_plural(word)
     if any(t.startswith((word, folded)) or (len(folded) >= _MIN_WORD_END and t.endswith(folded)) for t in tokens):
         return True
-    return len(word) <= 3 and re.search(rf"(?<![A-Za-z])[A-Z]{{1,2}}{word.upper()}(?![A-Za-z])", name) is not None
+    return len(word) <= 3 and re.search(rf"(?<![A-Z])[A-Z]{{1,2}}{word.upper()}(?![A-Za-z])", name) is not None
 
 
 def rank_catalog(

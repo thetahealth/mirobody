@@ -22,6 +22,7 @@ from mirobody.kernel.query import rank_catalog
         ("谷草转氨酶", ["AST", "谷草转氨酶(AST)"], ["FastingBloodGlucose", "Diastolic blood pressure"]),
         ("albumin creatinine ratio", ["Albumin/Creatinine ratio"], ["sleepDuration"]),
         ("25-hydroxyvitamin D", ["25-hydroxyvitamin D3"], ["CA125"]),
+        ("BP", ["SBP", "24hSBP", "avgSBP", "dSBP"], ["IGFBP", "arrhythmiaAfibPercentage", "sbp", "SBPavg"]),
     ],
 )
 def test_a_keyword_does_not_match_letters_inside_another_word(keyword, finds, leaves):

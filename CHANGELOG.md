@@ -406,6 +406,16 @@
   letters or more; no name in the catalogue is written that way. How to tell:
   `mirobody/tests/test_keyword_recall.py` (2026-12-28).
 
+- **The keyword `BP` finds `24hSBP`, `avgSBP` and `dSBP` again (#523).** #507
+  restricted the abbreviation rule in `kernel.query._occurs` to reject any
+  letter before the one or two leading capitals, so lowercase prefixes from
+  ambulatory blood pressure reports and device exports no longer matched. It
+  now rejects only another capital (`(?<![A-Z])`), keeping `IGFBP` and
+  `arrhythmiaAfibPercentage` excluded while matching camel-case and prefixed
+  abbreviations. How to tell: `rank_catalog("BP", ["SBP", "24hSBP", "avgSBP",
+  "dSBP", "IGFBP", "arrhythmiaAfibPercentage"])` returns `('24hSBP', 'SBP',
+  'avgSBP', 'dSBP')` (`mirobody/tests/test_keyword_recall.py`).
+
 ## 1.6.6
 
 ### Breaking
