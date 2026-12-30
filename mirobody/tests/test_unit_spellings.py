@@ -81,3 +81,44 @@ def test_a_superscript_power_apart_from_its_number_is_not_glued_to_it(unit):
 def test_a_superscript_power_of_a_count_unit_is_still_the_units(printed, ucum):
     assert normalize_unit(printed) == ucum
     assert parse_value_unit(f"450 {printed}") == ParsedQuantity("", 450.0, ucum)
+
+
+@pytest.mark.parametrize(
+    "cell",
+    [
+        "T3 1.2 nmol/L",
+        "T3\t1.2 nmol/L",
+        "T3\u30001.2 nmol/L",
+        "游离T3 4.5 pmol/L",
+        "FT4 12.5 pmol/L",
+        "CA199 35 U/mL",
+        "CA125 20 U/mL",
+        "B12 300 pg/mL",
+        "维生素B12 300 pg/mL",
+        "Vitamin D3 30 ng/mL",
+        "IL-6 5.2 pg/mL",
+        "CD4 500 /uL",
+        "FEV1 2.5 L",
+        "P50 26 mmHg",
+        "PM2.5 35 ug/m3",
+    ],
+)
+def test_trailing_digit_in_name_is_not_glued_to_value_across_whitespace(cell):
+    """A digit at the end of a test name must not merge with the value (#522)."""
+    assert parse_value_unit(cell) == ParsedQuantity("", None, None)
+
+
+@pytest.mark.parametrize(
+    ("cell", "expected"),
+    [
+        ("Hb 13.5 g/dL", ParsedQuantity("", 13.5, "g/dL")),
+        ("Glucose 5.4 mmol/L", ParsedQuantity("", 5.4, "mmol/L")),
+        ("TSH 2.1 mIU/L", ParsedQuantity("", 2.1, "m[IU]/L")),
+        ("1.2 nmol/L", ParsedQuantity("", 1.2, "nmol/L")),
+        ("每分钟90次", ParsedQuantity("", 90.0, "/min")),
+        ("每分钟 90 次", ParsedQuantity("", 90.0, "/min")),
+        ("葡萄糖70克", ParsedQuantity("", 70.0, "g")),
+    ],
+)
+def test_name_without_trailing_digit_and_cjk_svo_still_parse(cell, expected):
+    assert parse_value_unit(cell) == expected
