@@ -40,9 +40,9 @@ from functools import lru_cache
 from .essence import without_annotations
 from .tokens import ALIASES, MORPHEMES
 from .families import UCUM_FAMILY
-from .numerals import DIGITS, plain
+from .numerals import DIGITS, POWER, exponent, is_factor, plain, scaled
 
-__all__ = ["normalize_unit", "parse_value_unit", "ParsedQuantity"]
+__all__ = ["normalize_unit", "parse_value_unit", "count_unit", "unit_power", "written_out", "ParsedQuantity"]
 
 
 @dataclass(frozen=True)
@@ -105,11 +105,10 @@ def _clean(s: str) -> str:
 # Leading value pattern with capture groups. ``.sub("", s)`` strips the
 # whole match (used by :func:`normalize_unit` as a fallback); ``.match()``
 # exposes the comparator and number separately for :func:`parse_value_unit`.
-# Handles ``90``, ``5.6``, ``<5.6``, ``>=5.6``, ``-5.6``, ``~5.6``,
-# ``≤5.6`` and similar. Canonical UCUM forms that legitimately start
-# with digits (``10*9/L``, ``10*12/L``) hit the alias table before this
-# pattern runs, so they're not clobbered. A comma in the number is read by
-# :func:`.numerals.plain`, the rule the evidence check reads the document by.
+# Canonical UCUM forms that legitimately start with digits (``10*9/L``,
+# ``10*12/L``) hit the alias table before this pattern runs, so they're not
+# clobbered. A comma in the number is read by :func:`.numerals.plain`; an
+# exponent is already in the number, put there by :func:`written_out`.
 _VALUE_PREFIX = re.compile(rf"^([<>=~≤≥≈]*[-+]?)({DIGITS})")
 
 # A power-of-ten COUNT unit (``10*9/L``, ``10^4/uL``, ``10⁴/μL`` once NFKC has
@@ -118,9 +117,24 @@ _VALUE_PREFIX = re.compile(rf"^([<>=~≤≥≈]*[-+]?)({DIGITS})")
 # (3, 6, 9, 12) were safe; every other one was silently eaten:
 #     normalize_unit("10⁴/μL")        -> "/uL"          the exponent, gone
 #     parse_value_unit("450 10⁴/μL")  -> value 450104   the two numbers, glued
-# ``10⁴/μL`` is the standard Japanese RBC and platelet unit. Refusing here
-# turns both into an honest ``None``; the family table carries the exponents.
-_POWER_OF_TEN_UNIT = re.compile(r"^10\s*[\^*]?\s*[0-9]+\s*/")
+# Refusing here turns both into an honest ``None``. ``10E4/uL`` is the same
+# unit, spelled as in ``10E9/L``: ``450 10E4/uL`` was glued into 45010.
+_POWER_OF_TEN_UNIT = re.compile(r"^10\s*(?:[\^*E]\s*)?[0-9]+\s*/")
+
+# A number and the power of ten printed after it (:func:`written_out`). Not
+# after a letter: the ``10E3`` of ``x10E3/uL`` is a unit's.
+_POWERED = re.compile(rf"(?<![0-9A-Za-z.,])({DIGITS})({POWER})")
+# How far past a power its unit is looked for: a document's whole text goes
+# through :func:`written_out`, and a unit is short.
+_UNIT_AHEAD = 24
+# The power a cleaned unit opens with: ``10*9/L``, ``x10^4/uL``, ``E+9/L``, or
+# the ``104/uL`` NFKC makes of ``10⁴/μL``.
+_OPENING_POWER = re.compile(r"^(?:[xX*]?10[\^*E]\+?|[xX*]?10(?=[1-9][0-9]?/)|E\+?)([0-9]+)")
+# The word an ``E4`` runs into: a unit (``1.8E4IU/mL``), or the rest of an
+# identifier (``087e2a2e143e.jpg``).
+_GLUED_WORD = re.compile(r"[A-Za-z][^\s,;，；]*")
+# An ``E`` with an exponent after it is never the unit E (*Einheit*).
+_EXPONENT = re.compile(r"^[eE][-+]?[0-9]")
 
 # OCR and keyboard slips in a unit the tables already know, each measured on
 # MedRepBench's Chinese lab reports. Tried only after the strict lookup has
@@ -135,8 +149,8 @@ _SPELLING_REPAIRS: tuple[tuple[re.Pattern[str], str], ...] = (
     # `x10^3/uL`, `×10^3/μL`, `X10e9/L`, `x1000/uL`: the multiplication sign
     # printed in front of a count unit (`×` is `x` by now).
     (re.compile(r"^[xX](?=10)"), ""),
-    # `E+9/L`: the exponent printed without its base.
-    (re.compile(r"^E\+?(?=\d)"), "10^"),
+    # `E+9/L`: the exponent printed without its base, or with it: `10E4/uL`.
+    (re.compile(r"^(?:10)?E\+?(?=\d)"), "10^"),
     # `1000/uL` is the count unit 10^3/uL. Not an alias: `parse_value_unit` reads
     # `1000 /uL` as a count of 1000 per microlitre, and goes on doing so.
     (re.compile(r"^1000(?=/u[Ll]$)"), "10^3"),
@@ -292,9 +306,11 @@ def _resolve_prefix(text: str) -> str | None:
     Used by :func:`parse_value_unit` to peel a unit token off the
     front of post-value rest text: handles compact CJK inputs like
     ``70克葡萄糖`` where the unit (``克``) butts directly against a
-    surrounding noun with no whitespace to split on.
+    surrounding noun with no whitespace to split on. An exponent is not a
+    unit and a noun: the ``E`` of ``E4`` read as units (*Einheit*), so
+    ``1.811E4`` was 1.811 U.
     """
-    if not text:
+    if not text or _EXPONENT.match(text):
         return None
     for end in range(min(len(text), _EDGE_RESOLVE_CAP), 0, -1):
         hit = _resolve_strict(text[:end])
@@ -360,6 +376,61 @@ def normalize_unit(text: str | None) -> str | None:
     return None
 
 
+def _resolve_split(rest: str) -> str | None:
+    """The unit left once a number is taken off the front. Of the spelling
+    repairs only a power of ten's applies (``E+9/L``): beside a number
+    ``/1`` is the end of a fraction or a genotype, ``0/1``, not ``/L``."""
+    return _resolve_strict(rest) or (_repair_spelling(rest) if _OPENING_POWER.match(rest) else None)
+
+
+def unit_power(text: str) -> int | None:
+    """The power of ten the unit at the start of `text` counts in: 9 for
+    ``10^9/L``, 3 for ``K/uL``, 4 for a ``10^4/mL`` the tables do not know;
+    None for a unit without one."""
+    cleaned = _clean(text)
+    m = _OPENING_POWER.match(_resolve_strict(cleaned) or _resolve_prefix(cleaned) or cleaned)
+    return int(m.group(1)) if m else None
+
+
+def count_unit(power: int, unit: str) -> str | None:
+    """The count unit a power of ten makes with the `unit` printed right after
+    it: ``10*9/L`` for 9 and ``/L``. None when the tables know no such unit,
+    and the power is then a number's (``×10^4`` before ``IU/mL``)."""
+    counted = _resolve_prefix(f"10^{power}{_clean(unit)}")
+    return counted if counted is not None and counted.startswith("10*") else None
+
+
+def written_out(text: str, unit_text: str = "") -> str:
+    """`text` with every power of ten printed after a number written into the
+    number: ``1.811E4 IU/mL`` is ``18110 IU/mL``, ``<2.61×10⁴`` is ``<26100``.
+    `unit_text` is the unit printed in its own column, when the value has one.
+
+    Two powers are not the number's. One that makes a known count unit with
+    what follows it stays where it is printed (``5.2×10^9/L``, ``5.2E+9/L``);
+    a factor whose ``/L`` is in the unit column is joined to it, while an
+    ``E3`` there is a number format beside a ``/uL``. One the unit also
+    carries (``4.5E9`` beside ``10^9/L``) is the same power printed twice, or
+    4.5e9 of them: left as printed, it has no reading as a value. Nor has an
+    ``e4`` that runs into a word the tables do not know: that is an identifier.
+    """
+    def one(m: re.Match[str]) -> str:
+        power = exponent(m.group(2))
+        glued = None if is_factor(m.group(2)) else _GLUED_WORD.match(text, m.end())
+        if glued and _resolve_split(_clean(glued.group())) is None:
+            return m.group()
+        after = text[m.end():m.end() + _UNIT_AHEAD].partition("\n")[0].strip()
+        if count_unit(power, after):
+            return m.group()
+        if not after and is_factor(m.group(2)) and count_unit(power, unit_text):
+            return m.group() + unit_text
+        column = unit_power(unit_text)
+        if power in (unit_power(after), column) or (after and column is not None):
+            return m.group()
+        return scaled(m.group(1), m.group(2)) or m.group()
+
+    return _POWERED.sub(one, text)
+
+
 _VALUE_ANYWHERE = re.compile(DIGITS)
 
 
@@ -386,8 +457,11 @@ def _comparator_and_value(raw_cmp: str, raw_num: str) -> tuple[str, float | None
     return raw_cmp, None if reading is None else float(sign + reading)
 
 
-def parse_value_unit(text: str | None) -> ParsedQuantity:
-    """Parse a free-text "value + unit" string into its components.
+def parse_value_unit(text: str | None, unit_text: str = "") -> ParsedQuantity:
+    """Parse a free-text "value + unit" string into its components. A caller
+    with the unit in its own column passes it as `unit_text`, which decides
+    what a power of ten in `text` belongs to (:func:`written_out`) and nothing
+    else: the unit answered is the one in `text`.
 
     Lookup order:
       1. Whole input as unit: preserves ``10*9/L`` and other canonicals
@@ -402,6 +476,7 @@ def parse_value_unit(text: str | None) -> ParsedQuantity:
     empty = ParsedQuantity("", None, None)
     if not isinstance(text, str) or not text:
         return empty
+    text = written_out(text, unit_text)
     cleaned = _clean(text)
     if not cleaned:
         return empty
@@ -412,6 +487,10 @@ def parse_value_unit(text: str | None) -> ParsedQuantity:
     direct = None if _number(_VALUE_PREFIX.fullmatch(cleaned)) else _resolve_strict(cleaned)
     if direct is not None:
         return ParsedQuantity("", None, direct)
+
+    # An exponent without its number (`E4`, the HPV gene `E6`) was 4 U and 6 U.
+    if _EXPONENT.match(cleaned):
+        return empty
 
     # Path B0: respect an explicit whitespace boundary. ``_clean`` collapses
     # internal whitespace, gluing a value onto a digit-leading unit:
@@ -426,7 +505,7 @@ def parse_value_unit(text: str | None) -> ParsedQuantity:
         m0 = _number(_VALUE_PREFIX.fullmatch(_clean(parts[0])))
         if m0:
             rest0 = _clean("".join(parts[1:]))
-            unit0 = _resolve_strict(rest0)
+            unit0 = _resolve_split(rest0)
             if unit0 is not None:
                 cmp0, value0 = _comparator_and_value(m0.group(1), m0.group(2))
                 return ParsedQuantity(cmp0, value0, unit0)
@@ -447,7 +526,7 @@ def parse_value_unit(text: str | None) -> ParsedQuantity:
         rest = cleaned[m.end():]
         if not rest:
             return ParsedQuantity(raw_cmp, value, None)
-        unit = _resolve_strict(rest)
+        unit = _resolve_split(rest)
         if unit is None:
             # Compact CJK fallback: ``70克葡萄糖``, the unit butts
             # against a noun with no whitespace, so ``rest`` as a whole

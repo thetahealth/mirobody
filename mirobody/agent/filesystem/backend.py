@@ -224,8 +224,9 @@ class PgFilesystemBackend(BackendProtocol):
         """
         raise NotImplementedError("subclass must supply rows")
 
-    async def _fetch_rows_under(self, prefix: str) -> list[dict[str, Any]]:
-        """Rows under a prefix, shaped for the read path. Supplied by the subclass."""
+    async def _fetch_rows_under(self, prefix: str, *, text: bool = False) -> list[dict[str, Any]]:
+        """Rows under a prefix, shaped for the read path, their `content` only
+        with `text`: a listing shows names. Supplied by the subclass."""
         raise NotImplementedError("subclass must supply rows")
 
     async def _get_from_storage(self, key: str) -> bytes | None:
@@ -522,7 +523,7 @@ class PgFilesystemBackend(BackendProtocol):
         if err:
             return GrepResult(error=err)
         base = scope_path if scope_path.endswith("/") or scope_path == "/" else scope_path + "/"
-        rows = await self._fetch_rows_under(base)
+        rows = await self._fetch_rows_under(base, text=True)
 
         needle = str(pattern or "")
         if not needle:

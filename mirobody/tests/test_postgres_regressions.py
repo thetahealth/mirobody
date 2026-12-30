@@ -15,6 +15,7 @@ import statistics
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
@@ -720,14 +721,221 @@ async def test_stats_and_trend_say_when_a_series_prints_more_than_one_range(data
     [potassium_stats] = await hq.stats("1", query.Selection(indicators=("Synthetic potassium",)), window)
     assert potassium_stats["ranges_differ"] is False
 
-    differs = await hq.ranges_differ("1", sel, window)
-    assert differs == {readings[0]["series"]: True}
+    differs = await hq.ranges_differ("1", [readings[0]["series"], potassium_stats["series"]], window)
+    assert differs == {readings[0]["series"]: True, potassium_stats["series"]: False}
 
     service = HealthIndicatorsService(hq, outside_note=False)
     trend = await service.envelope({"user_id": "1"}, indicators=["Synthetic creatinine"], view="trend")
     assert trend.data[0]["ranges_differ"] is True
     no_control = await service.envelope({"user_id": "1"}, indicators=["Synthetic potassium"], view="trend")
     assert no_control.data[0]["ranges_differ"] is False
+
+
+async def test_a_dated_answer_reads_the_record_once_and_names_any_series_it_cuts(database, monkeypatch):
+    """A dated answer read the record's names twice and its whole catalogue
+    once, only to say what the window left out, and the catalogue stops at
+    `CATALOG_MAX` names: a series sorted past it was cut without a word."""
+    from mirobody.agent.tools.health_indicators_service import HealthIndicatorsService
+    from mirobody.collect import observations
+    from mirobody.collect import query as reader
+
+    monkeypatch.setitem(reader.PostgresHealthQuery.catalog.__kwdefaults__, "cap", 3)
+    drafts = [observations.Draft(name_text=name, value_text=value, unit_text="kg", ref_text=ref,
+                                 observed_start=datetime(2026, month, 1, tzinfo=UTC))
+              for name in ("Aqueduct", "Bobbin", "Cornice", "Drizzle", "Zephyr")
+              for month, value, ref in ((1, "4", "1-5"), (3, "6", "1-7"), (4, "5", "1-7"))]
+    report = await observations.ingest("1", drafts, observations.Provenance(
+        modality="lab-report", source_kind="file", source_ref="th_files:synthetic-window"), user_tz="UTC")
+    assert report.inserted == len(drafts)
+
+    statements = []
+    read = reader.execute_query
+
+    async def recorded(sql, *args, **kwargs):
+        statements.append(sql)
+        return await read(sql, *args, **kwargs)
+
+    monkeypatch.setattr(reader, "execute_query", recorded)
+    service = HealthIndicatorsService(reader.PostgresHealthQuery())
+    for view in ("stats", "trend", "day"):
+        statements.clear()
+        answer = await service.envelope({"user_id": "1"}, keywords=["Zephyr"], view=view,
+                                        start="2026-03-01", end="2026-03-31")
+        assert [r["indicator"] for r in answer.data] == ["Zephyr"]
+        assert any("leaves out readings of Zephyr (from 2026-01-01, until 2026-04-01)" in a
+                   for a in answer.assumptions), view
+        assert not any("record_days" in row for row in answer.data), view
+        assert sum("GROUP BY o.series_id, o.name_text" in sql for sql in statements) == 1, view
+        assert not any("AS latest_value" in sql for sql in statements), view
+
+    # The whole record prints two ranges, one month only one.
+    [whole] = (await service.envelope({"user_id": "1"}, indicators=["Zephyr"], view="stats")).data
+    [month] = (await service.envelope({"user_id": "1"}, indicators=["Zephyr"], view="stats",
+                                      start="2026-03-01", end="2026-03-31")).data
+    assert (whole["ranges_differ"], month["ranges_differ"]) == (True, False)
+
+
+async def test_the_newest_reading_is_found_without_sorting_the_series(database):
+    """`latest`, a day's reading, a statistic's first and last and a series'
+    unit label were each the head of a sorted list of every reading. They are
+    now one row fetched by its place in time, so the ties and the edges the
+    sort decided are pinned here: the later id at one instant, the elected
+    reading of a day over a later one, and the newest day inside the window."""
+    from mirobody.collect import observations
+    from mirobody.collect.query import PostgresHealthQuery
+    from mirobody.kernel import query
+
+    def at(month, day, hour=0):
+        return datetime(2026, month, day, hour, tzinfo=UTC)
+
+    printed = [(at(1, 5), "70", "kg"), (at(1, 5, 9), "71", "kg"), (at(2, 7, 8), "72", "kg"), (at(2, 7, 20), "74", "kg"),
+               (at(3, 9), "75", "kg"), (at(3, 9), "76", "KG")]
+    report = await observations.ingest("1", [
+        observations.Draft(name_text="Zephyr", value_text=value, unit_text=unit, observed_start=when,
+                           source_record_id=f"r{ix}")
+        for ix, (when, value, unit) in enumerate(printed)
+    ], observations.Provenance("device-sensed", "device", "synthetic-order"), user_tz="UTC")
+    assert report.inserted == len(printed)
+    rows = await database("SELECT id, series_id, value_text FROM v_observation ORDER BY id", log_sql=False)
+    [series_id] = {r["series_id"] for r in rows}
+    elected = next(r["id"] for r in rows if r["value_text"] == "72")
+    await database("INSERT INTO th_day_authority(user_id,series_id,local_date,observation_id,rule,candidates)"
+                   " VALUES ('1',:sid,'2026-02-07',:id,'synthetic',2)", {"sid": series_id, "id": elected}, log_sql=False)
+
+    hq, sel, tz = PostgresHealthQuery(), query.Selection(indicators=("Zephyr",)), "UTC"
+
+    def days(start, end):
+        return query.resolve_window(tz, start=start, end=end, hours=1, now=datetime(2026, 12, 28, tzinfo=UTC))
+
+    whole = query.Window(0, 0, tz)
+    for window, value in ((whole, "76"), (days("2026-01-01", "2026-12-28"), "76"), (days("2026-01-01", "2026-03-08"), "72"),
+                          (days("2026-01-01", "2026-01-31"), "71")):
+        [latest] = await hq.latest("1", sel, window)
+        assert latest["value"] == value
+        assert latest["record_days"] == ("2026-01-05", "2026-03-09")
+    assert await hq.latest("1", sel, days("2026-04-01", "2026-04-30")) == []
+
+    assert [(r["period"], r["avg"]) for r in await hq.buckets("1", sel, whole, resolution="day", limit=9)] == [
+        ("2026-01-05", 71), ("2026-02-07", 72), ("2026-03-09", 76)]
+    [stats] = await hq.stats("1", sel, whole)
+    assert (stats["first"], stats["last"], stats["count"], stats["unit"]) == ("70", "76", 5, "KG")
+    assert (stats["first_date"], stats["last_date"]) == ("2026-01-05", "2026-03-09")
+    [listed] = await hq.catalog("1", None)
+    assert (listed["latest_value"], listed["count"], listed["last_date"]) == ("76", 6, "2026-03-09")
+
+
+async def test_a_library_listing_decrypts_no_document(database, monkeypatch):
+    """`ls` and a read of one file decrypted the text of all 200 files. Only a
+    type a genotype export could hide in is opened to list it, and a read opens
+    its own file."""
+    from mirobody.agent.filesystem import files_backend
+
+    genotype = "# rsid\tchromosome\tposition\tgenotype\nrs1000000001\t1\t100\tAA\nrs1000000002\t1\t200\tAG\n"
+    files = [("a.pdf", "application/pdf", "LDL 3.1 mmol/L"), ("b.pdf", "application/pdf", "HDL 1.2 mmol/L"),
+             ("notes.txt", "text/plain", "slept badly"), ("raw.txt", "text/plain", genotype)]
+    for name, mime, text in files:
+        await database("INSERT INTO th_files(user_id,file_name,file_key,file_type,original_text,text_length,created_source)"
+                       " VALUES ('1',:name,:name,:mime,:text,:size,'test')",
+                       {"name": name, "mime": mime, "text": text, "size": len(text)}, log_sql=False)
+    opened = []
+    texts = files_backend.ThFilesBackend._texts
+
+    async def recorded(self, keys):
+        opened.extend(keys)
+        return await texts(self, keys)
+
+    monkeypatch.setattr(files_backend.ThFilesBackend, "_texts", recorded)
+    library = files_backend.ThFilesBackend(user_id="1", scope="library")
+    listed = (await library.als("/")).entries
+    assert [(e["path"], e["size"]) for e in listed] == [("/a.pdf", 14), ("/b.pdf", 14), ("/notes.txt", 11)]
+    assert sorted(opened) == ["notes.txt", "raw.txt"]
+    opened.clear()
+    assert (await library.aread("/a.pdf")).file_data["content"] == "LDL 3.1 mmol/L"
+    assert "b.pdf" not in opened
+    assert {m["path"] for m in (await library.agrep("mmol")).matches} == {"/a.pdf", "/b.pdf"}
+    assert (await files_backend.ThFilesBackend(user_id="2", scope="library")._texts(["a.pdf"])) == {}
+
+
+@pytest.mark.parametrize("which", ["conversations", "accounts"])
+async def test_a_pool_survives_a_database_restart(database, monkeypatch, which):
+    """After a PostgreSQL restart every pooled connection is dead. The
+    conversation pool handed them out, so as many messages failed; checked one
+    at a time, five of them outlast the 5 s a message waits."""
+    from sqlalchemy.engine import make_url
+
+    from mirobody.agent import checkpointer
+    from mirobody.kernel.infra import config
+    from mirobody.kernel.infra.config.postgresql import PostgreSQLConfig
+
+    url = make_url(DSN)
+    pg = PostgreSQLConfig(url.username, url.password, url.database, url.host, url.port or 5432, minconn=5, maxconn=10)
+    monkeypatch.setattr(config, "global_config", lambda: SimpleNamespace(get_postgresql=lambda: pg))
+    pool = checkpointer._build_pool() if which == "conversations" else await pg.get_async_pool()
+    await pool.open()
+    try:
+        held = [await pool.getconn() for _ in range(5)]
+        pids = [conn.info.backend_pid for conn in held]
+        for conn in held:
+            await pool.putconn(conn)
+        # Waits for each to be gone, up to 5 s.
+        await database("SELECT pg_terminate_backend(pid, 5000) FROM unnest(CAST(:pids AS int[])) AS pid",
+                       {"pids": pids}, log_sql=False)
+        async with pool.connection(timeout=5) as conn:
+            cur = await conn.execute("SELECT 1 AS one")
+            assert await cur.fetchone()
+            assert conn.info.backend_pid not in pids
+    finally:
+        await pool.close()
+
+
+async def test_an_open_question_is_seen_without_loading_the_conversation(database, monkeypatch):
+    """Every message loaded its whole conversation twice, the first time only
+    to learn that no question was waiting for it."""
+    from langchain_core.messages import AIMessage, HumanMessage
+    from langgraph.checkpoint.memory import InMemorySaver
+    from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+    from langgraph.graph import START, MessagesState, StateGraph
+    from langgraph.types import Command, interrupt
+
+    from mirobody.agent import hitl
+    from mirobody.agent.checkpointer import may_be_paused
+
+    def answer(state):
+        if state["messages"][-1].content != "ask me":
+            return {"messages": [AIMessage("ok")]}
+        return {"messages": [AIMessage(f"you said {interrupt({'question': 'which?'})}")]}
+
+    graph = StateGraph(MessagesState)
+    graph.add_node("answer", answer)
+    graph.add_edge(START, "answer")
+    [row] = await database("SELECT current_schema() AS s", log_sql=False)
+    from psycopg_pool import AsyncConnectionPool
+    from sqlalchemy.engine import make_url
+    async with AsyncConnectionPool(make_url(DSN).set(drivername="postgresql").render_as_string(hide_password=False),
+                                   kwargs={"options": f"-c search_path={row['s']}", "autocommit": True},
+                                   min_size=1, open=False) as pool:
+        saver = AsyncPostgresSaver(pool)
+        await saver.setup()
+        agent = graph.compile(checkpointer=saver)
+        config = {"configurable": {"thread_id": "1:synthetic"}}
+        reply = [{"role": "user", "content": "the second"}]
+        loads = AsyncMock(side_effect=agent.aget_state)
+        monkeypatch.setattr(type(agent), "aget_state", loads)
+
+        assert await hitl.pending_answer(agent, config, reply) is None
+        await agent.ainvoke({"messages": [HumanMessage("hello")]}, config)
+        assert await hitl.pending_answer(agent, config, reply) is None
+        loads.assert_not_called()
+
+        await agent.ainvoke({"messages": [HumanMessage("ask me")]}, config)
+        assert await may_be_paused(saver, "1:synthetic")
+        assert not await may_be_paused(saver, "2:synthetic")
+        assert await hitl.pending_answer(agent, config, reply) == "the second"
+        await agent.ainvoke(Command(resume="the second"), config)
+        loads.reset_mock()
+        assert await hitl.pending_answer(agent, config, reply) is None
+        loads.assert_not_called()
+    assert await may_be_paused(InMemorySaver(), "1:synthetic")
 
 
 @pytest.mark.parametrize("values", [("1", "2", "9"), ("1", "3"), ("0",), ("4", "4")])
@@ -3478,3 +3686,141 @@ async def test_the_text_of_a_file_deleted_while_it_was_read_is_not_written(datab
     rows = await database("SELECT file_key, original_text, text_length FROM th_files ORDER BY file_key", log_sql=False)
     assert {r["file_key"]: (r["original_text"], r["text_length"]) for r in rows} == {
         "deleted.txt": (None, 0), "kept.txt": ("LDL 3.1 mmol/L", 14)}
+
+
+async def _asked_with_files(database, question_id, keys, *, user_id="1", subject_id=None, session_id="s-files",
+                            minute=0):
+    """A turn as `chat/turn.py` stores it: the words, the files, the answer."""
+    from mirobody.agent.chat.message import save_message
+    from mirobody.collect import SOURCE_ASK, FileDbService
+
+    await FileDbService.insert_files_batch(user_id, [
+        {"file_key": key, "file_name": key.rsplit("/", 1)[-1], "file_type": "image/jpeg", "file_size": 1024}
+        for key in keys], scene="report", created_source=SOURCE_ASK, created_source_id=question_id,
+        query_user_id=subject_id)
+    await save_message(user_id, user_id, f"about {question_id}", "user", session_id, "web", msg_id=question_id)
+    await save_message(user_id, user_id, [{"type": "text", "text": "read"}], "assistant", session_id, "web",
+                       msg_id=f"{question_id}-answer", question_id=question_id)
+    await database("UPDATE th_messages SET created_at = :at WHERE id IN (:q, :a)",
+                   {"at": datetime(2026, 1, 1, 0, minute, tzinfo=UTC), "q": question_id, "a": f"{question_id}-answer"},
+                   log_sql=False)
+
+
+async def test_a_reopened_conversation_shows_the_files_each_question_was_sent_with(database, monkeypatch):
+    """A turn stored the question's words and nothing of its attachments, so a
+    question about a photo was reopened without the photo."""
+    from mirobody.agent.chat import message
+
+    signed = AsyncMock(side_effect=lambda key, content_type: f"/files/{key}?as={content_type}")
+    monkeypatch.setattr(message, "regenerate_file_url", signed)
+    await _asked_with_files(database, "q-1", ["uploads/b.jpg", "uploads/a.jpg"])
+    await _asked_with_files(database, "q-2", [], minute=1)
+    await _asked_with_files(database, "q-3", ["uploads/c.jpg", "uploads/gone.jpg"], minute=2)
+    await _asked_with_files(database, "q-other", ["uploads/other.jpg"], session_id="s-other")
+    await database("UPDATE th_files SET is_del = true WHERE file_key = 'uploads/gone.jpg'", log_sql=False)
+    await database("UPDATE th_files SET file_name = 'LDL_report.jpg' WHERE file_key = 'uploads/b.jpg'",
+                   log_sql=False)  # what extraction does once it has read the file
+    # Another account's file under the same question id is not this one's.
+    await database("INSERT INTO th_files(user_id,file_name,file_key,created_source,created_source_id) "
+                   "VALUES ('2','x.jpg','uploads/x.jpg','ask','q-2')", log_sql=False)
+
+    history = await message.get_chat_history("1", "s-files")
+
+    assert [(m["id"], m["role"], m["messageType"]) for m in history] == [
+        ("q-1_files", "user", "file"), ("q-1", "user", "text"), ("q-1-answer", "assistant", "text"),
+        ("q-2", "user", "text"), ("q-2-answer", "assistant", "text"),
+        ("q-3_files", "user", "file"), ("q-3", "user", "text"), ("q-3-answer", "assistant", "text")]
+    first, third = history[0]["content_dict"]["files"], history[5]["content_dict"]["files"]
+    assert [f["file_key"] for f in first] == ["uploads/b.jpg", "uploads/a.jpg"]  # as attached
+    assert [f["file_key"] for f in third] == ["uploads/c.jpg"]
+    assert {k: first[0][k] for k in ("file_name", "type", "file_size", "url_full")} == {
+        "file_name": "b.jpg", "type": "image/jpeg", "file_size": 1024,
+        "url_full": "/files/uploads/b.jpg?as=image/jpeg"}
+    assert history[0]["timestamp"] == history[1]["timestamp"]
+
+
+async def test_a_file_filed_for_someone_who_stopped_sharing_is_not_shown(database, monkeypatch):
+    """A carer's question can file a report under the person they care for,
+    and it is that person's from then on. The history chose files by who
+    uploaded them, so once the person stopped sharing, `/files/` refused the
+    carer the report and the reopened conversation went on signing a link to
+    it."""
+    from mirobody.agent.chat import message
+    from mirobody.server.routers.file_router import _authorize_file_read
+    from mirobody.user import care_circle as cc
+
+    signed = AsyncMock(return_value="/files/signed")
+    monkeypatch.setattr(message, "regenerate_file_url", signed)
+    carer, mom = await _account(database, "carer@example.invalid"), await _account(database, "mom@example.invalid")
+    circle = await cc.create_circle(carer)
+    await cc.force_accept_managed_member(circle, mom)
+    await _asked_with_files(database, "q-mom", ["uploads/mom.jpg", "uploads/mom2.jpg"], user_id=str(carer),
+                            subject_id=str(mom))
+    await _asked_with_files(database, "q-own", ["uploads/own.jpg"], user_id=str(carer), minute=1)
+
+    async def opened():
+        signed.reset_mock()
+        history = await message.get_chat_history(str(carer), "s-files")
+        shown = [f["file_key"] for m in history if m["messageType"] == "file" for f in m["content_dict"]["files"]]
+        assert signed.await_count == len(shown)
+        # What was said stays, whatever becomes of the files.
+        assert [m["id"] for m in history if m["messageType"] == "text"] == [
+            "q-mom", "q-mom-answer", "q-own", "q-own-answer"]
+        # One rule for both ways to a file.
+        for key in ("uploads/mom.jpg", "uploads/mom2.jpg", "uploads/own.jpg"):
+            assert await _authorize_file_read(key, str(carer)) is (key in shown)
+        return shown
+
+    everything = ["uploads/mom.jpg", "uploads/mom2.jpg", "uploads/own.jpg"]
+    assert await opened() == everything
+    assert await cc.set_health_access(mom, circle, cc.ACCESS_NONE)
+    assert await opened() == ["uploads/own.jpg"]
+    assert await cc.set_health_access(mom, circle, cc.ACCESS_VIEW)
+    assert await opened() == everything
+    [member] = await database("SELECT id FROM care_circle_members WHERE user_id = :u", {"u": mom}, log_sql=False)
+    assert await cc.remove_member(int(member["id"]))
+    assert await opened() == ["uploads/own.jpg"]
+
+
+async def test_a_file_a_1_0_transcript_already_shows_is_not_shown_twice(database, monkeypatch):
+    """1.0.x saved an upload as a message of its own."""
+    from mirobody.agent.chat import message
+
+    monkeypatch.setattr(message, "regenerate_file_url", AsyncMock(return_value="/files/signed"))
+    await _asked_with_files(database, "q-1", ["uploads/a.jpg", "uploads/b.jpg"])
+    await message.save_message("1", "1", {"files": [{"file_key": "uploads/a.jpg", "file_name": "a.jpg"}]},
+                               "user", "s-files", "web", msg_id="u-1", message_type="file")
+
+    history = await message.get_chat_history("1", "s-files")
+
+    shown = [f["file_key"] for m in history if m["messageType"] == "file" for f in m["content_dict"]["files"]]
+    assert sorted(shown) == ["uploads/a.jpg", "uploads/b.jpg"]
+
+
+async def test_a_shared_conversation_carries_no_document(database, monkeypatch):
+    """The link is opened without an account. It shows what was said; the
+    photo of a lab report behind it stays with its owner, and so does the
+    base64 copy of it that a transcript up to 1.6.6 holds."""
+    from mirobody.agent.chat import message, session
+
+    monkeypatch.setattr(message, "regenerate_file_url", AsyncMock(return_value="/files/signed"))
+    session_id = await _untitled_session()
+    await _asked_with_files(database, "q-1", ["uploads/a.jpg"], session_id=session_id)
+    old = [{"type": "tool_result", "tool_call_id": "t", "content": [
+        {"type": "image", "base64": "QUJD" * 500, "mime_type": "image/jpeg"}]}, {"type": "text", "text": "read"}]
+    await message.save_message("1", "1", old, "assistant", session_id, "web", msg_id="old", question_id="q-1")
+    share_id = str(uuid4())
+    await database("INSERT INTO th_session_share(share_session_id,session_id,user_id,is_active) "
+                   "VALUES (:share,:session,'1',true)", {"share": share_id, "session": session_id}, log_sql=False)
+
+    shared = await session.get_shared_session_history(share_id)
+
+    assert shared["code"] == 0
+    assert [m["id"] for m in shared["data"]["history"]] == ["q-1", "q-1-answer", "old"]
+    assert "uploads/a.jpg" not in str(shared) and "QUJD" not in str(shared)
+    own = await message.get_chat_history("1", session_id)
+    assert own[0]["messageType"] == "file"
+    assert own[-1]["content_dict"][0]["content"] == [{"type": "image", "mime_type": "image/jpeg", "omitted": True}]
+    # Left out on the way to the reader, not taken from the row.
+    [row] = await database("SELECT content FROM th_messages WHERE id = 'old'", log_sql=False)
+    assert "QUJD" in row["content"]

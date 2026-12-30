@@ -644,6 +644,7 @@ ABT492 药敏	!unknown
 ACADM 基因 c.985A>G	!unknown
 ACE 基因突变检测	!unknown
 ACR	9318-7
+ACTH	2141-0
 ACTH stimulation test using IV corticosteroids in Serum or Plasma	34542-1
 ACTH 刺激后 1 小时游离皮质醇	!unknown
 ACTH 刺激后 1 小时皮质醇	!unknown
@@ -750,9 +751,13 @@ Adenovirus DNA [Presence] in Nasopharynx by NAA with non-probe detection	82160-3
 Adenovirus DNA [Presence] in Specimen by NAA with probe detection	39528-5
 Adenovirus hexon gene [Presence] in Nasopharynx by NAA with probe detection	80586-1
 Adipate/Creatinine [Molar ratio] in Urine	29859-6
+Adrenocorticotrophic hormone	2141-0
+Adrenocorticotropic hormone	2141-0
+Adrenocorticotropin	2141-0
 Adult depression screening assessment	73832-8
 Adulterants panel - Urine	58715-4
 Age at delivery	43993-5
+Airway pressure (MAP)	20056-8
 Airway pressure --at mean expiratory flow on ventilator	20056-8
 Airway pressure Ventilator --at peak inspiratory flow setting	20058-4
 Alanine [Moles/volume] in Serum or Plasma	20636-7
@@ -4543,6 +4548,7 @@ Heterophile Ab [Titer] in Serum by Agglutination	6424-6
 Heterophile Ab [Units/volume] in Serum	11610-3
 Hexadecenoate (C16:1w9) [Moles/volume] in Serum or Plasma	35155-1
 Hexanoylcarnitine (C6) [Moles/volume] in Serum or Plasma	30358-6
+High density lipoprotein	2085-9
 High sensitivity C-reactive protein	30522-7
 High sensitivity CRP	30522-7
 High-Density Lipoprotein	2085-9
@@ -4677,10 +4683,12 @@ IgAκ型	!unknown
 IgAλ型	!unknown
 IgA（定性）	!category
 IgD [Mass/volume] in Serum	2460-4
+IgE	19113-0
 IgE [Mass/volume] in Serum	2462-0
 IgE [Units/volume] in Serum or Plasma	19113-0
 IgE 免疫固定电泳	!unknown
 IgE 抗体	51651-8
+IgG	2465-3
 IgG [Mass/volume] in Cerebrospinal Fluid	2464-6
 IgG [Mass/volume] in Serum or Plasma	2465-3
 IgG [Units/volume] in Serum	38488-3
@@ -4702,6 +4710,7 @@ IgG.κ/IgG.λ 比值	!unknown
 IgG/Albumin [Mass Ratio] in Cerebrospinal Fluid	2470-3
 IgG/白蛋白比值	!unknown
 IgGκ型	!unknown
+IgM	2472-9
 IgM IgM 抗体	!unknown
 IgM [Mass/volume] in Serum or Plasma	2472-9
 IgM 免疫固定电泳	!unknown
@@ -4729,6 +4738,7 @@ Immunoelectrophoresis for Serum or Plasma	13169-8
 Immunoelectrophoresis panel - Serum	29586-5
 Immunofixation for Serum or Plasma	25700-6
 Immunofixation for Urine	13440-3
+Immunoglobulin G	2465-3
 Immunoglobulin light chains [Presence] in Urine	1928-1
 Immunoglobulin light chains.free [Presence] in Serum by Immunofixation	55898-1
 Immunoglobulin light chains.free [Presence] in Urine by Immunofixation	55900-5
@@ -5127,6 +5137,7 @@ Lobster IgE Ab [Units/volume] in Serum	6165-5
 Locust tree IgE Ab [Units/volume] in Serum	7472-4
 London Plane IgE Ab [Presence] in Serum by Radioallergosorbent test (RAST)	102944-6
 London Plane IgE Ab [Units/volume] in Serum	15285-0
+Low density lipoprotein	13457-7
 Low-Density Lipoprotein	13457-7
 Loxapine [Presence] in Urine	3729-1
 Lp(a)	10835-7
@@ -5162,6 +5173,7 @@ MAGE A4 抗体	!unknown
 MAM-2201 戊酸（合成大麻素代谢物）	73919-3
 MAM-2201（合成大麻素）	!ambiguous
 MAU	14957-5
+MBP	8478-0
 MCH (ср. содер. Hb в эр.)	785-6
 MCH [Entitic mass]	28539-5
 MCH [Entitic mass] by Automated count	785-6
@@ -5259,6 +5271,8 @@ Mean Corpuscular Hemoglobin	785-6
 Mean Corpuscular Hemoglobin Concentration	786-4
 Mean Corpuscular Volume	30428-7
 Mean Platelet Volume	28542-9
+Mean arterial pressure	8478-0
+Mean arterial pressure (MAP)	8478-0
 Mean blood pressure	8478-0
 Mean blood pressure--sitting	8456-6
 Mean blood pressure--standing	8457-4
@@ -5880,6 +5894,7 @@ P/Q 型钙通道结合抗体	!unknown
 P53 蛋白免疫染色	!unknown
 P57 抗原（免疫染色）	!ambiguous
 PAB	14338-8
+PAC	1763-2
 PANDAS 组套	!unknown
 PAPP-A 中位数倍数	!unknown
 PARoxetine [Presence] in Urine	27109-8
@@ -6082,6 +6097,8 @@ Piperacillin+Tazobactam [Susceptibility] by Disk diffusion (KB)	413-5
 Piperacillin+Tazobactam [Susceptibility] by Minimum inhibitory concentration (MIC)	412-7
 Pistachio IgE Ab [Presence] in Serum by Radioallergosorbent test (RAST)	102531-1
 Pistachio IgE Ab [Units/volume] in Serum	7613-3
+Plasma ACTH	2141-0
+Plasma aldosterone concentration	1763-2
 Plasma cells [#/volume] in Blood	30458-4
 Plasma cells/Leukocytes in Blood	13047-6
 Plasma cells/Leukocytes in Blood by Manual count	79426-3
@@ -6319,6 +6336,9 @@ RUNX1T1-RUNX1 融合基因 t(8;21)	!unknown
 RV1	!unknown
 RV5	!unknown
 Race	32624-9
+Random blood glucose	2339-0
+Random glucose	2339-0
+Random plasma glucose	2345-7
 Reagent Lot number	43156-9
 Reagin Ab [Presence] in Cerebrospinal Fluid by VDRL	5290-2
 Reagin Ab [Presence] in Serum	22461-8
@@ -6961,6 +6981,7 @@ Total Kolesterol	2093-3
 Total Leucocyte Count	26464-8
 Total Leukocyte Count	26464-8
 Total lung capacity	19862-2
+Total serum bilirubin	1975-2
 Total thyroxine	3026-2
 Total triiodothyronine	3053-6
 Toxic granules [Presence] in Blood by Light microscopy	803-7
@@ -7294,6 +7315,7 @@ White Elm IgG Ab [Units/volume] in Serum	13183-9
 White Hickory IgE Ab [Units/volume] in Serum	7407-0
 White Oak IgE Ab [Presence] in Serum by Radioallergosorbent test (RAST)	102464-5
 White Oak IgE Ab [Units/volume] in Serum	6189-5
+White cell count	26464-8
 White mulberry IgE Ab [Presence] in Serum by Radioallergosorbent test (RAST)	102456-1
 White mulberry IgE Ab [Units/volume] in Serum	6281-0
 Whitefaced Hornet IgE Ab [Units/volume] in Serum	6280-2
@@ -12332,7 +12354,7 @@ wrist temperature	61008-9
 促紅細胞生成素	15061-5
 促红细胞生成素	15061-5
 促红细胞生成素（EPO）	15061-5
-促肾上腺皮质激素	10332-5
+促肾上腺皮质激素	2141-0
 促肾上腺皮质激素 IgE 抗体	!unknown
 促肾上腺皮质激素刺激前硫酸脱氢表雄酮（DHEA-S）	2191-5
 促肾上腺皮质激素刺激前雄烯二酮	!unknown
@@ -12353,7 +12375,7 @@ wrist temperature	61008-9
 促肾上腺皮质激素注射前皮质醇	!unknown
 促肾上腺皮质激素给药前皮质醇	!unknown
 促肾上腺皮质激素释放激素	11213-6
-促肾上腺皮质激素（ACTH）	!timing
+促肾上腺皮质激素（ACTH）	2141-0
 促肾上腺皮质激素（ACTH）刺激后第 4 个标本	!unknown
 促肾上腺皮质激素（ACTH）刺激后第 5 个标本	!unknown
 促肾上腺皮质激素（ACTH）刺激后第 7 个标本	!unknown
@@ -12370,7 +12392,7 @@ wrist temperature	61008-9
 促胃泌素釋放肽	2329-1
 促胰液素	!unknown
 促脂解素	1949-7
-促腎上腺皮質激素	10332-5
+促腎上腺皮質激素	2141-0
 促黃體素	10501-5
 促黄体生成素（LH）	10501-5
 促黄体生成素（LH）基线	!unknown
@@ -12755,11 +12777,11 @@ wrist temperature	61008-9
 免疫球蛋白 A（IgA）	2458-8
 免疫球蛋白 D（IgD）	2460-4
 免疫球蛋白 E（IgE）	!unknown
-免疫球蛋白 G（IgG）	!unknown
+免疫球蛋白 G（IgG）	2465-3
 免疫球蛋白 M（IgM）	!unknown
 免疫球蛋白A	!unknown
 免疫球蛋白E	!unknown
-免疫球蛋白G	!unknown
+免疫球蛋白G	2465-3
 免疫球蛋白M	!unknown
 免疫球蛋白κ轻链基因重排	21748-9
 免疫球蛋白基因	!unknown
@@ -35674,6 +35696,7 @@ wrist temperature	61008-9
 血流速率	103929-6
 血流阻力	8831-0
 血浆	79426-3
+血浆ACTH	2141-0
 血浆容量	30898-1
 血浆渗透压	2692-2
 血浆溶解型二氧化碳	2024-8
@@ -38780,7 +38803,7 @@ wrist temperature	61008-9
 随意活动	!unknown
 随意活动努力	98728-9
 随意活动模式	98727-1
-随机血糖	!unknown
+随机血糖	2339-0
 随访	!unknown
 随访信息来源	!unknown
 随访医师	!unknown
@@ -38815,7 +38838,7 @@ wrist temperature	61008-9
 隨意活動	!unknown
 隨意活動努力	98728-9
 隨意活動模式	98727-1
-隨機血糖	!unknown
+隨機血糖	2339-0
 隨訪	!unknown
 隨訪來源	!unknown
 隨訪信息來源	!unknown

@@ -40,10 +40,9 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from mirobody.kernel.resolver import resolve_reading as resolve_indicator_name
-from mirobody.kernel.units.normalize import normalize_unit, parse_value_unit
 from mirobody.kernel import series
 from mirobody.collect import PostgresHealthQuery, observations
-from mirobody.standardize import devices
+from mirobody.standardize import devices, parse_value
 from mirobody.kernel.ops import is_driver_exception
 from mirobody.server.auth import verify_token
 
@@ -103,13 +102,14 @@ def _standardize(name: str, value: str | None, unit: str | None) -> dict[str, An
     the unit in its hand has no excuse for filing one under the other.
     """
     resolution = resolve_indicator_name(name or "", value, unit)
-    parsed = parse_value_unit(f"{value or ''} {unit or ''}".strip())
-    ucum = normalize_unit(unit) if unit else (parsed.unit or None)
+    # The parser a stored row is read with: `store=true` writes this reading, and
+    # joining the two columns into one string answered another number for it.
+    parsed = parse_value(value or "", unit or "")
     return {
         "loinc_code": resolution.loinc or None,
         "canonical_name": resolution.canonical or None,
-        "parsed_value": None if parsed.value is None else str(parsed.value),
-        "unit_ucum": ucum or None,
+        "parsed_value": None if parsed.value_num is None else str(parsed.value_num),
+        "unit_ucum": parsed.unit_ucum or None,
     }
 
 

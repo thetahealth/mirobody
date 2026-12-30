@@ -14,8 +14,8 @@ The pieces are composable on purpose. `messages_chunk_events` and
 `updates_item_events` are the whole conversion; `text_events`,
 `tool_call_events`, `tool_result_event`, `interrupt_event` and `result_status`
 are its parts, for a renderer that needs the raw message beside the event
-(this repository's `tool_result` block passes a tool result's content
-through verbatim, multimodal blocks included).
+(this repository's `tool_result` block keeps multimodal block metadata
+with inline base64 media stripped so transcripts do not store raw bytes).
 """
 
 from __future__ import annotations
@@ -25,6 +25,7 @@ import uuid
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
+from .blocks import strip_inline_media
 from mirobody.kernel.events import ActionRequest, AgentEvent, Interrupt, Interrupted, ReasoningDelta, TextContent, TextDelta, ToolArgumentsDelta, ToolCallCompleted, ToolCallStarted, ToolResult, UsageDelta
 from mirobody.agent.models.messages import message_reasoning
 
@@ -136,7 +137,16 @@ def tool_result_event(message: Any) -> ToolResult:
     """A ``ToolMessage`` → `ToolResult`; ``failed`` when the tool raised or its
     envelope says error, ``completed`` otherwise."""
     content = getattr(message, "content", "")
-    text = content_text(content) or str(content)
+    text = content_text(content)
+    if not text and content:
+        cleaned = strip_inline_media(content)
+        if isinstance(cleaned, str):
+            text = cleaned
+        else:
+            try:
+                text = json.dumps(cleaned, ensure_ascii=False)
+            except TypeError:
+                text = str(cleaned)
     status = result_status(message).get("status")
     return ToolResult(
         call_id=getattr(message, "tool_call_id", ""),

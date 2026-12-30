@@ -36,6 +36,25 @@
 # rather than shipping.
 
 # ══ English ═══════════════════════════════════════════════════════════════
+# ACTH appears in cortisol challenge names as the drug given, and PAC
+# answered para-aminobenzoate. Neither code measures the hormone printed
+# on the report. The whole MAP phrase is an index key for supine pressure,
+# so it needs its own row before the name/abbreviation split (#495).
+ACTH	Corticotropin [Mass/volume] in Plasma
+Plasma ACTH	Corticotropin [Mass/volume] in Plasma
+血浆ACTH	Corticotropin [Mass/volume] in Plasma
+Adrenocorticotropic hormone	Corticotropin [Mass/volume] in Plasma
+Adrenocorticotropin	Corticotropin [Mass/volume] in Plasma
+Adrenocorticotrophic hormone	Corticotropin [Mass/volume] in Plasma
+促肾上腺皮质激素	Corticotropin [Mass/volume] in Plasma
+PAC	Aldosterone [Mass/volume] in Serum or Plasma
+Plasma aldosterone concentration	Aldosterone [Mass/volume] in Serum or Plasma
+MBP	Mean blood pressure
+Mean arterial pressure	Mean blood pressure
+Mean arterial pressure (MAP)	Mean blood pressure
+# The pressure unit alone sends this ventilator reading to mean blood pressure (#495).
+Airway pressure (MAP)	Airway pressure --at mean expiratory flow on ventilator
+
 # ── category-only terms ---------------------------------------------------
 # These names describe a family, specimen or treatment rather than one
 # observation. The lexical index can still find a narrow assay whose name
@@ -129,6 +148,8 @@ HDL	HDL-C
 LDL	LDL-C
 High-Density Lipoprotein	HDL-C
 Low-Density Lipoprotein	LDL-C
+High density lipoprotein	HDL-C
+Low density lipoprotein	LDL-C
 HDL cholesterol	HDL-C
 HDL-cholesterol	HDL-C
 high density lipoprotein cholesterol	HDL-C
@@ -139,6 +160,7 @@ high-density lipoprotein cholesterol	HDL-C
 # keys on their own; the LOINC short names are. "HCT" alone is not usable as
 # a target either — it collides with Calcitonin.
 white blood cell count	WBC # Bld
+White cell count	WBC # Bld
 white blood cells	WBC # Bld
 WBC count	WBC # Bld
 leukocyte count	WBC # Bld
@@ -160,6 +182,10 @@ fasting glucose	Fasting glucose [Mass/volume] in Serum or Plasma
 fasting blood glucose	Fasting glucose [Mass/volume] in Serum or Plasma
 fasting plasma glucose	Fasting glucose [Mass/volume] in Serum or Plasma
 blood sugar	Glucose
+Random glucose	Glucose [Mass/volume] in Blood
+Random blood glucose	Glucose [Mass/volume] in Blood
+随机血糖	Glucose [Mass/volume] in Blood
+Random plasma glucose	Glucose [Mass/volume] in Serum or Plasma
 # A post-meal reading is its own code, not plain glucose: 16915-1 when the
 # report does not say how long after, 1521-4 when it says two hours.
 postprandial blood glucose	Glucose^post meal
@@ -174,6 +200,7 @@ PPG	Glucose^post meal
 2 hour postprandial glucose	Glucose^2H post meal
 BUN	Urea nitrogen
 total bilirubin	Bilirubin
+Total serum bilirubin	Bilirubin.total [Mass/volume] in Serum or Plasma
 bilirubin total	Bilirubin
 # The clinical synonym is a concentration assay; its exact COMPONENT match
 # is the uncommon total-mass reading 94860-4, which cannot accept mg/dL.
@@ -2327,6 +2354,11 @@ ABO grouping	ABO group [Type] in Blood
 血清免疫球蛋白A	IgA [Mass/volume] in Serum or Plasma
 血清免疫球蛋白G	IgG [Mass/volume] in Serum or Plasma
 血清免疫球蛋白M	IgM [Mass/volume] in Serum or Plasma
+IgG	IgG [Mass/volume] in Serum or Plasma
+Immunoglobulin G	IgG [Mass/volume] in Serum or Plasma
+免疫球蛋白G	IgG [Mass/volume] in Serum or Plasma
+IgM	IgM [Mass/volume] in Serum or Plasma
+IgE	IgE [Units/volume] in Serum or Plasma
 空腹血浆葡萄糖	Fasting glucose [Mass/volume] in Serum or Plasma
 空腹血糖浓度	Fasting glucose [Mass/volume] in Serum or Plasma
 空腹血葡萄糖	Fasting glucose [Mass/volume] in Serum or Plasma

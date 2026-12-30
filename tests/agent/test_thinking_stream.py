@@ -91,7 +91,8 @@ def test_internal_summary_and_duplicate_tool_updates_do_not_leak():
     message = ToolMessage(content=[{"type": "image", "base64": "AA=="}], tool_call_id="c1")
     update = {"tools": {"messages": [message]}}
     first = list(stream.blocks("updates", update))
-    assert first[0]["content"] == message.content
+    assert first[0]["content"] == [{"type": "image", "omitted": True}]
+    assert message.content == [{"type": "image", "base64": "AA=="}]
     assert list(stream.blocks("updates", update)) == []
 
 
@@ -269,3 +270,55 @@ async def test_real_harness_streams_work_separately_from_its_final_answer():
     assert any(block["type"] == "tool_result" for block in blocks)
     assert answer_text(blocks).strip() == "The recorded value is 7."
     assert "Looking up" not in answer_text(blocks)
+
+
+def test_tool_result_strips_inline_base64_media_without_mutating_source():
+    from mirobody.agent.wire.blocks import strip_inline_media
+    from mirobody.agent.wire.events_bridge import tool_result_event
+
+    payload = "A" * 1000
+    original = [
+        {"type": "text", "text": "page 1"},
+        {"type": "image", "base64": payload, "mime_type": "image/jpeg"},
+    ]
+    message = ToolMessage(content=original, tool_call_id="img1")
+    blocks = list(TurnStream().blocks("updates", {"tools": {"messages": [message]}}))
+    assert blocks[0]["content"] == [
+        {"type": "text", "text": "page 1"},
+        {"type": "image", "mime_type": "image/jpeg", "omitted": True},
+    ]
+    assert original[1]["base64"] == payload
+    assert strip_inline_media("plain text") == "plain text"
+
+    assert strip_inline_media([
+        {"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA", "detail": "high"}},
+        {"type": "image_url", "image_url": "data:image/png;base64,BBBB"},
+        {"type": "image_url", "image_url": {"url": "https://example.com/a.png"}},
+        {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "CCCC"}},
+        {"type": "input_audio", "input_audio": {"format": "wav", "data": "DDDD"}},
+    ]) == [
+        {"type": "image_url", "image_url": {"url": "<omitted>", "detail": "high"}, "omitted": True},
+        {"type": "image_url", "image_url": "<omitted>", "omitted": True},
+        {"type": "image_url", "image_url": {"url": "https://example.com/a.png"}},
+        {"type": "image", "source": {"type": "base64", "media_type": "image/png", "omitted": True}},
+        {"type": "input_audio", "input_audio": {"format": "wav", "omitted": True}},
+    ]
+
+    image_only = ToolMessage(content=[{"type": "image", "base64": payload, "mime_type": "image/jpeg"}], tool_call_id="img2")
+    event = tool_result_event(image_only)
+    assert payload not in event.content[0].text
+    assert '"omitted": true' in event.content[0].text
+    assert '"mime_type": "image/jpeg"' in event.content[0].text
+
+
+def test_a_stored_transcript_is_read_without_the_images_a_tool_returned():
+    """Up to 1.6.6 a photo the agent read was saved in the answer as base64."""
+    from mirobody.agent.wire.blocks import upgrade
+
+    photo = [{"type": "text", "text": "page 1"}, {"type": "image", "base64": "A" * 1000, "mime_type": "image/jpeg"}]
+    want = [{"type": "text", "text": "page 1"}, {"type": "image", "mime_type": "image/jpeg", "omitted": True}]
+    for stored in ({"type": "tool_result", "tool_call_id": "t", "content": photo, "status": "ok"},
+                   {"type": "queryDetail", "tool_id": "t", "content": photo, "status": "ok"}):  # before 1.4.4
+        assert upgrade([stored]) == [{"type": "tool_result", "tool_call_id": "t", "content": want, "status": "ok"}]
+    text = {"type": "tool_result", "tool_call_id": "t", "content": "LDL 3.1 mmol/L"}
+    assert upgrade([dict(text)]) == [text]
