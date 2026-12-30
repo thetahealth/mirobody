@@ -245,21 +245,56 @@ def _expand(query: str, synonyms: Mapping[str, tuple[str, ...]]) -> set[str]:
     return out
 
 
+#: The fewest letters a query word needs to match at the end of a longer one.
+#: Measured over LOINC's commonly ordered codes: a word that ends another also
+#: stands alone in the same test's other names 7% of the time at four letters
+#: (not `rate` in `urate`, `body` in `antibody`, `core` in `score`) and 31%
+#: from five on (`virus` in `parvovirus`, `albumin` in `microalbumin`).
+_MIN_WORD_END = 5
+
+
+def _occurs(word: str, name: str, tokens: set[str]) -> bool:
+    """Whether a query word is in ``name`` as a word, not as a run of letters:
+    "heart rate" also selected the uric acid series, because `urate` holds
+    `rate`. ``tokens`` is ``_tokens(name)``.
+
+    A Latin word matches where a word of the name starts (`temp` in
+    `temperature`, `hr` in `HRV`), where a longer one ends if it has
+    `_MIN_WORD_END` letters (`calories` in an unsplit `activecalories`), and as
+    an abbreviation behind one or two capitals (`bp` in `SBP`, `tsh` in
+    `HTSH`). Never in the middle, where 3% name the same test: `ratio` is in
+    `duration`, `ast` in `fasting`.
+
+    A number matches from its first digit: 25 is not in `CA125`, 19 is in
+    `CA199`. Anything else is a plain substring: Chinese is written without
+    spaces, and a word that mixes letters and digits is specific enough
+    (`a1c` in `HBA1C`, `t3` in `FT3`), as is a query of several words."""
+    if len(word) < 2:
+        return False
+    if not word.isascii() or not (word.isalpha() or word.isdigit()):
+        return word in name.lower()
+    if word.isdigit():
+        return re.search(rf"(?<!\d){word}", name) is not None
+    folded = lexical.fold_plural(word)
+    if any(t.startswith((word, folded)) or (len(folded) >= _MIN_WORD_END and t.endswith(folded)) for t in tokens):
+        return True
+    return len(word) <= 3 and re.search(rf"(?<![A-Za-z])[A-Z]{{1,2}}{word.upper()}(?![A-Za-z])", name) is not None
+
+
 def rank_catalog(
     query: str, catalog: Sequence[str], *, limit: int = 10, synonyms: Mapping[str, tuple[str, ...]] | None = None
 ) -> tuple[str, ...]:
     """Catalogue names ranked against a free-text query, most relevant
     first, with no network call. Tiers: exact normalised surface (3.0) >
-    query tokens all inside the name's tokens (2.0) > normalised substring
-    (1.5) > per-token hits (1.0 + 0.2 per hit). Nothing scoring under 1.0 is
-    returned; an empty result means "use a richer recall".
+    query tokens all inside the name's tokens (2.0) > the whole query inside
+    the name (1.5) > per-token hits (1.0 + 0.2 per hit). Nothing scoring under
+    1.0 is returned; an empty result means "use a richer recall". What counts
+    as inside is `_occurs`.
 
     A query word matches its plural and its singular alike
     (`lexical.fold_plural` has the miss that made this necessary), synonym
     words included: the seed maps 甘油三酯 to `triglycerides`, a display
-    says `Triglyceride`. The substring tier tries a word both as written and
-    folded, so folding only ever adds a match: `calories` folds to `calory`,
-    which is not a substring of `activecalories`."""
+    says `Triglyceride`."""
     q = (query or "").strip()
     if not q or not catalog:
         return ()
@@ -269,19 +304,16 @@ def rank_catalog(
     qtok = {lexical.fold_plural(t) for t in words}
     scored: list[tuple[float, str]] = []
     for name in catalog:
-        nl = name.lower()
+        tokens = _tokens(name)
         s = 0.0
         if lexical.normalize(name) == qn:
             s = 3.0
-        elif qtok and qtok <= _tokens(name):
+        elif qtok and qtok <= tokens:
             s = 2.0
         else:
-            if len(qn) >= 2 and qn in nl:
+            if _occurs(qn, name, tokens):
                 s = 1.5
-            hits = sum(
-                1 for t in words
-                if any(len(form) >= 2 and form in nl for form in (t, lexical.fold_plural(t)))
-            )
+            hits = sum(_occurs(t, name, tokens) for t in words)
             if hits:
                 s = max(s, 1.0 + 0.2 * hits)
         if s >= 1.0:
