@@ -55,6 +55,48 @@ def _client_credentials(data, request: Request) -> tuple[str, str]:
 
 #-----------------------------------------------------------------------------
 
+# Schemes a browser runs or reads by itself when sent there. The login page
+# assigns the authorize answer's `location` to `window.location.href`, and
+# registration stored any string: a client registered with
+# `javascript:alert(document.domain)//` had its script run in this origin
+# right after the person signed in, where it could read the session token from
+# localStorage (reported 2026-12-21; the `//` comments out the `?code=` the
+# server appends).
+_BROWSER_LOCAL_SCHEMES = frozenset({"javascript", "data", "vbscript", "file", "blob", "about", "filesystem"})
+
+_LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+
+
+def _redirect_uri_allowed(uri: object) -> bool:
+    """May a client register `uri`, and may a browser be sent there?
+
+    https to any host; http only to a loopback host (RFC 8252 §7.3, and the
+    MCP authorization spec's "localhost or HTTPS"). Any other scheme is a
+    native app's own (RFC 8252 §7.1) and is kept unless a browser would run or
+    read it itself: Cursor still falls back to
+    `cursor://anysphere.cursor-mcp/oauth/callback`, which "http(s) only" would
+    lock out. Refused too: a fragment (RFC 6749 §3.1.2), and whitespace, a
+    control character or a backslash, which a browser and `urlsplit` do not
+    read the same way (`java\\tscript:` is `javascript:` to a browser).
+    """
+    if not isinstance(uri, str) or not uri or "#" in uri or "\\" in uri:
+        return False
+    if any(ch.isspace() or ord(ch) < 0x20 or ord(ch) == 0x7F for ch in uri):
+        return False
+    try:
+        parts = urllib.parse.urlsplit(uri)
+        host = parts.hostname
+    except ValueError:
+        return False
+    scheme = parts.scheme.lower()
+    if scheme == "https":
+        return bool(host)
+    if scheme == "http":
+        return host in _LOOPBACK_HOSTS
+    return bool(scheme) and scheme not in _BROWSER_LOCAL_SCHEMES
+
+#-----------------------------------------------------------------------------
+
 # RFC 6749 §4.1.2: an authorization code "MUST be short lived", 10 minutes
 # maximum recommended. This used to be `token_validator.get_expires_in()`: the
 # ACCESS TOKEN lifetime, which defaults to 30 days when JWT_EXPIRES_IN is unset.
@@ -181,8 +223,12 @@ class OAuthService:
         RFC 7591 requires `redirect_uris` for the authorization_code grant, and
         treating "none registered" as "anything allowed" would reinstate the
         vulnerability for every client that simply omits the field.
+
+        The scheme is checked again here, not only at registration: a client
+        stored before registration checked it may hold a `javascript:` URI,
+        and a shared store keeps clients across restarts and upgrades.
         """
-        if not redirect_uri or not client_id:
+        if not redirect_uri or not client_id or not _redirect_uri_allowed(redirect_uri):
             return False
 
         raw = None
@@ -224,6 +270,16 @@ class OAuthService:
             registered_redirect_uris = data.get("redirect_uris", [])
             if not isinstance(registered_redirect_uris, list):
                 registered_redirect_uris = []
+
+            # RFC 7591 §3.2.2: refused when registering, so the client learns
+            # why at once instead of at its first sign-in.
+            if not all(_redirect_uri_allowed(uri) for uri in registered_redirect_uris):
+                logger.warning("OAuth client registration refused: redirect_uris=%d", len(registered_redirect_uris))
+                return _oauth_error(
+                    request, "invalid_redirect_uri",
+                    "Each redirect URI must be https, http to a loopback host, or an app's own scheme, "
+                    "with no fragment.",
+                )
 
             cached_client = {
                 "secret": client_secret,
@@ -316,9 +372,10 @@ class OAuthService:
         # The redirect target must be one the client registered, before any
         # answer is sent there, a refusal included. Exact string match, per
         # RFC 6749 §3.1.2.3 and RFC 8252 §7.1: no prefix or host matching,
-        # both routinely bypassed (`https://good.example.evil.com`).
+        # both routinely bypassed (`https://good.example.evil.com`). A
+        # registered URI with a scheme a browser runs is refused here as well.
         if not await self._is_registered_redirect_uri(client_id, redirect_uri):
-            logger.warning("rejected unregistered redirect_uri for client %s", client_id)
+            logger.warning("rejected redirect_uri for client %s: unregistered or not allowed", client_id)
             return json_response(content={"code": -1, "msg": "invalid redirect_uri"}, status_code=400, request=request)
 
         def go(query: str) -> Response:
