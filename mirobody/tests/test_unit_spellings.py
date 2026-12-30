@@ -50,3 +50,34 @@ def test_the_repairs_do_not_make_a_unit_out_of_something_else(text):
 def test_a_value_printed_in_front_is_still_split_off():
     assert parse_value_unit("150 Kg").unit == "kg"
     assert parse_value_unit("1000 /uL") == ParsedQuantity("", 1000.0, "/uL")
+
+
+@pytest.mark.parametrize("printed", [
+    "copies/mL", "copies/ml", "Copies/mL", "copies per mL", "cp/mL", "cp/ml", "拷贝/mL", "拷贝/毫升", "拷貝/mL",
+    "CFU/mL", "cfu/ml", "cfu/mL",
+])
+def test_copies_and_colony_forming_units_are_a_count_per_volume(printed):
+    """As `cells/uL` is (#514). In one cell with its value the number was lost too."""
+    assert normalize_unit(printed) == "/mL"
+    assert parse_value_unit(f"2000000 {printed}") == ParsedQuantity("", 2000000.0, "/mL")
+    assert parse_value_unit(f"<20 {printed}") == ParsedQuantity("<", 20.0, "/mL")
+
+
+@pytest.mark.parametrize("printed", ["log copies/mL", "log10 copies/mL", "log₁₀ copies/mL", "lg copies/mL", "copies/cell"])
+def test_a_logarithm_of_copies_is_not_read_as_copies(printed):
+    assert normalize_unit(printed) is None
+    assert parse_value_unit(f"5.2 {printed}").unit != "/mL"
+
+
+@pytest.mark.parametrize("unit", ["copies/mL", "IU/mL", "cells/uL"])
+def test_a_superscript_power_apart_from_its_number_is_not_glued_to_it(unit):
+    # `2.5 10³ IU/mL` was 2.5103, and `10³ IU/mL` in the unit column lost its power.
+    assert parse_value_unit(f"2.5 10³ {unit}") == parse_value_unit(f"2.5 10^3 {unit}") == ParsedQuantity("", None, None)
+    assert normalize_unit(f"10³ {unit}") is None
+    assert parse_value_unit(f"2.5×10³ {unit}").value == 2500.0
+
+
+@pytest.mark.parametrize(("printed", "ucum"), [("10³/uL", "10*3/uL"), ("10⁴/μL", "10*4/uL"), ("×10⁹/L", "10*9/L"), ("10¹²/L", "10*12/L")])
+def test_a_superscript_power_of_a_count_unit_is_still_the_units(printed, ucum):
+    assert normalize_unit(printed) == ucum
+    assert parse_value_unit(f"450 {printed}") == ParsedQuantity("", 450.0, ucum)

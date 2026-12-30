@@ -47,6 +47,17 @@
 
 ### Fixed
 
+- **A viral load in copies and a culture in CFU keep their number and unit
+  (#514).** `copies/mL`, `cp/mL`, `拷贝/mL` and `CFU/mL` were not in the unit
+  tables. With the unit in its own column the reading had no unit code, and
+  `2000000 copies/mL` in one cell was stored as text. They read as `/mL` now,
+  the count per volume `cells/uL` already is. `log10 copies/mL` stays without
+  a unit. A power printed as a superscript apart from its number was glued to
+  it: `2.5 10³ IU/mL` was 2.5103. It has no reading now, as `2.5 10^3 IU/mL`
+  has none; `2.5×10³ IU/mL` is 2500 as before, and `450 10⁴/μL` is still 450
+  `10*4/uL`. How to tell: `parse_value("2000000 copies/mL")` answers
+  2000000.0 and `/mL`.
+
 - **An argument an MCP call leaves out takes the tool's own default (#485).**
   `call_tool` started every call from the `{name: None}` list that
   `parse_function` builds, so a parameter the caller omitted was passed
