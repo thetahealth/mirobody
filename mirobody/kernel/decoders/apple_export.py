@@ -84,9 +84,13 @@ def open_export(path: str | Path) -> tuple[IO[bytes], zipfile.ZipFile | None]:
         zf = zipfile.ZipFile(p)
         names = zf.namelist()
         named = [n for n in names if n.endswith((_MEMBER, "/export.xml")) or n == "export.xml"]
+        candidates = [n for n in names if _is_candidate(n)]
         # Only the export folder itself: the routes and ECGs live in subfolders.
-        others = [n for n in names if n.count("/") <= 1 and _is_candidate(n) and n not in named]
-        for name in named + others:
+        top = [n for n in candidates if n.count("/") <= 1]
+        # A zip of the parent folder holds the export folder further down.
+        nested = [n for n in candidates if n.count("/") > 1 and n.split("/")[-2] == "apple_health_export"]
+        # An `export.xml` can be in two of the lists; check it once.
+        for name in dict.fromkeys(named + top + nested):
             if _has_health_root(zf.open(name)):
                 return zf.open(name), zf
         zf.close()

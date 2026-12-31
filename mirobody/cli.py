@@ -578,7 +578,7 @@ def _cmd_import(args: argparse.Namespace) -> None:
         _require_extra("import --into", "app", "sqlalchemy", "the database layer")
         try:
             stored = asyncio.run(_store_export(args))
-        except FileNotFoundError as e:
+        except OSError as e:
             sys.exit(f"mirobody import: {e}")
         print(f"Read {stored['records']} records, {stored['facts']} decoded; record {args.into} gained "
               f"{stored['added']} readings, daily values included. A re-import adds nothing.")

@@ -2,8 +2,8 @@
 
 The Health app writes one file per recording under `electrocardiograms/` in
 an export, outside `export.xml` (`apple_export.open_export` reads only the
-top-level export folder; the DTD comment it quotes is about `Correlation`,
-not this). A small `key,value` header (name, date of birth, the recorded
+export document; the DTD comment it quotes is about `Correlation`, not
+this). A small `key,value` header (name, date of birth, the recorded
 instant with its own offset, the rhythm classification, symptoms, software
 version, device, sample rate, then the lead and its unit) is followed by
 about 15,360 microvolt samples (30 s at 512 Hz).

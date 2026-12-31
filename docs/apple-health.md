@@ -17,7 +17,7 @@ pushes gets two streams, and each day takes one of them, so a day's steps are
 never counted twice.
 
 Neither front door reads the export's `electrocardiograms/` subfolder:
-`apple_export.open_export` opens the top-level `export.xml` only. An Apple
+`apple_export.open_export` opens the export document only. An Apple
 Watch ECG's own CSV (`electrocardiograms/ecg_YYYY-MM-DD.csv`) is read
 instead through the web upload box, by `AppleEcgHandler`
 (`kernel/decoders/apple_ecg.py`, [file-processing.md](file-processing.md)):

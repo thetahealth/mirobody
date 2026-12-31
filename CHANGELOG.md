@@ -1,3 +1,18 @@
+## Unreleased
+
+### Fixed
+
+- **A localized Apple Health export in a nested folder imports.** In a zip,
+  `mirobody import apple` found `export.xml` at any depth but a localized name
+  only in the top folder, so a zip of the parent folder
+  (`Downloads/apple_health_export/导出.xml`) was refused with "no Apple Health
+  export inside the archive". The `apple_health_export` folder is now found at
+  any depth; its subfolders are still not searched. With `--into`, a file the
+  person may not read ended in a traceback; it is refused in one line now, as
+  it already was without `--into`. Follow-up to #249. How to tell:
+  `mirobody import apple` on such a zip lists its readings, and
+  `mirobody/tests/test_apple_export_lookup.py` checks both.
+
 ## 1.6.7
 
 ### Security
