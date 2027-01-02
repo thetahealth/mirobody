@@ -8,6 +8,11 @@ import io
 import random
 from typing import Any
 
+import pytest
+
+pytest.importorskip("PIL")
+pytest.importorskip("deepagents")
+
 from PIL import Image
 
 from mirobody.agent.filesystem.backend import (
