@@ -36,6 +36,7 @@ Targets the deepagents 0.7 ``BackendProtocol``: the async methods return the
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import fnmatch
 import logging
@@ -82,6 +83,31 @@ _DEFAULT_READ_LIMIT = 2000
 # Cap for serving raw bytes back as base64 for a multimodal read. Beyond this we
 # return an error instead of base64-bombing the model context.
 _MAX_MULTIMODAL_BYTES = 24 * 1024 * 1024
+# Downscale large photos before base64-encoding them so multi-image turns do
+# not bloat model context and LangGraph checkpoints.
+_IMAGE_DOWNSCALE_THRESHOLD = 300 * 1024
+_EXT_TO_PIL_FMT = {".jpg": "JPEG", ".jpeg": "JPEG", ".png": "PNG", ".webp": "WEBP"}
+
+
+def _fit_multimodal_image(raw: bytes, ext: str) -> bytes:
+    """Downscale large images before base64-encoding them for model context."""
+    fmt = _EXT_TO_PIL_FMT.get(ext)
+    if not fmt or len(raw) <= _IMAGE_DOWNSCALE_THRESHOLD:
+        return raw
+    try:
+        from mirobody.kernel.infra.render import JPEG_QUALITY, MAX_VISION_EDGE_PX, fit_image
+
+        fitted, _ = fit_image(
+            raw,
+            max_edge=MAX_VISION_EDGE_PX,
+            quality=JPEG_QUALITY,
+            fmt=fmt,
+        )
+        if fitted and len(fitted) < len(raw):
+            return fitted
+    except Exception as exc:
+        logger.warning("image downscale skipped in read_file: error_type=%s", type(exc).__name__)
+    return raw
 
 Scope = Literal["uploads", "library"]
 # `workspace` and `memory` were the two scopes this class stored itself.
@@ -425,6 +451,8 @@ class PgFilesystemBackend(BackendProtocol):
                             f"download or process it with a dedicated tool"
                         )
                     )
+                if ext in _EXT_TO_PIL_FMT and len(raw) > _IMAGE_DOWNSCALE_THRESHOLD:
+                    raw = await asyncio.to_thread(_fit_multimodal_image, raw, ext)
                 b64 = base64.b64encode(raw).decode("ascii")
             else:
                 # Binary is NEVER stored inline in Postgres, it always lives in
